@@ -68,17 +68,17 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 
 | Function | Result |
 |---|---|
-| `parse_notes(text, externs, *, features=..., levels=...)` | The value. Raises `ParseError` |
-| `try_parse_notes(text, externs, *, features=..., levels=...)` | A `ParseResult` |
-| `parse_notes_tokens(tokens, ...)`, `try_parse_notes_tokens(tokens, ...)` | The same from an iterable of `Token` |
+| `parse_notes(text, externs, *, max_errors=100, ...)` | The value. Raises `ParseError`. The [options](api.md#options) are `max_errors`, and if the spec has a use for them `features`, `levels`, `reports` and `glr_limit` |
+| `parse_notes_tokens(tokens, externs, *, ...)` | The same from an iterable of `Token` |
 | `check_notes(value, externs, *, levels=...)` | A list of `Report`. Only with `#[check]` |
 | `start_notes(externs, *, features=...)` | An `InputNeeded` |
 | `tokenize(text, externs, *, features=...)` | An iterator of `Token` |
 | `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
-- `ParseError` and `SyntaxErrorInfo` have `loc`, `message`, `expected` and `found`. `str(...)` gives
-  `1:5: message`. `error.info` makes a `SyntaxErrorInfo` of a `ParseError`.
-- `ParseResult` has `value` (`None` if there is none), `errors`, `accepted`, `diagnostics` and `ok`.
+- `ParseError` has `errors`, a list of `SyntaxErrorInfo`, `diagnostics`, a list of `Report`, and
+  `value` (`None` if there is none; `has_value` tells it from a value that is `None`).
+- `SyntaxErrorInfo` has `loc`, `message`, `expected` and `found`. `str(...)` gives `1:5: message`.
+  `ParseError` has these too, for the first error, and `str(...)` also tells how many more there are.
 - `Report` has `level` (`Level.WARNING` or `Level.ERROR`), `diagnostic` (or `None`), `message` and
   `loc`.
 - `Features(gnu=True, std=Std.C17)` and `Levels(unknown_name=Level.NONE)` are dataclasses with a

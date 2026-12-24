@@ -404,22 +404,35 @@ class SyntaxErrorInfo:
 
 
 class ParseError(Exception):
-    """Raised by the non-recovering entry points on the first error."""
+    """The text has errors: raised by the parse functions, which go on after an error to find the others.
 
-    def __init__(self, loc: Loc, message: str, expected: _abc.Iterable[str] = (), found: str = "") -> None:
-        super().__init__(f"{loc.start}: {message}")
-        self.loc = loc
-        self.message = message
-        self.expected: FrozenList[str] = FrozenList(expected)
-        self.found = found
+    ``errors`` has the lexical and syntax errors and those of actions, in input order. ``diagnostics`` has
+    what the start rule's ``#[check]`` function reported. ``value`` is what was parsed all the same, if the
+    grammar says how to go on with a value (``error`` or ``#[repair]``), else None. ``has_value`` tells
+    whether there is one, which may be None itself.
+    ``loc``, ``message``, ``expected`` and ``found`` are those of the first error.
+    """
 
-    @staticmethod
-    def of(info: SyntaxErrorInfo) -> "ParseError":
-        return ParseError(info.loc, info.message, info.expected, info.found)
+    def __init__(
+        self, errors: "_abc.Iterable[SyntaxErrorInfo]", value: _t.Any = None, diagnostics: "_abc.Iterable[Report]" = (), has_value: bool = False
+    ) -> None:
+        self.errors: FrozenList[SyntaxErrorInfo] = FrozenList(errors)
+        self.value = value
+        self.has_value = has_value
+        self.diagnostics: FrozenList[Report] = FrozenList(diagnostics)
+        super().__init__(self.errors, value, self.diagnostics, has_value)
+        reports = [r for r in self.diagnostics if r.level is Level.ERROR]
+        # Of syntax errors and reports
+        self._count = len(self.errors) + len(reports)
+        first = next(iter(self.errors), None) or SyntaxErrorInfo(*(reports[0].loc, reports[0].message) if reports else (NO_LOC, "no parse"), FrozenList(), "")
+        self.loc = first.loc
+        self.message = first.message
+        self.expected = first.expected
+        self.found = first.found
 
-    @property
-    def info(self) -> SyntaxErrorInfo:
-        return SyntaxErrorInfo(self.loc, self.message, self.expected, self.found)
+    def __str__(self) -> str:
+        more = f" (and {self._count - 1} more error{'s' if self._count > 2 else ''})" if self._count > 1 else ""
+        return f"{self.loc.start}: {self.message}{more}"
 
 
 class Level(_enum.Enum):
@@ -472,26 +485,6 @@ class _Reporter:
     def add(self, level: Level, d: _t.Any, message: str, loc: Loc) -> None:
         """Record a report at the level ``level()`` gave (the message is built only then)."""
         self.out.append(Report(level, d, message, loc))
-
-
-@_dc.dataclass(frozen=True, slots=True)
-class ParseResult(_t.Generic[_T]):
-    """Result of a recovering parse.
-
-    ``accepted`` is False when recovery failed; ``value`` is then None.
-    ``errors`` lists every reported error in input order. ``diagnostics`` holds what the start
-    rule's ``#[check]`` function reported, in the order it reported them (empty without one).
-    """
-
-    value: _T | None
-    errors: FrozenList[SyntaxErrorInfo]
-    accepted: bool
-    diagnostics: FrozenList[Report] = _dc.field(default_factory=FrozenList)
-
-    @property
-    def ok(self) -> bool:
-        """Accepted without any error or error-level report."""
-        return self.accepted and not self.errors and all(r.level is not Level.ERROR for r in self.diagnostics)
 
 
 class Token(_t.NamedTuple):
@@ -555,20 +548,24 @@ def _run_check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> FrozenList[
     return FrozenList(r.out)
 
 
-def _check(f: _t.Any, x: _t.Any, v: _t.Any, level_of: _t.Any) -> _t.Any:
-    """`#[check(f)]` on a non-recovering parse: the first error-level report fails it."""
-    for r in _run_check(f, x, v, level_of):
-        if r.level is Level.ERROR:
-            raise ParseError(r.loc, r.message)
+def _result(
+    r: "tuple[_t.Any, _abc.Sequence[SyntaxErrorInfo]]",
+    check: _t.Any = None,
+    x: _t.Any = None,
+    level_of: _t.Any = None,
+    reports: "list[Report] | None" = None,
+) -> _t.Any:
+    """What a parse function gives for the value (_VOID: none) and the errors. `check` is the function of
+    `#[check(f)]`; its reports are added to `reports` too."""
+    v, errors = r
+    diagnostics: FrozenList[Report] = _NIL
+    if check is not None and v is not _VOID:
+        diagnostics = _run_check(check, x, v, level_of)
+        if reports is not None:
+            reports.extend(diagnostics)
+    if errors or any(d.level is Level.ERROR for d in diagnostics):
+        raise ParseError(errors, None if v is _VOID else v, diagnostics, v is not _VOID)
     return v
-
-
-def _check_result(f: _t.Any, x: _t.Any, res: _t.Any, level_of: _t.Any) -> _t.Any:
-    """`#[check(f)]` on a recovering parse: its reports."""
-    # (res.value may be None and accepted: a start rule of an Option type)
-    if not res.accepted:
-        return res
-    return ParseResult(res.value, res.errors, res.accepted, _run_check(f, x, res.value, level_of))
 
 
 def _at(x: _t.Any, loc: Loc) -> _t.Any:
@@ -976,11 +973,17 @@ class _ParseTables(_t.NamedTuple):
     # GLR: #[prefer] of each production; display name of each nonterminal
     prefer: tuple[bool, ...]
     nt_names: tuple[str, ...]
-    # #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
-    # is inserted without a value, else the production computing its value (#[missing]); and the
-    # nonterminals a repair may insert, with the production computing their value
+    # For each terminal, -1 if a repair never inserts it, -2 if it has no value, -3 if it has one, which a
+    # repair with a value cannot make up, else the production computing its value (#[missing]). Empty with
+    # #[glr]. Then the nonterminals a repair may insert, with the production computing their value
     repair_terms: tuple[int, ...]
     repair_nts: tuple[tuple[int, int], ...]
+    # #[repair]: whether to try repairs that keep the value
+    repair: bool
+    # Whether a rule has the error symbol
+    recovers: bool
+    # For each terminal, 1 if it opens a bracket, -1 if it closes one, else 0
+    brackets: tuple[int, ...]
 
 
 _PENDING: dict[int, int] = {}
@@ -1062,6 +1065,9 @@ def _load_tables(
     nt_names: tuple[str, ...],
     repair_terms: tuple[int, ...],
     repair_nts: tuple[tuple[int, int], ...],
+    repair: bool,
+    recovers: bool,
+    brackets: tuple[int, ...],
 ) -> _ParseTables:
     """The tables of a configuration."""
     act_row, act_default, goto_row, kernel, error, more = _arrays(data)
@@ -1091,6 +1097,9 @@ def _load_tables(
         nt_names,
         repair_terms,
         repair_nts,
+        repair,
+        recovers,
+        brackets,
     )
 
 
@@ -1104,8 +1113,19 @@ class _Frame(_t.NamedTuple):
 # Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
 _ERR_SHIFTS = 3
 
-# Recorded errors, newest first: None or (info, rest)
-_ErrList = _t.Optional[tuple[SyntaxErrorInfo, "_ErrList"]]
+# Recorded errors, newest first: None or (info, rest, how many)
+_ErrList = _t.Optional[tuple[SyntaxErrorInfo, "_ErrList", int]]
+
+
+def _add_err(e: _ErrList, info: SyntaxErrorInfo) -> _ErrList:
+    return info, e, 1 + (e[2] if e is not None else 0)
+
+
+class _Void:
+    """The value of what has none: a token that a repair made up, or a phrase whose action failed."""
+
+
+_VOID = _Void()
 
 
 def _errs_list(e: _ErrList) -> FrozenList[SyntaxErrorInfo]:
@@ -1117,7 +1137,7 @@ def _errs_list(e: _ErrList) -> FrozenList[SyntaxErrorInfo]:
     return FrozenList(out)
 
 
-class Element(_t.NamedTuple):
+class StackElement(_t.NamedTuple):
     """One stack entry: the LR state, the grammar symbol it was entered on, its value and location."""
 
     state: int
@@ -1126,7 +1146,7 @@ class Element(_t.NamedTuple):
     loc: Loc
 
 
-class Item(_t.NamedTuple):
+class LrItem(_t.NamedTuple):
     """An LR(0) item: production number and dot position."""
 
     production: int
@@ -1150,6 +1170,8 @@ class Env:
     _externs: object
     _err_shifts: int = 0
     _errors: _ErrList = None
+    # The brackets opened in the tokens that recovery dropped since the error symbol was shifted
+    _nest: int = 0
 
     @property
     def state(self) -> int:
@@ -1173,43 +1195,43 @@ class Env:
         not known after 1000 reductions."""
         return _feed(self._tables, self._top, kind) is not None
 
-    def top(self) -> Element | None:
+    def top(self) -> StackElement | None:
         """Top of the stack, or None if the stack holds only the start state."""
         f = self._top
         if f.below is None:
             return None
-        return Element(f.state, _symbol(self._tables, f.state), f.value, f.loc)
+        return StackElement(f.state, _symbol(self._tables, f.state), f.value, f.loc)
 
     def pop(self) -> "Env | None":
         """This state with the top stack entry removed, or None if the stack holds only the start state."""
         below = self._top.below
         if below is None:
             return None
-        return Env(self._tables, below, self._lookahead, self._externs, self._err_shifts, self._errors)
+        return Env(self._tables, below, self._lookahead, self._externs, self._err_shifts, self._errors, self._nest)
 
-    def stack(self) -> list[Element]:
+    def stack(self) -> list[StackElement]:
         """Stack entries from bottom to top (the start state is not included)."""
-        out: list[Element] = []
+        out: list[StackElement] = []
         f = self._top
         while f.below is not None:
-            out.append(Element(f.state, _symbol(self._tables, f.state), f.value, f.loc))
+            out.append(StackElement(f.state, _symbol(self._tables, f.state), f.value, f.loc))
             f = f.below
         out.reverse()
         return out
 
-    def items(self, state: int | None = None) -> list[Item]:
+    def items(self, state: int | None = None) -> list[LrItem]:
         """Kernel LR(0) items of a state (the current state by default)."""
         t = self._tables
         out = []
         for p, dot in _items(t, self._top.state if state is None else state):
             lhs, rhs = t.prod_syms[p]
-            out.append(Item(p, dot, lhs, rhs))
+            out.append(LrItem(p, dot, lhs, rhs))
         return out
 
-    def production(self, production: int) -> Item:
+    def production(self, production: int) -> LrItem:
         """A production as a completed item (the dot at the end), e.g. that of AboutToReduce."""
         lhs, rhs = self._tables.prod_syms[production]
-        return Item(production, len(rhs), lhs, rhs)
+        return LrItem(production, len(rhs), lhs, rhs)
 
 
 class Checkpoint:
@@ -1223,14 +1245,16 @@ class InputNeeded(Checkpoint):
     def offer(self, token: Token, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
         """Feed the next token. With ``watch`` (production numbers), the parser stops at
         AboutToReduce only for those productions and performs other reductions on its own."""
-        e = self.env
-        token = _known(e._tables, token)
-        errs = e._errors
-        if token.kind == 1:
-            # An error token from the lexer has already been diagnosed: record it as is
-            errs = (_token_error(e._tables, token), errs)
-        env = Env(e._tables, e._top, token, e._externs, e._err_shifts, errs)
+        env = _offered(self.env, _known(self.env._tables, token))
         return _decide(env) if watch is None else _decide_watching(env, watch)
+
+
+def _offered(e: Env, token: Token) -> Env:
+    errs = e._errors
+    if token.kind == 1:
+        # An error token from the lexer has already been diagnosed: record it as is
+        errs = _add_err(errs, _token_error(e._tables, token))
+    return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest)
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -1256,7 +1280,7 @@ class AboutToReduce(Checkpoint):
         except _ActionError as e:
             info = SyntaxErrorInfo(e.loc, e.message, FrozenList(), "")
             n = self.env._tables.prods[self.production][1]
-            return HandlingError(self.env, info, info, n, False)
+            return HandlingError(self.env, info, info, n, self.production, False)
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -1273,11 +1297,14 @@ class HandlingError(Checkpoint):
     _info: SyntaxErrorInfo
     # Number of stack entries to drop first (the right-hand side of a failed action)
     _pop: int
+    # The production whose action failed
+    _reduce: int | None
     # The lookahead is a lexer error token: consume it rather than keep it
     _consume: bool
 
     def resume(self) -> Checkpoint:
-        return _recover(self)
+        env = _close(self)
+        return _recover(self) if env is None else _decide(env)
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -1304,6 +1331,16 @@ def _token_error(t: _ParseTables, tok: Token) -> SyntaxErrorInfo:
     return SyntaxErrorInfo(tok.loc, "invalid token", FrozenList(), _py_repr(tok.text))
 
 
+def _ended(tokens: _abc.Iterable[Token]) -> _abc.Iterator[Token]:
+    """The tokens, and EOF after them if the caller left it out."""
+    last = None
+    for last in tokens:
+        yield last
+    if last is None or last.kind != 0:
+        end = START_POS if last is None else last.loc.end
+        yield Token(0, None, Loc(end, end), "")
+
+
 def _known(t: _ParseTables, tok: Token) -> Token:
     """The token, or an error token if its kind is none of the grammar's (a lexer of the user's own can make
     one). The tables have no actions for such a kind."""
@@ -1325,13 +1362,13 @@ def _decide(env: Env) -> Checkpoint:
     code = _row(t, env._top.state).get(la.kind)
     if code is None:
         if la.kind == 1:
-            return HandlingError(env, None, _token_error(t, la), 0, True)
+            return HandlingError(env, None, _token_error(t, la), 0, None, True)
         info = _syntax_error(env)
         if env._err_shifts == 0:
-            return HandlingError(env, info, info, 0, False)
+            return HandlingError(env, info, info, 0, None, False)
         # Suppressed: the error symbol keeps carrying the most recently reported error
         last = env._errors[0] if env._errors is not None else info
-        return HandlingError(env, None, last, 0, False)
+        return HandlingError(env, None, last, 0, None, False)
     if code >= 0:
         if la.kind == 1:
             value: object = _token_error(t, la)
@@ -1339,26 +1376,60 @@ def _decide(env: Env) -> Checkpoint:
         else:
             value = la.value
             n = max(env._err_shifts - 1, 0)
-        after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors)
+        after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors, env._nest)
         return Shifting(env, after)
     if code == -1:
         return Accepted(env._top.value, env.errors)
     return AboutToReduce(env, -code - 2)
 
 
+def _close(h: HandlingError) -> Env | None:
+    """Recovery drops tokens until one fits, but not past the end of the brackets around the error: if
+    the token closes them, what has the error goes, and the parser continues inside the brackets without
+    it. None if this is not so."""
+    e = h.env
+    t = e._tables
+    la = e._lookahead
+    if la is None or h._consume or h._pop > 0 or h.error is not None or e._err_shifts != _ERR_SHIFTS or e._nest > 0 or t.brackets[la.kind] != -1:
+        return None
+    budget = _TRIAL_STEPS
+    closed: list[int] = []
+    top = e._top.below
+    while top is not None and budget > 0:
+        st, _, budget = _repair_step(t, top, la.kind, budget - 1)
+        if st != 2:
+            return Env(t, top, la, e._externs, e._err_shifts, e._errors, e._nest)
+        b = t.shared.err_bracket[t.error[top.state]]
+        if b < 0:
+            closed.append(-b)
+        elif b > 0 and (not closed or closed.pop() != b):
+            return None
+        top = top.below
+    return None
+
+
 def _recover(h: HandlingError) -> Checkpoint:
+    r = _try_recover(h)
+    if isinstance(r, Checkpoint):
+        return r
+    errs = _errs_list(r)
+    return Rejected(ParseError(errs or [h._info]), errs)
+
+
+def _try_recover(h: HandlingError) -> "Checkpoint | _ErrList":
     """yacc-style recovery: pop to a state that can shift error, then shift it.
 
     The location of the shifted error symbol spans the popped entries and the lookahead.
     The lookahead is discarded when no token has been shifted since the last recovery.
     Before anything is popped, states that can only reduce are reduced (default reductions),
     so phrases completed just before the error are kept.
+    Returns the errors so far if there is no such state.
     """
     e = h.env
     t = e._tables
     errors = e._errors
     if h.error is not None:
-        errors = (h.error, errors)
+        errors = _add_err(errors, h.error)
     lo: Pos | None = None
     hi: Pos | None = None
 
@@ -1369,16 +1440,13 @@ def _recover(h: HandlingError) -> Checkpoint:
         if hi is None or loc.end.offset > hi.offset:
             hi = loc.end
 
-    def reject() -> Rejected:
-        errs = _errs_list(errors)
-        return Rejected(ParseError.of(errs[0] if errs else h._info), errs)
-
     top = e._top
     for _ in range(h._pop):
         cover(top.loc)
         assert top.below is not None
         top = top.below
     la = e._lookahead
+    nest = 0
     if la is not None:
         cover(la.loc)
         if h._consume:
@@ -1386,7 +1454,8 @@ def _recover(h: HandlingError) -> Checkpoint:
         elif e._err_shifts == _ERR_SHIFTS:
             # Recovery just happened and this token still does not fit: discard it
             if la.kind == 0:
-                return reject()
+                return errors
+            nest = max(e._nest + t.brackets[la.kind], 0)
             la = None
     popped = False
     while True:
@@ -1398,10 +1467,10 @@ def _recover(h: HandlingError) -> Checkpoint:
         if red is not None:
             # Default reduction: the state can only reduce, so finish that phrase instead of discarding it
             try:
-                top = _reduce(Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors), red)._top
+                top = _reduce(Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest), red)._top
                 continue
             except _ActionError as ex:
-                errors = (SyntaxErrorInfo(ex.loc, ex.message, FrozenList(), ""), errors)
+                errors = _add_err(errors, SyntaxErrorInfo(ex.loc, ex.message, FrozenList(), ""))
                 for _ in range(t.prods[red][1]):
                     cover(top.loc)
                     assert top.below is not None
@@ -1409,13 +1478,13 @@ def _recover(h: HandlingError) -> Checkpoint:
                 popped = True
                 continue
         if top.below is None:
-            return reject()
+            return errors
         cover(top.loc)
         top = top.below
         popped = True
     if lo is None or hi is None:
         lo = hi = top.loc.end
-    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors)
+    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors, nest)
     return Shifting(e, after)
 
 
@@ -1457,18 +1526,18 @@ def _decide_watching(env: Env, watch: "_abc.Container[int]") -> Checkpoint:
                 err = e
                 break
     if err is not None:
-        env = Env(t, top, la, env._externs, env._err_shifts, env._errors)
+        env = Env(t, top, la, env._externs, env._err_shifts, env._errors, env._nest)
         info = SyntaxErrorInfo(err.loc, err.message, FrozenList(), "")
-        return HandlingError(env, info, info, t.prods[p][1], False)
+        return HandlingError(env, info, info, t.prods[p][1], p, False)
     if top is not env._top:
-        env = Env(t, top, la, env._externs, env._err_shifts, env._errors)
+        env = Env(t, top, la, env._externs, env._err_shifts, env._errors, env._nest)
     return _decide(env)
 
 
 def _reduce(env: Env, prod: int) -> Env:
     # Built directly: dataclasses.replace costs several times as much on this hot path
     return Env(env._tables, _reduce_frame(env._tables, env._top, prod, env._externs), env._lookahead, env._externs,
-               env._err_shifts, env._errors)
+               env._err_shifts, env._errors, env._nest)
 
 
 def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Frame:
@@ -1486,11 +1555,29 @@ def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Fr
         assert f.below is not None
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
+    if any(v is _VOID for v in vals):
+        # The action does not run without the values
+        return _Frame(_goto_row(t, f.state)[lhs], _VOID, loc, f)
     try:
         value = fn(vals, locs, loc, externs)
     except ActionError as e:
         raise _ActionError(e.message, loc) from None
     return _Frame(_goto_row(t, f.state)[lhs], value, loc, f)
+
+
+def _reduce_void(h: HandlingError, prod: int) -> Env:
+    """The parser after a reduction whose action failed: it goes on without the value."""
+    e = h.env
+    lhs, n, _ = e._tables.prods[prod]
+    f = e._top
+    end = start = f.loc.end
+    for _ in range(n):
+        start = f.loc.start
+        assert f.below is not None
+        f = f.below
+    top = _Frame(_goto_row(e._tables, f.state)[lhs], _VOID, Loc(start, end), f)
+    errors = e._errors if h.error is None else _add_err(e._errors, h.error)
+    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, errors, e._nest)
 
 
 # The reductions one terminal may cause when it is only tried. With more, it counts as taken: an error
@@ -1665,11 +1752,17 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
         except (ActionError, _ActionError) as e:
             info = SyntaxErrorInfo(e.loc if isinstance(e, _ActionError) else loc, e.message, FrozenList(), "")
             env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
-            return False, HandlingError(env, info, info, n, False), None
+            s = states[-1] if not n else sts[-1]
+            return False, HandlingError(env, info, info, n, _reduction(tables, s, kind), False), None
         state = goto[states[-1]][lhs]
         push_s(state)
         push_v(value)
         push_l(loc)
+
+
+def _reduction(t: _ParseTables, state: int, kind: int) -> int:
+    """The production by which the state reduces before terminal kind."""
+    return t.act_default[state] if state >= t.reducing else -_row(t, state)[kind] - 2
 
 
 def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object) -> Env:
@@ -1681,73 +1774,146 @@ def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list
     return Env(t, f, la, externs)
 
 
-def _run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> object:
-    """Parse without recovery: raise ParseError on the first error."""
-    ok, r, tok = _fast(tables, state, iter(tokens), externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, iter(tokens), externs)
-    if ok:
-        return r
-    if tok is not None:
-        raise ParseError.of(_token_error(tables, tok))
-    cp = r
-    if isinstance(cp, HandlingError):
-        raise ParseError.of(cp.error if cp.error is not None else cp._info)
-    raise _Unreachable()
+# How many errors the parse functions look for if the caller does not say
+_MAX_ERRORS = 100
+
+_Tokens = _abc.Iterable[Token]
 
 
-def _run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], externs: object) -> ParseResult[object]:
-    """Parse with error recovery; never raises ParseError."""
+def _run(tables: _ParseTables, state: int, tokens: _Tokens, max_errors: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+    """Parse, and go on after errors, up to max_errors of them (0: the default): the value (_VOID: none) and
+    the errors."""
     it = iter(tokens)
     ok, r, tok = _fast(tables, state, it, externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs)
     if ok:
-        return ParseResult(r, FrozenList(), True)
-    assert isinstance(r, Checkpoint)
-    cp: Checkpoint = r
+        return r, ()
+    cp = _t.cast(Checkpoint, r)
     if tok is not None:
-        assert isinstance(cp, InputNeeded)
-        cp = cp.offer(tok)
+        cp = _decide(_offered(_t.cast(InputNeeded, cp).env, tok))
+    return _go_on(tables, cp, it, max_errors or _MAX_ERRORS)
+
+
+def _full(cp: Checkpoint, limit: int) -> "FrozenList[SyntaxErrorInfo] | None":
+    """The errors, if there are as many as the caller wants."""
+    last = None
+    if isinstance(cp, (InputNeeded, AboutToReduce)):
+        env = cp.env
+    elif isinstance(cp, Shifting):
+        env = cp.after
+    elif isinstance(cp, HandlingError):
+        env, last = cp.env, cp.error
+    else:
+        return None
+    errors = env._errors if last is None else _add_err(env._errors, last)
+    return None if errors is None or errors[2] < limit else _errs_list(errors)[:limit]
+
+
+def _go_on(t: _ParseTables, cp: Checkpoint, it: _abc.Iterator[Token], limit: int) -> tuple[object, FrozenList[SyntaxErrorInfo]]:
+    """The rest of a parse, from the first error on.
+
+    With #[repair], a repair is tried first, then the error symbol. Without it the error symbol is
+    tried first. If neither helps, the parser still goes on to find more errors, but there is no value
+    then: it leaves out a token of a lexical error, does without the value of an action that failed, and
+    makes up tokens where one is missing. Actions run only where all their values are there."""
+    # The last token read
+    last = cp.env._lookahead if isinstance(cp, (HandlingError, AboutToReduce)) else None
+
+    def read() -> Token:
+        nonlocal last
+        tok = next(it, None)
+        if tok is None:
+            if last is None:
+                raise _Unreachable()
+            # EOF again. (It may have been made an ERROR token.)
+            tok = Token(0, None, Loc(last.loc.end, last.loc.end), "")
+        last = _known(t, tok)
+        return last
+
     # Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
     pending: list[Token | _Insert] = []
     buf: list[Token] = []
     # The token after a repair is not repaired again: an action may fail there, and the parser would
     # find the same repair for ever. So this counts the tokens offered since the last repair.
     since = 2
+    # The token being shifted is made up
+    void = False
+    # There is no value at the end
+    lost = False
     while True:
+        errors = _full(cp, limit)
+        if errors is not None:
+            return _VOID, errors
         if isinstance(cp, InputNeeded):
-            if not pending:
-                since += 1
-            nxt = pending.pop(0) if pending else buf.pop(0) if buf else next(it)
-            if isinstance(nxt, _Insert):
-                e = cp.env
-                fr = _Frame(_goto_row(tables, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top)
-                cp = _decide(_dc.replace(e, _top=fr))
+            e = cp.env
+            if pending:
+                nxt = pending.pop(0)
+                if isinstance(nxt, _Insert):
+                    fr = _Frame(_goto_row(t, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top)
+                    cp = _decide(_dc.replace(e, _top=fr))
+                else:
+                    void = lost
+                    cp = _decide(_offered(e, nxt))
             else:
-                cp = cp.offer(nxt)
-        elif isinstance(cp, HandlingError) and tables.repair_terms and not cp._consume and since >= 2 and not pending and _unfit(cp.env):
-            rep = _try_repair(cp, pending, buf, it)
-            if rep is not None:
-                since = 0
-            cp = rep if rep is not None else cp.resume()
-        elif isinstance(cp, (Shifting, AboutToReduce, HandlingError)):
+                since += 1
+                cp = _decide(_offered(e, buf.pop(0) if buf else read()))
+        elif isinstance(cp, Shifting) and void:
+            void = False
+            e = cp.after
+            cp = _decide(_dc.replace(e, _top=e._top._replace(value=_VOID)))
+        elif isinstance(cp, (Shifting, AboutToReduce)):
             cp = cp.resume()
+        elif isinstance(cp, HandlingError):
+            may = not cp._consume and since >= 2 and not pending and _unfit(cp.env)
+            env = _try_repair(cp, True, pending, buf, read) if may and t.repair else None
+            if env is not None:
+                since = 0
+                cp = InputNeeded(env)
+                continue
+            env = _close(cp)
+            if env is not None:
+                cp = _decide(env)
+                continue
+            if t.recovers:
+                r = _try_recover(cp)
+                if isinstance(r, Checkpoint):
+                    cp = r
+                    continue
+            lost = True
+            if cp._consume:
+                # The parser without the lookahead. What follows from that is not reported for some tokens
+                cp = InputNeeded(_dc.replace(cp.env, _lookahead=None, _err_shifts=_ERR_SHIFTS))
+                continue
+            if cp._reduce is not None:
+                cp = _decide(_reduce_void(cp, cp._reduce))
+                continue
+            env = _try_repair(cp, False, pending, buf, read) if may else None
+            if env is not None:
+                since = 0
+                cp = InputNeeded(env)
+            else:
+                cp = _recover(cp)
         elif isinstance(cp, Accepted):
-            return ParseResult(cp.value, cp.errors, True)
+            return _VOID if lost else cp.value, cp.errors[:limit]
         elif isinstance(cp, Rejected):
-            return ParseResult(None, cp.errors, False)
+            return _VOID, cp.errors[:limit]
         else:
             raise _Unreachable()
 
 
-# ---------------- Repairs (#[repair]) ----------------
+# ---------------- Repairs ----------------
 #
-# At a syntax error, before yacc-style recovery, look for the cheapest edit at the error point: delete
-# some of the next tokens, then insert symbols, so that the next _REPAIR_CHECK tokens are shifted (or the
-# input is accepted). Costs 1 to _REPAIR_COST are tried in turn, and for each the number of deletions
-# from 0 up; insertions are enumerated depth-first in symbol order (nonterminals with #[missing] first, as
-# they stand for whole phrases, then terminals, each by number). Each simulated step costs one unit of _REPAIR_BUDGET, so every language stops at the
-# same point and finds the same repair.
+# At a syntax error, look for the cheapest edit at the error point: delete some of the next tokens, then
+# insert symbols. Costs 1 to _REPAIR_COST are tried in turn, and for each the number of deletions from 0 up;
+# insertions are enumerated depth-first in symbol order (nonterminals with #[missing] first, as they stand
+# for whole phrases, then terminals, each by number). A repair fits if the parser takes the next
+# _REPAIR_CHECK tokens after it (or accepts). Of those of the smallest cost, the one with which it gets
+# furthest in the next _REPAIR_TOKENS tokens is taken, or else the first. A repair whose value is kept
+# (#[repair]) inserts only what has no value or a #[missing] one. The search stops after _REPAIR_BUDGET
+# shifts and reductions, which are only simulated, so every language finds the same repair.
 
 _REPAIR_COST = 3
 _REPAIR_CHECK = 3
+_REPAIR_TOKENS = 12
 _REPAIR_BUDGET = 4000
 
 
@@ -1759,74 +1925,82 @@ class _Insert(_t.NamedTuple):
     loc: Loc
 
 
-def _repair_step(t: _ParseTables, top: _Frame, kind: int) -> "tuple[int, _Frame]":
-    """Feed a terminal on states only: (0, frame) after a shift, (1, frame) on accept, (2, frame) on an error."""
+def _repair_step(t: _ParseTables, top: _Frame, kind: int, budget: int) -> "tuple[int, _Frame, int]":
+    """Feed a terminal on states only: 0 after a shift, 1 on accept, 2 on an error or without a budget; the
+    frame, and the budget that is left."""
     while True:
+        budget -= 1
         code = _row(t, top.state).get(kind)
-        if code is None:
-            return 2, top
+        if code is None or budget < 0:
+            return 2, top, budget
         if code == -1:
-            return 1, top
+            return 1, top, budget
         if code >= 0:
-            return 0, _Frame(code, None, top.loc, top)
+            return 0, _Frame(code, None, NO_LOC, top), budget
         lhs, n, _ = t.prods[-code - 2]
         f: _Frame | None = top
         for _ in range(n):
             assert f is not None
             f = f.below
         assert f is not None
-        top = _Frame(_goto_row(t, f.state)[lhs], None, f.loc, f)
+        top = _Frame(_goto_row(t, f.state)[lhs], None, NO_LOC, f)
 
 
-def _repair_search(t: _ParseTables, top: _Frame, toks: list[Token]) -> "tuple[int, list[int]] | None":
+def _repair_search(t: _ParseTables, keep: bool, top: _Frame, toks: list[Token]) -> "tuple[int, list[int]] | None":
     """The repair at the error: (number of tokens deleted, symbols inserted: a terminal k as k, a
     nonterminal n as -n - 1), or None. toks are the erroneous token and the ones after it."""
-    cands = [-n - 1 for n, _ in t.repair_nts] + [k for k in range(2, len(t.repair_terms)) if t.repair_terms[k] != -1]
+    terms = t.repair_terms
+    cands = [-n - 1 for n, _ in t.repair_nts] if keep else []
+    cands += [k for k in range(2, len(terms)) if terms[k] != -1 and not (keep and terms[k] == -3)]
     budget = _REPAIR_BUDGET
+    end = len(toks)
+    # The best repair so far, and the token that it gets to
+    reach = -1
+    best: tuple[int, list[int]] | None = None
 
-    def check(fr: _Frame, d: int) -> bool:
-        nonlocal budget
-        for tok in toks[d : d + _REPAIR_CHECK]:
-            budget -= 1
-            st, fr = _repair_step(t, fr, tok.kind)
+    def check(fr: _Frame, d: int, seq: list[int]) -> bool:
+        """Look at a repair. True if none can be better."""
+        nonlocal budget, reach, best
+        i = d
+        while i < end:
+            st, fr, budget = _repair_step(t, fr, toks[i].kind, budget)
             if st == 2:
-                return False
-            if st == 1:
-                return True
-        return True
+                break
+            i = i + 1 if st == 0 else end
+        if i >= min(end, d + _REPAIR_CHECK) and i > reach:
+            reach, best = i, (d, seq)
+        return i == end
 
-    def dfs(fr: _Frame, n: int, seq: list[int], d: int) -> "list[int] | None":
+    def dfs(fr: _Frame, n: int, seq: list[int], d: int) -> bool:
         nonlocal budget
         if n == 0:
-            return seq if check(fr, d) else None
+            return check(fr, d, seq)
         for c in cands:
             if budget <= 0:
-                return None
-            budget -= 1
+                return True
             if c >= 0:
-                st, nf = _repair_step(t, fr, c)
+                st, nf, budget = _repair_step(t, fr, c, budget)
                 if st != 0:
                     continue
             else:
+                budget -= 1
                 to = _goto_row(t, fr.state).get(-c - 1)
                 if to is None:
                     continue
-                nf = _Frame(to, None, fr.loc, fr)
-            r = dfs(nf, n - 1, seq + [c], d)
-            if r is not None:
-                return r
-        return None
+                nf = _Frame(to, None, NO_LOC, fr)
+            if dfs(nf, n - 1, seq + [c], d):
+                return True
+        return False
 
     for cost in range(1, _REPAIR_COST + 1):
         for d in range(cost + 1):
-            if d > 0 and (d >= len(toks) or toks[d - 1].kind == 0):
+            if d > 0 and (d >= end or toks[d - 1].kind == 0):
                 break
-            r = dfs(top, cost - d, [], d)
-            if r is not None:
-                return d, r
-            if budget <= 0:
-                return None
-    return None
+            if dfs(top, cost - d, [], d):
+                return best
+        if best is not None:
+            break
+    return best
 
 
 def _unfit(env: Env) -> bool:
@@ -1836,24 +2010,24 @@ def _unfit(env: Env) -> bool:
     return la is not None and s < env._tables.reducing and la.kind not in _row(env._tables, s)
 
 
-def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[Token], it: _abc.Iterator[Token]) -> Checkpoint | None:
+def _try_repair(h: HandlingError, keep: bool, pending: "list[Token | _Insert]", buf: list[Token], read: _abc.Callable[[], Token]) -> Env | None:
     """Repair the error of h if possible: record it, drop the deleted tokens (the lookahead and the
     first ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending.
-    None if there is no repair (then yacc-style recovery takes over).
+    None if there is no repair. keep: the value is kept.
     The tokens looked at end at the end of input or before a lexer error token."""
     e = h.env
     t = e._tables
     la = e._lookahead
     assert la is not None
     toks = [la]
-    while len(toks) < _REPAIR_COST + _REPAIR_CHECK and toks[-1].kind != 0:
+    while len(toks) < _REPAIR_TOKENS and toks[-1].kind != 0:
         k = len(toks) - 1
         if k == len(buf):
-            buf.append(_known(t, next(it)))
+            buf.append(read())
         if buf[k].kind == 1:
             break
         toks.append(buf[k])
-    found = _repair_search(t, e._top, toks)
+    found = _repair_search(t, keep, e._top, toks)
     if found is None:
         return None
     d, seq = found
@@ -1864,12 +2038,12 @@ def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[To
         for c in seq:
             if c >= 0:
                 code = t.repair_terms[c]
-                v = None if code == -2 else t.prods[code][2]([], [], loc, e._externs)
+                v = None if code < 0 or not keep else t.prods[code][2]([], [], loc, e._externs)
                 inserted.append(Token(c, v, loc, ""))
             else:
                 p = next(p for n, p in t.repair_nts if n == -c - 1)
                 inserted.append(_Insert(-c - 1, t.prods[p][2]([], [], loc, e._externs), loc))
-    except ActionError:
+    except (ActionError, _ActionError):
         return None
     names = [t.term_names[c] if c >= 0 else t.nt_names[-c - 1] for c in seq]
     deleted = [t.term_names[tok.kind] if tok.kind != 0 else "end of input" for tok in toks[:d]]
@@ -1881,14 +2055,15 @@ def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[To
         how = "replacing " + " ".join(deleted) + " with " + " ".join(names)
     errors = e._errors
     if h.error is not None:
-        errors = (_dc.replace(h.error, message=f"{h.error.message} (repaired by {how})"), errors)
+        info = _dc.replace(h.error, message=f"{h.error.message} (repaired by {how})") if keep else h.error
+        errors = _add_err(errors, info)
     # The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
     if d > 0:
         del buf[: d - 1]
     else:
         buf.insert(0, la)
     pending.extend(inserted)
-    return InputNeeded(_dc.replace(e, _lookahead=None, _errors=errors))
+    return _dc.replace(e, _lookahead=None, _errors=errors)
 
 
 # ---------------- GLR ----------------
@@ -2051,7 +2226,7 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit:
         kind = tok.kind
         if kind == 1:
             raise _GlrFail(_token_error(t, tok))
-        work.max = (at + 1 + _GLR_TOKENS) * limit if limit > 0 else 1 << 62
+        work.max = (at + 1 + _GLR_TOKENS) * limit
         # Reductions, until no node at this position can reduce any more
         live = list(frontier)
         queue: list[tuple[_GNode, int, _GEdge | None, int]] = []
@@ -2259,21 +2434,13 @@ def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
     return root.value
 
 
-def _glr_run(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, externs: object) -> object:
-    """Parse with the GLR parser: raise ParseError on a syntax error or an unresolved ambiguity.
-    limit: reductions per token (0: no limit)."""
+def _glr_run(tables: _ParseTables, state: int, tokens: _Tokens, limit: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+    """Parse with the GLR parser, which stops at the first syntax error or unresolved ambiguity: the value
+    (_VOID: none) and the errors. limit: reductions per token (0: the default)."""
     try:
-        return _glr_parse(tables, state, tokens, limit, externs)
+        return _glr_parse(tables, state, tokens, limit or _GLR_LIMIT, externs), ()
     except _GlrFail as f:
-        raise ParseError.of(f.info) from None
-
-
-def _glr_run_recover(tables: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, externs: object) -> ParseResult[object]:
-    """The GLR parser does not recover from errors: the result holds the first error."""
-    try:
-        return ParseResult(_glr_parse(tables, state, tokens, limit, externs), FrozenList(), True)
-    except _GlrFail as f:
-        return ParseResult(None, FrozenList([f.info]), False)
+        return _VOID, (f.info,)
 
 
 # ---------------- Actions for EBNF expansions ----------------

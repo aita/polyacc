@@ -61,6 +61,7 @@ tokens 2:1:1-1:2 3:1:3-1:4 10:1:5-1:8 11:1:9-1:14 11:1:15-1:20 0:1:20-1:20
 # 12
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:16-1:20 :message "expected NUM before \"undo\"" :expected ["NUM"] :found "\"undo\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 2:1:3-1:4 8:1:5-1:9 4:1:10-1:13 2:1:14-1:15 8:1:16-1:20 10:1:21-1:24 9:1:25-1:30 0:1:30-1:30
 # 13
@@ -76,6 +77,7 @@ tokens 12:1:1-1:5 8:1:6-1:10 0:1:10-1:10
 # 15
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected a color after `paint`, found NUM" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "NUM"}
+error {SyntaxError :loc @1:24-1:28 :message "expected NUM before \"undo\"" :expected ["NUM"] :found "\"undo\""}
 strict error 1:7: expected a color after `paint`, found NUM
 tokens 9:1:1-1:6 3:1:7-1:8 8:1:9-1:13 9:1:14-1:19 10:1:20-1:23 8:1:24-1:28 2:1:29-1:30 5:1:31-1:34 12:1:35-1:39 10:1:40-1:43 10:1:44-1:47 0:1:47-1:47
 # 16
@@ -91,6 +93,7 @@ tokens 0:1:1-1:1
 # 18
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:13-1:16 :message "expected NUM before \"del\"" :expected ["NUM"] :found "\"del\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 9:1:3-1:8 10:1:9-1:12 5:1:13-1:16 0:1:16-1:16
 # 19
@@ -101,6 +104,7 @@ tokens 7:1:1-1:5 9:1:6-1:11 2:1:12-1:13 5:1:14-1:17 6:1:18-1:21 6:1:22-1:25 9:1:
 # 20
 rejected
 error {SyntaxError :loc @1:15-1:20 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
+error {SyntaxError :loc @1:37-1:38 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
 strict error 1:15: expected WORD before "paint"
 tokens 8:1:1-1:5 8:1:6-1:10 6:1:11-1:14 9:1:15-1:20 4:1:21-1:24 9:1:25-1:30 10:1:31-1:34 3:1:35-1:36 2:1:37-1:38 2:1:39-1:40 2:1:41-1:42 7:1:43-1:47 10:1:48-1:51 4:1:52-1:55 3:1:56-1:57 0:1:57-1:57
 # 21
@@ -141,6 +145,7 @@ tokens 8:1:1-1:5 10:1:6-1:9 10:1:10-1:13 2:1:14-1:15 2:1:16-1:17 7:1:18-1:22 4:1
 # 28
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["WORD"] :found "NUM"}
 strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 3:1:5-1:6 4:1:7-1:10 3:1:11-1:12 12:1:13-1:17 10:1:18-1:21 11:1:22-1:27 11:1:28-1:33 7:1:34-1:38 12:1:39-1:43 12:1:44-1:48 10:1:49-1:52 4:1:53-1:56 2:1:57-1:58 6:1:59-1:62 0:1:62-1:62
 # 29
@@ -191,16 +196,19 @@ tokens 3:1:1-1:2 6:1:3-1:6 8:1:7-1:11 2:1:12-1:13 9:1:14-1:19 0:1:19-1:19
 # 38
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:12-1:16 :message "expected WORD before \"peek\"" :expected ["WORD"] :found "\"peek\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 7:1:7-1:11 7:1:12-1:16 6:1:17-1:20 7:1:21-1:25 5:1:26-1:29 12:1:30-1:34 7:1:35-1:39 5:1:40-1:43 7:1:44-1:48 2:1:49-1:50 0:1:50-1:50
 # 39
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
+error {SyntaxError :loc @1:11-1:16 :message "expected WORD after `get`, found \"green\"" :expected ["WORD"] :found "\"green\""}
 strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 3:1:5-1:6 6:1:7-1:10 11:1:11-1:16 10:1:17-1:20 6:1:21-1:24 10:1:25-1:28 12:1:29-1:33 5:1:34-1:37 0:1:37-1:37
 # 40
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
+error {SyntaxError :loc @1:28-1:32 :message "expected a color after `paint`, found \"peek\"" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "\"peek\""}
 strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 3:1:5-1:6 2:1:7-1:8 9:1:9-1:14 12:1:15-1:19 3:1:20-1:21 9:1:22-1:27 7:1:28-1:32 6:1:33-1:36 6:1:37-1:40 5:1:41-1:44 4:1:45-1:48 12:1:49-1:53 0:1:53-1:53
 # 41
@@ -326,6 +334,7 @@ tokens 10:1:1-1:4 3:1:5-1:6 3:1:7-1:8 7:1:9-1:13 10:1:14-1:17 2:1:18-1:19 4:1:20
 # 65
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 6:1:5-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 66
@@ -341,6 +350,7 @@ tokens 10:1:1-1:4 8:1:5-1:9 0:1:9-1:9
 # 68
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
+error {SyntaxError :loc @1:21-1:26 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
 strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 12:1:5-1:9 12:1:10-1:14 3:1:15-1:16 6:1:17-1:20 9:1:21-1:26 2:1:27-1:28 3:1:29-1:30 11:1:31-1:36 10:1:37-1:40 0:1:40-1:40
 # 69
@@ -356,16 +366,19 @@ tokens 8:1:1-1:5 7:1:6-1:10 3:1:11-1:12 11:1:13-1:18 5:1:19-1:22 8:1:23-1:27 2:1
 # 71
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected WORD after `set`, found \"undo\"" :expected ["WORD"] :found "\"undo\""}
+error {SyntaxError :loc @1:20-1:20 :message "expected a color after `paint`, found end of input" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "end of input"}
 strict error 1:5: expected WORD after `set`, found "undo"
 tokens 4:1:1-1:4 8:1:5-1:9 8:1:10-1:14 9:1:15-1:20 0:1:20-1:20
 # 72
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 5:1:3-1:6 2:1:7-1:8 2:1:9-1:10 11:1:11-1:16 0:1:16-1:16
 # 73
 rejected
 error {SyntaxError :loc @1:7-1:11 :message "expected a color after `paint`, found \"undo\"" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "\"undo\""}
+error {SyntaxError :loc @1:22-1:27 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
 strict error 1:7: expected a color after `paint`, found "undo"
 tokens 9:1:1-1:6 8:1:7-1:11 6:1:12-1:15 2:1:16-1:17 6:1:18-1:21 9:1:22-1:27 0:1:27-1:27
 # 74
@@ -421,6 +434,7 @@ tokens 11:1:1-1:6 10:1:7-1:10 11:1:11-1:16 0:1:16-1:16
 # 84
 rejected
 error {SyntaxError :loc @1:5-1:10 :message "expected WORD after `get`, found \"green\"" :expected ["WORD"] :found "\"green\""}
+error {SyntaxError :loc @1:18-1:22 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
 strict error 1:5: expected WORD after `get`, found "green"
 tokens 6:1:1-1:4 11:1:5-1:10 3:1:11-1:12 8:1:13-1:17 12:1:18-1:22 2:1:23-1:24 5:1:25-1:28 9:1:29-1:34 5:1:35-1:38 2:1:39-1:40 5:1:41-1:44 5:1:45-1:48 0:1:48-1:48
 # 85
@@ -446,6 +460,7 @@ tokens 11:1:1-1:6 4:1:7-1:10 10:1:11-1:14 7:1:15-1:19 2:1:20-1:21 10:1:22-1:25 1
 # 89
 rejected
 error {SyntaxError :loc @1:14-1:19 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
+error {SyntaxError :loc @1:41-1:45 :message "expected WORD after `peek`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
 strict error 1:14: expected WORD before "paint"
 tokens 4:1:1-1:4 2:1:5-1:6 3:1:7-1:8 7:1:9-1:13 9:1:14-1:19 10:1:20-1:23 2:1:24-1:25 8:1:26-1:30 8:1:31-1:35 7:1:36-1:40 12:1:41-1:45 7:1:46-1:50 4:1:51-1:54 6:1:55-1:58 0:1:58-1:58
 # 90
@@ -501,6 +516,7 @@ tokens 9:1:1-1:6 7:1:7-1:11 5:1:12-1:15 9:1:16-1:21 10:1:22-1:25 2:1:26-1:27 9:1
 # 100
 rejected
 error {SyntaxError :loc @1:6-1:9 :message "expected WORD before \"del\"" :expected ["WORD"] :found "\"del\""}
+error {SyntaxError :loc @1:28-1:33 :message "expected WORD after `set`, found \"paint\"" :expected ["WORD"] :found "\"paint\""}
 strict error 1:6: expected WORD before "del"
 tokens 7:1:1-1:5 5:1:6-1:9 9:1:10-1:15 2:1:16-1:17 5:1:18-1:21 2:1:22-1:23 4:1:24-1:27 9:1:28-1:33 4:1:34-1:37 0:1:37-1:37
 # 101
@@ -511,6 +527,7 @@ tokens 3:1:1-1:2 10:1:3-1:6 8:1:7-1:11 6:1:12-1:15 3:1:16-1:17 0:1:17-1:17
 # 102
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected WORD before \"undo\"" :expected ["WORD"] :found "\"undo\""}
+error {SyntaxError :loc @1:27-1:30 :message "expected WORD before \"del\"" :expected ["WORD"] :found "\"del\""}
 strict error 1:5: expected WORD before "undo"
 tokens 5:1:1-1:4 8:1:5-1:9 12:1:10-1:14 7:1:15-1:19 2:1:20-1:21 7:1:22-1:26 5:1:27-1:30 9:1:31-1:36 4:1:37-1:40 7:1:41-1:45 5:1:46-1:49 9:1:50-1:55 7:1:56-1:60 6:1:61-1:64 2:1:65-1:66 0:1:66-1:66
 # 103
@@ -546,11 +563,14 @@ tokens 9:1:1-1:6 12:1:7-1:11 9:1:12-1:17 3:1:18-1:19 10:1:20-1:23 3:1:24-1:25 2:
 # 109
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:10-1:14 :message "expected WORD after `peek`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
+error {SyntaxError :loc @1:27-1:30 :message "expected WORD before \"set\"" :expected ["WORD"] :found "\"set\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:9 12:1:10-1:14 2:1:15-1:16 8:1:17-1:21 7:1:22-1:26 4:1:27-1:30 2:1:31-1:32 4:1:33-1:36 3:1:37-1:38 2:1:39-1:40 0:1:40-1:40
 # 110
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected a color after `paint`, found WORD" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "WORD"}
+error {SyntaxError :loc @1:26-1:30 :message "expected WORD after `get`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
 strict error 1:7: expected a color after `paint`, found WORD
 tokens 9:1:1-1:6 2:1:7-1:8 7:1:9-1:13 11:1:14-1:19 3:1:20-1:21 6:1:22-1:25 12:1:26-1:30 2:1:31-1:32 0:1:32-1:32
 # 111
@@ -566,6 +586,7 @@ tokens 11:1:1-1:6 4:1:7-1:10 12:1:11-1:15 10:1:16-1:19 5:1:20-1:23 6:1:24-1:27 9
 # 113
 rejected
 error {SyntaxError :loc @1:15-1:19 :message "expected WORD after `del`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
+error {SyntaxError :loc @1:26-1:31 :message "expected WORD after `get`, found \"green\"" :expected ["WORD"] :found "\"green\""}
 strict error 1:15: expected WORD after `del`, found "blue"
 tokens 8:1:1-1:5 8:1:6-1:10 5:1:11-1:14 12:1:15-1:19 3:1:20-1:21 6:1:22-1:25 11:1:26-1:31 2:1:32-1:33 3:1:34-1:35 3:1:36-1:37 10:1:38-1:41 5:1:42-1:45 3:1:46-1:47 3:1:48-1:49 9:1:50-1:55 0:1:55-1:55
 # 114
@@ -576,6 +597,7 @@ tokens 5:1:1-1:4 2:1:5-1:6 11:1:7-1:12 6:1:13-1:16 0:1:16-1:16
 # 115
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:24-1:28 :message "expected WORD after `get`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 5:1:3-1:6 11:1:7-1:12 7:1:13-1:17 2:1:18-1:19 6:1:20-1:23 12:1:24-1:28 0:1:28-1:28
 # 116
@@ -611,6 +633,7 @@ tokens 2:1:1-1:2 12:1:3-1:7 3:1:8-1:9 3:1:10-1:11 7:1:12-1:16 8:1:17-1:21 11:1:2
 # 122
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
+error {SyntaxError :loc @1:25-1:28 :message "expected NUM before \"del\"" :expected ["NUM"] :found "\"del\""}
 strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 8:1:5-1:9 2:1:10-1:11 3:1:12-1:13 9:1:14-1:19 12:1:20-1:24 5:1:25-1:28 11:1:29-1:34 0:1:34-1:34
 # 123
@@ -811,6 +834,7 @@ tokens 10:1:1-1:4 5:1:5-1:8 9:1:9-1:14 12:1:15-1:19 7:1:20-1:24 12:1:25-1:29 5:1
 # 162
 rejected
 error {SyntaxError :loc @1:7-1:12 :message "expected \"paint\" before \"green\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"green\""}
+error {SyntaxError :loc @1:29-1:32 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
 strict error 1:7: expected "paint" before "green"
 tokens 5:1:1-1:4 2:1:5-1:6 11:1:7-1:12 12:1:13-1:17 5:1:18-1:21 2:1:22-1:23 8:1:24-1:28 10:1:29-1:32 10:1:33-1:36 0:1:36-1:36
 # 163
@@ -881,6 +905,7 @@ tokens 10:1:1-1:4 2:1:5-1:6 8:1:7-1:11 3:1:12-1:13 2:1:14-1:15 2:1:16-1:17 10:1:
 # 176
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:14-1:18 :message "expected NUM before \"undo\"" :expected ["NUM"] :found "\"undo\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 9:1:3-1:8 12:1:9-1:13 8:1:14-1:18 7:1:19-1:23 11:1:24-1:29 2:1:30-1:31 11:1:32-1:37 0:1:37-1:37
 # 177
@@ -926,6 +951,7 @@ tokens 0:1:1-1:1
 # 185
 rejected
 error {SyntaxError :loc @1:1-1:5 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
+error {SyntaxError :loc @1:24-1:27 :message "expected NUM before \"set\"" :expected ["NUM"] :found "\"set\""}
 strict error 1:1: expected "paint" before "blue"
 tokens 12:1:1-1:5 11:1:6-1:11 6:1:12-1:15 2:1:16-1:17 4:1:18-1:21 2:1:22-1:23 4:1:24-1:27 3:1:28-1:29 9:1:30-1:35 3:1:36-1:37 2:1:38-1:39 2:1:40-1:41 7:1:42-1:46 0:1:46-1:46
 # 186
@@ -981,6 +1007,7 @@ tokens 0:1:1-1:1
 # 196
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:10-1:14 :message "expected WORD before \"peek\"" :expected ["WORD"] :found "\"peek\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:9 7:1:10-1:14 0:1:14-1:14
 # 197
@@ -1001,6 +1028,7 @@ tokens 10:1:1-1:4 2:1:5-1:6 8:1:7-1:11 6:1:12-1:15 2:1:16-1:17 0:1:17-1:17
 # 200
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
+error {SyntaxError :loc @1:20-1:21 :message "expected WORD before NUM" :expected ["WORD"] :found "NUM"}
 strict error 1:1: expected "paint" before "red"
 tokens 10:1:1-1:4 12:1:5-1:9 10:1:10-1:13 3:1:14-1:15 4:1:16-1:19 3:1:20-1:21 10:1:22-1:25 2:1:26-1:27 7:1:28-1:32 7:1:33-1:37 3:1:38-1:39 8:1:40-1:44 9:1:45-1:50 7:1:51-1:55 0:1:55-1:55
 # 201
@@ -1036,6 +1064,7 @@ tokens 12:1:1-1:5 9:1:6-1:11 5:1:12-1:15 3:1:16-1:17 6:1:18-1:21 5:1:22-1:25 0:1
 # 207
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD after `del`, found NUM" :expected ["WORD"] :found "NUM"}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 5:1:7-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:20 8:1:21-1:25 2:1:26-1:27 3:1:28-1:29 0:1:29-1:29
 # 208
@@ -1046,6 +1075,7 @@ tokens 0:1:1-1:1
 # 209
 rejected
 error {SyntaxError :loc @1:6-1:9 :message "expected WORD before \"get\"" :expected ["WORD"] :found "\"get\""}
+error {SyntaxError :loc @1:16-1:19 :message "expected WORD before \"set\"" :expected ["WORD"] :found "\"set\""}
 strict error 1:6: expected WORD before "get"
 tokens 7:1:1-1:5 6:1:6-1:9 2:1:10-1:11 5:1:12-1:15 4:1:16-1:19 2:1:20-1:21 5:1:22-1:25 3:1:26-1:27 11:1:28-1:33 9:1:34-1:39 2:1:40-1:41 10:1:42-1:45 0:1:45-1:45
 # 210
@@ -1076,6 +1106,7 @@ tokens 11:1:1-1:6 2:1:7-1:8 11:1:9-1:14 12:1:15-1:19 7:1:20-1:24 3:1:25-1:26 7:1
 # 215
 rejected
 error {SyntaxError :loc @1:1-1:6 :message "expected \"paint\" before \"green\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"green\""}
+error {SyntaxError :loc @1:16-1:17 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
 strict error 1:1: expected "paint" before "green"
 tokens 11:1:1-1:6 2:1:7-1:8 7:1:9-1:13 2:1:14-1:15 2:1:16-1:17 9:1:18-1:23 8:1:24-1:28 5:1:29-1:32 0:1:32-1:32
 # 216
@@ -1146,6 +1177,7 @@ tokens 5:1:1-1:4 4:1:5-1:8 10:1:9-1:12 4:1:13-1:16 2:1:17-1:18 10:1:19-1:22 9:1:
 # 229
 rejected
 error {SyntaxError :loc @1:1-1:5 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
+error {SyntaxError :loc @1:11-1:11 :message "expected WORD at end of input" :expected ["WORD"] :found "end of input"}
 strict error 1:1: expected "paint" before "blue"
 tokens 12:1:1-1:5 3:1:6-1:7 6:1:8-1:11 0:1:11-1:11
 # 230
@@ -1196,6 +1228,8 @@ tokens 4:1:1-1:4 0:1:4-1:4
 # 239
 rejected
 error {SyntaxError :loc @1:1-1:6 :message "expected \"paint\" before \"green\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"green\""}
+error {SyntaxError :loc @1:25-1:26 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:36-1:37 :message "expected WORD after `del`, found NUM" :expected ["WORD"] :found "NUM"}
 strict error 1:1: expected "paint" before "green"
 tokens 11:1:1-1:6 4:1:7-1:10 9:1:11-1:16 4:1:17-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 8:1:27-1:31 5:1:32-1:35 3:1:36-1:37 5:1:38-1:41 9:1:42-1:47 11:1:48-1:53 8:1:54-1:58 0:1:58-1:58
 # 240
@@ -1221,16 +1255,19 @@ tokens 2:1:1-1:2 9:1:3-1:8 2:1:9-1:10 5:1:11-1:14 5:1:15-1:18 3:1:19-1:20 3:1:21
 # 244
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected WORD after `set`, found \"undo\"" :expected ["WORD"] :found "\"undo\""}
+error {SyntaxError :loc @1:19-1:19 :message "expected WORD at end of input" :expected ["WORD"] :found "end of input"}
 strict error 1:5: expected WORD after `set`, found "undo"
 tokens 4:1:1-1:4 8:1:5-1:9 6:1:10-1:13 2:1:14-1:15 6:1:16-1:19 0:1:19-1:19
 # 245
 rejected
 error {SyntaxError :loc @1:5-1:10 :message "expected WORD after `get`, found \"green\"" :expected ["WORD"] :found "\"green\""}
+error {SyntaxError :loc @1:19-1:23 :message "expected a color after `paint`, found \"peek\"" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "\"peek\""}
 strict error 1:5: expected WORD after `get`, found "green"
 tokens 6:1:1-1:4 11:1:5-1:10 3:1:11-1:12 9:1:13-1:18 7:1:19-1:23 2:1:24-1:25 2:1:26-1:27 0:1:27-1:27
 # 246
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:10 2:1:11-1:12 2:1:13-1:14 6:1:15-1:18 3:1:19-1:20 2:1:21-1:22 5:1:23-1:26 0:1:26-1:26
 # 247
@@ -1256,6 +1293,7 @@ tokens 7:1:1-1:5 0:1:5-1:5
 # 251
 rejected
 error {SyntaxError :loc @1:1-1:5 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
+error {SyntaxError :loc @1:23-1:24 :message "expected a color after `paint`, found WORD" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "WORD"}
 strict error 1:1: expected "paint" before "blue"
 tokens 12:1:1-1:5 8:1:6-1:10 6:1:11-1:14 2:1:15-1:16 9:1:17-1:22 2:1:23-1:24 3:1:25-1:26 11:1:27-1:32 4:1:33-1:36 6:1:37-1:40 12:1:41-1:45 2:1:46-1:47 0:1:47-1:47
 # 252
@@ -1301,6 +1339,7 @@ tokens 3:1:1-1:2 2:1:3-1:4 4:1:5-1:8 8:1:9-1:13 3:1:14-1:15 12:1:16-1:20 8:1:21-
 # 260
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected WORD after `set`, found \"peek\"" :expected ["WORD"] :found "\"peek\""}
+error {SyntaxError :loc @1:16-1:16 :message "expected WORD at end of input" :expected ["WORD"] :found "end of input"}
 strict error 1:5: expected WORD after `set`, found "peek"
 tokens 4:1:1-1:4 7:1:5-1:9 2:1:10-1:11 7:1:12-1:16 0:1:16-1:16
 # 261
@@ -1346,6 +1385,7 @@ tokens 5:1:1-1:4 0:1:4-1:4
 # 269
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:15-1:19 :message "expected WORD after `peek`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 7:1:3-1:7 2:1:8-1:9 7:1:10-1:14 12:1:15-1:19 9:1:20-1:25 10:1:26-1:29 2:1:30-1:31 0:1:31-1:31
 # 270
@@ -1446,6 +1486,7 @@ tokens 8:1:1-1:5 8:1:6-1:10 0:1:10-1:10
 # 289
 rejected
 error {SyntaxError :loc @1:12-1:17 :message "expected WORD after `get`, found \"green\"" :expected ["WORD"] :found "\"green\""}
+error {SyntaxError :loc @1:28-1:31 :message "expected WORD after `set`, found \"set\"" :expected ["WORD"] :found "\"set\""}
 strict error 1:12: expected WORD after `get`, found "green"
 tokens 7:1:1-1:5 2:1:6-1:7 6:1:8-1:11 11:1:12-1:17 5:1:18-1:21 2:1:22-1:23 4:1:24-1:27 4:1:28-1:31 5:1:32-1:35 5:1:36-1:39 10:1:40-1:43 2:1:44-1:45 0:1:45-1:45
 # 290
@@ -1466,11 +1507,13 @@ tokens 0:1:1-1:1
 # 293
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected WORD before \"undo\"" :expected ["WORD"] :found "\"undo\""}
+error {SyntaxError :loc @1:22-1:26 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
 strict error 1:5: expected WORD before "undo"
 tokens 5:1:1-1:4 8:1:5-1:9 2:1:10-1:11 8:1:12-1:16 8:1:17-1:21 12:1:22-1:26 11:1:27-1:32 8:1:33-1:37 3:1:38-1:39 12:1:40-1:44 0:1:44-1:44
 # 294
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected WORD after `del`, found \"red\"" :expected ["WORD"] :found "\"red\""}
+error {SyntaxError :loc @1:19-1:22 :message "expected WORD after `set`, found \"get\"" :expected ["WORD"] :found "\"get\""}
 strict error 1:5: expected WORD after `del`, found "red"
 tokens 5:1:1-1:4 10:1:5-1:8 6:1:9-1:12 2:1:13-1:14 4:1:15-1:18 6:1:19-1:22 7:1:23-1:27 0:1:27-1:27
 # 295
@@ -1491,6 +1534,8 @@ tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 9:1:13-1:1
 # 298
 rejected
 error {SyntaxError :loc @1:6-1:7 :message "expected WORD after `peek`, found NUM" :expected ["WORD"] :found "NUM"}
+error {SyntaxError :loc @1:14-1:19 :message "expected \"paint\" before \"green\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"green\""}
+error {SyntaxError :loc @1:28-1:29 :message "expected a color after `paint`, found WORD" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "WORD"}
 strict error 1:6: expected WORD after `peek`, found NUM
 tokens 7:1:1-1:5 3:1:6-1:7 6:1:8-1:11 2:1:12-1:13 11:1:14-1:19 3:1:20-1:21 9:1:22-1:27 2:1:28-1:29 10:1:30-1:33 10:1:34-1:37 2:1:38-1:39 7:1:40-1:44 11:1:45-1:50 3:1:51-1:52 3:1:53-1:54 0:1:54-1:54
 # 299
@@ -1576,6 +1621,7 @@ tokens 4:1:1-1:4 0:1:4-1:4
 # 315
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:10-1:13 :message "expected \"paint\" before \"red\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"red\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 8:1:5-1:9 10:1:10-1:13 5:1:14-1:17 11:1:18-1:23 10:1:24-1:27 3:1:28-1:29 11:1:30-1:35 9:1:36-1:41 6:1:42-1:45 3:1:46-1:47 6:1:48-1:51 6:1:52-1:55 2:1:56-1:57 0:1:57-1:57
 # 316
@@ -1586,6 +1632,7 @@ tokens 12:1:1-1:5 3:1:6-1:7 3:1:8-1:9 10:1:10-1:13 10:1:14-1:17 9:1:18-1:23 5:1:
 # 317
 rejected
 error {SyntaxError :loc @1:1-1:5 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
+error {SyntaxError :loc @1:25-1:29 :message "expected NUM before \"undo\"" :expected ["NUM"] :found "\"undo\""}
 strict error 1:1: expected "paint" before "blue"
 tokens 12:1:1-1:5 12:1:6-1:10 2:1:11-1:12 9:1:13-1:18 11:1:19-1:24 8:1:25-1:29 8:1:30-1:34 0:1:34-1:34
 # 318
@@ -1626,6 +1673,7 @@ tokens 4:1:1-1:4 4:1:5-1:8 10:1:9-1:12 8:1:13-1:17 6:1:18-1:21 4:1:22-1:25 9:1:2
 # 325
 rejected
 error {SyntaxError :loc @1:7-1:10 :message "expected a color after `paint`, found \"set\"" :expected ["\"red\"" "\"green\"" "\"blue\""] :found "\"set\""}
+error {SyntaxError :loc @1:33-1:36 :message "expected WORD before \"set\"" :expected ["WORD"] :found "\"set\""}
 strict error 1:7: expected a color after `paint`, found "set"
 tokens 9:1:1-1:6 4:1:7-1:10 4:1:11-1:14 2:1:15-1:16 10:1:17-1:20 3:1:21-1:22 8:1:23-1:27 7:1:28-1:32 4:1:33-1:36 4:1:37-1:40 12:1:41-1:45 3:1:46-1:47 0:1:47-1:47
 # 326
@@ -1686,6 +1734,7 @@ tokens 8:1:1-1:5 5:1:6-1:9 3:1:10-1:11 10:1:12-1:15 0:1:15-1:15
 # 337
 rejected
 error {SyntaxError :loc @1:5-1:10 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
+error {SyntaxError :loc @1:20-1:24 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
 strict error 1:5: expected WORD before "paint"
 tokens 6:1:1-1:4 9:1:5-1:10 2:1:11-1:12 7:1:13-1:17 2:1:18-1:19 12:1:20-1:24 9:1:25-1:30 12:1:31-1:35 7:1:36-1:40 6:1:41-1:44 4:1:45-1:48 12:1:49-1:53 2:1:54-1:55 0:1:55-1:55
 # 338
@@ -1696,6 +1745,7 @@ tokens 0:1:1-1:1
 # 339
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:20-1:24 :message "expected WORD after `peek`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 8:1:3-1:7 12:1:8-1:12 3:1:13-1:14 7:1:15-1:19 12:1:20-1:24 6:1:25-1:28 12:1:29-1:33 6:1:34-1:37 0:1:37-1:37
 # 340
@@ -1741,6 +1791,7 @@ tokens 3:1:1-1:2 7:1:3-1:7 5:1:8-1:11 0:1:11-1:11
 # 348
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:9-1:13 :message "expected WORD after `get`, found \"blue\"" :expected ["WORD"] :found "\"blue\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 6:1:5-1:8 12:1:9-1:13 3:1:14-1:15 2:1:16-1:17 5:1:18-1:21 12:1:22-1:26 2:1:27-1:28 10:1:29-1:32 12:1:33-1:37 7:1:38-1:42 8:1:43-1:47 3:1:48-1:49 0:1:49-1:49
 # 349
@@ -1831,6 +1882,7 @@ tokens 5:1:1-1:4 3:1:5-1:6 12:1:7-1:11 3:1:12-1:13 12:1:14-1:18 10:1:19-1:22 10:
 # 366
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found NUM" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "NUM"}
+error {SyntaxError :loc @1:10-1:14 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
 strict error 1:1: expected a main or end of input, found NUM
 tokens 3:1:1-1:2 7:1:3-1:7 2:1:8-1:9 12:1:10-1:14 3:1:15-1:16 3:1:17-1:18 10:1:19-1:22 9:1:23-1:28 5:1:29-1:32 7:1:33-1:37 0:1:37-1:37
 # 367
@@ -1881,6 +1933,7 @@ tokens 0:1:1-1:1
 # 376
 rejected
 error {SyntaxError :loc @1:5-1:9 :message "expected WORD before \"peek\"" :expected ["WORD"] :found "\"peek\""}
+error {SyntaxError :loc @1:16-1:21 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
 strict error 1:5: expected WORD before "peek"
 tokens 5:1:1-1:4 7:1:5-1:9 2:1:10-1:11 6:1:12-1:15 9:1:16-1:21 12:1:22-1:26 6:1:27-1:30 7:1:31-1:35 3:1:36-1:37 9:1:38-1:43 2:1:44-1:45 8:1:46-1:50 0:1:50-1:50
 # 377
@@ -1896,11 +1949,13 @@ tokens 8:1:1-1:5 6:1:6-1:9 2:1:10-1:11 2:1:12-1:13 10:1:14-1:17 4:1:18-1:21 12:1
 # 379
 rejected
 error {SyntaxError :loc @1:1-1:5 :message "expected \"paint\" before \"blue\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"blue\""}
+error {SyntaxError :loc @1:26-1:31 :message "expected WORD before \"paint\"" :expected ["WORD"] :found "\"paint\""}
 strict error 1:1: expected "paint" before "blue"
 tokens 12:1:1-1:5 12:1:6-1:10 5:1:11-1:14 2:1:15-1:16 8:1:17-1:21 6:1:22-1:25 9:1:26-1:31 12:1:32-1:36 5:1:37-1:40 2:1:41-1:42 10:1:43-1:46 7:1:47-1:51 0:1:51-1:51
 # 380
 rejected
 error {SyntaxError :loc @1:8-1:9 :message "expected an op or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:16-1:21 :message "expected \"paint\" before \"green\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"green\""}
 strict error 1:8: expected an op or end of input, found WORD
 tokens 7:1:1-1:5 2:1:6-1:7 2:1:8-1:9 6:1:10-1:13 2:1:14-1:15 11:1:16-1:21 2:1:22-1:23 6:1:24-1:27 9:1:28-1:33 8:1:34-1:38 0:1:38-1:38
 # 381
@@ -1916,6 +1971,7 @@ tokens 12:1:1-1:5 2:1:6-1:7 0:1:7-1:7
 # 383
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "WORD"}
+error {SyntaxError :loc @1:12-1:15 :message "expected WORD before \"get\"" :expected ["WORD"] :found "\"get\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 2:1:1-1:2 8:1:3-1:7 5:1:8-1:11 6:1:12-1:15 2:1:16-1:17 2:1:18-1:19 8:1:20-1:24 2:1:25-1:26 5:1:27-1:30 0:1:30-1:30
 # 384
@@ -1931,6 +1987,7 @@ tokens 7:1:1-1:5 7:1:6-1:10 0:1:10-1:10
 # 386
 rejected
 error {SyntaxError :loc @1:1-1:6 :message "expected \"paint\" before \"green\"" :expected ["end of input" "\"set\"" "\"del\"" "\"get\"" "\"peek\"" "\"undo\"" "\"paint\""] :found "\"green\""}
+error {SyntaxError :loc @1:31-1:34 :message "expected NUM before \"del\"" :expected ["NUM"] :found "\"del\""}
 strict error 1:1: expected "paint" before "green"
 tokens 11:1:1-1:6 8:1:7-1:11 11:1:12-1:17 3:1:18-1:19 9:1:20-1:25 12:1:26-1:30 5:1:31-1:34 5:1:35-1:38 0:1:38-1:38
 # 387
@@ -1976,6 +2033,7 @@ tokens 11:1:1-1:6 10:1:7-1:10 4:1:11-1:14 5:1:15-1:18 12:1:19-1:23 5:1:24-1:27 3
 # 395
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected WORD after `get`, found \"red\"" :expected ["WORD"] :found "\"red\""}
+error {SyntaxError :loc @1:24-1:28 :message "expected WORD before \"undo\"" :expected ["WORD"] :found "\"undo\""}
 strict error 1:5: expected WORD after `get`, found "red"
 tokens 6:1:1-1:4 10:1:5-1:8 8:1:9-1:13 8:1:14-1:18 7:1:19-1:23 8:1:24-1:28 11:1:29-1:34 7:1:35-1:39 0:1:39-1:39
 # 396

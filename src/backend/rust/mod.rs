@@ -1,5 +1,5 @@
 //! Rust backend: generates a single Rust module file (`mod calc;`) with the types, lexer, parser tables,
-//! runtime and the public API (`parse_<start>`, `try_parse_<start>`, `start_<start>`, `tokenize`, `to_sexp`).
+//! runtime and the public API (`parse_<start>`, `ParseOptions`, `start_<start>`, `tokenize`, `to_sexp`).
 //! No external crates.
 //!
 //! The parser and the actions build `Copy` values in an `Arena` the caller passes in (handles,
@@ -7,7 +7,7 @@
 
 use super::layout::{self, LexLayout, Nums, ParseLayout};
 use super::{camel_case, snake_case, OutputFile};
-use crate::elab::types::{Builtin, Ty, TypeKind};
+use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
 use crate::grammar::lalr::Tables;
@@ -24,21 +24,10 @@ pub(crate) use body::POLICY;
 
 const RUNTIME: &str = include_str!("runtime.rs");
 const ARENA_RUNTIME: &str = include_str!("arena_rt.rs");
-const ARENA_GLR: &str = "
-impl Arena {
-    /// How much work a parse into this arena may take, if the input is ambiguous: this many
-    /// reductions for each token read, and for 1000 more; 0 for no limit. The default is 200. An
-    /// input that takes more is an error.
-    pub fn set_glr_limit(&self, reductions: usize) {
-        self.glr_limit.set(reductions);
-    }
-}
-";
-
 /// What the generated code defines for the runtime (`runtime.rs`): the values on the stack are
 /// arena values, and actions get the arena and the externs.
 const GLUE: &str = r#"/// A value on the parser's stack
-type TyV<'a> = Value<'a>;
+type TyV<'a> = StackValue<'a>;
 
 /// What actions and conversions get: the arena the values go in, and the externs.
 #[derive(Clone, Copy)]
@@ -51,12 +40,12 @@ type TyActionFn = for<'a> fn(&[TyV<'a>], &[Loc], Loc, TyCx<'a>) -> TyResult<TyV<
 type TyConvertFn = for<'a> fn(usize, &'a str, Loc, TyCx<'a>) -> Option<TyResult<TyV<'a>>>;
 
 fn ty_unit<'a>() -> TyV<'a> {
-    Value::unit()
+    StackValue::unit()
 }
 
 /// The value of the error symbol (and of an ERROR token)
 fn ty_err_val<'a>(cx: TyCx<'a>, e: &SyntaxError) -> TyV<'a> {
-    Value::new(cx.a, ErrorValue::new(cx.a, e))
+    StackValue::new(cx.a, ErrorValue::new(cx.a, e))
 }
 
 fn ty_val_err(v: &TyV<'_>) -> Option<SyntaxError> {
@@ -74,8 +63,13 @@ fn ty_check_token<'a>(t: &TyParseTables, cx: TyCx<'a>, tok: Token<'a>) -> Token<
     tok
 }
 
+/// The tokens, checked, with EOF after them if the caller left it out
 fn ty_check_tokens<'a>(t: &TyParseTables, cx: TyCx<'a>, tokens: Vec<Token<'a>>) -> impl Iterator<Item = Token<'a>> {
-    tokens.into_iter().map(|tok| ty_check_token(t, cx, tok)).collect::<Vec<_>>().into_iter()
+    let mut tokens: Vec<_> = tokens.into_iter().map(|tok| ty_check_token(t, cx, tok)).collect();
+    if tokens.last().map_or(true, |tok| tok.kind != 0) {
+        tokens.push(ty_end(tokens.last()));
+    }
+    tokens.into_iter()
 }
 
 "#;
@@ -100,11 +94,13 @@ const KEYWORDS: &[&str] = &[
 
 /// Type-level names that generated types must not take (std prelude and the runtime's names).
 const RESERVED_TYPES: &[&str] = &[
-    "Option", "Some", "None", "Result", "Ok", "Err", "String", "Vec", "Box", "Rc", "Arc", "Clone", "Copy", "Send", "Sync", "Sized",
+    "Option", "Some", "None", "Result", "Ok", "Err", "String", "Vec", "Box", "Clone", "Copy", "Send", "Sync", "Sized",
     "Drop", "Fn", "FnMut", "FnOnce", "Default", "Iterator", "IntoIterator", "Eq", "PartialEq", "Ord", "PartialOrd", "ToString", "Into",
-    "From", "Pos", "Loc", "SyntaxError", "ErrorValue", "ParseResult", "Value", "Token", "ActionError", "Element", "Item", "Env",
-    "HandlingError", "Checkpoint", "Externs", "NoExterns", "Sexp", "Debug", "Display", "Level", "DiagnosticInfo", "Report", "Map",
-    "Arena", "ArenaValue", "Family", "Owned", "Borrowed", "PhantomData", "TypeId", "Cell", "MaybeUninit",
+    "From", "Pos", "Loc", "SyntaxError", "ErrorValue", "Parsed", "ParseError", "ParseOptions", "StackValue", "Token", "ActionError", "StackElement", "LrItem", "Env",
+    "HandlingError", "Checkpoint", "Externs", "NoExterns", "ToSexp", "Level", "DiagnosticInfo", "Report", "Map",
+    "Arena", "ArenaValue", "Family", "Owned", "Borrowed",
+    // Names under which the generated code uses std
+    "TyArc", "TyCell", "TyMaybeUninit", "TyPhantomData", "TyRc", "TyTypeId",
     // Internal names of the generated code; those of the runtime are found by `declared_type`
     "TyActionFn", "TyConvertFn", "TyCx", "TyV", "TyActCells", "TyGotoCells",
     "TyActBase", "TyActDefault", "TyGotoBase", "TyStateKernel", "TyStateError", "TyCat", "TyLexClass", "TyLexTrans", "TyLexAccept",
@@ -151,41 +147,8 @@ fn rs_bytes(b: &[u8]) -> String {
 }
 
 /// Constructs that cannot be represented by the Rust backend.
-pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
-    let effects = super::effects_unsupported(c, "Rust");
-    if !effects.is_empty() {
-        return effects;
-    }
-    fn too_wide(t: &Ty) -> bool {
-        match t {
-            Ty::Tuple(ts) => ts.len() > 8 || ts.iter().any(too_wide),
-            Ty::List(x) | Ty::Option(x) => too_wide(x),
-            Ty::Map(k, v) => too_wide(k) || too_wide(v),
-            _ => false,
-        }
-    }
-    let mut out = Vec::new();
-    for n in &g.nonterms {
-        if too_wide(&n.ty) {
-            out.push(format!("`{}` has type `{}`; tuples wider than 8 are not supported by the Rust backend", n.name, c.types.show(&n.ty)));
-        }
-    }
-    for d in &c.types.decls {
-        let tys: Vec<Ty> = match &d.kind {
-            TypeKind::Variant(cs) => cs.iter().flat_map(|ct| ct.payload.tys()).collect(),
-            TypeKind::Record(fs) => fs.iter().map(|f| f.ty.clone()).collect(),
-            TypeKind::Pending => vec![],
-        };
-        if tys.iter().any(too_wide) {
-            out.push(format!("type `{}` uses a tuple wider than 8, which the Rust backend does not support", d.name));
-        }
-    }
-    for f in &c.funs {
-        if f.params.iter().map(|(_, t)| t).chain(std::iter::once(&f.ret)).any(too_wide) {
-            out.push(format!("function `{}` uses a tuple wider than 8, which the Rust backend does not support", f.name));
-        }
-    }
-    out
+pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
+    super::effects_unsupported(c, "Rust")
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
@@ -258,7 +221,7 @@ impl<'a> Emitter<'a> {
         self.line("#![allow(non_snake_case, non_camel_case_types, clippy::all)]");
         self.line("");
         self.line("use std::fmt;");
-        self.line("use std::rc::Rc;");
+        self.line("use std::rc::Rc as TyRc;");
         self.line("");
         self.out.push_str(GLUE);
         if !c.externs.is_empty() {
@@ -272,9 +235,6 @@ impl<'a> Emitter<'a> {
         self.out.push_str(RUNTIME);
         self.line("");
         self.out.push_str(ARENA_RUNTIME);
-        if self.c.glr {
-            self.out.push_str(ARENA_GLR);
-        }
         self.line("");
         self.token_kinds();
         self.types();
@@ -380,6 +340,12 @@ impl<'a> Emitter<'a> {
         self.line("    /// Its name in kebab-case (`duplicate-case`).");
         self.line("    pub fn name(&self) -> &'static str {");
         self.line("        self.info().name");
+        self.line("    }");
+        self.line("}");
+        self.line("");
+        self.line(format!("impl TyInfo for {}<'_> {{", dn));
+        self.line("    fn ty_info(&self) -> Option<DiagnosticInfo> {");
+        self.line("        Some(*self.info())");
         self.line("    }");
         self.line("}");
         self.line("");
@@ -583,11 +549,15 @@ impl<'a> Emitter<'a> {
         self.line(format!("    extra: &[{}],", extra.join(", ")));
         self.line("    prefer: TY_PREFER,");
         self.line("    nt_names: TY_NT_NAMES,");
-        let (terms, nts) = crate::backend::repair_tables(self.c, self.g);
-        let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
+        let r = crate::backend::repair_tables(self.c, self.g);
+        let terms: Vec<String> = r.terms.iter().map(|x| x.to_string()).collect();
         self.line(format!("    repair_terms: &[{}],", terms.join(", ")));
-        let nts: Vec<String> = nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
+        let nts: Vec<String> = r.nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
         self.line(format!("    repair_nts: &[{}],", nts.join(", ")));
+        self.line(format!("    repair: {},", r.keep));
+        self.line(format!("    recovers: {},", r.recovers));
+        let brackets: Vec<String> = r.brackets.iter().map(|x| x.to_string()).collect();
+        self.line(format!("    brackets: &[{}],", brackets.join(", ")));
         self.line("};");
         self.line("");
     }
@@ -641,18 +611,18 @@ impl<'a> Emitter<'a> {
     /// The conversion of a token's text to its value  (a token whose value is its
     /// text borrows it).
     fn convert_fn(&mut self) {
-        self.line("fn ty_convert<'a>(kind: usize, s: &'a str, l: Loc, cx: TyCx<'a>) -> Option<TyResult<Value<'a>>> {");
+        self.line("fn ty_convert<'a>(kind: usize, s: &'a str, l: Loc, cx: TyCx<'a>) -> Option<TyResult<StackValue<'a>>> {");
         self.line("    match kind {");
         for (k, tok) in self.c.tokens.iter().enumerate() {
             let body = match tok.convert {
                 None => continue,
-                Some(Convert::Identity) => "Some(Ok(Value::new(cx.a, s)))".to_string(),
-                Some(Convert::Builtin(Builtin::IntOfString)) => "Some(ty_int_of_string(s, l).map(|v| Value::new(cx.a, v)))".to_string(),
-                Some(Convert::Builtin(Builtin::FloatOfString)) => "Some(ty_float_of_string(s, l).map(|v| Value::new(cx.a, v)))".to_string(),
+                Some(Convert::Identity) => "Some(Ok(StackValue::new(cx.a, s)))".to_string(),
+                Some(Convert::Builtin(Builtin::IntOfString)) => "Some(ty_int_of_string(s, l).map(|v| StackValue::new(cx.a, v)))".to_string(),
+                Some(Convert::Builtin(Builtin::FloatOfString)) => "Some(ty_float_of_string(s, l).map(|v| StackValue::new(cx.a, v)))".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!(
-                    "Some(cx.x.{}(cx.a, s).map_err(|m| ty_err(&m, l)).map(|v| Value::new(cx.a, v)))",
+                    "Some(cx.x.{}(cx.a, s).map_err(|m| ty_err(&m, l)).map(|v| StackValue::new(cx.a, v)))",
                     self.x.p.names.externs[i]
                 ),
             };
@@ -680,25 +650,56 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `ParseOptions`: what a parse can be told, with the features and levels if the spec has some
+    fn parse_options(&mut self, features: bool, levels: bool) {
+        self.line("/// How to parse: `ParseOptions { max_errors: 1, ..Default::default() }.parse_x(&arena, text)`.");
+        self.line("#[derive(Clone, Debug)]");
+        self.line("pub struct ParseOptions {");
+        self.line("    /// Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error.");
+        self.line("    pub max_errors: usize,");
+        if features {
+            self.line("    /// Which grammar the parser accepts");
+            self.line(format!("    pub features: {},", self.x.p.names.features));
+        }
+        if levels {
+            self.line("    /// The level each diagnostic is reported at");
+            self.line(format!("    pub levels: {},", self.x.p.names.levels));
+        }
+        if self.c.glr {
+            self.line("    /// How much work the parse may take, if the input is ambiguous: this many reductions for each");
+            self.line("    /// token read, and for 1000 more (0: the default, 200). An input that takes more is an error.");
+            self.line("    pub glr_limit: usize,");
+        }
+        self.line("}");
+        self.line("");
+        self.line("impl Default for ParseOptions {");
+        self.line("    fn default() -> Self {");
+        let mut fields = vec!["max_errors: TY_MAX_ERRORS"];
+        if features {
+            fields.push("features: Default::default()");
+        }
+        if levels {
+            fields.push("levels: Default::default()");
+        }
+        if self.c.glr {
+            fields.push("glr_limit: TY_GLR_LIMIT");
+        }
+        self.line(format!("        ParseOptions {{ {} }}", fields.join(", ")));
+        self.line("    }");
+        self.line("}");
+        self.line("");
+    }
+
     fn api(&mut self) {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
         let multi = !c.features.is_empty();
         let has_diag = c.diagnostic_type.is_some();
-        // Parameters after the input: the externs, the features, the levels
-        let mut tail_p = String::new();
-        let mut tail_a = String::new();
-        if multi {
-            tail_p.push_str(&format!(", features: {}", self.x.p.names.features));
-            tail_a.push_str(", features");
-        }
         let (mut lp, mut la) = (String::new(), "");
         if has_diag {
             lp = format!(", levels: &{}", self.x.p.names.levels);
             la = ", levels";
         }
-        tail_p.push_str(&lp);
-        tail_a.push_str(la);
         let xp = if has_ext { ", x: &dyn Externs" } else { "" };
         let cx = if has_ext { "ty_cx(arena, x)" } else { "TyCx { a: arena, x: &TY_NO_EXTERNS }" };
         let tables = if multi { "ty_tables(features)" } else { "&TY_TABLES" };
@@ -715,6 +716,7 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
         }
+        self.parse_options(multi, has_diag);
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let ret = self.x.ty(self.x.p.rules[rule]);
@@ -722,63 +724,53 @@ impl<'a> Emitter<'a> {
             let state = self.v.tables[0].1.start_states[k];
             let base = &self.x.p.names.starts[k].base;
             let run = if c.glr { "ty_glr_run" } else { "ty_run" };
-            let run_rec = if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" };
-            let limit = if c.glr { ", cx.a.glr_limit.get()" } else { "" };
+            let max = if c.glr { "o.glr_limit" } else { "o.max_errors" };
+            let otables = if multi { "ty_tables(o.features)" } else { "&TY_TABLES" };
+            let olex = if c.tokens_vary { "ty_lexer(o.features)" } else { "&TY_LEXER" };
             if let Some(f) = check {
                 self.check_fn(base, f, &ret);
             }
             // The parse of a token sequence, shared by the public functions
-            self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> Result<{}, SyntaxError> {{", base, tail_p, ret));
-            self.line(format!("    let v = {}({}, {}, tokens{}, cx).map(|v| ty_get::<{}>(&v))?;", run, tables, state, limit, ret));
-            if check.is_some() {
-                // `#[check(f)]`: the first error-level report fails the parse
-                self.line(format!("    if let Some(r) = ty_check_{}(cx, v{}).iter().find(|r| r.level == Level::Error) {{", base, la));
-                self.line("        return Err(ty_report_error(r));");
-                self.line("    }");
-            }
-            self.line("    Ok(v)");
-            self.line("}");
-            self.line("");
-            self.line(format!("fn ty_try_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> ParseResult<{}{}> {{", base, tail_p, ret, diag_ty));
-            self.line(format!("    let (v, errors, accepted) = {}({}, {}, tokens{}, cx);", run_rec, tables, state, limit));
+            self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>, o: &ParseOptions) -> Parsed<{}{}> {{", base, ret, diag_ty));
+            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, cx);", run, otables, state, max));
             self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
             if check.is_some() {
-                self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, la));
+                self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, if has_diag { ", &o.levels" } else { "" }));
             } else {
                 self.line("    let diagnostics = vec![];");
             }
-            self.line("    ParseResult { value: v, errors, accepted, diagnostics }");
+            self.line("    Parsed { value: v, errors, diagnostics }");
             self.line("}");
             self.line("");
+            let xa = if has_ext { ", x" } else { "" };
             if !c.lexers.is_empty() {
-                self.line(format!("/// Parse the whole input as `{}`. Stops at the first error. The value lives in `arena`, into", r.name));
-                self.line("/// which the text is copied; `to_owned` and `Owned::try_new` make a value without a lifetime.");
-                self.line(format!("pub fn parse_{}<'a>(arena: &'a Arena, text: &str{}{}) -> Result<{}, SyntaxError> {{", base, xp, tail_p, ret));
-                self.line(format!("    let cx = {};", cx));
-                self.line(format!("    ty_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx){})", base, lex, tail_a));
-                self.line("}");
-                self.line("");
-                self.line(format!("/// Parse the whole input as `{}` with error recovery. The value and the diagnostics live in", r.name));
-                self.line("/// `arena`; `Owned::new_result` makes a result without a lifetime.");
-                self.line(format!("pub fn try_parse_{}<'a>(arena: &'a Arena, text: &str{}{}) -> ParseResult<{}{}> {{", base, xp, tail_p, ret, diag_ty));
-                self.line(format!("    let cx = {};", cx));
-                self.line(format!("    ty_try_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx){})", base, lex, tail_a));
+                self.line(format!("/// Parse the whole input as `{}`. The value and the diagnostics live in `arena`, into which the", r.name));
+                self.line("/// text is copied; `to_owned`, `Owned::try_new` and `Owned::new_parsed` make values without a lifetime.");
+                self.line(format!("pub fn parse_{}<'a>(arena: &'a Arena, text: &str{}) -> Parsed<{}{}> {{", base, xp, ret, diag_ty));
+                self.line(format!("    ParseOptions::default().parse_{}(arena, text{})", base, xa));
                 self.line("}");
                 self.line("");
             }
-            self.line("/// Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). A");
-            self.line("/// token's value must have its terminal's type.");
-            self.line(format!("pub fn parse_{}_tokens<'a>(arena: &'a Arena, tokens: Vec<Token<'a>>{}{}) -> Result<{}, SyntaxError> {{", base, xp, tail_p, ret));
-            self.line(format!("    let cx = {};", cx));
-            self.line(format!("    let tokens = ty_check_tokens({}, cx, tokens);", tables));
-            self.line(format!("    ty_parse_{}(cx, tokens{})", base, tail_a));
+            self.line("/// Parse a token sequence produced by an external lexer. It may leave out EOF (kind 0) at the end. A");
+            self.line("/// token's value must have its terminal's type. ERROR tokens are reported as errors.");
+            self.line(format!("pub fn parse_{}_tokens<'a>(arena: &'a Arena, tokens: Vec<Token<'a>>{}) -> Parsed<{}{}> {{", base, xp, ret, diag_ty));
+            self.line(format!("    ParseOptions::default().parse_{}_tokens(arena, tokens{})", base, xa));
             self.line("}");
             self.line("");
-            self.line("/// Parse a token sequence with error recovery. ERROR tokens are reported as errors.");
-            self.line(format!("pub fn try_parse_{}_tokens<'a>(arena: &'a Arena, tokens: Vec<Token<'a>>{}{}) -> ParseResult<{}{}> {{", base, xp, tail_p, ret, diag_ty));
-            self.line(format!("    let cx = {};", cx));
-            self.line(format!("    let tokens = ty_check_tokens({}, cx, tokens);", tables));
-            self.line(format!("    ty_try_parse_{}(cx, tokens{})", base, tail_a));
+            self.line("impl ParseOptions {");
+            if !c.lexers.is_empty() {
+                self.line(format!("    /// `parse_{}` with these options", base));
+                self.line(format!("    pub fn parse_{}<'a>(&self, arena: &'a Arena, text: &str{}) -> Parsed<{}{}> {{", base, xp, ret, diag_ty));
+                self.line(format!("        let (o, cx) = (self, {});", cx));
+                self.line(format!("        ty_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx), o)", base, olex));
+                self.line("    }");
+                self.line("");
+            }
+            self.line(format!("    /// `parse_{}_tokens` with these options", base));
+            self.line(format!("    pub fn parse_{}_tokens<'a>(&self, arena: &'a Arena, tokens: Vec<Token<'a>>{}) -> Parsed<{}{}> {{", base, xp, ret, diag_ty));
+            self.line(format!("        let (o, cx) = (self, {});", cx));
+            self.line(format!("        ty_parse_{}(cx, ty_check_tokens({}, cx, tokens), o)", base, otables));
+            self.line("    }");
             self.line("}");
             self.line("");
             // `check_<rule>`: the check function on a value of the rule

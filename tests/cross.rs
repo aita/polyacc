@@ -87,17 +87,27 @@ def emit(start: str, src: str) -> None:
     out = []
     start, _, k = start.partition("@")
     kw = {"features": FEATURES[int(k)]} if k else {}
-    r = getattr(m, "try_parse_" + start)(src, *X, **kw)
-    out.append("accepted" if r.accepted else "rejected")
-    if r.accepted:
-        out.append("value " + sexp(r.value))
-    for e in r.errors:
+    parse = getattr(m, "parse_" + start)
+    reports: list = []
+    rep = {"reports": reports} if "reports" in parse.__kwdefaults__ else {}
+    errors = ()
+    ok = True
+    try:
+        v = parse(src, *X, **kw, **rep)
+    except m.ParseError as e:
+        v = e.value
+        ok = e.has_value
+        errors = e.errors
+    out.append("accepted" if ok else "rejected")
+    if ok:
+        out.append("value " + sexp(v))
+    for e in errors:
         out.append("error " + sexp(e))
-    for d in r.diagnostics:
+    for d in reports:
         ds = "-" if d.diagnostic is None else sexp(d.diagnostic)
         out.append(f"report {d.level} {d.loc.start} {ds} {plain(d.message)}")
     try:
-        v = getattr(m, "parse_" + start)(src, *X, **kw)
+        v = parse(src, *X, max_errors=1, **kw)
         out.append("strict ok " + sexp(v))
     except m.ParseError as e:
         out.append("strict error " + plain(str(e)))
@@ -117,6 +127,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -130,9 +141,8 @@ FEATS
 func emit(start, src string) {
 FEATSETUP
 	var out []string
-	var accepted bool
 	var value any
-	var errs []*m.SyntaxError
+	var err error
 	var diags []m.Report
 	var sv any
 	var serr error
@@ -141,7 +151,15 @@ CASES
 	default:
 		panic("unknown start " + start)
 	}
-	if accepted {
+	failed, _ := err.(*m.ParseError)
+	var errs []*m.SyntaxError
+	if failed != nil {
+		errs = failed.Errors
+		if !slices.EqualFunc(failed.Diagnostics, diags, func(a, b m.Report) bool { return a.Message == b.Message }) {
+			panic("not the same reports")
+		}
+	}
+	if failed == nil || failed.HasValue {
 		out = append(out, "accepted", "value "+m.ToSexp(value))
 	} else {
 		out = append(out, "rejected")
@@ -261,8 +279,8 @@ fn json_pair(line: &str) -> (String, String) {
 FEATS
 
 /// The result of a parse in an arena of its own, whose value has the type of `_v`
-fn owned_like<T: m::Family>(_v: &m::Owned<T>, f: impl for<'a> FnOnce(&'a m::Arena) -> m::ParseResult<T::At<'a>, DIAG_A>) -> m::ParseResult<m::Owned<T>, m::Owned<DIAG_S>> {
-    m::Owned::new_result(f)
+fn owned_like<T: m::Family>(_v: &m::Owned<T>, f: impl for<'a> FnOnce(&'a m::Arena) -> m::Parsed<T::At<'a>, DIAG_A>) -> m::Parsed<m::Owned<T>, m::Owned<DIAG_S>> {
+    m::Owned::new_parsed(f)
 }
 
 fn emit(arena: &m::Arena, start: &str, src: &str) {
@@ -478,6 +496,18 @@ EXTERNS
 
 FEATS
 
+/** All that a parse gives. The value is undefined if there is none. */
+function outcome<T>(parse: (reports: NonNullable<m.ParseOptions["reports"]>) => T): { value: T | undefined; errors: readonly m.SyntaxErrorInfo[]; diagnostics: readonly m.Report[] } {
+  const diagnostics: NonNullable<m.ParseOptions["reports"]> = [];
+  try {
+    return { value: parse(diagnostics), errors: [], diagnostics };
+  } catch (e) {
+    if (!(e instanceof m.ParseError)) throw e;
+    if (e.diagnostics.length !== diagnostics.length || e.diagnostics.some((d, i) => d !== diagnostics[i])) throw new Error("not the same reports");
+    return { value: e.value as T | undefined, errors: e.errors, diagnostics };
+  }
+}
+
 function emit(start: string, src: string): string {
 FEATSETUP
   const out: string[] = [];
@@ -620,8 +650,8 @@ FEATSETUP
         List<String> lines = new ArrayList<>();
         boolean accepted;
         Object value;
-        List<SyntaxError> errs;
-        List<Report> diags;
+        List<SyntaxError> errs = List.of();
+        List<Report> diags = new ArrayList<>();
         String strict;
         switch (start) {
 CASES
@@ -1456,13 +1486,12 @@ fn check_go(cx: &Cx) {
     let pkg = go.path.trim_end_matches(".go").to_string();
     let has_ext = !cx.spec.go_externs.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", nil" } else { "" });
+    let f = if cx.multi { "Features: F, " } else { "" };
     let mut cases_go = String::new();
     for (rule, gname) in cx.spec.starts {
         let _ = writeln!(cases_go, "\tcase {:?}:", rule);
-        let _ = writeln!(cases_go, "\t\tr := m.TryParse{}(src{})", gname, fxarg);
-        let _ = writeln!(cases_go, "\t\taccepted, value, errs, diags = r.Accepted, r.Value, r.Errors, r.Diagnostics");
-        let _ = writeln!(cases_go, "\t\tsv, serr = m.Parse{}(src{})", gname, fxarg);
+        let _ = writeln!(cases_go, "\t\tvalue, err = m.Parse{}(src{}, &m.ParseOptions{{{}Reports: &diags}})", gname, xarg, f);
+        let _ = writeln!(cases_go, "\t\tsv, serr = m.Parse{}(src{}, &m.ParseOptions{{{}MaxErrors: 1}})", gname, xarg, f);
     }
     let (fdecl, fsetup) = if cx.multi {
         (
@@ -1532,7 +1561,7 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
     let module = rs.path.trim_end_matches(".rs").to_string();
     let has_ext = !cx.spec.rs_externs.is_empty();
     let xarg = if has_ext { ", &ext" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", f" } else { "" }, if cx.diags { ", &m::Levels::default()" } else { "" });
+    let opts = if cx.multi { "m::ParseOptions { features: f, ..Default::default() }" } else { "m::ParseOptions::default()" };
     let ds = if cx.diags { "d.diagnostic.as_ref().map_or(\"-\".to_string(), |x| m::to_sexp(x))" } else { "\"-\".to_string()" };
     let mut cases_rs = String::new();
     for (rule, _) in cx.spec.starts {
@@ -1541,15 +1570,16 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
         let _ = write!(
             cases_rs,
             r#"        {rule:?} => {{
-            let r = m::try_parse_{rule}(arena, src{fxarg});
-            let strict = match m::parse_{rule}(arena, src{fxarg}) {{ Ok(v) => format!("strict ok {{}}", m::to_sexp(&v)), Err(e) => format!("strict error {{}}", e) }};
-            let res = (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
+            let o = {opts};
+            let r = o.parse_{rule}(arena, src{xarg});
+            let strict = match (m::ParseOptions {{ max_errors: 1, ..o.clone() }}).parse_{rule}(arena, src{xarg}).into_result() {{ Ok(v) => format!("strict ok {{}}", m::to_sexp(&v)), Err(e) => format!("strict error {{}}", e) }};
+            let res = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
             if let Some(v) = r.value {{
                 let c = m::to_owned(v);
                 assert_eq!(Some(m::to_sexp(&c)), res.1, "to_owned");
                 assert!(m::to_sexp(&v).contains("NaN") || c.get() == v, "to_owned: not equal");
-                let r = owned_like(&c, |arena| m::try_parse_{rule}(arena, src{fxarg}));
-                let own = (r.accepted, r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
+                let r = owned_like(&c, |arena| o.parse_{rule}(arena, src{xarg}));
+                let own = (r.value.is_some(), r.value.as_ref().map(|v| m::to_sexp(v)), r.errors.iter().map(|e| m::to_sexp(e)).collect::<Vec<_>>(), r.diagnostics.iter().map(|d| format!("report {{}} {{}} {{}} {{}}", d.level, d.loc.start, {ds}, d.message)).collect::<Vec<_>>());
                 assert_eq!(own, res, "Owned");
             }}
             (res.0, res.1, res.2, res.3, strict)
@@ -1595,15 +1625,18 @@ fn check_c(cx: &Cx) {
     let camel: String = module.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
     let has_ext = !cx.spec.c_externs.is_empty();
     let xarg = if has_ext { ", &X" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", NULL" } else { "" });
+    let setup = if cx.multi { " o.features = F;" } else { "" };
     let ds = if cx.diags { format!("d->diagnostic ? {}sexp_diagnostic(a, d->diagnostic) : \"-\"", lower) } else { "\"-\"".to_string() };
     let mut cases_c = String::new();
     for (rule, _) in cx.spec.starts {
-        // The C backend's CamelCase of the rule name: translation_unit -> TranslationUnit
-        let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
+        let value = common::c_value_type(&files[0].contents, &format!("bool {}parse_{}(", lower, rule));
         let _ = writeln!(cases_c, "    else if (strcmp(start, {:?}) == 0) {{", rule);
-        let _ = writeln!(cases_c, "        {}{}Result r = {}try_parse_{}(a, src, len{});", camel, gname, lower, rule, fxarg);
-        let _ = writeln!(cases_c, "        if (r.accepted) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, r.value));", lower, rule);
+        let _ = writeln!(cases_c, "        {}ParseOptions o = {{0}};{}", camel, setup);
+        let _ = writeln!(cases_c, "        {} v;\n        {} s;", value, value);
+        let _ = writeln!(cases_c, "        {}ParseError r, e;", camel);
+        let _ = writeln!(cases_c, "        bool ok = {}parse_{}(a, src, len{}, &o, &v, &r);", lower, rule, xarg);
+        let _ = writeln!(cases_c, "        if (ok != (*{}parse_error_string(a, &r) == 0) || (ok && !r.has_value)) abort();", lower);
+        let _ = writeln!(cases_c, "        if (r.has_value) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, v));", lower, rule);
         let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
         let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
         let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.diagnostics.len; i++) {{");
@@ -1614,10 +1647,9 @@ fn check_c(cx: &Cx) {
             lower, ds
         );
         let _ = writeln!(cases_c, "        }}");
-        let _ = writeln!(cases_c, "        {}{}Result s;", camel, gname);
-        let _ = writeln!(cases_c, "        {}SyntaxError *e = NULL;", camel);
-        let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &s.value, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s.value));", lower, rule, fxarg, lower, rule);
-        let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}error_string(a, e));", lower);
+        let _ = writeln!(cases_c, "        o.max_errors = 1;");
+        let _ = writeln!(cases_c, "        if ({}parse_{}(a, src, len{}, &o, &s, &e)) printf(\"strict ok %s\\n\", {}sexp_start_{}(a, s));", lower, rule, xarg, lower, rule);
+        let _ = writeln!(cases_c, "        else printf(\"strict error %s\\n\", {}parse_error_string(a, &e));", lower);
         let _ = writeln!(cases_c, "    }}");
     }
     let (fdecl, fsetup) = if cx.multi {
@@ -1667,17 +1699,26 @@ fn check_ocaml(cx: &Cx, int64: bool) {
     let mut cases_ml = String::new();
     for (rule, _) in cx.spec.starts {
         let _ = writeln!(cases_ml, "  | {:?} ->", rule);
-        let _ = writeln!(cases_ml, "      let r = try_parse_{}{} src in", rule, fxarg);
-        let _ = writeln!(cases_ml, "      (match r.value with Some v when r.accepted -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | _ -> add \"rejected\");", rule);
-        let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e)) r.errors;");
+        // (The value beside the errors has another type for each start rule)
+        let tag = format!("`{}{}", rule[..1].to_ascii_uppercase(), &rule[1..]);
+        let other = if cx.spec.starts.len() > 1 { "| Some _ -> failwith \"the value of another start rule\"" } else { "" };
+        let _ = writeln!(cases_ml, "      let reports = ref [] in");
+        let _ = writeln!(cases_ml, "      let value, errors = match parse_{}{} ~reports src with v -> (Some v, [])", rule, fxarg);
         let _ = writeln!(
             cases_ml,
-            "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message)) r.diagnostics;",
+            "        | exception Parse_error e -> assert (List.compare_lengths e.diagnostics !reports = 0 && List.for_all2 (==) e.diagnostics !reports); ((match e.value with Some ({} v) -> Some v | None -> None {}), e.errors) in",
+            tag, other
+        );
+        let _ = writeln!(cases_ml, "      (match value with Some v -> add \"accepted\"; add (\"value \" ^ to_sexp_{} v) | None -> add \"rejected\");", rule);
+        let _ = writeln!(cases_ml, "      List.iter (fun e -> add (\"error \" ^ sexp_syntax_error e)) errors;");
+        let _ = writeln!(
+            cases_ml,
+            "      List.iter (fun (d : _ report) -> add (Printf.sprintf \"report %s %s %s %s\" (Level.name d.level) (string_of_pos d.loc.start) {} d.message)) !reports;",
             ds
         );
         let _ = writeln!(
             cases_ml,
-            "      (match parse_{}{} src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_syntax_error e))",
+            "      (match parse_{}{} ~max_errors:1 src with v -> add (\"strict ok \" ^ to_sexp_{} v) | exception Parse_error e -> add (\"strict error \" ^ string_of_parse_error e))",
             rule, fxarg, rule
         );
     }
@@ -1713,18 +1754,18 @@ fn check_ts(cx: &Cx) {
     let module = ts.path.trim_end_matches(".ts").to_string();
     let externs = ts_externs(cx.name);
     let xarg = if externs.is_empty() { "" } else { ", X" };
-    let fxarg = format!("{}{}", xarg, if cx.multi { ", { features: F }" } else { "" });
+    let features = if cx.multi { "features: F, " } else { "" };
     let mut cases_ts = String::new();
     for (rule, _) in cx.spec.starts {
         let gname: String = rule.split('_').map(|w| format!("{}{}", w[..1].to_ascii_uppercase(), &w[1..])).collect();
         let _ = writeln!(cases_ts, "    case {:?}: {{", rule);
-        let _ = writeln!(cases_ts, "      const res = m.tryParse{}(src{});", gname, fxarg);
-        let _ = writeln!(cases_ts, "      accepted = res.accepted;");
-        let _ = writeln!(cases_ts, "      value = res.accepted ? m.toSexp{0}(res.value as Parameters<typeof m.toSexp{0}>[0]) : \"\";", gname);
+        let _ = writeln!(cases_ts, "      const res = outcome((reports) => m.parse{}(src{}, {{ {}reports }}));", gname, xarg, features);
+        let _ = writeln!(cases_ts, "      accepted = res.value !== undefined;");
+        let _ = writeln!(cases_ts, "      value = res.value !== undefined ? m.toSexp{0}(res.value) : \"\";", gname);
         let _ = writeln!(cases_ts, "      errors = res.errors;");
         let _ = writeln!(cases_ts, "      diags = res.diagnostics;");
         let _ = writeln!(cases_ts, "      try {{");
-        let _ = writeln!(cases_ts, "        strict = \"strict ok \" + m.toSexp{}(m.parse{}(src{}));", gname, gname, fxarg);
+        let _ = writeln!(cases_ts, "        strict = \"strict ok \" + m.toSexp{}(m.parse{}(src{}, {{ {}maxErrors: 1 }}));", gname, gname, xarg, features);
         let _ = writeln!(cases_ts, "      }} catch (e) {{");
         let _ = writeln!(cases_ts, "        if (!(e instanceof m.ParseError)) throw e;");
         let _ = writeln!(cases_ts, "        strict = \"strict error \" + e.message;");
@@ -1766,19 +1807,25 @@ fn check_java(cx: &Cx) {
     let java_x = java_externs(cx.name);
     let has_ext = !java_x.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", null" } else { "" });
+    let opts = format!("new ParseOptions(){}", if cx.multi { ".features(F)" } else { "" });
     let mut cases_java = String::new();
     for (rule, _) in cx.spec.starts {
         let base = polypact::backend::camel_case(rule);
         let _ = writeln!(cases_java, "            case {:?} -> {{", rule);
-        let _ = writeln!(cases_java, "                var r = CLASS.tryParse{}(src{});", base, fxarg);
-        let _ = writeln!(cases_java, "                accepted = r.accepted();");
-        let _ = writeln!(cases_java, "                value = r.value().orElse(null);");
-        let _ = writeln!(cases_java, "                errs = r.errors();");
-        let _ = writeln!(cases_java, "                diags = r.diagnostics();");
+        let _ = writeln!(cases_java, "                try {{");
+        let _ = writeln!(cases_java, "                    value = CLASS.parse{}(src{}, {}.reports(diags));", base, xarg, opts);
+        let _ = writeln!(cases_java, "                    accepted = true;");
+        let _ = writeln!(cases_java, "                }} catch (ParseError e) {{");
+        let _ = writeln!(cases_java, "                    accepted = e.hasValue();");
+        let _ = writeln!(cases_java, "                    value = e.value();");
+        let _ = writeln!(cases_java, "                    errs = e.errors();");
+        let _ = writeln!(cases_java, "                    if (!diags.equals(e.diagnostics())) {{");
+        let _ = writeln!(cases_java, "                        throw new AssertionError(\"not the same reports\");");
+        let _ = writeln!(cases_java, "                    }}");
+        let _ = writeln!(cases_java, "                }}");
         let _ = writeln!(cases_java, "                String s;");
         let _ = writeln!(cases_java, "                try {{");
-        let _ = writeln!(cases_java, "                    s = \"strict ok \" + CLASS.toSexp(CLASS.parse{}(src{}));", base, fxarg);
+        let _ = writeln!(cases_java, "                    s = \"strict ok \" + CLASS.toSexp(CLASS.parse{}(src{}, {}.maxErrors(1)));", base, xarg, opts);
         let _ = writeln!(cases_java, "                }} catch (ParseError e) {{");
         let _ = writeln!(cases_java, "                    s = \"strict error \" + e.getMessage();");
         let _ = writeln!(cases_java, "                }}");
@@ -1814,14 +1861,13 @@ fn check_cpp(cx: &Cx) {
     let cpp_x = cpp_externs(cx.name);
     let has_ext = !cpp_x.is_empty();
     let xarg = if has_ext { ", X" } else { "" };
-    let fxarg = format!("{}{}{}", xarg, if cx.multi { ", F" } else { "" }, if cx.diags { ", m::Levels()" } else { "" });
     let ds = if cx.diags { "(d.diagnostic ? m::to_sexp(*d.diagnostic) : std::string(\"-\"))" } else { "\"-\"" };
     let mut cases_cpp = String::new();
     for (rule, _) in cx.spec.starts {
         let _ = writeln!(cases_cpp, "    else if (start == {:?}) {{", rule);
-        let _ = writeln!(cases_cpp, "        auto r = m::try_parse_{}(arena, src{});", rule, fxarg);
+        let _ = writeln!(cases_cpp, "        auto r = m::parse_{}(arena, src{}, options);", rule, xarg);
         let _ = writeln!(cases_cpp, "        std::string sx;");
-        let _ = writeln!(cases_cpp, "        if (r.accepted) {{");
+        let _ = writeln!(cases_cpp, "        if (r.value) {{");
         let _ = writeln!(cases_cpp, "            sx = m::to_sexp(*r.value);");
         let _ = writeln!(cases_cpp, "            std::cout << \"accepted\\nvalue \" << sx << \"\\n\";");
         let _ = writeln!(cases_cpp, "        }}");
@@ -1833,8 +1879,8 @@ fn check_cpp(cx: &Cx) {
             ds
         );
         // The owned tier: a copy that outlives the arena prints the same
-        let _ = writeln!(cases_cpp, "        if (r.accepted) owned_check(m::to_owned(*r.value), sx);");
-        let _ = writeln!(cases_cpp, "        auto s = m::parse_{}(arena, src{});", rule, fxarg);
+        let _ = writeln!(cases_cpp, "        if (r.value) owned_check(m::to_owned(*r.value), sx);");
+        let _ = writeln!(cases_cpp, "        options.max_errors = 1;\n        auto s = m::parse_{}(arena, src{}, options).into_result();", rule, xarg);
         let _ = writeln!(cases_cpp, "        if (s) std::cout << \"strict ok \" << m::to_sexp(*s) << \"\\n\";");
         let _ = writeln!(cases_cpp, "        else std::cout << \"strict error \" << s.error().to_string() << \"\\n\";");
         let _ = writeln!(cases_cpp, "    }}");
@@ -1842,10 +1888,10 @@ fn check_cpp(cx: &Cx) {
     let (fdecl, fsetup) = if cx.multi {
         (
             format!("static std::vector<m::Features> feats() {{\n    return {{{}}};\n}}", cx.spec.features.iter().map(|f| cpp_features(f[2])).collect::<Vec<_>>().join(", ")),
-            "    size_t at = start.find('@');\n    m::Features F = feats()[(size_t)std::stoi(start.substr(at + 1))];\n    start = start.substr(0, at);".to_string(),
+            "    size_t at = start.find('@');\n    m::Features F = feats()[(size_t)std::stoi(start.substr(at + 1))];\n    start = start.substr(0, at);\n    m::ParseOptions options;\n    options.features = F;".to_string(),
         )
     } else {
-        (String::new(), String::new())
+        (String::new(), "    m::ParseOptions options;".to_string())
     };
     let driver = CPP_DRIVER
         .replace("FEATSETUP", &fsetup)
@@ -2561,8 +2607,8 @@ fn cross_stacks() {
 fn cross_reserved() {
     run_spec(&Spec {
         path: "tests/cross/reserved.polypact",
-        starts: &[("items", "Items"), ("main", "Main"), ("class", "Class"), ("constructor", "Constructor"), ("delete", "Delete"), ("import", "Import")],
-        vocab: &["class", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"],
+        starts: &[("items", "Items"), ("main", "Main"), ("class", "Class"), ("constructor", "Constructor"), ("delete", "Delete"), ("import", "Import"), ("type", "Type")],
+        vocab: &["class", "type", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
@@ -2812,11 +2858,8 @@ func TestKinds(t *testing.T) {
 			tokens := Tokenize("1 2, 3")
 			tokens[at].Kind = kind
 			want := tokens[at].Loc.Start.String() + ": unknown token kind " + strconv.Itoa(kind)
-			if _, err := ParseMainTokens(tokens); err == nil || err.Error() != want {
+			if _, err := ParseMainTokens(tokens, nil); err == nil || err.Error() != want {
 				t.Errorf("%d at %d: %v", kind, at, err)
-			}
-			if r := TryParseMainTokens(tokens); r.OK() || len(r.Errors) != 1 || r.Errors[0].Error() != want {
-				t.Errorf("%d at %d: %v", kind, at, r)
 			}
 			if tokens[at].Kind != kind {
 				t.Errorf("%d at %d: the caller's token is changed", kind, at)
@@ -2836,6 +2879,61 @@ func TestKinds(t *testing.T) {
 		}"#;
     go_test("kinds", KINDS, &test.replace("// CHECKPOINTS", checkpoints));
     go_test("kinds_glr", &format!("#[glr]\n{}", KINDS), test);
+}
+
+/// A grammar that goes on after an error with a value, and whose check warns
+const VALUES: &str = "grammar Values
+diagnostic(VA01) Big(int)
+token NUM(int) = /[0-9]+/
+token \";\"
+skip / +/
+start main
+#[check(look)]
+rule main = | xs=list(item) -> xs
+rule item = | n=NUM \";\" -> n | error \";\" -> 0
+fn look(xs: List<int>) -> () = match xs with
+  | [] -> ()
+  | [x, ..rest] -> check_one(x); look(rest)
+fn check_one(x: int) -> () = if x > 9 then warning(Big(x), \"big number\") else ()
+";
+
+/// The value beside errors, and the reports of parses that succeed and fail
+#[test]
+fn go_values_and_reports() {
+    let test = r#"package values
+
+import "testing"
+
+func TestValues(t *testing.T) {
+	var reports []Report
+	opts := &ParseOptions{Reports: &reports}
+	v, err := ParseMain("1; 10; 20;", opts)
+	if err != nil || len(v) != 3 || len(reports) != 2 || reports[1].Message != "big number" {
+		t.Fatal(v, err, reports)
+	}
+	opts.Levels.Set("big", LevelNone)
+	if _, err = ParseMain("10;", opts); err != nil || len(reports) != 0 {
+		t.Fatal(err, reports)
+	}
+	opts.Levels.Set("VA01", LevelError)
+	v, err = ParseMain("1; 10; 20;", opts)
+	e, _ := err.(*ParseError)
+	if e == nil || !e.HasValue || len(v) != 3 || len(e.Errors) != 0 || len(e.Diagnostics) != 2 || len(reports) != 2 || err.Error() != "1:1: big number (and 1 more error)" {
+		t.Fatal(v, err, reports)
+	}
+	v, err = ParseMain("1; 2 3; 10; 5 6; 7;", opts)
+	e, _ = err.(*ParseError)
+	if e == nil || !e.HasValue || ToSexp(v) != "[1 0 10 0 7]" || len(e.Errors) != 2 || len(e.Unwrap()) != 2 || err.Error() != "1:6: expected \";\" before NUM (and 2 more errors)" {
+		t.Fatal(ToSexp(v), err)
+	}
+	opts.MaxErrors = 1
+	v, err = ParseMain("1; 2 3; 10; 5 6; 7;", opts)
+	if v != nil || err == nil || err.(*ParseError).HasValue || len(reports) != 0 || err.Error() != "1:6: expected \";\" before NUM" {
+		t.Fatal(ToSexp(v), err)
+	}
+}
+"#;
+    go_test("values", VALUES, test);
 }
 
 /// Options of options that come from the host and go there
@@ -2888,14 +2986,14 @@ func TestNested(t *testing.T) {
 		"none": "#(None (Some None))",
 		"4":    "#((Some (Some 5)) (Some (Some (Leaf 4))))",
 	} {
-		r, err := ParseMain(input, externs{})
+		r, err := ParseMain(input, externs{}, nil)
 		if err != nil || ToSexp(r) != want {
 			t.Errorf("%q: %s, %v", input, ToSexp(r), err)
 		}
 	}
 	// (An option that is the value of a start rule is shown as what is in it)
 	for input, want := range map[string]string{"": "None", "none": "None", "4": "(Some 4)"} {
-		if r, err := ParseOne(input, externs{}); err != nil || ToSexp(r) != want || (r == nil) != (input == "") {
+		if r, err := ParseOne(input, externs{}, nil); err != nil || ToSexp(r) != want || (r == nil) != (input == "") {
 			t.Errorf("%q: %s, %v", input, ToSexp(r), err)
 		}
 	}
@@ -2947,7 +3045,7 @@ fn rust_misuse() {
         let (head, body) = case.split_once('\n').unwrap();
         let (what, code) = head.rsplit_once(": ").unwrap();
         let file = format!("m{}.rs", i);
-        let mk = "fn mk() -> Owned<Program<'static>> {\n    Owned::new(|a| parse_program(a, \"def f(x) = x; f(1)\").unwrap())\n}";
+        let mk = "fn mk() -> Owned<Program<'static>> {\n    Owned::new(|a| parse_program(a, \"def f(x) = x; f(1)\").value.unwrap())\n}";
         std::fs::write(dir.join(&file), format!("#![allow(unused)]\nuse calc::*;\n{}\nfn main() {{\n{}}}\n", mk, body)).unwrap();
         let r = rustc(&["--extern", "calc=libcalc.rmeta", &file]);
         let err = String::from_utf8_lossy(&r.stderr);
@@ -3242,8 +3340,6 @@ public class Main {
                 } catch (ParseError e) {
                     check(want, e.getMessage());
                 }
-                var r = Kinds.tryParseMainTokens(tokens);
-                check("false [" + want + "]", r.accepted() + " " + r.errors());
             }
             // CHECKPOINTS
         }
@@ -3256,6 +3352,71 @@ public class Main {
             check("unknown token kind " + kind, h.env().errors().get(0).message());"#;
     java_test("kinds", KINDS, &test.replace("// CHECKPOINTS", checkpoints));
     java_test("kinds_glr", &format!("#[glr]\n{}", KINDS), test);
+}
+
+/// The same as `go_values_and_reports`, in Java
+#[test]
+fn java_values_and_reports() {
+    let test = r#"import java.util.ArrayList;
+import java.util.List;
+import values.Values;
+import values.Values.*;
+
+public class Main {
+    static void check(Object want, Object got) {
+        if (!want.equals(got)) {
+            throw new IllegalStateException(got + ", not " + want);
+        }
+    }
+
+    static ParseError fails(String text, ParseOptions options) {
+        try {
+            Values.parseMain(text, options);
+        } catch (ParseError e) {
+            return e;
+        }
+        throw new IllegalStateException("no error");
+    }
+
+    public static void main(String[] args) {
+        List<Report> reports = new ArrayList<>();
+        ParseOptions options = new ParseOptions().reports(reports);
+        check(List.of(1L, 10L, 20L), Values.parseMain("1; 10; 20;", options));
+        check(2, reports.size());
+        check("big number", reports.get(1).message());
+
+        Levels levels = new Levels();
+        levels.set("big", Level.NONE);
+        reports.clear();
+        Values.parseMain("10;", options.levels(levels));
+        check(0, reports.size());
+        // The options do not change
+        Values.parseMain("10;", options);
+        check(1, reports.size());
+
+        Levels strict = new Levels();
+        strict.set("VA01", Level.ERROR);
+        options = new ParseOptions().levels(strict);
+        ParseError e = fails("1; 10; 20;", options);
+        check(List.of(1L, 10L, 20L), e.value());
+        check(0, e.errors().size());
+        check(2, e.diagnostics().size());
+        check("1:1: big number (and 1 more error)", e.getMessage());
+
+        e = fails("1; 2 3; 10; 5 6; 7;", options);
+        check(true, e.hasValue());
+        check(List.of(1L, 0L, 10L, 0L, 7L), e.value());
+        check(2, e.errors().size());
+        check("1:6: expected \";\" before NUM (and 2 more errors)", e.getMessage());
+
+        e = fails("1; 2 3; 10; 5 6; 7;", options.maxErrors(1));
+        check(false, e.hasValue() || e.value() != null);
+        check(0, e.diagnostics().size());
+        check("1:6: expected \";\" before NUM", e.getMessage());
+    }
+}
+"#;
+    java_test("values", VALUES, test);
 }
 
 /// Tokens without a value have the value `()`, not null, in options and lists too
@@ -3332,11 +3493,11 @@ for (const kind of [-Infinity, -(2 ** 40), -65535, -1, -0.5, 0.5, count, 0x7fff,
       try {
         m.parseMainTokens(source());
       } catch (e) {
-        got = (e as Error).message;
+        if (!(e instanceof m.ParseError)) throw e;
+        got = e.message;
+        check("1 undefined", `${e.errors.length} ${e.value}`);
       }
       check(want, got);
-      const r = m.tryParseMainTokens(source());
-      check(`false ${want}`, `${r.accepted} ${r.errors.map((e) => `${e.loc.start}: ${e.message}`).join()}`);
     }
     check(String(kind), String(tokens[at]!.kind));
   }
@@ -3496,7 +3657,10 @@ def show(rs):
             info = m.diagnostic_info(r.diagnostic)
             code, name = info.code or "-", info.name
         print(r.level, r.loc.start, code, name, r.message)
-v = m.try_parse_prog(INPUT).value
+try:
+    raise AssertionError(m.parse_prog(INPUT))
+except m.ParseError as e:
+    v = e.value
 show(m.check_prog(v))
 lv = m.Levels()
 assert lv.set("FN01", m.Level.WARNING) and lv.set("lucky", m.Level.NONE) and lv.set("zero", m.Level.ERROR)
@@ -3546,14 +3710,14 @@ func show(rs []m.Report) {{
 
 func main() {{
 	input := {:?}
-	v := m.TryParseProg(input, nil).Value
+	v, _ := m.ParseProg(input, nil)
 	show(m.CheckProg(v, nil))
 	lv := &m.Levels{{}}
 	if !lv.Set("FN01", m.LevelWarning) || !lv.Set("lucky", m.LevelNone) || !lv.Set("zero", m.LevelError) || lv.Set("FN09", m.LevelNone) || len(m.Diagnostics) != 3 {{
 		panic("Levels.Set")
 	}}
 	show(m.CheckProg(v, lv))
-	if _, err := m.ParseProg(input, lv); err != nil {{
+	if _, err := m.ParseProg(input, &m.ParseOptions{{Levels: *lv}}); err != nil {{
 		fmt.Println("strict", err)
 	}}
 }}
@@ -3581,7 +3745,7 @@ fn show(rs: &[funs::Report<funs::Diagnostic>]) {{
 fn main() {{
     let input = {:?};
     let arena = funs::Arena::new();
-    let v = funs::try_parse_prog(&arena, input, &funs::Levels::default()).value.unwrap();
+    let v = funs::parse_prog(&arena, input).value.unwrap();
     let used = arena.allocated_bytes();
     let reports = funs::check_prog(&arena, v, &funs::Levels::default());
     show(&reports);
@@ -3589,7 +3753,7 @@ fn main() {{
     let kept = arena.allocated_bytes() - used;
     assert!(kept <= reports.len() * std::mem::size_of::<funs::DiagnosticNode>(), "the check left {{}} bytes", kept);
     // The value and its reports, without a lifetime
-    let r = funs::Owned::<&[funs::Out]>::new_result(|a| funs::try_parse_prog(a, input, &funs::Levels::default()));
+    let r = funs::Owned::<&[funs::Out]>::new_parsed(|a| funs::parse_prog(a, input));
     let kept: Vec<_> = r.diagnostics.iter().map(|d| d.diagnostic.clone()).collect();
     drop(r);
     for (k, d) in kept.iter().zip(&reports) {{
@@ -3599,7 +3763,7 @@ fn main() {{
     assert!(lv.set("FN01", funs::Level::Warning) && lv.set("lucky", funs::Level::None) && lv.set("zero", funs::Level::Error));
     assert!(!lv.set("FN09", funs::Level::None) && funs::DIAGNOSTICS.len() == 3);
     show(&funs::check_prog(&arena, v, &lv));
-    if let Err(e) = funs::parse_prog(&arena, input, &lv) {{
+    if let Err(e) = (funs::ParseOptions {{ levels: lv, ..Default::default() }}).parse_prog(&arena, input).into_result() {{
         println!("strict {{}}", e);
     }}
 }}
@@ -3638,15 +3802,26 @@ static void show(FunsReports rs) {{
 int main(void) {{
     FunsArena *a = funs_arena_new();
     const char *src = {:?};
-    FunsProgResult r = funs_try_parse_prog(a, src, strlen(src), NULL);
-    show(funs_check_prog(a, r.value, NULL));
+    FunsList_out v;
+    if (funs_parse_prog(a, src, strlen(src), NULL, &v, NULL)) abort();
+    show(funs_check_prog(a, v, NULL));
     FunsLevels lv = {{0}};
     if (!funs_levels_set(&lv, "FN01", FUNS_LEVEL_WARNING) || !funs_levels_set(&lv, "lucky", FUNS_LEVEL_NONE) || !funs_levels_set(&lv, "zero", FUNS_LEVEL_ERROR) || funs_levels_set(&lv, "FN09", FUNS_LEVEL_NONE)) abort();
     if (sizeof funs_diagnostics / sizeof funs_diagnostics[0] != 3) abort();
-    show(funs_check_prog(a, r.value, &lv));
-    FunsProgResult s;
-    FunsSyntaxError *e = NULL;
-    if (!funs_parse_prog(a, src, strlen(src), &lv, &s.value, &e)) printf("strict %s\n", funs_error_string(a, e));
+    show(funs_check_prog(a, v, &lv));
+    FunsParseOptions o = {{0}};
+    o.levels = lv;
+    FunsParseError e;
+    if (!funs_parse_prog(a, src, strlen(src), &o, NULL, &e)) printf("strict %s\n", funs_parse_error_string(a, &e));
+    /* A successful parse may have reports; a repair gives a value beside the errors */
+    if (funs_levels_set(&o.levels, "zero", FUNS_LEVEL_WARNING), !funs_parse_prog(a, src, strlen(src), &o, &v, &e)) abort();
+    if (!e.has_value || e.errors.len || e.diagnostics.len != 3 || *funs_parse_error_string(a, &e)) abort();
+    if (funs_parse_prog(a, "mirror <13 7", 12, NULL, &v, &e) || !e.has_value || e.errors.len != 1 || e.diagnostics.len != 2) abort();
+    const char *message = funs_parse_error_string(a, &e);
+    if (!strstr(message, " (repaired by inserting \">\") (and 1 more error)") || strncmp(message, "1:13: ", 6) != 0) abort();
+    if (funs_check_prog(a, v, &lv).len != 1) abort();
+    o.max_errors = 1;
+    if (funs_parse_prog(a, "mirror <13 7", 12, &o, &v, &e) || e.has_value || e.errors.len != 1) abort();
     funs_arena_free(a);
     return 0;
 }}
@@ -3675,15 +3850,22 @@ let show rs =
     rs
 let () =
   let input = {:?} in
-  let v = Option.get (try_parse_prog input).value in
-  show (check_prog v);
+  let reports = ref [] in
+  (* The value beside the errors that the check found *)
+  let v = match parse_prog ~reports input with v -> v | exception Parse_error {{ value = Some (`Prog v); errors = []; _ }} -> v in
+  show !reports;
+  assert (check_prog v = !reports);
   let set n l lv = match levels_set n l lv with Some lv -> lv | None -> failwith "levels_set" in
   let lv = default_levels |> set "FN01" Level.Warning |> set "lucky" Level.None |> set "zero" Level.Error in
   assert (levels_set "FN09" Level.None lv = None && Array.length diagnostics = 3);
   show (check_prog ~levels:lv v);
-  match parse_prog ~levels:lv input with
-  | _ -> ()
-  | exception Parse_error e -> print_endline ("strict " ^ string_of_syntax_error e)
+  (match parse_prog ~levels:lv input with
+   | _ -> ()
+   | exception Parse_error e -> print_endline ("strict " ^ string_of_parse_error e));
+  (* The reports of a parse that succeeds *)
+  reports := [];
+  let lv = set "zero" Level.Warning lv in
+  assert (to_sexp_prog (parse_prog ~levels:lv ~reports input) = to_sexp_prog v && List.length !reports = 3)
 "#,
             input
         );
@@ -3715,8 +3897,17 @@ function show(rs: readonly m.Report<m.Diagnostic>[]): void {{
 }}
 
 const input = {:?};
-const v = m.tryParseProg(input).value!;
-show(m.checkProg(v));
+const reports: m.Report<m.Diagnostic>[] = [];
+let v: ReturnType<typeof m.parseProg> = [];
+try {{
+  m.parseProg(input, {{ reports }});
+}} catch (e) {{
+  // The value beside the errors that the check found
+  if (!(e instanceof m.ParseError) || e.errors.length > 0) throw e;
+  v = e.value as typeof v;
+}}
+show(reports);
+if (m.checkProg(v).length !== reports.length) throw new Error("checkProg");
 const lv = new m.Levels();
 if (!lv.set("FN01", "warning") || !lv.set("lucky", "none") || !lv.set("zero", "error") || lv.set("FN09", "none") || m.DIAGNOSTICS.length !== 3) {{
   throw new Error("Levels.set");
@@ -3728,6 +3919,10 @@ try {{
   if (!(e instanceof m.ParseError)) throw e;
   process.stdout.write(`strict ${{e.message}}\n`);
 }}
+// The reports of a parse that succeeds
+reports.length = 0;
+lv.set("zero", "warning");
+if (m.toSexpProg(m.parseProg(input, {{ levels: lv, reports }})) !== m.toSexpProg(v) || reports.length !== 3) throw new Error("reports");
 "#,
             input
         );
@@ -3759,9 +3954,18 @@ public class Api {{
         }}
     }}
 
+    @SuppressWarnings("unchecked")
+    static List<Out> value(String input) {{
+        try {{
+            return Funs.parseProg(input);
+        }} catch (ParseError e) {{
+            return (List<Out>) e.value();
+        }}
+    }}
+
     public static void main(String[] args) {{
         String input = {:?};
-        List<Out> v = Funs.tryParseProg(input).value().get();
+        List<Out> v = value(input);
         show(Funs.checkProg(v));
         Levels lv = new Levels();
         if (!lv.set("FN01", Level.WARNING) || !lv.set("lucky", Level.NONE) || !lv.set("zero", Level.ERROR) || lv.set("FN09", Level.NONE) || Funs.DIAGNOSTICS.size() != 3) {{
@@ -3769,7 +3973,7 @@ public class Api {{
         }}
         show(Funs.checkProg(v, lv));
         try {{
-            Funs.parseProg(input, lv);
+            Funs.parseProg(input, new ParseOptions().levels(lv));
         }} catch (ParseError e) {{
             System.out.println("strict " + e.getMessage());
         }}
@@ -3809,14 +4013,30 @@ static void show(const std::vector<funs::Report<funs::Diagnostic>>& rs) {{
 int main() {{
     std::string src = {:?};
     funs::Arena arena;
-    auto r = funs::try_parse_prog(arena, src);
+    auto r = funs::parse_prog(arena, src);
     show(funs::check_prog(arena, *r.value));
     funs::Levels lv;
     if (!lv.set("FN01", funs::Level::Warning) || !lv.set("lucky", funs::Level::None) || !lv.set("zero", funs::Level::Error) || lv.set("FN09", funs::Level::None)) std::abort();
     if (sizeof funs::DIAGNOSTICS / sizeof funs::DIAGNOSTICS[0] != 3) std::abort();
     show(funs::check_prog(arena, *r.value, lv));
-    auto s = funs::parse_prog(arena, src, lv);
+    funs::ParseOptions o;
+    o.levels = lv;
+    auto s = funs::parse_prog(arena, src, o).into_result();
     if (!s) std::cout << "strict " << s.error() << "\n";
+    if (s || !s.error().errors.empty() || s.error().diagnostics.size() != 3) std::abort();
+    const funs::Report<funs::DiagnosticInfo>& first = s.error().diagnostics[0];
+    if (!first.diagnostic || std::string(first.diagnostic->name) != "unlucky" || first.level != funs::Level::Warning) std::abort();
+    // A successful parse may have reports; a repair gives a value beside the errors
+    o.levels.set("zero", funs::Level::Warning);
+    r = funs::parse_prog(arena, src, o);
+    if (!r.ok() || r.diagnostics.size() != 3 || !r.into_result()) std::abort();
+    r = funs::parse_prog(arena, "mirror <13 7");
+    if (r.ok() || !r.value || r.errors.size() != 1 || r.diagnostics.size() != 2) std::abort();
+    const std::string message = r.into_result().error().what();
+    if (message.compare(0, 6, "1:13: ") != 0 || message.find(" (repaired by inserting \">\") (and 1 more error)") == std::string::npos) std::abort();
+    o.max_errors = 1;
+    r = funs::parse_prog(arena, "mirror <13 7", o);
+    if (r.value || r.errors.size() != 1) std::abort();
     return 0;
 }}
 "#,
@@ -3841,7 +4061,7 @@ int main() {{
                 let _ = writeln!(out, "{} {} {}", r.level, r.loc.start, code);
             }
         };
-        let v = it.try_parse(0, "prog", input).unwrap().value.unwrap();
+        let v = it.parse(0, "prog", input, 0).unwrap().value.unwrap();
         let mut got = String::new();
         show(&it.check("prog", &v), &mut got);
         it.set_level("FN01", Level::Warning).unwrap();
@@ -3851,7 +4071,7 @@ int main() {{
         show(&it.check("prog", &v), &mut got);
         let want: String = expected.lines().filter(|l| !l.starts_with("strict")).map(|l| l.split(' ').take(3).collect::<Vec<_>>().join(" ") + "\n").collect();
         assert_eq!(got, want, "interpreter");
-        let e = it.parse(0, "prog", input).unwrap().unwrap_err();
+        let e = it.parse(0, "prog", input, 1).unwrap().into_result().unwrap_err();
         assert_eq!(format!("strict {}: {}\n", e.loc.start, e.message), expected.lines().last().unwrap().to_string() + "\n");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -3884,8 +4104,7 @@ int main(void) {
         s[2 * depth + 1] = 0;
         NestArena *a = nest_arena_new();
         int64_t v = 0;
-        NestSyntaxError *err = NULL;
-        if (!nest_parse_e(a, s, 2 * depth + 1, &v, &err) || v != (int64_t)depth) {
+        if (!nest_parse_e(a, s, 2 * depth + 1, NULL, &v, NULL) || v != (int64_t)depth) {
             fprintf(stderr, "depth %zu: %lld\n", depth, (long long)v);
             return 1;
         }

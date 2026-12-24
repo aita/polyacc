@@ -711,9 +711,9 @@ In [C](tutorial/c.md#step-6) · [C++](tutorial/cpp.md#step-6) · [Go](tutorial/g
 
 ## Step 7: recovery and repair
 
-So far the first error ends the parse. A compiler or an editor wants to go on, to report all errors
-at once. The symbol `error` in a rule says where to continue. It stands for whatever could not be
-parsed:
+So far an error means that there is no tree. The parser goes on after it, but only to look for more
+errors. An editor, for example, wants to work with the rest of the program. The symbol `error` in a
+rule says where to continue. It stands for whatever could not be parsed:
 
 ```pact edit=calc.polypact
 type Stmt =
@@ -789,21 +789,24 @@ wrong.calc:3:13: error: expected ")" before ";"; "(" at 3:7 has no matching ")" 
 
 Now all three mistakes are reported, and the tree has all four statements.
 
-**From Python.** `parse_program` still stops at the first error. `try_parse_program` recovers and
-returns everything it found:
+**From Python.** `parse_program` still raises a `ParseError`, but it has the tree as well:
 
 ```python file=recover.py
 import calc
 
 with open("wrong.calc") as f:
-    result = calc.try_parse_program(f.read())
-for error in result.errors:
-    print(f"wrong.calc:{error.loc.start}: {error.message}")
-if result.value is not None:
-    print(len(result.value), "statements")
+    source = f.read()
+try:
+    program = calc.parse_program(source)
+except calc.ParseError as e:
+    for error in e.errors:
+        print(f"wrong.calc:{error.loc.start}: {error.message}")
+    program = e.value
+if program is not None:
+    print(len(program), "statements")
 ```
 
-`value` is `None` if the parser could not recover.
+`value` is `None` if there is no tree.
 
 ```console
 $ polypact build calc.polypact --target python
@@ -888,29 +891,29 @@ $ polypact run calc.polypact -e 'let a = 2; print a + b; print a / 0;' -W undefi
   (Print (Bin :op Div :lhs (Var "a") :rhs (Num 0)))]
 ```
 
-**From Python.** `try_parse_program` returns the reports in `diagnostics`. The levels are a
-parameter:
+**From Python.** A report at the level of an error makes `parse_program` raise a `ParseError`, which has the
+reports in `diagnostics`. If there are only warnings, it returns the tree. To see these, give it a list for
+the `reports`. The levels are another parameter:
 
 ```python file=diagnose.py
 import calc
 
 SOURCE = "let a = 2; print a + b; print a / 0;"
 
-result = calc.try_parse_program(SOURCE)
-for report in result.diagnostics:
-    print(f"{report.loc.start}: {report.level.value}: {report.message}")
-    match report.diagnostic:
-        case calc.UndefinedName(name):
-            print("  the name is", name)
-print(result.ok)
+try:
+    calc.parse_program(SOURCE)
+except calc.ParseError as e:
+    for report in e.diagnostics:
+        print(f"{report.loc.start}: {report.level.value}: {report.message}")
+        match report.diagnostic:
+            case calc.UndefinedName(name):
+                print("  the name is", name)
 
 levels = calc.Levels(undefined_name=calc.Level.WARNING, division_by_zero=calc.Level.NONE)
-result = calc.try_parse_program(SOURCE, levels=levels)
-print(len(result.diagnostics), result.ok)
+warnings: list[calc.Report] = []
+program = calc.parse_program(SOURCE, levels=levels, reports=warnings)
+print(len(program), "statements,", len(warnings), "warning")
 ```
-
-`ok` says that there were neither syntax errors nor reports at the level of an error.
-(`parse_program` raises a `ParseError` for the first report at that level.)
 
 ```console
 $ polypact build calc.polypact --target python
@@ -919,8 +922,7 @@ $ python3 diagnose.py
 1:22: error: `b` is not defined
   the name is b
 1:31: warning: division by zero
-False
-1 True
+3 statements, 1 warning
 ```
 
 In [C](tutorial/c.md#step-8) · [C++](tutorial/cpp.md#step-8) · [Go](tutorial/go.md#step-8) ·

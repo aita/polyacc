@@ -59,6 +59,6 @@ impl Style for OcamlStyle {
     }
 
     fn start_parts(&self) -> &'static [&'static str] {
-        &["parse", "try_parse", "parse_tokens", "try_parse_tokens", "start"]
+        &["parse", "parse_tokens", "start"]
     }
 }

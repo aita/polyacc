@@ -1,4 +1,5 @@
 """Runtime tests for the parser generated from calc.polypact (parsing and the checkpoint API)."""
+import pickle
 import sys
 import threading
 
@@ -35,6 +36,13 @@ assert toks[3].value == 12 and toks[1].value == "x"
 # Parsing from an external token stream
 toks2 = list(calc.tokenize("let x = 12 in x"))
 assert to_sexp(calc.parse_program_tokens(toks2).main) == '(Let :name "x" :value (Num 12) :body (Var "x"))'
+# EOF at the end may be left out
+assert calc.parse_program_tokens(iter(toks2[:-1])).main == calc.parse_program_tokens(toks2).main
+try:
+    calc.parse_program_tokens([])
+    raise AssertionError
+except ParseError as err:
+    assert err.found == "end of input"
 
 
 # Errors
@@ -91,12 +99,27 @@ r3 = drive(saved, ")")
 assert isinstance(r3, Rejected) and r3.error.found == '")"'
 assert saved.env.expected_tokens()[0] == "end of input"
 
-# calc has no error productions: the recovering entry point reports and gives up
-res = calc.try_parse_program("1 + * 2")
-assert not res.accepted and res.value is None
-assert [(str(e.loc.start), e.found) for e in res.errors] == [("1:5", '"*"')], res.errors
-ok = calc.try_parse_program("1 + 2")
-assert ok.ok and to_sexp(ok.value) == "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"
+# calc has no error productions: the parser goes on to find more errors, but there is no value
+def failure(src: str, max_errors: int = 100) -> calc.ParseError:
+    try:
+        calc.parse_program(src, max_errors=max_errors)
+    except calc.ParseError as e:
+        return e
+    raise AssertionError(src)
+
+
+err = failure("1 + * 2")
+assert not err.has_value and err.value is None and not err.diagnostics
+assert [(str(e.loc.start), e.found) for e in err.errors] == [("1:5", '"*"')], err.errors
+assert (err.loc, err.message, err.expected, err.found) == (err.errors[0].loc, err.errors[0].message, err.errors[0].expected, '"*"')
+many = "def f(= 1; 2 + $ )"
+err, one = failure(many), failure(many, 1)
+assert len(err.errors) == 2 and one.errors == err.errors[:1] and str(one) == f"{one.loc.start}: {one.message}"
+assert str(err) == str(one) + " (and 1 more error)"
+assert len(failure("1 + $ " * 150).errors) == 100 and str(failure("$ $ $")).endswith(" (and 2 more errors)")
+copy = pickle.loads(pickle.dumps(err))
+assert str(copy) == str(err) and copy.errors == err.errors
+assert to_sexp(calc.parse_program("1 + 2")) == "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"
 
 # The rows of the tables are made when a parse first needs them, also by several threads at once
 src = "def f(a, b) = if a then -b else a * 2;\nlet x = f(1, 2 + 3) in x - (1 + 2)"

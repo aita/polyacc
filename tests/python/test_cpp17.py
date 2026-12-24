@@ -115,10 +115,12 @@ d = stmt("Map m;")
 assert isinstance(d, DeclStmt) and isinstance(d._0, Simple) and str(d._0.loc) == "1:12-1:18", str(d._0.loc)
 
 # Errors: syntax errors and ambiguities that no preference settles
-r = cpp17.try_parse_translation_unit("int f( {")
-assert not r.accepted and "expected" in r.errors[0].message
-r = cpp17.try_parse_translation_unit("struct A x {};")
-assert not r.accepted and "expected `final`" in r.errors[0].message
+for src, what in [("int f( {", "expected"), ("struct A x {};", "expected `final`")]:
+    try:
+        cpp17.parse_translation_unit(src)
+        raise AssertionError(src)
+    except cpp17.ParseError as e:
+        assert not e.has_value and len(e.errors) == 1 and what in e.message, e
 
 # The sample translation unit
 sample = os.path.join(os.environ["POLYPACT_ROOT"], "examples", "cpp17", "cpp17.input")

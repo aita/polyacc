@@ -34,13 +34,13 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 6
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 7
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 8
 rejected
@@ -49,8 +49,9 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 9
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 10
 rejected
@@ -65,12 +66,13 @@ tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 12
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 13
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 14
 accepted
@@ -85,13 +87,13 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 16
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD; WORD at 1:9 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:11: expected NUM before WORD; WORD at 1:9 has no matching NUM
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:11: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 17
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 18
 rejected
@@ -106,12 +108,13 @@ tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 20
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 21
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 22
 rejected
@@ -127,6 +130,7 @@ tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 24
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 25
@@ -143,16 +147,21 @@ tokens 0:1:1-1:1
 # 27
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:18-1:18 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 28
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:25-1:26 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 29
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:23-1:24 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 30
@@ -174,8 +183,8 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 33
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD; WORD at 1:9 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:11: expected NUM before WORD; WORD at 1:9 has no matching NUM
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:11: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 34
 rejected
@@ -189,28 +198,31 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 36
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 37
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 38
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 39
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 40
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 41
 rejected
@@ -220,41 +232,51 @@ tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 42
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:26-1:26 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 43
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 44
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 45
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 46
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 47
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 48
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 49
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:23-1:24 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:28-1:28 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 50
@@ -265,18 +287,18 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 51
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 52
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 53
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 54
 rejected
@@ -291,6 +313,8 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:1
 # 56
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 57
@@ -306,13 +330,13 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 59
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 60
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 61
 rejected
@@ -326,18 +350,21 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 63
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:14-1:14 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 64
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 65
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 66
 rejected
@@ -347,27 +374,32 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 67
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 68
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:8-1:8 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 69
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 70
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 71
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:19-1:20 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 72
 accepted
@@ -377,13 +409,14 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 73
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 74
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 75
 accepted
@@ -393,13 +426,14 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 76
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 77
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 78
 rejected
@@ -409,6 +443,7 @@ tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 79
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 80
@@ -419,12 +454,13 @@ tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 81
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 82
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 83
 rejected
@@ -448,8 +484,8 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 87
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 88
 rejected
@@ -458,13 +494,14 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 89
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 90
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 91
 rejected
@@ -473,8 +510,10 @@ strict error 1:13: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 92
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 93
 rejected
@@ -484,6 +523,8 @@ tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:1
 # 94
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 95
@@ -499,8 +540,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 97
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 98
 rejected
@@ -510,21 +551,26 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 99
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:21-1:22 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 100
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 101
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 102
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 103
@@ -541,12 +587,15 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:1
 # 105
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 106
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 107
 rejected
@@ -555,12 +604,14 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 108
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 109
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:26-1:26 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 110
@@ -580,28 +631,31 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 113
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 114
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 115
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 116
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 117
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 118
 rejected
@@ -610,8 +664,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 119
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 120
 rejected
@@ -621,22 +675,28 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 121
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:18-1:18 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 122
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:8-1:8 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 123
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:8-1:8 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 124
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 125
 rejected
@@ -646,6 +706,9 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 126
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:23-1:24 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:28-1:28 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 127
@@ -667,6 +730,8 @@ tokens 0:1:1-1:1
 # 130
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:23-1:24 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 131
@@ -697,13 +762,13 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 136
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 137
 rejected
-error {SyntaxError :loc @1:6-1:6 :message "expected NUM at end of input; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:6: expected NUM at end of input; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:6-1:6 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:6: expected NUM at end of input
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 138
 rejected
@@ -712,23 +777,25 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 139
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 140
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 141
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 142
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 143
 rejected
@@ -738,11 +805,13 @@ tokens 3:1:1-1:2 0:1:2-1:2
 # 144
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 145
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:9: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 146
@@ -752,8 +821,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 147
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 148
 accepted
@@ -764,6 +833,7 @@ tokens 0:1:1-1:1
 # 149
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 150
@@ -775,12 +845,13 @@ tokens 0:1:1-1:1
 # 151
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 152
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 153
 rejected
@@ -790,42 +861,52 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:1
 # 154
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 155
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:21-1:22 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 156
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:26-1:26 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 157
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 158
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 159
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 160
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 161
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 162
 rejected
@@ -835,6 +916,7 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:1
 # 163
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 164
@@ -854,12 +936,13 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 167
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 168
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 169
@@ -874,8 +957,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 171
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 172
 rejected
@@ -884,17 +967,18 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 173
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 174
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 175
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 176
@@ -905,22 +989,29 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:1
 # 177
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:25-1:26 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 178
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:12-1:12 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 179
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:26-1:26 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 180
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 181
 accepted
@@ -931,6 +1022,9 @@ tokens 0:1:1-1:1
 # 182
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:23-1:24 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 183
@@ -940,17 +1034,20 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 184
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 185
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 186
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 187
@@ -960,23 +1057,25 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 188
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:14-1:14 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 189
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 190
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 191
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 192
 accepted
@@ -986,8 +1085,8 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 193
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 194
 rejected
@@ -1007,17 +1106,20 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 197
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:25-1:26 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:9: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 198
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:16-1:16 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 199
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 200
 accepted
@@ -1032,8 +1134,8 @@ strict error 1:9: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 202
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 203
 rejected
@@ -1042,8 +1144,9 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 204
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 205
 accepted
@@ -1053,42 +1156,48 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 206
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 207
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 208
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 209
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:25-1:26 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 210
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 211
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 212
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 213
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 214
@@ -1109,6 +1218,8 @@ tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:1
 # 217
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:21-1:22 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 218
@@ -1118,8 +1229,8 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 219
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 220
 rejected
@@ -1134,8 +1245,9 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 222
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 223
 accepted
@@ -1145,42 +1257,47 @@ strict ok {Out :all (Map ("c" 0)) :old (Map) :cs (Map (Red "r") (Green "g")) :tr
 tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 224
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 225
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 226
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 227
 rejected
 error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:21-1:22 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:13: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 228
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 229
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 230
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 231
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 232
@@ -1190,23 +1307,27 @@ strict error 1:9: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 233
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:23-1:24 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 234
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:21-1:22 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 235
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 236
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 237
 rejected
@@ -1215,18 +1336,21 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 238
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:21-1:22 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 239
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 240
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 241
 rejected
@@ -1235,13 +1359,14 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 242
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 243
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:20-1:20 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 244
 accepted
@@ -1257,6 +1382,7 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 # 246
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 247
@@ -1271,8 +1397,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 249
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 250
 accepted
@@ -1309,8 +1435,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 256
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 257
 accepted
@@ -1321,6 +1447,8 @@ tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
 # 258
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:21-1:22 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:9: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 259
@@ -1341,12 +1469,14 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 262
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:16-1:16 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 263
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 264
 rejected
@@ -1355,18 +1485,19 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 265
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 266
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 267
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD; WORD at 1:9 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:11: expected NUM before WORD; WORD at 1:9 has no matching NUM
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:11: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 268
 rejected
@@ -1375,27 +1506,28 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 269
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 270
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 271
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 272
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 273
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 274
@@ -1406,8 +1538,9 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 275
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:19-1:20 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 276
 rejected
@@ -1437,23 +1570,26 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 281
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 282
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 283
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 284
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 285
 accepted
@@ -1494,8 +1630,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 292
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 293
 rejected
@@ -1510,6 +1646,8 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:1
 # 295
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:27-1:28 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 296
@@ -1547,12 +1685,14 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 302
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 303
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:22-1:22 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 304
@@ -1563,8 +1703,9 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 305
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:10-1:10 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 306
 rejected
@@ -1574,12 +1715,13 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:1
 # 307
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 308
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 309
 rejected
@@ -1589,17 +1731,20 @@ tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 310
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 311
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 312
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:29-1:30 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 313
 rejected
@@ -1608,8 +1753,9 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 314
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:14-1:14 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 315
 rejected
@@ -1619,12 +1765,15 @@ tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:1
 # 316
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 317
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 318
 rejected
@@ -1633,12 +1782,15 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 0:1:2-1:2
 # 319
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
 # 320
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:20-1:20 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 321
@@ -1649,6 +1801,7 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:1
 # 322
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 323
@@ -1660,16 +1813,19 @@ tokens 0:1:1-1:1
 # 324
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:23-1:24 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 325
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 326
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 327
@@ -1690,8 +1846,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 330
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 331
 rejected
@@ -1700,18 +1856,19 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 332
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 333
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:8-1:8 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 334
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 335
 accepted
@@ -1721,23 +1878,26 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 336
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 337
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 338
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 339
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 340
 rejected
@@ -1746,18 +1906,20 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 341
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 342
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 343
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:24-1:24 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 344
 rejected
@@ -1766,18 +1928,21 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 345
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 346
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:14-1:14 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 347
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 348
 rejected
@@ -1786,8 +1951,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 349
 rejected
-error {SyntaxError :loc @1:10-1:10 :message "expected NUM at end of input; WORD at 1:9 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:10: expected NUM at end of input; WORD at 1:9 has no matching NUM
+error {SyntaxError :loc @1:10-1:10 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:10: expected NUM at end of input
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 350
 rejected
@@ -1796,27 +1961,29 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 351
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 352
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD; WORD at 1:5 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:7: expected NUM before WORD; WORD at 1:5 has no matching NUM
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:7: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 353
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 354
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 355
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 356
@@ -1826,8 +1993,9 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 357
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 358
 accepted
@@ -1843,26 +2011,30 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 360
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 361
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 362
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:23-1:24 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 363
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 364
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 365
@@ -1893,13 +2065,13 @@ strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 370
 rejected
-error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "end of input"}
-strict error 1:2: expected NUM at end of input; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:2-1:2 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:2: expected NUM at end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 371
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 372
 accepted
@@ -1910,16 +2082,19 @@ tokens 0:1:1-1:1
 # 373
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:23-1:24 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 374
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 375
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 376
@@ -1929,13 +2104,15 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 377
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 378
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:14-1:14 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 379
 rejected
@@ -1950,6 +2127,7 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 # 381
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 382
@@ -1959,33 +2137,38 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 383
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 384
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 385
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 386
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
 # 387
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:26-1:26 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 388
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 389
 accepted
@@ -1995,17 +2178,21 @@ strict ok {Out :all (Map) :old (Map) :cs (Map (Red "r") (Green "g")) :tree (Node
 tokens 0:1:1-1:1
 # 390
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD; WORD at 1:1 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:3: expected NUM before WORD; WORD at 1:1 has no matching NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:8-1:8 :message "expected NUM at end of input" :expected ["NUM"] :found "end of input"}
+strict error 1:3: expected NUM before WORD
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 391
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+error {SyntaxError :loc @1:17-1:18 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 392
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:15-1:16 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
 strict error 1:5: expected WORD before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 393
@@ -2015,8 +2202,8 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 # 394
 rejected
-error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD; WORD at 1:13 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:15: expected NUM before WORD; WORD at 1:13 has no matching NUM
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:15: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 3:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
 # 395
 rejected
@@ -2031,6 +2218,7 @@ tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 397
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:19-1:20 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 398
@@ -2045,12 +2233,13 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
 # 400
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD; WORD at 1:9 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:11: expected NUM before WORD; WORD at 1:9 has no matching NUM
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:11: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 401
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected WORD before NUM" :expected ["end of input" "WORD"] :found "NUM"}
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
 strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 402
@@ -2060,6 +2249,6 @@ strict error 1:1: expected WORD before NUM
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 403
 rejected
-error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD; WORD at 1:9 has no matching NUM" :expected ["NUM"] :found "WORD"}
-strict error 1:11: expected NUM before WORD; WORD at 1:9 has no matching NUM
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM before WORD" :expected ["NUM"] :found "WORD"}
+strict error 1:11: expected NUM before WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 3:1:15-1:16 2:1:17-1:18 0:1:18-1:18

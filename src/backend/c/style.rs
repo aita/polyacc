@@ -53,9 +53,7 @@ impl Style for CStyle {
             What::Start(r) => (Scope::Free, c_ident(r)),
             What::StartPart { start, part } => {
                 let name = match part {
-                    "result" => format!("{}{}Result", cm, camel_case(start)),
                     "parse_tokens" => format!("{}parse_{}_tokens", lo, start),
-                    "try_parse_tokens" => format!("{}try_parse_{}_tokens", lo, start),
                     "sexp" => format!("{}sexp_start_{}", lo, start),
                     part => format!("{}{}_{}", lo, part, start),
                 };
@@ -102,6 +100,6 @@ impl Style for CStyle {
     }
 
     fn start_parts(&self) -> &'static [&'static str] {
-        &["result", "parse", "try_parse", "parse_tokens", "try_parse_tokens", "start", "sexp", "check"]
+        &["parse", "parse_tokens", "start", "sexp", "check"]
     }
 }

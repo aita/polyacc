@@ -46,35 +46,62 @@
         }
     }
 
-    /** Thrown by the non-recovering parse functions at the first error. */
+    /**
+     * Thrown by the parse functions: what is wrong with the input. The message is the first syntax
+     * error, or if there is none the first error-level report, and how many more there are.
+     */
     public static final class ParseError extends RuntimeException {
         private static final long serialVersionUID = 1L;
-        private final transient SyntaxError info;
+        private final transient List<SyntaxError> errors;
+        private final transient List<Report> diagnostics;
+        private final boolean hasValue;
+        private final transient Object value;
 
-        public ParseError(SyntaxError info) {
-            super(info.toString(), null, false, false);
-            this.info = info;
+        ParseError(List<SyntaxError> errors, List<Report> diagnostics, boolean hasValue, Object value) {
+            super(message(errors, diagnostics), null, false, false);
+            this.errors = errors;
+            this.diagnostics = diagnostics;
+            this.hasValue = hasValue;
+            this.value = value;
         }
 
-        /** The error. */
-        public SyntaxError info() {
-            return info;
+        /** The syntax errors in input order: a parser goes on after an error to find the others. */
+        public List<SyntaxError> errors() {
+            return errors;
         }
 
-        public Loc loc() {
-            return info.loc();
+        /** What the start rule's {@code #[check]} function reported, in the order it reported them. */
+        public List<Report> diagnostics() {
+            return diagnostics;
         }
 
-        public String message() {
-            return info.message();
+        /**
+         * Whether there is a value all the same. With syntax errors there is one only if the grammar
+         * says how to go on with one ({@code error} rules, {@code #[repair]}).
+         */
+        public boolean hasValue() {
+            return hasValue;
         }
 
-        public List<String> expected() {
-            return info.expected();
+        /** The value that the parse function would have returned, or null if there is none. */
+        public Object value() {
+            return value;
         }
 
-        public String found() {
-            return info.found();
+        private static String message(List<SyntaxError> errors, List<Report> diagnostics) {
+            String first = errors.isEmpty() ? null : errors.get(0).toString();
+            int more = Math.max(errors.size() - 1, 0);
+            for (Report r : diagnostics) {
+                if (r.level() != Level.ERROR) {
+                    continue;
+                }
+                if (first == null) {
+                    first = r.loc().start() + ": " + r.message();
+                } else {
+                    more++;
+                }
+            }
+            return first + (more == 0 ? "" : more == 1 ? " (and 1 more error)" : " (and " + more + " more errors)");
         }
     }
 
@@ -162,34 +189,26 @@
         return List.copyOf(r.out);
     }
 
-    /** The error of a non-recovering parse at the first error-level report, or null. */
-    static SyntaxError tyFirstError(List<Report> rs) {
-        for (Report r : rs) {
-            if (r.level() == Level.ERROR) {
-                return new SyntaxError(r.loc(), r.message(), List.of(), "");
-            }
-        }
-        return null;
-    }
+    /** What a parser returns: the value, whether there is one, and the syntax errors. */
+    record TyParsed(Object value, boolean ok, List<SyntaxError> errors) {}
 
     /**
-     * The result of a recovering parse. {@code value} is empty when recovery failed;
-     * {@code errors} lists every reported error in input order; {@code diagnostics} holds what the
-     * start rule's {@code #[check]} function reported (empty without one).
+     * The value of a parse, or a ParseError with what is wrong. {@code check} (null: none) runs the check
+     * function, and {@code out} (null: none) gets the reports.
      */
-    public record ParseResult<T>(Optional<T> value, List<SyntaxError> errors, boolean accepted, List<Report> diagnostics) {
-        /** Whether the input was accepted without any error or error-level report. */
-        public boolean ok() {
-            if (!accepted || !errors.isEmpty()) {
-                return false;
-            }
-            for (Report d : diagnostics) {
-                if (d.level() == Level.ERROR) {
-                    return false;
-                }
-            }
-            return true;
+    static Object tyResult(TyParsed r, java.util.function.Function<Object, List<Report>> check, List<Report> out) {
+        List<Report> reports = r.ok() && check != null ? check.apply(r.value()) : List.of();
+        if (out != null) {
+            out.addAll(reports);
         }
+        boolean failed = !r.errors().isEmpty();
+        for (Report d : reports) {
+            failed |= d.level() == Level.ERROR;
+        }
+        if (failed) {
+            throw new ParseError(r.errors(), reports, r.ok(), r.value());
+        }
+        return r.value();
     }
 
     /**
@@ -642,10 +661,15 @@
         // of them: its length, then where each starts in cats
         final int[] cats;
         final String[] catNames;
-        // #[repair]: per terminal -1 (never inserted), -2 (inserted without a value) or the production
-        // of its value; nonterminals a repair may insert, with the production of their value
+        // Repairs (empty with #[glr]): per terminal -1 (a repair never inserts it), -2 (it has no value),
+        // -3 (it has one, which a repair with a value cannot make up) or the production of its value;
+        // nonterminals a repair may insert, with the production of their value
         final int[] repairTerms;
         final int[][] repairNts;
+        // #[repair]: whether to try a repair with a value; and whether a rule has the error symbol
+        final boolean repair, recovers;
+        // Per terminal: 1 an opening bracket, -1 a closing one, 0 none
+        final int[] brackets;
 
         TyShared(TyReader r) {
             prodLhs = r.ints();
@@ -677,6 +701,10 @@
             for (int k = 0; k < repairNts.length; k++) {
                 repairNts[k] = new int[] {nts[2 * k], nts[2 * k + 1]};
             }
+            boolean[] flags = r.bools();
+            repair = flags[0];
+            recovers = flags[1];
+            brackets = r.ints();
         }
     }
 
@@ -1022,25 +1050,42 @@
         final Object value;
         final Loc loc;
         final TyFrame below;
+        // There is no value: the phrase has a token made up to find more errors, or its action failed
+        final boolean isVoid;
 
         TyFrame(int state, Object value, Loc loc, TyFrame below) {
+            this(state, value, loc, below, false);
+        }
+
+        TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid) {
             this.state = state;
             this.value = value;
             this.loc = loc;
             this.below = below;
+            this.isVoid = isVoid;
         }
     }
 
     /** Number of tokens that must be shifted after an error before a new error is reported (as in yacc). */
     static final int TY_ERR_SHIFTS = 3;
 
+    /** How many errors a parse finds before it stops, unless the caller says so. */
+    static final int TY_MAX_ERRORS = 100;
+
     static final class TyErrList {
         final SyntaxError info;
         final TyErrList rest;
+        /** How many there are, with this one. */
+        final int count;
 
         TyErrList(SyntaxError info, TyErrList rest) {
             this.info = info;
             this.rest = rest;
+            count = count(rest) + 1;
+        }
+
+        static int count(TyErrList e) {
+            return e == null ? 0 : e.count;
         }
 
         static List<SyntaxError> list(TyErrList e) {
@@ -1054,10 +1099,10 @@
     }
 
     /** One stack entry: the LR state, the grammar symbol it was entered on, its value and location. */
-    public record Element(int state, String symbol, Object value, Loc loc) {}
+    public record StackElement(int state, String symbol, Object value, Loc loc) {}
 
     /** An LR(0) item: production number and dot position. */
-    public record Item(int production, int dot, String lhs, List<String> rhs) {
+    public record LrItem(int production, int dot, String lhs, List<String> rhs) {
         @Override
         public String toString() {
             ArrayList<String> parts = new ArrayList<>(rhs.subList(0, dot));
@@ -1074,27 +1119,30 @@
         final Token lookahead;
         final Externs externs;
         final int errShifts;
+        // The brackets opened in the tokens that recovery dropped since the error symbol was shifted
+        final int nest;
         final TyErrList errors;
 
-        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, TyErrList errors) {
+        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors) {
             this.tables = tables;
             this.top = top;
             this.lookahead = lookahead;
             this.externs = externs;
             this.errShifts = errShifts;
+            this.nest = nest;
             this.errors = errors;
         }
 
         Env withTop(TyFrame top) {
-            return new Env(tables, top, lookahead, externs, errShifts, errors);
+            return new Env(tables, top, lookahead, externs, errShifts, nest, errors);
         }
 
         Env withLookahead(Token la) {
-            return new Env(tables, top, la, externs, errShifts, errors);
+            return new Env(tables, top, la, externs, errShifts, nest, errors);
         }
 
         Env withErrors(TyErrList errors) {
-            return new Env(tables, top, lookahead, externs, errShifts, errors);
+            return new Env(tables, top, lookahead, externs, errShifts, nest, errors);
         }
 
         /** The current LR state. */
@@ -1126,11 +1174,11 @@
         }
 
         /** The top of the stack, or empty if the stack holds only the start state. */
-        public Optional<Element> top() {
+        public Optional<StackElement> top() {
             if (top.below == null) {
                 return Optional.empty();
             }
-            return Optional.of(new Element(top.state, tables.symbol(top.state), top.value, top.loc));
+            return Optional.of(new StackElement(top.state, tables.symbol(top.state), top.value, top.loc));
         }
 
         /** This state with the top stack entry removed, or empty if the stack holds only the start state. */
@@ -1142,34 +1190,34 @@
         }
 
         /** The stack entries from bottom to top (the start state is not included). */
-        public List<Element> stack() {
-            ArrayList<Element> out = new ArrayList<>();
+        public List<StackElement> stack() {
+            ArrayList<StackElement> out = new ArrayList<>();
             for (TyFrame f = top; f.below != null; f = f.below) {
-                out.add(new Element(f.state, tables.symbol(f.state), f.value, f.loc));
+                out.add(new StackElement(f.state, tables.symbol(f.state), f.value, f.loc));
             }
             Collections.reverse(out);
             return Collections.unmodifiableList(out);
         }
 
         /** The kernel LR(0) items of a state; a negative state means the current one. */
-        public List<Item> items(int state) {
+        public List<LrItem> items(int state) {
             if (state < 0) {
                 state = top.state;
             }
-            ArrayList<Item> out = new ArrayList<>();
+            ArrayList<LrItem> out = new ArrayList<>();
             int kernel = tables.kernel[state];
             TyKernelItem[] its = tables.sh.kernelItems;
             for (int k = tables.sh.kernelOff[kernel]; k < tables.sh.kernelOff[kernel + 1]; k++) {
-                Item full = production(its[2 * k]);
-                out.add(new Item(full.production(), its[2 * k + 1], full.lhs(), full.rhs()));
+                LrItem full = production(its[2 * k]);
+                out.add(new LrItem(full.production(), its[2 * k + 1], full.lhs(), full.rhs()));
             }
             return Collections.unmodifiableList(out);
         }
 
         /** A production as a completed item (the dot at the end), e.g. that of AboutToReduce. */
-        public Item production(int p) {
+        public LrItem production(int p) {
             List<String> rhs = List.of(tables.sh.prodRhs[p]);
-            return new Item(p, rhs.size(), tables.sh.prodLhsNames[p], rhs);
+            return new LrItem(p, rhs.size(), tables.sh.prodLhsNames[p], rhs);
         }
     }
 
@@ -1180,14 +1228,17 @@
     public record InputNeeded(Env env) implements Checkpoint {
         /** Feeds the next token. */
         public Checkpoint offer(Token token) {
-            Token tok = env.tables.check(token);
-            Env e = env.withLookahead(tok);
-            if (tok.kind() == 1) {
-                // An error token from the lexer has already been diagnosed: record it as is
-                e = e.withErrors(new TyErrList(tyTokenError(tok), e.errors));
-            }
-            return tyDecide(e);
+            return tyOffer(env, env.tables.check(token));
         }
+    }
+
+    static Checkpoint tyOffer(Env env, Token tok) {
+        Env e = env.withLookahead(tok);
+        if (tok.kind() == 1) {
+            // An error token from the lexer has already been diagnosed: record it as is
+            e = e.withErrors(new TyErrList(tyTokenError(tok), e.errors));
+        }
+        return tyDecide(e);
     }
 
     /** A token (or the error symbol) is about to be shifted. */
@@ -1210,7 +1261,7 @@
             } catch (ActionError e) {
                 info = new SyntaxError(tyRhsLoc(env, production), e.getMessage(), List.of(), "");
             }
-            return new HandlingError(env, Optional.of(info), info, env.tables.prodLen(production), false);
+            return new HandlingError(env, Optional.of(info), info, env.tables.prodLen(production), production, false);
         }
     }
 
@@ -1226,14 +1277,17 @@
         final SyntaxError info;
         // number of stack entries to drop first (the right-hand side of a failed action)
         final int pop;
+        // The production whose action failed (-1: none did)
+        final int reduce;
         // the lookahead is a lexer error token: consume it rather than keep it
         final boolean consume;
 
-        HandlingError(Env env, Optional<SyntaxError> error, SyntaxError info, int pop, boolean consume) {
+        HandlingError(Env env, Optional<SyntaxError> error, SyntaxError info, int pop, int reduce, boolean consume) {
             this.env = env;
             this.error = error;
             this.info = info;
             this.pop = pop;
+            this.reduce = reduce;
             this.consume = consume;
         }
 
@@ -1247,7 +1301,8 @@
 
         /** Performs one round of error recovery. */
         public Checkpoint resume() {
-            return tyRecover(this);
+            Env closed = tyClose(this);
+            return closed != null ? tyDecide(closed) : tyRecover(this);
         }
     }
 
@@ -1258,7 +1313,7 @@
     public record Rejected(SyntaxError error, List<SyntaxError> errors) implements Checkpoint {}
 
     static InputNeeded tyStart(TyParseTables t, int state, Externs x) {
-        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, null));
+        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, 0, null));
     }
 
     static Token tyUnknown(Token tok) {
@@ -1318,15 +1373,15 @@
         int code = t.act(env.top.state, la.kind());
         if (code == TyParseTables.NONE) {
             if (la.kind() == 1) {
-                return new HandlingError(env, Optional.empty(), tyTokenError(la), 0, true);
+                return new HandlingError(env, Optional.empty(), tyTokenError(la), 0, -1, true);
             }
             SyntaxError info = tySyntaxError(env);
             if (env.errShifts == 0) {
-                return new HandlingError(env, Optional.of(info), info, 0, false);
+                return new HandlingError(env, Optional.of(info), info, 0, -1, false);
             }
             // Suppressed: the error symbol keeps carrying the most recently reported error
             SyntaxError last = env.errors != null ? env.errors.info : info;
-            return new HandlingError(env, Optional.empty(), last, 0, false);
+            return new HandlingError(env, Optional.empty(), last, 0, -1, false);
         }
         if (code >= 0) {
             Object value;
@@ -1340,7 +1395,7 @@
                     n--;
                 }
             }
-            Env after = new Env(t, new TyFrame(code, value, la.loc(), env.top), null, env.externs, n, env.errors);
+            Env after = new Env(t, new TyFrame(code, value, la.loc(), env.top), null, env.externs, n, env.nest, env.errors);
             return new Shifting(env, after);
         }
         if (code == -1) {
@@ -1362,8 +1417,51 @@
         return prod;
     }
 
-    /** yacc-style recovery: pop to a state that can shift error, then shift it (as every runtime does). */
+    /**
+     * Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
+     * token closes them, what has the error goes, and the parser continues inside the brackets without it.
+     * Null if this is not so.
+     */
+    static Env tyClose(HandlingError h) {
+        Env e = h.env;
+        TyParseTables t = e.tables;
+        if (e.lookahead == null || h.consume || h.pop > 0 || h.error.isPresent() || e.errShifts != TY_ERR_SHIFTS || e.nest > 0
+            || t.sh.brackets[e.lookahead.kind()] != -1) {
+            return null;
+        }
+        TyTrial trial = new TyTrial(t, TY_TRIAL_STEPS);
+        ArrayDeque<Integer> closed = new ArrayDeque<>();
+        for (TyFrame top = e.top.below; top != null && trial.budget > 0; top = top.below) {
+            trial.budget--;
+            if (trial.step(top, e.lookahead.kind()) != 2) {
+                return e.withTop(top);
+            }
+            int b = t.sh.errBracket[t.error[top.state]];
+            if (b < 0) {
+                closed.push(-b);
+            } else if (b > 0 && (closed.isEmpty() || closed.pop() != b)) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /** One round of recovery. Without a state that can shift error the input is rejected. */
     static Checkpoint tyRecover(HandlingError h) {
+        TyErrList[] errors = new TyErrList[1];
+        Shifting s = tyTryRecover(h, errors);
+        if (s != null) {
+            return s;
+        }
+        List<SyntaxError> errs = TyErrList.list(errors[0]);
+        return new Rejected(errs.isEmpty() ? h.info : errs.get(0), errs);
+    }
+
+    /**
+     * yacc-style recovery: pop to a state that can shift error, then shift it (as every runtime does). If
+     * there is none, it returns null, with the errors in {@code rejected[0]}.
+     */
+    static Shifting tyTryRecover(HandlingError h, TyErrList[] rejected) {
         Env e = h.env;
         TyParseTables t = e.tables;
         TyErrList errors = e.errors;
@@ -1385,6 +1483,7 @@
             top = top.below;
         }
         Token la = e.lookahead;
+        int nest = 0;
         if (la != null) {
             cover.accept(la.loc());
             if (h.consume) {
@@ -1392,8 +1491,10 @@
             } else if (e.errShifts == TY_ERR_SHIFTS) {
                 // Recovery just happened and this token still does not fit: discard it
                 if (la.kind() == 0) {
-                    return tyReject(errors, h.info);
+                    rejected[0] = errors;
+                    return null;
                 }
+                nest = Math.max(e.nest + t.sh.brackets[la.kind()], 0);
                 la = null;
             }
         }
@@ -1424,7 +1525,8 @@
                 continue;
             }
             if (top.below == null) {
-                return tyReject(errors, h.info);
+                rejected[0] = errors;
+                return null;
             }
             cover.accept(top.loc);
             top = top.below;
@@ -1434,13 +1536,8 @@
             span[0] = top.loc.end();
             span[1] = top.loc.end();
         }
-        Env after = new Env(t, new TyFrame(code, h.info, new Loc(span[0], span[1]), top), la, e.externs, TY_ERR_SHIFTS, errors);
+        Env after = new Env(t, new TyFrame(code, h.info, new Loc(span[0], span[1]), top), la, e.externs, TY_ERR_SHIFTS, nest, errors);
         return new Shifting(e, after);
-    }
-
-    static Checkpoint tyReject(TyErrList errors, SyntaxError info) {
-        List<SyntaxError> errs = TyErrList.list(errors);
-        return new Rejected(errs.isEmpty() ? info : errs.get(0), errs);
     }
 
     static Loc tyRhsLoc(Env env, int prod) {
@@ -1462,14 +1559,29 @@
         Object[] vals = new Object[n];
         Loc[] locs = new Loc[n];
         TyFrame f = env.top;
+        boolean isVoid = false;
         for (int i = n - 1; i >= 0; i--) {
             vals[i] = f.value;
             locs[i] = f.loc;
+            isVoid |= f.isVoid;
             f = f.below;
         }
         Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(f.loc.end(), f.loc.end());
-        Object value = tyAction(prod, vals, locs, 0, loc, env.externs);
-        return env.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f));
+        // The action does not run without the values
+        Object value = isVoid ? null : tyAction(prod, vals, locs, 0, loc, env.externs);
+        return env.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f, isVoid));
+    }
+
+    /** The parser after a reduction whose action failed: it goes on without the value. */
+    static Env tyReduceVoid(HandlingError h) {
+        Env e = h.env;
+        TyParseTables t = e.tables;
+        TyFrame f = e.top;
+        for (int i = t.prodLen(h.reduce); i > 0; i--) {
+            f = f.below;
+        }
+        e = e.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(h.reduce)), null, tyRhsLoc(e, h.reduce), f, true));
+        return h.error.isPresent() ? e.withErrors(new TyErrList(h.error.get(), e.errors)) : e;
     }
 
     /**
@@ -1594,9 +1706,22 @@
     }
 
     /** The token cursor and the result of the fast loop. */
+    /** The tokens, with EOF after them if the caller left it out. */
+    static List<Token> tyEnded(List<Token> tokens) {
+        int n = tokens.size();
+        if (n > 0 && tokens.get(n - 1).kind() == 0) {
+            return tokens;
+        }
+        Pos end = n == 0 ? NO_LOC.end() : tokens.get(n - 1).loc().end();
+        ArrayList<Token> out = new ArrayList<>(tokens);
+        out.add(new Token(0, null, new Loc(end, end), ""));
+        return out;
+    }
+
     static final class TyCursor {
         final TyParseTables t;
         final Token[] toks;
+        // The number of tokens read
         int i;
         // At the first error: the checkpoint the checkpoint API would have reached, and a lexer
         // error token still to be offered to it (then the checkpoint is InputNeeded)
@@ -1605,15 +1730,19 @@
 
         TyCursor(TyParseTables t, List<Token> tokens) {
             this.t = t;
-            toks = tokens.toArray(new Token[0]);
+            toks = tyEnded(tokens).toArray(new Token[0]);
         }
 
         Token next() {
-            Token tok = toks[i];
-            if (i < toks.length - 1) {
-                i++;
+            return t.check(toks[i++]);
+        }
+
+        /** The next token after an error. After the last one it is EOF. */
+        Token nextOrEnd() {
+            if (i < toks.length) {
+                return next();
             }
-            return t.check(tok);
+            return t.check(toks[i - 1]);
         }
     }
 
@@ -1689,7 +1818,7 @@
                     ? new SyntaxError(f.loc, f.getMessage(), List.of(), "")
                     : new SyntaxError(loc, e.getMessage(), List.of(), "");
                 Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
-                c.cp = new HandlingError(env, Optional.of(info), info, n, false);
+                c.cp = new HandlingError(env, Optional.of(info), info, n, p, false);
                 return null;
             }
             for (int k = base; k < sp; k++) {
@@ -1716,93 +1845,160 @@
         for (int k = 0; k < sp; k++) {
             top = new TyFrame(states[k], values[k], locs[k], top);
         }
-        return new Env(t, top, la, x, 0, null);
+        return new Env(t, top, la, x, 0, 0, null);
     }
-
-    /** Parses without recovery and stops at the first error. */
-    static Object tyRun(TyParseTables t, int state, List<Token> tokens, Externs x) {
-        TyCursor c = new TyCursor(t, tokens);
-        Object v = tyFast(t, state, c, x);
-        if (c.errTok != null) {
-            throw new ParseError(tyTokenError(c.errTok));
-        }
-        if (c.cp == null) {
-            return v;
-        }
-        HandlingError h = (HandlingError) c.cp;
-        throw new ParseError(h.error.orElse(h.info));
-    }
-
-    /** The result of a recovering parse: value, errors, accepted. */
-    record TyRecovered(Object value, List<SyntaxError> errors, boolean accepted) {}
 
     /** A symbol a repair inserts: a terminal (nt < 0) or a nonterminal with its value (in tok). */
     record TyInsert(int nt, Token tok) {}
 
-    /** Parses with error recovery. */
-    static TyRecovered tyRunRecover(TyParseTables t, int state, List<Token> tokens, Externs x) {
+    /** The errors, if there are as many as the caller wants, else null. */
+    static List<SyntaxError> tyFull(Checkpoint cp, int max) {
+        Env env;
+        SyntaxError last = null;
+        switch (cp) {
+            case InputNeeded in -> env = in.env();
+            case AboutToReduce r -> env = r.env();
+            case Shifting s -> env = s.after();
+            case HandlingError h -> {
+                env = h.env;
+                last = h.error.orElse(null);
+            }
+            default -> {
+                return null;
+            }
+        }
+        TyErrList errors = last != null ? new TyErrList(last, env.errors) : env.errors;
+        return TyErrList.count(errors) < max ? null : tyFirst(TyErrList.list(errors), max);
+    }
+
+    /** At most max of the errors. */
+    static List<SyntaxError> tyFirst(List<SyntaxError> errors, int max) {
+        return errors.size() > max ? List.copyOf(errors.subList(0, max)) : errors;
+    }
+
+    /** Parses, and goes on after errors, up to max of them (0: the default). */
+    static TyParsed tyRun(TyParseTables t, int state, List<Token> tokens, int max, Externs x) {
         TyCursor c = new TyCursor(t, tokens);
         Object v = tyFast(t, state, c, x);
         if (c.cp == null) {
-            return new TyRecovered(v, List.of(), true);
+            return new TyParsed(v, true, List.of());
         }
-        Checkpoint cp = c.cp;
-        if (c.errTok != null) {
-            cp = ((InputNeeded) cp).offer(c.errTok);
-        }
+        Checkpoint cp = c.errTok != null ? tyOffer(((InputNeeded) c.cp).env(), c.errTok) : c.cp;
+        return tyGoOn(t, cp, c, max > 0 ? max : TY_MAX_ERRORS);
+    }
+
+    /**
+     * The rest of a parse, from the first error on.
+     *
+     * With #[repair], a repair is tried first, then the error symbol. Without it the error symbol is
+     * tried first. If neither helps, the parser still goes on to find more errors, but there is no value
+     * then: it leaves out a token of a lexical error, does without the value of an action that failed, and
+     * makes up tokens where one is missing. Actions run only where all their values are there.
+     */
+    static TyParsed tyGoOn(TyParseTables t, Checkpoint cp, TyCursor c, int max) {
         // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
         ArrayDeque<TyInsert> pending = new ArrayDeque<>();
         ArrayList<Token> buf = new ArrayList<>();
         // The token after a repair is not repaired again: an action may fail there, and the parser would
         // find the same repair for ever. So this counts the tokens offered since the last repair.
         int since = 2;
+        // The token being shifted is made up
+        boolean isVoid = false;
+        // There is no value at the end
+        boolean lost = false;
         while (true) {
+            List<SyntaxError> errors = tyFull(cp, max);
+            if (errors != null) {
+                return new TyParsed(null, false, errors);
+            }
             switch (cp) {
                 case InputNeeded in -> {
+                    Env e = in.env();
                     if (!pending.isEmpty()) {
                         TyInsert ins = pending.removeFirst();
                         if (ins.nt() >= 0) {
-                            Env e = in.env();
-                            e = e.withTop(new TyFrame(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top));
-                            cp = tyDecide(e);
+                            cp = tyDecide(e.withTop(new TyFrame(t.gotoOf(e.top.state, ins.nt()), ins.tok().value(), ins.tok().loc(), e.top)));
                         } else {
-                            cp = in.offer(ins.tok());
+                            isVoid = lost;
+                            cp = tyOffer(e, ins.tok());
                         }
                     } else {
                         since++;
-                        cp = in.offer(buf.isEmpty() ? c.next() : buf.remove(0));
+                        cp = tyOffer(e, buf.isEmpty() ? c.nextOrEnd() : buf.remove(0));
                     }
                 }
-                case Shifting s -> cp = s.resume();
+                case Shifting s -> {
+                    if (isVoid) {
+                        isVoid = false;
+                        TyFrame f = s.after().top;
+                        cp = tyDecide(s.after().withTop(new TyFrame(f.state, null, f.loc, f.below, true)));
+                    } else {
+                        cp = s.resume();
+                    }
+                }
                 case AboutToReduce r -> cp = r.resume();
                 case HandlingError h -> {
-                    Checkpoint rep = null;
-                    if (t.sh.repairTerms.length > 0 && !h.consume && since >= 2 && pending.isEmpty() && tyUnfit(h.env)) {
-                        rep = tyTryRepair(h, pending, buf, c);
-                    }
-                    if (rep != null) {
+                    boolean may = !h.consume && since >= 2 && pending.isEmpty() && tyUnfit(h.env);
+                    Env e = may && t.sh.repair ? tyTryRepair(h, true, pending, buf, c) : null;
+                    if (e != null) {
                         since = 0;
+                        cp = new InputNeeded(e);
+                        continue;
                     }
-                    cp = rep != null ? rep : h.resume();
+                    e = tyClose(h);
+                    if (e != null) {
+                        cp = tyDecide(e);
+                        continue;
+                    }
+                    Shifting s = t.sh.recovers ? tyTryRecover(h, new TyErrList[1]) : null;
+                    if (s != null) {
+                        cp = s;
+                        continue;
+                    }
+                    lost = true;
+                    if (h.consume) {
+                        cp = new InputNeeded(tyLeaveOut(h.env));
+                        continue;
+                    }
+                    if (h.reduce >= 0) {
+                        cp = tyDecide(tyReduceVoid(h));
+                        continue;
+                    }
+                    e = may ? tyTryRepair(h, false, pending, buf, c) : null;
+                    if (e != null) {
+                        since = 0;
+                        cp = new InputNeeded(e);
+                        continue;
+                    }
+                    cp = tyRecover(h);
                 }
                 case Accepted a -> {
-                    return new TyRecovered(a.value(), a.errors(), true);
+                    return new TyParsed(lost ? null : a.value(), !lost, tyFirst(a.errors(), max));
                 }
                 case Rejected r -> {
-                    return new TyRecovered(null, r.errors(), false);
+                    return new TyParsed(null, false, tyFirst(r.errors(), max));
                 }
             }
         }
     }
 
-    // ---------------- Repairs (#[repair]) ----------------
+    /** The parser without the lookahead. What follows from that is not reported for some tokens. */
+    static Env tyLeaveOut(Env e) {
+        return new Env(e.tables, e.top, null, e.externs, TY_ERR_SHIFTS, e.nest, e.errors);
+    }
+
+    // ---------------- Repairs ----------------
     //
     // The same search as every runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
-    // depth-first (nonterminals with #[missing] first, then terminals), checked on the next
-    // TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps.
+    // depth-first (nonterminals with #[missing] first, then terminals). A repair fits if the parser takes
+    // the next TY_REPAIR_CHECK tokens after it. Of those of the smallest cost, the one with which it gets
+    // furthest in the next TY_REPAIR_TOKENS tokens is taken, or else the first. A repair whose value is kept
+    // (#[repair]) inserts only what has no value or a #[missing] one. The search stops after
+    // TY_REPAIR_BUDGET shifts and reductions, which are only simulated.
 
     static final int TY_REPAIR_COST = 3;
     static final int TY_REPAIR_CHECK = 3;
+    static final int TY_REPAIR_TOKENS = 12;
     static final int TY_REPAIR_BUDGET = 4000;
 
     /**
@@ -1814,142 +2010,162 @@
         return env.lookahead != null && env.top.state < t.reducing && t.act(env.top.state, env.lookahead.kind()) == TyParseTables.NONE;
     }
 
-    /** Feeds a terminal on states only: 0 after a shift (top in fr[0]), 1 on accept, 2 on an error. */
-    static int tyRepairStep(TyParseTables t, TyFrame[] fr, int kind) {
-        TyFrame top = fr[0];
-        while (true) {
-            int code = t.act(top.state, kind);
-            if (code == TyParseTables.NONE) {
-                return 2;
+    /** Shifts and reductions on states only, as many as the budget allows. */
+    static final class TyTrial {
+        final TyParseTables t;
+        int budget;
+        /** The stack after a step that shifted. */
+        TyFrame top;
+
+        TyTrial(TyParseTables t, int budget) {
+            this.t = t;
+            this.budget = budget;
+        }
+
+        /** Feeds a terminal: 0 after a shift (the stack is in top), 1 on accept, 2 on an error or without a budget. */
+        int step(TyFrame from, int kind) {
+            while (true) {
+                budget--;
+                int code = t.act(from.state, kind);
+                if (code == TyParseTables.NONE || budget < 0) {
+                    return 2;
+                }
+                if (code == -1) {
+                    return 1;
+                }
+                if (code >= 0) {
+                    top = new TyFrame(code, null, from.loc, from);
+                    return 0;
+                }
+                int p = -code - 2;
+                TyFrame f = from;
+                for (int i = t.prodLen(p); i > 0; i--) {
+                    f = f.below;
+                }
+                from = new TyFrame(t.gotoOf(f.state, t.prodLhs(p)), null, f.loc, f);
             }
-            if (code == -1) {
-                return 1;
-            }
-            if (code >= 0) {
-                fr[0] = new TyFrame(code, null, top.loc, top);
-                return 0;
-            }
-            int p = -code - 2;
-            TyFrame f = top;
-            for (int i = t.prodLen(p); i > 0; i--) {
-                f = f.below;
-            }
-            top = new TyFrame(t.gotoOf(f.state, t.prodLhs(p)), null, f.loc, f);
         }
     }
 
     static final class TyRepairSearch {
         final TyParseTables t;
         final List<Token> toks;
+        final TyTrial trial;
+        /** What a repair may insert: a terminal k as k, a nonterminal n as -n - 1. */
         final ArrayList<Integer> cands = new ArrayList<>();
-        int budget = TY_REPAIR_BUDGET;
+        /** The best repair so far: the token that it gets to, how many are deleted, and the symbols inserted (null: none). */
+        int best = -1;
+        int deleted;
+        List<Integer> inserted;
 
-        TyRepairSearch(TyParseTables t, List<Token> toks) {
+        /** {@code keep}: the value of the repair is kept. */
+        TyRepairSearch(TyParseTables t, boolean keep, List<Token> toks) {
             this.t = t;
             this.toks = toks;
-            for (int[] nt : t.sh.repairNts) {
-                cands.add(-nt[0] - 1);
+            trial = new TyTrial(t, TY_REPAIR_BUDGET);
+            if (keep) {
+                for (int[] nt : t.sh.repairNts) {
+                    cands.add(-nt[0] - 1);
+                }
             }
             for (int k = 2; k < t.sh.repairTerms.length; k++) {
-                if (t.sh.repairTerms[k] != -1) {
+                int code = t.sh.repairTerms[k];
+                if (code != -1 && !(keep && code == -3)) {
                     cands.add(k);
                 }
             }
         }
 
-        boolean check(TyFrame fr, int d) {
-            int end = Math.min(d + TY_REPAIR_CHECK, toks.size());
-            TyFrame[] f = {fr};
-            for (int k = d; k < end; k++) {
-                budget--;
-                int st = tyRepairStep(t, f, toks.get(k).kind());
+        /** Looks at a repair. True if none can be better. */
+        boolean check(TyFrame fr, int d, ArrayList<Integer> seq) {
+            int n = toks.size();
+            int i = d;
+            while (i < n) {
+                int st = trial.step(fr, toks.get(i).kind());
                 if (st == 2) {
-                    return false;
+                    break;
                 }
-                if (st == 1) {
-                    return true;
-                }
+                i = st == 1 ? n : i + 1;
+                fr = trial.top;
             }
-            return true;
+            if (i >= Math.min(n, d + TY_REPAIR_CHECK) && i > best) {
+                best = i;
+                deleted = d;
+                inserted = List.copyOf(seq);
+            }
+            return i == n;
         }
 
-        List<Integer> dfs(TyFrame fr, int n, List<Integer> seq, int d) {
+        boolean dfs(TyFrame fr, int n, ArrayList<Integer> seq, int d) {
             if (n == 0) {
-                return check(fr, d) ? seq : null;
+                return check(fr, d, seq);
             }
             for (int c : cands) {
-                if (budget <= 0) {
-                    return null;
+                if (trial.budget <= 0) {
+                    return true;
                 }
-                budget--;
                 TyFrame nf;
                 if (c >= 0) {
-                    TyFrame[] f = {fr};
-                    if (tyRepairStep(t, f, c) != 0) {
+                    if (trial.step(fr, c) != 0) {
                         continue;
                     }
-                    nf = f[0];
+                    nf = trial.top;
                 } else {
+                    trial.budget--;
                     int to = t.gotoOrNone(fr.state, -c - 1);
                     if (to < 0) {
                         continue;
                     }
                     nf = new TyFrame(to, null, fr.loc, fr);
                 }
-                ArrayList<Integer> next = new ArrayList<>(seq);
-                next.add(c);
-                List<Integer> r = dfs(nf, n - 1, next, d);
-                if (r != null) {
-                    return r;
+                seq.add(c);
+                if (dfs(nf, n - 1, seq, d)) {
+                    return true;
                 }
+                seq.remove(seq.size() - 1);
             }
-            return null;
+            return false;
         }
 
-        /** The number of tokens deleted and the symbols inserted (a terminal k as k, a nonterminal n as -n - 1), or null. */
-        Object[] run(TyFrame top) {
-            for (int cost = 1; cost <= TY_REPAIR_COST; cost++) {
+        /** Looks for the best repair of the smallest cost. */
+        void run(TyFrame top) {
+            for (int cost = 1; cost <= TY_REPAIR_COST && inserted == null; cost++) {
                 for (int d = 0; d <= cost; d++) {
                     if (d > 0 && (d >= toks.size() || toks.get(d - 1).kind() == 0)) {
                         break;
                     }
-                    List<Integer> r = dfs(top, cost - d, List.of(), d);
-                    if (r != null) {
-                        return new Object[] {d, r};
-                    }
-                    if (budget <= 0) {
-                        return null;
+                    if (dfs(top, cost - d, new ArrayList<>(), d)) {
+                        return;
                     }
                 }
             }
-            return null;
         }
     }
 
-    /** Repairs the error of h if possible (the same as every runtime). */
-    @SuppressWarnings("unchecked")
-    static Checkpoint tyTryRepair(HandlingError h, ArrayDeque<TyInsert> pending, ArrayList<Token> buf, TyCursor cur) {
+    /** Repairs the error of h if possible (the same as every runtime), else null. {@code keep}: the value is kept. */
+    static Env tyTryRepair(HandlingError h, boolean keep, ArrayDeque<TyInsert> pending, ArrayList<Token> buf, TyCursor cur) {
         Env e = h.env;
         TyParseTables t = e.tables;
         Token la = e.lookahead;
         ArrayList<Token> toks = new ArrayList<>();
         toks.add(la);
-        while (toks.size() < TY_REPAIR_COST + TY_REPAIR_CHECK && toks.get(toks.size() - 1).kind() != 0) {
+        while (toks.size() < TY_REPAIR_TOKENS && toks.get(toks.size() - 1).kind() != 0) {
             int k = toks.size() - 1;
             if (k == buf.size()) {
-                buf.add(cur.next());
+                buf.add(cur.nextOrEnd());
             }
             if (buf.get(k).kind() == 1) {
                 break;
             }
             toks.add(buf.get(k));
         }
-        Object[] found = new TyRepairSearch(t, toks).run(e.top);
-        if (found == null) {
+        TyRepairSearch search = new TyRepairSearch(t, keep, toks);
+        search.run(e.top);
+        if (search.inserted == null) {
             return null;
         }
-        int d = (Integer) found[0];
-        List<Integer> seq = (List<Integer>) found[1];
+        int d = search.deleted;
+        List<Integer> seq = search.inserted;
         Pos at = toks.get(d).loc().start();
         Loc loc = new Loc(at, at);
         ArrayList<TyInsert> inserted = new ArrayList<>();
@@ -1957,7 +2173,7 @@
             for (int c : seq) {
                 if (c >= 0) {
                     int code = t.sh.repairTerms[c];
-                    Object v = code != -2 ? tyAction(code, null, null, 0, loc, e.externs) : null;
+                    Object v = code >= 0 && keep ? tyAction(code, null, null, 0, loc, e.externs) : null;
                     inserted.add(new TyInsert(-1, new Token(c, v, loc, "")));
                 } else {
                     for (int[] nt : t.sh.repairNts) {
@@ -1989,7 +2205,9 @@
         Env c = e;
         if (h.error.isPresent()) {
             SyntaxError info = h.error.get();
-            info = new SyntaxError(info.loc(), info.message() + " (repaired by " + how + ")", info.expected(), info.found());
+            if (keep) {
+                info = new SyntaxError(info.loc(), info.message() + " (repaired by " + how + ")", info.expected(), info.found());
+            }
             c = c.withErrors(new TyErrList(info, c.errors));
         }
         if (d > 0) {
@@ -1998,7 +2216,7 @@
             buf.add(0, la);
         }
         pending.addAll(inserted);
-        return new InputNeeded(c.withLookahead(null));
+        return c.withLookahead(null);
     }
 
     // ---------------- GLR ----------------
@@ -2150,6 +2368,17 @@
         return null;
     }
 
+    /** Ends a GLR parse with an error. */
+    static final class TyGFailure extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final transient SyntaxError info;
+
+        TyGFailure(SyntaxError info) {
+            super(info.message(), null, false, false);
+            this.info = info;
+        }
+    }
+
     static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
         ArrayList<TyGNode> frontier = new ArrayList<>();
         frontier.add(new TyGNode(state, NO_LOC.end(), 0));
@@ -2160,10 +2389,10 @@
             Token tok = t.check(tokens.get(i));
             int kind = tok.kind();
             if (kind == 1) {
-                throw new ParseError(tyTokenError(tok));
+                throw new TyGFailure(tyTokenError(tok));
             }
             List<TyGNode> live = List.copyOf(frontier);
-            w.max = limit > 0 ? (long) limit * ((long) i + 1 + TY_GLR_TOKENS) : Long.MAX_VALUE;
+            w.max = (long) limit * ((long) i + 1 + TY_GLR_TOKENS);
             w.empty.clear();
             int first = num; // the first edge of this token
             ArrayList<TyGItem> queue = new ArrayList<>();
@@ -2179,7 +2408,7 @@
                 int lhs = t.prodLhs(it.p());
                 w.paths(it, t.prodLen(it.p()));
                 if (w.work > w.max) {
-                    throw new ParseError(new SyntaxError(tok.loc(), "too ambiguous: gave up after " + w.max + " reductions", List.of(), ""));
+                    throw new TyGFailure(new SyntaxError(tok.loc(), "too ambiguous: gave up after " + w.max + " reductions", List.of(), ""));
                 }
                 for (TyGPath path : w.out) {
                     TyGNode pred = path.pred();
@@ -2250,7 +2479,7 @@
                 }
             }
             if (next.isEmpty()) {
-                throw new ParseError(tyGlrSyntaxError(t, frontier, live, tok));
+                throw new TyGFailure(tyGlrSyntaxError(t, frontier, live, tok));
             }
             frontier = next;
             end = tok.loc().end();
@@ -2397,7 +2626,7 @@
         }
         String name = t.sh.ntNames[t.prodLhs(e.best.prod())];
         Loc loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
-        throw new ParseError(new SyntaxError(loc, "ambiguous input: " + e.ties + " ways to read this as " + name, List.of(), ""));
+        throw new TyGFailure(new SyntaxError(loc, "ambiguous input: " + e.ties + " ways to read this as " + name, List.of(), ""));
     }
 
     static Object tyGlrEval(TyParseTables t, TyGEdge root, Externs x) {
@@ -2439,9 +2668,9 @@
             try {
                 e.value = tyAction(d.prod(), vals, locs, 0, loc, x);
             } catch (TyActionFailure f) {
-                throw new ParseError(new SyntaxError(f.loc, f.getMessage(), List.of(), ""));
+                throw new TyGFailure(new SyntaxError(f.loc, f.getMessage(), List.of(), ""));
             } catch (ActionError f) {
-                throw new ParseError(new SyntaxError(loc, f.getMessage(), List.of(), ""));
+                throw new TyGFailure(new SyntaxError(loc, f.getMessage(), List.of(), ""));
             }
             e.loc = loc;
             e.done = true;
@@ -2451,19 +2680,14 @@
     }
 
     /**
-     * Parses with the GLR parser and stops at the first error or unresolved ambiguity.
-     * `limit`: reductions per token (0: no limit).
+     * Parses with the GLR parser, which does not go on after an error.
+     * {@code limit}: reductions per token (0: the default).
      */
-    static Object tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
-        return tyGlrParse(t, state, tokens, limit, x);
-    }
-
-    /** tyGlrRun with the result of a recovering parse: the GLR parser does not recover. */
-    static TyRecovered tyGlrRunRecover(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
+    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
         try {
-            return new TyRecovered(tyGlrParse(t, state, tokens, limit, x), List.of(), true);
-        } catch (ParseError e) {
-            return new TyRecovered(null, List.of(e.info()), false);
+            return new TyParsed(tyGlrParse(t, state, tyEnded(tokens), limit > 0 ? limit : TY_GLR_LIMIT, x), true, List.of());
+        } catch (TyGFailure e) {
+            return new TyParsed(null, false, List.of(e.info));
         }
     }
 

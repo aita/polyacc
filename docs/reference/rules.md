@@ -682,8 +682,12 @@ $ polypact run messages.polypact -e 'x = 1 }'
 
 ## Recovery
 
-Without further measures the parser stops at the first syntax error. With the symbol `error` in a
-rule it can go on:
+After a syntax error the parser goes on to find the other errors, up to 100 or the
+[number you give](api.md#options). For that it leaves out tokens and makes up missing ones, whatever
+lets it read on, but it does not make up values: without further measures there is no value at the
+end, only the errors.
+
+With the symbol `error` in a rule, there can be a value all the same:
 
 ```pact file=recovery.polypact
 grammar Recovery
@@ -723,20 +727,18 @@ are likely to be consequences of the first one.
 
 - The value of `error` is a record, `SyntaxError`, with the fields `loc`, `message`, `expected` and
   `found`. `$loc(e)` is all of what was dropped and skipped.
-- If there is no place to go back to, or the input ends before a token that fits, there is no value,
-  only the errors.
+- Skipping does not run past the end of the brackets around the error. If what is in the brackets can
+  end there, the parser drops only the part with the error, and goes on in the brackets.
+- If there is no place to go back to, the parser goes on without a value, as if there were no `error`.
 - Errors of the lexer, and those of actions (`fail`, a division by zero, an extern), are treated
   alike.
-
-Only the recovering parse functions do this ([`try_parse_...`](api.md#parse-functions)). The others
-stop at the first error. So does `polypact run --strict`.
 
 A good place for `error` is before a token that ends something, such as `;` or `)`.
 
 ## Repair
 
-With `#[repair]` before `grammar`, the recovering parse functions first look for a small change that
-makes the input fit:
+With `#[repair]` before `grammar`, the parser first looks for a small change that makes the input
+fit, and then gives a value with this change:
 
 ```pact file=repair.polypact
 #[repair]
@@ -781,8 +783,8 @@ $ polypact run repair.polypact -e 'a = 1 + ; c = = 3 + 4; = 3; d = 4'
 ```
 
 - A repair inserts, deletes or replaces up to three tokens, and the next three tokens have to fit
-  after it. The parser takes the smallest one, and prefers inserting to deleting. The message of the
-  error says what it did.
+  after it. The parser takes one of the smallest: the one with which it can read furthest in the next
+  tokens. If there are several, it prefers inserting to deleting. The message of the error says what it did.
 - It can insert tokens without a value. A token with a value, or a whole rule, can be inserted if it
   has a `#[missing = value]`. The value is an [expression](expressions.md) of its type.
 - If there is no such repair, the parser [recovers](#recovery) with `error`. It does so too if an action

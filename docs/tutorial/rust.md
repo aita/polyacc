@@ -43,9 +43,9 @@ $ ./tokens
 ```rust file=calculate.rs
 mod calc;
 
-fn main() -> Result<(), calc::SyntaxError> {
+fn main() -> Result<(), calc::ParseError> {
     let arena = calc::Arena::new();
-    let value = calc::parse_program(&arena, "1 + 2 * (3 - -4)")?;
+    let value = calc::parse_program(&arena, "1 + 2 * (3 - -4)").into_result()?;
     println!("{value}");
     Ok(())
 }
@@ -89,9 +89,9 @@ fn evaluate(e: Expr) -> i64 {
     }
 }
 
-fn main() -> Result<(), calc::SyntaxError> {
+fn main() -> Result<(), calc::ParseError> {
     let arena = calc::Arena::new();
-    let tree = calc::parse_program(&arena, "1 + 2 * 3")?;
+    let tree = calc::parse_program(&arena, "1 + 2 * 3").into_result()?;
     println!("{}", calc::to_sexp(&tree));
     println!("{}", evaluate(tree));
     Ok(())
@@ -158,7 +158,7 @@ fn run(program: &[Stmt]) -> Result<(), String> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let text = std::fs::read_to_string(std::env::args().nth(1).unwrap())?;
     let arena = calc::Arena::new();
-    let program = calc::parse_program(&arena, &text)?;
+    let program = calc::parse_program(&arena, &text).into_result()?;
     if let Err(message) = run(program) {
         println!("{message}");
     }
@@ -193,8 +193,9 @@ mod calc;
 
 fn main() {
     let arena = calc::Arena::new();
-    if let Err(e) = calc::parse_program(&arena, "let x = ;") {
+    if let Err(e) = calc::parse_program(&arena, "let x = ;").into_result() {
         println!("{e}");
+        let e = &e.errors[0];
         println!("{} {}", e.loc.start.line, e.loc.start.col);
         println!("{}", e.message);
         println!("found: {}", e.found);
@@ -226,7 +227,7 @@ fn main() -> std::io::Result<()> {
     let name = std::env::args().nth(1).unwrap();
     let text = std::fs::read_to_string(&name)?;
     let arena = calc::Arena::new();
-    let result = calc::try_parse_program(&arena, &text);
+    let result = calc::parse_program(&arena, &text);
     for e in &result.errors {
         println!("{}:{}: {}", name, e.loc.start, e.message);
     }
@@ -261,18 +262,18 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions take the levels.
+The levels go in the options.
 
 ```rust file=diagnose.rs
 mod calc;
 
-use calc::{DiagnosticKind, Level, Levels};
+use calc::{DiagnosticKind, Level, Levels, ParseOptions};
 
 const SOURCE: &str = "let a = 2; print a + b; print a / 0;";
 
 fn main() {
     let arena = calc::Arena::new();
-    let result = calc::try_parse_program(&arena, SOURCE, &Levels::default());
+    let result = calc::parse_program(&arena, SOURCE);
     for r in &result.diagnostics {
         println!("{}: {}: {}", r.loc.start, r.level, r.message);
         if let Some(DiagnosticKind::UndefinedName(name)) = r.diagnostic.map(|d| d.kind) {
@@ -282,7 +283,7 @@ fn main() {
     println!("{}", result.ok());
 
     let levels = Levels { undefined_name: Some(Level::Warning), division_by_zero: Some(Level::None) };
-    let result = calc::try_parse_program(&arena, SOURCE, &levels);
+    let result = ParseOptions { levels, ..Default::default() }.parse_program(&arena, SOURCE);
     println!("{} {}", result.diagnostics.len(), result.ok());
 }
 ```
@@ -303,17 +304,18 @@ false
 
 <!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
-The features come before the levels.
+The features go in the options too.
 
 ```rust file=features.rs
 mod calc;
 
-use calc::{Comments, Features, Levels};
+use calc::{Comments, Features, ParseOptions};
 
-fn main() -> Result<(), calc::SyntaxError> {
+fn main() -> Result<(), calc::ParseError> {
     let arena = calc::Arena::new();
     let features = Features { power: true, comments: Comments::Slashes };
-    let program = calc::parse_program(&arena, "print 2 ** 10;  // 1024", features, &Levels::default())?;
+    let options = ParseOptions { features, ..Default::default() };
+    let program = options.parse_program(&arena, "print 2 ** 10;  // 1024").into_result()?;
     println!("{}", calc::to_sexp(&program));
     Ok(())
 }

@@ -30,7 +30,7 @@ const LOCALS: &[&str] = &["cx", "v_", "l_", "loc_", "out", "r_", "x_"];
 /// How a function gives its value
 #[derive(Clone, Copy, PartialEq)]
 enum How {
-    /// An action: as a `Value`, in `out`
+    /// An action: as a `StackValue`, in `out`
     Boxed,
     /// In `out`; the function returns whether there was no error
     Out,
@@ -158,7 +158,7 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
 fn action_fn(x: &Cx, f: &Fun, name: &str, out: &mut String) {
     let mut b = Body::new(x, f, How::Boxed);
     b.function();
-    let ps = [("TyCtx&", "cx"), ("Value*", "v_"), ("const Loc*", "l_"), ("Loc", "loc_"), ("Value&", "out")].map(|(t, n)| b.param(t, n));
+    let ps = [("TyCtx&", "cx"), ("StackValue*", "v_"), ("const Loc*", "l_"), ("Loc", "loc_"), ("StackValue&", "out")].map(|(t, n)| b.param(t, n));
     *out += &format!("// {}\nstatic bool {}({}) {{\n{}}}\n\n", comment(&f.name), name, ps.join(", "), b.out);
 }
 

@@ -78,6 +78,6 @@ impl Style for GoStyle {
     }
 
     fn start_parts(&self) -> &'static [&'static str] {
-        &["Parse", "TryParse", "ParseTokens", "TryParseTokens", "Start", "Check"]
+        &["Parse", "ParseTokens", "Start", "Check"]
     }
 }

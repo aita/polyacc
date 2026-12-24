@@ -62,7 +62,7 @@ import (
 )
 
 func main() {
-	value, err := calc.ParseProgram("1 + 2 * (3 - -4)")
+	value, err := calc.ParseProgram("1 + 2 * (3 - -4)", nil)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func evaluate(e calc.Expr) int64 {
 }
 
 func main() {
-	tree, err := calc.ParseProgram("1 + 2 * 3")
+	tree, err := calc.ParseProgram("1 + 2 * 3", nil)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	program, err := calc.ParseProgram(string(text))
+	program, err := calc.ParseProgram(string(text), nil)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -265,7 +265,7 @@ import (
 )
 
 func main() {
-	_, err := calc.ParseProgram("let x = ;")
+	_, err := calc.ParseProgram("let x = ;", nil)
 	var e *calc.SyntaxError
 	if errors.As(err, &e) {
 		fmt.Println(e)
@@ -296,6 +296,7 @@ expected: NUM, NAME, "-", "("
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -308,12 +309,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	result := calc.TryParseProgram(string(text))
-	for _, e := range result.Errors {
-		fmt.Printf("%s:%s: %s\n", os.Args[1], e.Loc.Start, e.Message)
+	program, err := calc.ParseProgram(string(text), nil)
+	var failed *calc.ParseError
+	if errors.As(err, &failed) {
+		for _, e := range failed.Errors {
+			fmt.Printf("%s:%s: %s\n", os.Args[1], e.Loc.Start, e.Message)
+		}
 	}
-	if result.Accepted {
-		fmt.Println(len(result.Value), "statements")
+	if err == nil || failed.HasValue {
+		fmt.Println(len(program), "statements")
 	}
 }
 ```
@@ -341,7 +345,8 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions take the levels. `nil` keeps those of the check.
+In a spec with diagnostics, the options have the levels. A level that is not set keeps that of the
+check. `Reports` gets the reports, also if the parse succeeds.
 
 ```go file=diagnose/main.go
 package main
@@ -355,18 +360,19 @@ import (
 const source = "let a = 2; print a + b; print a / 0;"
 
 func main() {
-	result := calc.TryParseProgram(source, nil)
-	for _, r := range result.Diagnostics {
+	var reports []calc.Report
+	_, err := calc.ParseProgram(source, &calc.ParseOptions{Reports: &reports})
+	for _, r := range reports {
 		fmt.Printf("%s: %s: %s\n", r.Loc.Start, r.Level, r.Message)
 		if d, ok := r.Diagnostic.(*calc.UndefinedName); ok {
 			fmt.Println("  the name is", d.F0)
 		}
 	}
-	fmt.Println(result.OK())
+	fmt.Println(err)
 
 	levels := calc.Levels{UndefinedName: calc.LevelWarning, DivisionByZero: calc.LevelNone}
-	result = calc.TryParseProgram(source, &levels)
-	fmt.Println(len(result.Diagnostics), result.OK())
+	_, err = calc.ParseProgram(source, &calc.ParseOptions{Levels: levels, Reports: &reports})
+	fmt.Println(len(reports), err)
 }
 ```
 
@@ -377,15 +383,15 @@ $ go run ./diagnose
 1:22: error: `b` is not defined
   the name is b
 1:31: warning: division by zero
-false
-1 true
+1:22: `b` is not defined
+1 <nil>
 ```
 
 ## Step 9
 
 <!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
-The features come before the levels.
+The options have the features too.
 
 ```go file=features/main.go
 package main
@@ -399,7 +405,7 @@ import (
 
 func main() {
 	features := calc.Features{Power: true, Comments: calc.CommentsSlashes}
-	program, err := calc.ParseProgram("print 2 ** 10;  // 1024", features, nil)
+	program, err := calc.ParseProgram("print 2 ** 10;  // 1024", &calc.ParseOptions{Features: features})
 	if err != nil {
 		log.Fatal(err)
 	}

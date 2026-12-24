@@ -15,20 +15,30 @@ function text(f, n) {
 }
 
 const parse = {
-  items: growth.tryParseItems,
-  names: growth.tryParseNames,
-  ints: growth.tryParseInts,
-  turned: growth.tryParseTurned,
-  letters: growth.tryParseLetters,
+  items: growth.parseItems,
+  names: growth.parseNames,
+  ints: growth.parseInts,
+  turned: growth.parseTurned,
+  letters: growth.parseLetters,
 };
+
+/** The value (undefined if there is none) and the errors, all of them */
+function run(start, s) {
+  try {
+    return { value: parse[start](s, { maxErrors: Infinity }), errors: [] };
+  } catch (e) {
+    if (!(e instanceof growth.ParseError)) throw e;
+    return e;
+  }
+}
 
 function cost(f, n) {
   const s = text(f, n);
   const t = clock();
-  const r = parse[f[1]](s);
+  const r = run(f[1], s);
   if (f[1] === "items" && f[2] === "1") {
-    for (const e of r.errors) String(e);
-    if (r.accepted) growth.toSexpItems(r.value);
+    for (const e of r.errors) growth.toSexp(e);
+    if (r.value !== undefined) growth.toSexpItems(r.value);
   }
   return clock() - t;
 }

@@ -189,7 +189,9 @@ fn run(tool: &str, parser: Parser) {
     // How users build it, without the sanitizers
     match tool {
         "c" => {
-            let dir = built("c", &[("main.c", &main("main.c"))], &[vec!["gcc", "-std=c11", "-O2", "main.c", "growth.c", "-o", "driver"]]);
+            // (The type differs between the specs)
+            let items = format!("-DITEMS={}", common::c_value_type(&compile("c")[0].contents, "bool growth_parse_items("));
+            let dir = built("c", &[("main.c", &main("main.c"))], &[vec!["gcc", "-std=c11", "-O2", &items, "main.c", "growth.c", "-o", "driver"]]);
             measure(kinds, &lang, &dir, &|f| with(Command::new(dir.join("driver")), f));
         }
         "cpp" => {

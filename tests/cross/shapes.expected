@@ -166,6 +166,7 @@ tokens 7:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 33
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 6:1:5-1:6 10:1:7-1:9 4:1:10-1:11 6:1:12-1:13 4:1:14-1:15 9:1:16-1:19 2:1:20-1:21 9:1:22-1:25 2:1:26-1:28 6:1:29-1:30 6:1:31-1:32 0:1:32-1:32
 # 34
@@ -391,6 +392,8 @@ tokens 9:1:1-1:4 8:1:5-1:8 0:1:8-1:8
 # 78
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected an opt, found \"dot\"" :expected ["N" "\"?\""] :found "\"dot\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected an opt, found "dot"
 tokens 11:1:1-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:17 1:1:18-1:19 8:1:20-1:23 11:1:24-1:27 0:1:27-1:27
 # 79
@@ -436,6 +439,7 @@ tokens 4:1:1-1:2 1:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:11 2:1:12-1:13 1:1:14-1:1
 # 87
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected an opt, found \"(\"" :expected ["N" "\"?\""] :found "\"(\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected an opt, found "("
 tokens 4:1:1-1:2 7:1:3-1:4 1:1:5-1:6 12:1:7-1:10 11:1:11-1:14 6:1:15-1:16 12:1:17-1:20 11:1:21-1:24 1:1:25-1:26 0:1:26-1:26
 # 88
@@ -471,16 +475,19 @@ tokens 10:1:1-1:3 8:1:4-1:7 6:1:8-1:9 0:1:9-1:9
 # 94
 rejected
 error {SyntaxError :loc @1:5-1:8 :message "expected N after `box`, found W" :expected ["N"] :found "W"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:5: expected N after `box`, found W
 tokens 8:1:1-1:4 3:1:5-1:8 9:1:9-1:12 2:1:13-1:15 1:1:16-1:17 6:1:18-1:19 2:1:20-1:22 4:1:23-1:24 5:1:25-1:26 3:1:27-1:29 6:1:30-1:31 9:1:32-1:35 0:1:35-1:35
 # 95
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:3: unexpected character '$'
 tokens 4:1:1-1:2 1:1:3-1:4 1:1:5-1:6 7:1:7-1:8 1:1:9-1:10 8:1:11-1:14 4:1:15-1:16 3:1:17-1:19 11:1:20-1:23 0:1:23-1:23
 # 96
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"pos\", found \"?\"" :expected ["\"pos\""] :found "\"?\""}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos", found "?"
 tokens 7:1:1-1:2 3:1:3-1:6 3:1:7-1:9 1:1:10-1:11 12:1:12-1:15 0:1:15-1:15
 # 97
@@ -536,6 +543,7 @@ tokens 5:1:1-1:2 6:1:3-1:4 3:1:5-1:7 2:1:8-1:9 4:1:10-1:11 3:1:12-1:14 3:1:15-1:
 # 107
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"(\", found \")\"" :expected ["\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "(", found ")"
 tokens 5:1:1-1:2 2:1:3-1:4 12:1:5-1:8 4:1:9-1:10 1:1:11-1:12 9:1:13-1:16 11:1:17-1:20 7:1:21-1:22 3:1:23-1:25 7:1:26-1:27 0:1:27-1:27
 # 108
@@ -576,6 +584,7 @@ tokens 4:1:1-1:2 11:1:3-1:6 3:1:7-1:10 2:1:11-1:12 10:1:13-1:15 12:1:16-1:19 9:1
 # 115
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected a shape, found \"pos\"" :expected ["\"box\"" "\"tag\"" "\"if\"" "\"dot\""] :found "\"pos\""}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected a shape, found "pos"
 tokens 12:1:1-1:4 3:1:5-1:8 3:1:9-1:11 1:1:12-1:13 4:1:14-1:15 7:1:16-1:17 9:1:18-1:21 3:1:22-1:24 1:1:25-1:26 0:1:26-1:26
 # 116
@@ -586,6 +595,7 @@ tokens 0:1:1-1:1
 # 117
 rejected
 error {SyntaxError :loc @1:1-1:3 :message "expected \"pos\", found \"if\"" :expected ["\"pos\""] :found "\"if\""}
+error {SyntaxError :loc @1:11-1:14 :message "expected end of input or N after `tag ...`, found \"tag\"" :expected ["end of input" "N"] :found "\"tag\""}
 strict error 1:1: expected "pos", found "if"
 tokens 10:1:1-1:3 9:1:4-1:7 3:1:8-1:10 9:1:11-1:14 3:1:15-1:18 2:1:19-1:20 3:1:21-1:24 12:1:25-1:28 2:1:29-1:30 2:1:31-1:33 3:1:34-1:36 0:1:36-1:36
 # 118
@@ -601,6 +611,7 @@ tokens 8:1:1-1:4 12:1:5-1:8 6:1:9-1:10 9:1:11-1:14 5:1:15-1:16 2:1:17-1:18 8:1:1
 # 120
 rejected
 error {SyntaxError :loc @1:1-1:3 :message "expected \"pos\" before W" :expected ["\"pos\""] :found "W"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos" before W
 tokens 3:1:1-1:3 3:1:4-1:6 1:1:7-1:8 12:1:9-1:12 1:1:13-1:14 2:1:15-1:16 8:1:17-1:20 7:1:21-1:22 0:1:22-1:22
 # 121
@@ -661,6 +672,8 @@ tokens 8:1:1-1:4 7:1:5-1:6 12:1:7-1:10 3:1:11-1:13 4:1:14-1:15 9:1:16-1:19 11:1:
 # 132
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"pos\", found N" :expected ["\"pos\""] :found "N"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos", found N
 tokens 2:1:1-1:2 10:1:3-1:5 1:1:6-1:7 1:1:8-1:9 10:1:10-1:12 10:1:13-1:15 5:1:16-1:17 2:1:18-1:19 0:1:19-1:19
 # 133
@@ -676,6 +689,7 @@ tokens 3:1:1-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:12 2:1:13-1:14 2:1:15-1:17 7:1:18-1
 # 135
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a shape, found N" :expected ["\"box\"" "\"tag\"" "\"if\"" "\"dot\""] :found "N"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected a shape, found N
 tokens 2:1:1-1:2 3:1:3-1:5 1:1:6-1:7 4:1:8-1:9 0:1:9-1:9
 # 136
@@ -696,6 +710,7 @@ tokens 12:1:1-1:4 2:1:5-1:6 3:1:7-1:10 0:1:10-1:10
 # 139
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"(\", found \"box\"" :expected ["\"(\""] :found "\"box\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "(", found "box"
 tokens 8:1:1-1:4 2:1:5-1:6 1:1:7-1:8 11:1:9-1:12 12:1:13-1:16 6:1:17-1:18 5:1:19-1:20 2:1:21-1:22 4:1:23-1:24 9:1:25-1:28 11:1:29-1:32 6:1:33-1:34 4:1:35-1:36 6:1:37-1:38 0:1:38-1:38
 # 140
@@ -826,6 +841,7 @@ tokens 11:1:1-1:4 3:1:5-1:7 5:1:8-1:9 9:1:10-1:13 2:1:14-1:15 8:1:16-1:19 0:1:19
 # 165
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"pos\" before W" :expected ["\"pos\""] :found "W"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos" before W
 tokens 3:1:1-1:4 1:1:5-1:6 0:1:6-1:6
 # 166
@@ -871,6 +887,7 @@ tokens 8:1:1-1:4 10:1:5-1:7 6:1:8-1:9 8:1:10-1:13 2:1:14-1:15 6:1:16-1:17 3:1:18
 # 174
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a shape, found N" :expected ["\"box\"" "\"tag\"" "\"if\"" "\"dot\""] :found "N"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected a shape, found N
 tokens 2:1:1-1:2 6:1:3-1:4 1:1:5-1:6 2:1:7-1:8 11:1:9-1:12 11:1:13-1:16 6:1:17-1:18 2:1:19-1:21 11:1:22-1:25 3:1:26-1:29 2:1:30-1:31 6:1:32-1:33 0:1:33-1:33
 # 175
@@ -976,6 +993,8 @@ tokens 0:1:1-1:1
 # 195
 rejected
 error {SyntaxError :loc @1:1-1:3 :message "expected \"pos\" before W" :expected ["\"pos\""] :found "W"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos" before W
 tokens 3:1:1-1:3 3:1:4-1:6 1:1:7-1:8 1:1:9-1:10 9:1:11-1:14 4:1:15-1:16 1:1:17-1:18 2:1:19-1:21 2:1:22-1:24 11:1:25-1:28 2:1:29-1:30 2:1:31-1:32 11:1:33-1:36 0:1:36-1:36
 # 196
@@ -1071,6 +1090,8 @@ tokens 0:1:1-1:1
 # 214
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a shape, found N" :expected ["\"box\"" "\"tag\"" "\"if\"" "\"dot\""] :found "N"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected a shape, found N
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:8 1:1:9-1:10 9:1:11-1:14 3:1:15-1:18 2:1:19-1:21 1:1:22-1:23 2:1:24-1:26 8:1:27-1:30 2:1:31-1:32 12:1:33-1:36 3:1:37-1:40 0:1:40-1:40
 # 215
@@ -1121,6 +1142,8 @@ tokens 5:1:1-1:2 5:1:3-1:4 4:1:5-1:6 3:1:7-1:10 3:1:11-1:13 5:1:14-1:15 3:1:16-1
 # 224
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"pos\", found \"tag\"" :expected ["\"pos\""] :found "\"tag\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos", found "tag"
 tokens 9:1:1-1:4 3:1:5-1:8 1:1:9-1:10 1:1:11-1:12 12:1:13-1:16 7:1:17-1:18 12:1:19-1:22 0:1:22-1:22
 # 225
@@ -1256,6 +1279,7 @@ tokens 2:1:1-1:3 12:1:4-1:7 8:1:8-1:11 0:1:11-1:11
 # 251
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 6:1:5-1:6 4:1:7-1:8 10:1:9-1:11 7:1:12-1:13 9:1:14-1:17 2:1:18-1:19 12:1:20-1:23 2:1:24-1:25 1:1:26-1:27 0:1:27-1:27
 # 252
@@ -1296,6 +1320,8 @@ tokens 10:1:1-1:3 6:1:4-1:5 6:1:6-1:7 2:1:8-1:9 12:1:10-1:13 1:1:14-1:15 11:1:16
 # 259
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:7 2:1:8-1:10 1:1:11-1:12 2:1:13-1:14 2:1:15-1:17 0:1:17-1:17
 # 260
@@ -1326,6 +1352,7 @@ tokens 0:1:1-1:1
 # 265
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:7 3:1:8-1:10 11:1:11-1:14 0:1:14-1:14
 # 266
@@ -1386,6 +1413,7 @@ tokens 7:1:1-1:2 8:1:3-1:6 11:1:7-1:10 9:1:11-1:14 4:1:15-1:16 9:1:17-1:20 9:1:2
 # 277
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"pos\", found \")\"" :expected ["\"pos\""] :found "\")\""}
+error {SyntaxError :loc @1:12-1:14 :message "expected end of input or \"(\" after `box ...`, found W" :expected ["end of input" "\"(\""] :found "W"}
 strict error 1:1: expected "pos", found ")"
 tokens 5:1:1-1:2 10:1:3-1:5 8:1:6-1:9 2:1:10-1:11 3:1:12-1:14 5:1:15-1:16 10:1:17-1:19 3:1:20-1:22 0:1:22-1:22
 # 278
@@ -1406,6 +1434,7 @@ tokens 2:1:1-1:2 5:1:3-1:4 3:1:5-1:8 10:1:9-1:11 4:1:12-1:13 1:1:14-1:15 2:1:16-
 # 281
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"pos\", found \"(\"" :expected ["\"pos\""] :found "\"(\""}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos", found "("
 tokens 4:1:1-1:2 3:1:3-1:5 1:1:6-1:7 0:1:7-1:7
 # 282
@@ -1446,6 +1475,8 @@ tokens 12:1:1-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:10 12:1:11-1:14 3:1:15-1:17 2:1:18
 # 289
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 6:1:13-1:14 9:1:15-1:18 12:1:19-1:22 10:1:23-1:25 3:1:26-1:29 2:1:30-1:31 8:1:32-1:35 9:1:36-1:39 0:1:39-1:39
 # 290
@@ -1571,6 +1602,8 @@ tokens 0:1:1-1:1
 # 314
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before N" :expected ["\"(\""] :found "N"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "(" before N
 tokens 2:1:1-1:2 6:1:3-1:4 4:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 7:1:13-1:14 10:1:15-1:17 3:1:18-1:20 10:1:21-1:23 3:1:24-1:26 1:1:27-1:28 11:1:29-1:32 4:1:33-1:34 4:1:35-1:36 0:1:36-1:36
 # 315
@@ -1581,6 +1614,7 @@ tokens 9:1:1-1:4 2:1:5-1:6 1:1:7-1:8 11:1:9-1:12 1:1:13-1:14 2:1:15-1:16 7:1:17-
 # 316
 rejected
 error {SyntaxError :loc @1:4-1:5 :message "expected a shape or end of input after `if`, found \"(\"" :expected ["end of input" "\"box\"" "\"tag\"" "\"if\"" "\"dot\""] :found "\"(\""}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:4: expected a shape or end of input after `if`, found "("
 tokens 10:1:1-1:3 4:1:4-1:5 1:1:6-1:7 4:1:8-1:9 5:1:10-1:11 3:1:12-1:15 1:1:16-1:17 2:1:18-1:19 8:1:20-1:23 5:1:24-1:25 10:1:26-1:28 0:1:28-1:28
 # 317
@@ -1641,6 +1675,7 @@ tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 7:1:9-1:10 10:1:11-1:13 1:1:14-1:
 # 328
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 9:1:5-1:8 1:1:9-1:10 2:1:11-1:12 4:1:13-1:14 4:1:15-1:16 3:1:17-1:19 11:1:20-1:23 3:1:24-1:27 1:1:28-1:29 11:1:30-1:33 6:1:34-1:35 0:1:35-1:35
 # 329
@@ -1751,6 +1786,7 @@ tokens 11:1:1-1:4 2:1:5-1:7 12:1:8-1:11 10:1:12-1:14 3:1:15-1:17 3:1:18-1:21 3:1
 # 350
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before N" :expected ["\"(\""] :found "N"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "(" before N
 tokens 2:1:1-1:2 12:1:3-1:6 2:1:7-1:9 1:1:10-1:11 7:1:12-1:13 2:1:14-1:16 8:1:17-1:20 7:1:21-1:22 7:1:23-1:24 6:1:25-1:26 6:1:27-1:28 8:1:29-1:32 4:1:33-1:34 4:1:35-1:36 0:1:36-1:36
 # 351
@@ -1776,6 +1812,7 @@ tokens 12:1:1-1:4 5:1:5-1:6 11:1:7-1:10 8:1:11-1:14 11:1:15-1:18 10:1:19-1:21 5:
 # 355
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a shape, found \"?\"" :expected ["\"box\"" "\"tag\"" "\"if\"" "\"dot\""] :found "\"?\""}
+error {SyntaxError :loc @1:13-1:16 :message "expected end of input or N after `tag ...`, found \"tag\"" :expected ["end of input" "N"] :found "\"tag\""}
 strict error 1:1: expected a shape, found "?"
 tokens 7:1:1-1:2 10:1:3-1:5 9:1:6-1:9 3:1:10-1:12 9:1:13-1:16 0:1:16-1:16
 # 356
@@ -1991,6 +2028,7 @@ tokens 2:1:1-1:3 9:1:4-1:7 8:1:8-1:11 6:1:12-1:13 3:1:14-1:17 2:1:18-1:19 2:1:20
 # 398
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected an opt, found \"(\"" :expected ["N" "\"?\""] :found "\"(\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected an opt, found "("
 tokens 4:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:12 10:1:13-1:15 2:1:16-1:17 5:1:18-1:19 3:1:20-1:22 11:1:23-1:26 2:1:27-1:28 0:1:28-1:28
 # 399
@@ -2031,6 +2069,7 @@ tokens 11:1:1-1:4 3:1:5-1:7 5:1:8-1:9 6:1:10-1:11 2:1:12-1:13 8:1:14-1:17 11:1:1
 # 406
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"pos\", found N" :expected ["\"pos\""] :found "N"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "pos", found N
 tokens 2:1:1-1:2 1:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 407
@@ -2066,6 +2105,7 @@ tokens 3:1:1-1:4 7:1:5-1:6 0:1:6-1:6
 # 413
 rejected
 error {SyntaxError :loc @1:1-1:4 :message "expected \"pos\", found \"tag\"" :expected ["\"pos\""] :found "\"tag\""}
+error {SyntaxError :loc @1:11-1:14 :message "expected end of input, found \"dot\"" :expected ["end of input"] :found "\"dot\""}
 strict error 1:1: expected "pos", found "tag"
 tokens 9:1:1-1:4 3:1:5-1:7 2:1:8-1:10 11:1:11-1:14 2:1:15-1:16 1:1:17-1:18 3:1:19-1:22 2:1:23-1:24 9:1:25-1:28 0:1:28-1:28
 # 414

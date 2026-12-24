@@ -67,23 +67,26 @@ $ java -cp classes Main
 ## Functions
 
 For a start rule `notes`. The arguments in brackets are there only if the spec has
-[externs](#externs), or [features or diagnostics](api.md#features-and-levels), in this order.
-Features and levels can be left out together, but not in the functions for tokens.
+[externs](#externs) or [features or diagnostics](api.md#features-and-levels).
 
 | Function | Result |
 |---|---|
-| `parseNotes(text[, externs][, features][, levels])` | The value. Throws `ParseError` |
-| `tryParseNotes(text[, ...])` | A `ParseResult<T>` |
-| `parseNotesTokens(tokens[, ...])`, `tryParseNotesTokens(tokens[, ...])` | The same from a `List<Token>` |
+| `parseNotes(text[, externs])`, `parseNotes(text[, externs], options)` | The value. Throws `ParseError` |
+| `parseNotesTokens(tokens[, externs])`, `parseNotesTokens(tokens[, externs], options)` | The same from a `List<Token>` |
 | `checkNotes(value[, externs][, levels])` | A `List<Report>`. Only with `#[check]` |
 | `startNotes([externs][, features])` | An `InputNeeded` |
 | `tokenize(text[, externs][, features])` | A `List<Token>` |
 | `toSexp(value)` | The [S-expression](cli.md#polypact-run) |
 
-- `ParseError` is unchecked. Its message is `1:5: message`, and `info()` gives the `SyntaxError`, a
-  record of `loc`, `message`, `expected` and `found`.
-- `ParseResult` is a record of `value` (an `Optional`), `errors`, `accepted` and `diagnostics`, with
-  a method `ok()`.
+- `ParseError` is unchecked. Its message is `1:5: message`, for the first error, and how many more
+  there are. It has the methods `errors()` (the syntax errors), `diagnostics()` (the reports),
+  `hasValue()` and `value()`: the value beside the errors, which is an `Object`, or `null` if there is
+  none.
+- `SyntaxError` is a record of `loc`, `message`, `expected` and `found`.
+- `ParseOptions` is immutable: `new ParseOptions().maxErrors(1).reports(list)`. `maxErrors` is how many
+  errors to find before the parser stops (100). `features` and `levels` are there only if the spec has
+  features or diagnostics, and `glrLimit` only with `#[glr]`. The reports are added to the list
+  `reports`, also if the parse succeeds.
 - `Report` is a record of `level` (`Level.WARNING` or `Level.ERROR`), `diagnostic` (an `Optional`),
   `message` and `loc`.
 - `new Features().withGnu(true).withStd(Std.C17)` sets features, and `with("std", "c17")` does so by

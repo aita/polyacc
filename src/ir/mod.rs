@@ -32,7 +32,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 7;
+pub const IR_VERSION: u32 = 8;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -45,7 +45,8 @@ pub struct Ir {
     pub module: String,
     /// `#[glr]`: the parsers are GLR parsers (see `Table::glr_extra`)
     pub glr: bool,
-    /// `#[repair]`: the recovering parsers try repairs first (see `Ir::repair_tables`)
+    /// `#[repair]`: repairs are tried before the error symbol, and there is a value after them.
+    /// Otherwise they come last, and only find more errors (see `Ir::repair_tables`)
     pub repair: bool,
     /// Every type: user declarations and the built-in `SyntaxError` and `Diagnostic`
     pub types: Vec<TypeDef>,
@@ -74,7 +75,7 @@ pub struct Ir {
     pub lexers: Vec<Lexer>,
     /// The parse tables; configurations with the same productions share one
     pub tables: Vec<Table>,
-    /// `#[repair]` data (empty without `#[repair]`)
+    /// What repairs and recovery need
     pub repair_tables: RepairTables,
     pub externs: Vec<Extern>,
     /// `fn` declarations
@@ -508,14 +509,17 @@ pub struct Category {
     pub terminals: Vec<usize>,
 }
 
-/// `#[repair]` tables, shared by all configurations
+/// What repairs and recovery need, shared by all configurations
 #[derive(Clone, Debug, Default)]
 pub struct RepairTables {
-    /// Per terminal: -1 a repair never inserts it, -2 it is inserted without a value, else the
+    /// Empty with `#[glr]`. Per terminal: -1 a repair never inserts it, -2 it has no value, -3 it has one,
+    /// which a repair that keeps the value cannot make up (since IR version 8), else the
     /// production (from a `#[missing]` rule, with no right-hand side) computing its value
     pub terminals: Vec<i64>,
     /// Nonterminals a repair may insert, with the production computing their value
     pub nonterminals: Vec<(usize, usize)>,
+    /// Per terminal: 1 if it opens a bracket, -1 if it closes one, else 0 (added in IR version 8)
+    pub brackets: Vec<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -912,7 +916,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
         .collect();
     let lexers = c.lexers.iter().map(|l| lexer(c, l)).collect();
     let tables = v.tables.iter().map(|(rg, t)| table(c, rg, t)).collect();
-    let (rt, rn) = crate::backend::repair_tables(c, g);
+    let r = crate::backend::repair_tables(c, g);
     Ir {
         version: IR_VERSION,
         name: c.name.clone(),
@@ -934,7 +938,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
         lexer_varies: c.tokens_vary,
         lexers,
         tables,
-        repair_tables: RepairTables { terminals: rt, nonterminals: rn },
+        repair_tables: RepairTables { terminals: r.terms, nonterminals: r.nts, brackets: r.brackets },
         externs: c.externs.iter().map(|e| Extern { name: e.name.clone(), params: e.params.iter().map(ty).collect(), ret: ty(&e.ret) }).collect(),
         functions: c
             .funs

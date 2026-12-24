@@ -32,7 +32,7 @@ const CASES: &[(&str, &str, &str)] = &[
     ("113", "-", "1:1: ambiguous input: 112 ways to read this as a sum"),
     ("114", "-", "1:228: too ambiguous: gave up after 245600 reductions"),
     ("150", "-", "1:228: too ambiguous: gave up after 245600 reductions"),
-    ("150", "0", "1:1: ambiguous input: 149 ways to read this as a sum"),
+    ("150", "1000000000", "1:1: ambiguous input: 149 ways to read this as a sum"),
     ("150", "9223372036854775807", "1:1: ambiguous input: 149 ways to read this as a sum"),
     ("150", "2147483647", "1:1: ambiguous input: 149 ways to read this as a sum"),
     ("150", "1", "1:38: too ambiguous: gave up after 1038 reductions"),
@@ -50,15 +50,13 @@ int main(int argc, char **argv) {
         s[0] = 0;
         for (int k = atoi(argv[i]); k > 0; k--) strcat(s, k > 1 ? "1+" : "1");
         LimitsArena *a = limits_arena_new();
-        if (argv[i + 1][0] != '-') limits_arena_set_glr_limit(a, strtoull(argv[i + 1], NULL, 10));
+        LimitsParseOptions o = {.features = {.wide = true}};
+        if (argv[i + 1][0] != '-') o.glr_limit = strtoull(argv[i + 1], NULL, 10);
         int64_t v;
-        LimitsSyntaxError *e;
-        LimitsFeatures f = {.wide = true};
+        LimitsParseError e;
         limits_arena_reset(a);
-        bool ok = limits_parse_sum(a, s, strlen(s), f, &v, &e);
-        if (ok) printf("%d\n", (int)v);
-        else printf("%s\n", limits_error_string(a, e));
-        if (limits_try_parse_sum(a, s, strlen(s), f).accepted != ok) return 1;
+        if (limits_parse_sum(a, s, strlen(s), &o, &v, &e)) printf("%d\n", (int)v);
+        else printf("%s\n", limits_parse_error_string(a, &e));
         limits_arena_free(a);
     }
     return 0;
@@ -72,14 +70,13 @@ int main(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; i += 2) {
         std::string s = "1";
         for (int k = std::stoi(argv[i]); k > 1; k--) s += "+1";
-        limits::Arena b;
-        if (argv[i + 1][0] != '-') b.set_glr_limit(std::stoull(argv[i + 1]));
-        limits::Arena a = std::move(b);
-        a.reset();
-        auto r = limits::parse_sum(a, s, limits::Features().with_wide(true));
+        limits::Arena a;
+        limits::ParseOptions o;
+        o.features.wide = true;
+        if (argv[i + 1][0] != '-') o.glr_limit = std::stoull(argv[i + 1]);
+        auto r = limits::parse_sum(a, s, o).into_result();
         if (r) std::cout << *r << "\n";
-        else std::cout << r.error().loc.start.line << ":" << r.error().loc.start.col << ": " << r.error().message << "\n";
-        if (limits::try_parse_sum(a, s).accepted != bool(r)) return 1;
+        else std::cout << r.error() << "\n";
     }
 }
 "#;
@@ -91,13 +88,12 @@ fn main() {
     for c in args.chunks(2) {
         let s = vec!["1"; c[0].parse().unwrap()].join("+");
         let mut a = limits::Arena::new();
+        let mut o = limits::ParseOptions { features: limits::Features { wide: true }, ..Default::default() };
         if c[1] != "-" {
-            a.set_glr_limit(c[1].parse().unwrap());
+            o.glr_limit = c[1].parse().unwrap();
         }
         a.reset();
-        let r = limits::parse_sum(&a, &s, limits::Features { wide: true });
-        assert_eq!(limits::try_parse_sum(&a, &s, limits::Features::default()).accepted, r.is_ok());
-        match r {
+        match o.parse_sum(&a, &s).into_result() {
             Ok(v) => println!("{}", v),
             Err(e) => println!("{}", e),
         }
@@ -121,23 +117,17 @@ func main() {
 	for i := 1; i < len(os.Args); i += 2 {
 		n, _ := strconv.Atoi(os.Args[i])
 		s := strings.Repeat("1+", n-1) + "1"
-		var limit []int
+		opts := &limits.ParseOptions{Features: limits.Features{Wide: true}}
 		if l, err := strconv.Atoi(os.Args[i+1]); err == nil {
-			limit = []int{l}
+			opts.GlrLimit = l
 		}
-		v, err := limits.ParseSum(s, limits.Features{Wide: true}, limit...)
-		if limits.TryParseSum(s, limits.Features{}, limit...).Accepted != (err == nil) {
-			panic("not the same")
-		}
+		v, err := limits.ParseSum(s, opts)
 		if err != nil {
 			fmt.Println(err)
 		} else {
 			fmt.Println(v)
 		}
 	}
-	// (Nothing given, and a constant)
-	limits.ParseSum("1", limits.Features{})
-	limits.ParseSum("1", limits.Features{}, 5)
 }
 "#;
 
@@ -148,15 +138,14 @@ let () =
     let s = String.concat "+" (List.init (int_of_string Sys.argv.((2 * i) + 1)) (fun _ -> "1")) in
     let glr_limit = match Sys.argv.((2 * i) + 2) with "-" -> None | l -> Some (Option.value (int_of_string_opt l) ~default:max_int) in
     let features = { Limits.default_features with wide = true } in
-    let ok = (Limits.try_parse_sum ?glr_limit s).accepted in
     match Limits.parse_sum ~features ?glr_limit s with
-    | v -> assert ok; Printf.printf "%d\n" v
-    | exception Limits.Parse_error e -> assert (not ok); Printf.printf "%d:%d: %s\n" e.loc.start.line e.loc.start.col e.message
+    | v -> Printf.printf "%d\n" v
+    | exception Limits.Parse_error e -> print_endline (Limits.string_of_parse_error e)
   done
 "#;
 
 const TS: &str = r#"
-import { ParseError, parseSum, tryParseSum } from "./limits.ts";
+import { ParseError, parseSum } from "./limits.ts";
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i += 2) {
   const s = Array(Number(args[i])).fill("1").join("+");
@@ -168,7 +157,6 @@ for (let i = 0; i < args.length; i += 2) {
     if (!(e instanceof ParseError)) throw e;
     out = e.message;
   }
-  if (tryParseSum(s, options).accepted !== !out.includes(":")) throw new Error("not the same");
   console.log(out);
 }
 "#;
@@ -181,18 +169,16 @@ public class Main {
     public static void main(String[] args) {
         for (int i = 0; i < args.length; i += 2) {
             String s = "1" + "+1".repeat(Integer.parseInt(args[i]) - 1);
-            var f = new Limits.Features().withWide(true);
+            var options = new Limits.ParseOptions().features(new Limits.Features().withWide(true));
             String l = args[i + 1];
-            int limit = l.equals("-") ? 0 : (int) Math.min(Long.parseLong(l), Integer.MAX_VALUE);
-            var r = l.equals("-") ? Limits.tryParseSum(s) : Limits.tryParseSum(s, new Limits.Features(), limit);
-            var out = "";
-            try {
-                out += l.equals("-") ? Limits.parseSum(s, f) : Limits.parseSum(s, f, limit);
-            } catch (Limits.ParseError e) {
-                out += e.getMessage();
+            if (!l.equals("-")) {
+                options = options.glrLimit((int) Math.min(Long.parseLong(l), Integer.MAX_VALUE));
             }
-            if (r.accepted() == out.contains(":")) throw new AssertionError(out);
-            System.out.println(out);
+            try {
+                System.out.println(Limits.parseSum(s, options));
+            } catch (Limits.ParseError e) {
+                System.out.println(e.getMessage());
+            }
         }
     }
 }
@@ -206,12 +192,10 @@ args = sys.argv[1:]
 for n, l in zip(args[::2], args[1::2]):
     s = "+".join(["1"] * int(n))
     options = {} if l == "-" else {"glr_limit": int(l)}
-    r = limits.try_parse_sum(s, **options)
     try:
         out = str(limits.parse_sum(s, features=limits.Features(wide=True), **options))
     except limits.ParseError as e:
         out = str(e)
-    assert r.accepted == (":" not in out)
     print(out)
 "#;
 

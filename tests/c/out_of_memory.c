@@ -31,8 +31,9 @@ static void on_abort(int sig) {
     longjmp(aborted, 1);
 }
 
-int main(void) {
-    static const char text[] = "let x 1; print 1 +, 2; { let = 3; print (4; } let ) ( ; print f(1 2);";
+/* Whether each failure in a parse of the text aborts, and there are at least `least` places for one. Without
+ * a failure the parse finds `errors` errors, and has a value or not. */
+static bool all_abort(const char *text, size_t max, size_t errors, bool has_value, size_t least) {
     volatile size_t aborts = 0;
     for (fails = 1;; fails++) {
         made = 0;
@@ -42,14 +43,29 @@ int main(void) {
             continue;
         }
         RepairArena *a = repair_arena_new();
-        RepairProgResult r = repair_try_parse_prog(a, text, sizeof text - 1);
+        RepairParseOptions options = {.max_errors = max};
+        RepairList_stmt v;
+        RepairParseError r;
+        bool ok = repair_parse_prog(a, text, strlen(text), &options, &v, &r);
+        size_t len = strlen(repair_parse_error_string(a, &r));
         repair_arena_free(a);
-        if (r.errors.len != 6) return 1;
+        if (ok || r.errors.len != errors || r.has_value != has_value || !len) {
+            printf("%s: %zu errors, value: %d\n", text, r.errors.len, r.has_value);
+            return false;
+        }
         /* (Only giving back the end of the array of tokens may fail) */
         if (made < fails) {
             printf("%zu allocations, %zu aborts\n", made, aborts);
-            /* (14 without those of the search for repairs) */
-            return aborts > 50 && aborts >= made - 1 ? 0 : 1;
+            return aborts >= least && aborts >= made - 1;
         }
     }
+}
+
+int main(void) {
+    /* (14 without those of the search for repairs) */
+    bool ok = all_abort("let x 1; print 1 +, 2; { let = 3; print (4; } let ) ( ; print f(1 2);", 0, 6, true, 50);
+    /* A lexical error, brackets closed in panic mode, an error that nothing recovers from, and the limit */
+    ok = all_abort("{ { { { let $ x } print f(1 2 2 2 2 2 2) $", 0, 3, false, 50) && ok;
+    ok = all_abort("{ { { { let $ x } print f(1 2 2 2 2 2 2) $", 1, 1, false, 3) && ok;
+    return ok ? 0 : 1;
 }

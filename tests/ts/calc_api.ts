@@ -36,15 +36,30 @@ function eq<T>(got: T, want: T, what: string): void {
     throw new Error("no error");
   } catch (e) {
     if (!(e instanceof m.ParseError)) throw e;
-    eq(e.found, '"*"', "found");
+    const [first] = e.errors;
+    eq(first!.found, '"*"', "found");
+    check(e.errors.length === 1 && e.diagnostics.length === 0 && e.value === undefined, "one error, no value");
     eq(e.message, '1:5: expected an expression after `+`, found "*"', "message");
-    eq(e.loc.start.offset, 4, "offset");
+    eq(first!.loc.start.offset, 4, "offset");
   }
-  const r = m.tryParseProgram("1 + * 2");
-  check(!r.accepted && !r.ok && r.value === null && r.errors.length === 1, "tryParse error");
-  const ok = m.tryParseProgram("1 + 2");
-  check(ok.ok, "ok");
-  eq(m.toSexpProgram(ok.value!), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}", "sexp");
+  // A parser goes on to find more errors, unless it is told not to
+  const errorOf = (options?: m.ParseOptions): m.ParseError => {
+    try {
+      m.parseProgram("def f(= 1; 2 + $ )", options);
+    } catch (e) {
+      if (e instanceof m.ParseError) return e;
+    }
+    throw new Error("no ParseError");
+  };
+  const all = errorOf();
+  const one = errorOf({ maxErrors: 1 });
+  check(all.errors.length === 2 && one.errors.length === 1, "maxErrors");
+  eq(errorOf({ maxErrors: 0 }).errors.length, 2, "maxErrors: the default");
+  eq(all.message, one.message + " (and 1 more error)", "how many more");
+  eq(new m.ParseError([...all.errors, ...all.errors]).message, one.message + " (and 3 more errors)", "how many more");
+  const reports: m.Report[] = [];
+  eq(m.toSexpProgram(m.parseProgram("1 + 2", { reports })), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}", "sexp");
+  eq(reports.length, 0, "no reports");
   // int is a bigint: exact 64-bit values
   eq(m.toSexp(m.parseProgram("9223372036854775807").main), "(Num 9223372036854775807)", "int64");
 }
@@ -54,7 +69,22 @@ function eq<T>(got: T, want: T, what: string): void {
   const toks = m.tokenize("1 + 2");
   eq(toks.map((t) => t.kind).join(","), [m.TokenKind.NUM, m.TokenKind.PLUS, m.TokenKind.NUM, m.TokenKind.EOF].join(","), "kinds");
   eq(toks[0]!.value, 1n, "token value");
-  eq(m.toSexpProgram(m.parseProgramTokens(toks)), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}", "tokens");
+  eq(m.toSexpProgram(m.parseProgramTokens(toks, { maxErrors: 1 })), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}", "tokens");
+  // Without EOF
+  const sexp = (tokens: Iterable<m.Token>): string => {
+    try {
+      return m.toSexpProgram(m.parseProgramTokens(tokens));
+    } catch (e) {
+      return `${e instanceof m.ParseError} ${(e as Error).message}`;
+    }
+  };
+  const whole = "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}";
+  const cut = (text: string): m.Token[] => m.tokenize(text).slice(0, -1);
+  eq(sexp(cut("1 + 2")), whole, "no EOF");
+  eq(sexp(new Set(cut("1 + 2"))), whole, "no EOF in an iterator");
+  eq(sexp(cut("+ 2")), 'true 1:1: expected a program, found "+"', "no EOF after an error");
+  eq(sexp(cut("1 +")), "true 1:4: expected an expression after `+`, found end of input", "EOF where the tokens end");
+  eq(sexp([]), "true 1:1: expected a program, found end of input", "no tokens");
   // An iterator is consumed lazily
   function* gen(): Generator<m.Token> {
     yield* m.tokenize("3 * 4");
@@ -96,7 +126,7 @@ function drive(cp: m.Checkpoint<m.Program>, src: string): m.Checkpoint<m.Program
   eq(m.toSexpProgram(b.value), "{Program :defs [] :main (Binop :op Sub :lhs (Num 1) :rhs (Num 4))}", "branch 2");
   const c = drive(saved, ")");
   if (c.kind !== "Rejected") throw new Error(c.kind);
-  eq(c.error.found, '")"', "rejected");
+  eq(c.error.errors[0]!.found, '")"', "rejected");
   if (saved.kind !== "InputNeeded") throw new Error(saved.kind);
   const env = saved.env;
   eq(env.expectedTokens()[0], "end of input", "expected");

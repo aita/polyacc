@@ -220,7 +220,7 @@ impl Emitter<'_> {
             let names = &x.p.names.types[i];
             let cls = &names.name;
             match &d.kind {
-                // Defined by the runtime (shared with ParseResult.errors)
+                // Defined by the runtime (shared with ParseError.errors)
                 _ if x.is_syntax_error(i) => {}
                 TypeDefKind::Variant(cs) if d.is_enum => {
                     self.line(format!("class {}(_enum.Enum):", cls));

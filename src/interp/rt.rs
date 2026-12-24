@@ -8,6 +8,7 @@
 use std::any::Any;
 use std::fmt;
 use std::rc::Rc;
+use std::rc::Rc as TyRc;
 
 use crate::backend::layout::ParseLayout;
 use crate::elab::Checked;
@@ -132,6 +133,9 @@ pub struct Shared {
     nt_names: &'static [&'static str],
     repair_terms: &'static [i32],
     repair_nts: &'static [(usize, usize)],
+    repair: bool,
+    recovers: bool,
+    brackets: &'static [i8],
 }
 
 /// `states`: the current states of the handlers, if the spec has some
@@ -150,7 +154,7 @@ pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, 
         })
         .collect();
     let term_names = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { lstr(g.terminals[i].shown()) }).collect();
-    let (terms, nts) = crate::backend::repair_tables(c, g);
+    let repairs = crate::backend::repair_tables(c, g);
     let mut layout = crate::backend::layout::parse_layout(c, g, v);
     layout.widen();
     let kernels = leak(layout.kernels().into_iter().map(leak).collect());
@@ -170,8 +174,11 @@ pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, 
         prod_rhs: leak(g.prods.iter().map(|p| leak(p.rhs.iter().map(|&x| lstr(g.sym_name(x))).collect())).collect()),
         prefer: leak(g.prods.iter().map(|p| p.prefer).collect()),
         nt_names: leak(crate::backend::nonterm_names(c, g).iter().map(|x| lstr(x)).collect()),
-        repair_terms: leak(terms.iter().map(|&x| x as i32).collect()),
-        repair_nts: leak(nts),
+        repair_terms: leak(repairs.terms.iter().map(|&x| x as i32).collect()),
+        repair_nts: leak(repairs.nts),
+        repair: repairs.keep,
+        recovers: repairs.recovers,
+        brackets: leak(repairs.brackets.iter().map(|&x| x as i8).collect()),
     }
 }
 
@@ -201,6 +208,9 @@ pub fn parse_tables(c: &Checked, i: usize, t: &Tables, sh: &Shared) -> ParseTabl
         nt_names: sh.nt_names,
         repair_terms: sh.repair_terms,
         repair_nts: sh.repair_nts,
+        repair: sh.repair,
+        recovers: sh.recovers,
+        brackets: sh.brackets,
     };
     ParseTables(Box::leak(Box::new(tables)))
 }
@@ -222,22 +232,14 @@ pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {
 /// Reductions per token that a GLR parser may make, unless `glr_limit` says otherwise
 pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
 
-/// Parse, stopping at the first error. `glr_limit`: with `#[glr]`, reductions per token (0: no limit).
-pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>) -> Result<Value, SyntaxError> {
-    if let Some(limit) = glr_limit {
-        ty_glr_run(t.0, state, tokens.into_iter(), limit, TY_CX).map(|v| v.0)
-    } else {
-        ty_run(t.0, state, tokens.into_iter(), TY_CX).map(|v| v.0)
-    }
-}
-
-/// Parse with error recovery: (value, errors, accepted).
-pub fn run_recover(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
-    let (v, errors, accepted) = match glr_limit {
-        Some(limit) => ty_glr_run_recover(t.0, state, tokens.into_iter(), limit, TY_CX),
-        None => ty_run_recover(t.0, state, tokens.into_iter(), TY_CX),
+/// Parse, going on after errors, up to `max_errors` of them (0: the default): the value, if there is
+/// one, and the errors. `glr_limit`: with `#[glr]`, reductions per token (0: no limit).
+pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize) -> (Option<Value>, Vec<SyntaxError>) {
+    let (v, errors) = match glr_limit {
+        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), limit, TY_CX),
+        None => ty_run(t.0, state, tokens.into_iter(), max_errors, TY_CX),
     };
-    (v.map(|v| v.0), errors, accepted)
+    (v.map(|v| v.0), errors)
 }
 
 pub fn value<T: 'static>(v: T) -> Value {

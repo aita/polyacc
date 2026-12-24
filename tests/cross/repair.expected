@@ -48,8 +48,8 @@ tokens 11:1:1-1:2 4:1:3-1:6 3:1:7-1:8 6:1:9-1:10 2:1:11-1:12 7:1:12-1:13 5:1:14-
 # 8
 accepted
 value [(Let "x" (Num 5))]
-error {SyntaxError :loc @1:7-1:8 :message "expected \"=\" before NUM; \"let\" at 1:1 has no matching \"=\" (repaired by inserting \"=\")" :expected ["\"=\""] :found "NUM"}
-strict error 1:7: expected "=" before NUM; "let" at 1:1 has no matching "="
+error {SyntaxError :loc @1:7-1:8 :message "expected \"=\" before NUM (repaired by inserting \"=\")" :expected ["\"=\""] :found "NUM"}
+strict error 1:7: expected "=" before NUM
 tokens 4:1:1-1:4 3:1:5-1:6 2:1:7-1:8 7:1:8-1:9 0:1:9-1:9
 # 9
 accepted
@@ -291,10 +291,10 @@ strict ok []
 tokens 0:1:1-1:1
 # 48
 accepted
-value [(Block [(Print [(Var "x")]) (Bad "expected \";\" after `print ...`, found \")\"") (Let "_" (Call "f" []))])]
+value [(Block [(Print [(Var "x")])]) (Let "_" (Call "f" []))]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found \";\" (repaired by replacing \";\" with \"print\")" :expected ["\"let\"" "\"print\"" "\"{\"" "\"}\""] :found "\";\""}
 error {SyntaxError :loc @1:17-1:18 :message "expected \";\" after `print ...`, found \")\"" :expected ["\";\""] :found "\")\""}
-error {SyntaxError :loc @1:30-1:30 :message "expected an expr or \")\" after `(`, found end of input (repaired by inserting \")\" \";\" \"}\")" :expected ["NUM" "IDENT" "\"(\"" "\")\""] :found "end of input"}
+error {SyntaxError :loc @1:30-1:30 :message "expected an expr or \")\" after `(`, found end of input (repaired by inserting \")\" \";\")" :expected ["NUM" "IDENT" "\"(\"" "\")\""] :found "end of input"}
 strict error 1:3: expected "let", "print", "{" or "}" after `{`, found ";"
 tokens 11:1:1-1:2 7:1:3-1:4 3:1:5-1:6 7:1:7-1:8 5:1:9-1:14 3:1:15-1:16 10:1:17-1:18 4:1:19-1:22 12:1:23-1:24 6:1:25-1:26 3:1:27-1:28 9:1:29-1:30 0:1:30-1:30
 # 49
@@ -379,7 +379,7 @@ strict error 1:1: expected end of input, "let", "print" or "{", found ";"
 tokens 7:1:1-1:2 12:1:3-1:4 10:1:5-1:6 3:1:7-1:8 6:1:9-1:10 8:1:11-1:12 4:1:13-1:16 3:1:17-1:18 13:1:19-1:20 6:1:21-1:22 8:1:23-1:24 0:1:24-1:24
 # 62
 accepted
-value [(Block [(Bad "expected \"print\" before NUM")])]
+value [(Block []) (Bad "expected \"print\" before NUM")]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"print\" before NUM" :expected ["\"let\"" "\"print\"" "\"{\"" "\"}\""] :found "NUM"}
 strict error 1:3: expected "print" before NUM
 tokens 11:1:1-1:2 2:1:3-1:4 12:1:5-1:6 4:1:7-1:10 9:1:11-1:12 6:1:13-1:14 8:1:15-1:16 5:1:17-1:22 10:1:23-1:24 0:1:24-1:24
@@ -658,7 +658,7 @@ strict error 1:1: expected "print" before "("
 tokens 9:1:1-1:2 14:1:3-1:4 8:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:12 12:1:13-1:14 4:1:15-1:18 3:1:19-1:20 4:1:21-1:24 3:1:25-1:26 5:1:27-1:32 0:1:32-1:32
 # 107
 accepted
-value [(Block [(Bad "expected \";\", \"+\" or \"*\" after `let ... = ...`, found \")\"")]) (Print [(Var "f")])]
+value [(Block []) (Print [(Var "f")])]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found IDENT (repaired by replacing IDENT with \"let\")" :expected ["\"let\"" "\"print\"" "\"{\"" "\"}\""] :found "IDENT"}
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\", \"+\" or \"*\" after `let ... = ...`, found \")\"" :expected ["\";\"" "\"+\"" "\"*\""] :found "\")\""}
 strict error 1:3: expected "let", "print", "{" or "}" after `{`, found IDENT
@@ -877,7 +877,7 @@ strict error 1:1: expected end of input, "let", "print" or "{", found "="
 tokens 6:1:1-1:2 3:1:3-1:4 4:1:5-1:8 0:1:8-1:8
 # 141
 accepted
-value [(Block [(Bad "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found \";\"") (Bad "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found \";\"")])]
+value [(Block [(Bad "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found \";\"")]) (Bad "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found \";\"")]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"let\", \"print\", \"{\" or \"}\" after `{`, found \";\"" :expected ["\"let\"" "\"print\"" "\"{\"" "\"}\""] :found "\";\""}
 strict error 1:3: expected "let", "print", "{" or "}" after `{`, found ";"
 tokens 11:1:1-1:2 7:1:3-1:4 14:1:5-1:6 10:1:7-1:8 14:1:9-1:10 8:1:11-1:12 4:1:13-1:16 12:1:17-1:18 3:1:19-1:20 6:1:21-1:22 4:1:23-1:26 3:1:27-1:28 2:1:29-1:30 8:1:31-1:32 0:1:32-1:32
@@ -943,9 +943,8 @@ strict error 1:1: expected "print" before "("
 tokens 9:1:1-1:2 4:1:3-1:6 3:1:7-1:8 0:1:8-1:8
 # 152
 accepted
-value [(Print [(Call "_" [])]) (Block [])]
-error {SyntaxError :loc @1:1-1:2 :message "expected end of input, \"let\", \"print\" or \"{\", found \")\" (repaired by inserting \"print\" IDENT \"(\")" :expected ["end of input" "\"let\"" "\"print\"" "\"{\""] :found "\")\""}
-error {SyntaxError :loc @1:6-1:6 :message "expected \"}\" at end of input; \"{\" at 1:5 has no matching \"}\" (repaired by inserting \"}\")" :expected ["\"let\"" "\"print\"" "\"{\"" "\"}\""] :found "end of input"}
+value []
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, \"let\", \"print\" or \"{\", found \")\" (repaired by deleting \")\" \";\" \"{\")" :expected ["end of input" "\"let\"" "\"print\"" "\"{\""] :found "\")\""}
 strict error 1:1: expected end of input, "let", "print" or "{", found ")"
 tokens 10:1:1-1:2 7:1:3-1:4 11:1:5-1:6 0:1:6-1:6
 # 153
@@ -1064,7 +1063,7 @@ strict error 1:1: expected end of input, "let", "print" or "{", found IDENT
 tokens 3:1:1-1:2 12:1:3-1:4 9:1:5-1:6 9:1:7-1:8 2:1:9-1:10 5:1:11-1:16 2:1:17-1:18 10:1:19-1:20 12:1:21-1:22 10:1:23-1:24 3:1:25-1:26 11:1:27-1:28 0:1:28-1:28
 # 171
 accepted
-value [(Block [(Bad "expected an expr after `(`, found \",\"")])]
+value [(Block [])]
 error {SyntaxError :loc @1:11-1:12 :message "expected an expr after `(`, found \";\" (repaired by deleting \";\" \",\" \";\")" :expected ["NUM" "IDENT" "\"(\""] :found "\";\""}
 error {SyntaxError :loc @1:23-1:24 :message "expected an expr after `(`, found \",\"" :expected ["NUM" "IDENT" "\"(\""] :found "\",\""}
 strict error 1:11: expected an expr after `(`, found ";"
@@ -1487,9 +1486,9 @@ strict error 1:1: expected end of input, "let", "print" or "{", found ")"
 tokens 10:1:1-1:2 7:1:3-1:4 0:1:4-1:4
 # 239
 accepted
-value [(Bad "expected \"=\" before \"(\"; \"let\" at 1:1 has no matching \"=\"") (Block [])]
-error {SyntaxError :loc @1:7-1:8 :message "expected \"=\" before \"(\"; \"let\" at 1:1 has no matching \"=\"" :expected ["\"=\""] :found "\"(\""}
-strict error 1:7: expected "=" before "("; "let" at 1:1 has no matching "="
+value [(Bad "expected \"=\" before \"(\"") (Block [])]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"=\" before \"(\"" :expected ["\"=\""] :found "\"(\""}
+strict error 1:7: expected "=" before "("
 tokens 4:1:1-1:4 3:1:5-1:6 9:1:7-1:8 14:1:9-1:10 11:1:11-1:12 8:1:13-1:14 13:1:15-1:16 5:1:17-1:22 6:1:23-1:24 4:1:25-1:28 2:1:29-1:30 5:1:31-1:36 12:1:37-1:38 0:1:38-1:38
 # 240
 accepted
@@ -1922,7 +1921,7 @@ strict error 1:1: expected end of input, "let", "print" or "{", found "+"
 tokens 13:1:1-1:2 12:1:3-1:4 2:1:5-1:6 7:1:7-1:8 8:1:9-1:10 9:1:11-1:12 8:1:13-1:14 14:1:15-1:16 10:1:17-1:18 2:1:19-1:20 13:1:21-1:22 13:1:23-1:24 6:1:25-1:26 8:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 309
 accepted
-value [(Bad "expected \"print\" before NUM") (Block []) (Block [(Bad "expected \"print\" before NUM")])]
+value [(Bad "expected \"print\" before NUM") (Block []) (Block [])]
 error {SyntaxError :loc @1:1-1:2 :message "expected \"print\" before NUM" :expected ["end of input" "\"let\"" "\"print\"" "\"{\""] :found "NUM"}
 error {SyntaxError :loc @1:23-1:24 :message "expected \"print\" before NUM" :expected ["\"let\"" "\"print\"" "\"{\"" "\"}\""] :found "NUM"}
 strict error 1:1: expected "print" before NUM
@@ -2034,7 +2033,7 @@ strict error 1:1: expected end of input, "let", "print" or "{", found IDENT
 tokens 3:1:1-1:2 0:1:2-1:2
 # 327
 accepted
-value [(Bad "expected \"=\" after `let ...`, found \"let\"") (Bad "expected \"=\" after `let ...`, found \"let\"") (Block [(Bad "expected \"=\" after `let ...`, found \"let\"") (Bad "expected \";\" before \"}\"")])]
+value [(Bad "expected \"=\" after `let ...`, found \"let\"") (Bad "expected \"=\" after `let ...`, found \"let\"") (Block [(Bad "expected \"=\" after `let ...`, found \"let\"")])]
 error {SyntaxError :loc @1:7-1:10 :message "expected \"=\" after `let ...`, found \"let\"" :expected ["\"=\""] :found "\"let\""}
 error {SyntaxError :loc @1:29-1:30 :message "expected \";\" before \"}\"" :expected ["\";\"" "\",\"" "\"(\"" "\"+\"" "\"*\""] :found "\"}\""}
 strict error 1:7: expected "=" after `let ...`, found "let"
@@ -2047,7 +2046,7 @@ strict error 1:1: expected end of input, "let", "print" or "{", found "+"
 tokens 13:1:1-1:2 6:1:3-1:4 6:1:5-1:6 14:1:7-1:8 11:1:9-1:10 8:1:11-1:12 8:1:13-1:14 6:1:15-1:16 4:1:17-1:20 3:1:21-1:22 7:1:23-1:24 6:1:25-1:26 10:1:27-1:28 2:1:29-1:30 12:1:31-1:32 0:1:32-1:32
 # 329
 accepted
-value [(Block [(Bad "expected \";\" before \"}\"")])]
+value [(Block []) (Bad "expected \";\" before \"}\"")]
 error {SyntaxError :loc @1:11-1:12 :message "expected \";\" before \"}\"" :expected ["\";\"" "\",\"" "\"+\"" "\"*\""] :found "\"}\""}
 strict error 1:11: expected ";" before "}"
 tokens 11:1:1-1:2 5:1:3-1:8 2:1:9-1:10 12:1:11-1:12 4:1:13-1:16 12:1:17-1:18 5:1:19-1:24 0:1:24-1:24

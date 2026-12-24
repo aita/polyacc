@@ -162,7 +162,6 @@ public:
             if (q > reinterpret_cast<uintptr_t>(b) && q - reinterpret_cast<uintptr_t>(b) < b->size) return true;
         return false;
     }
-    // @GLR@
     /// Bytes reserved from the system (for the values of the arena).
     size_t capacity() const {
         size_t n = 0;
@@ -209,7 +208,6 @@ private:
     };
     bool is_scratch_ = false;
     Lent* lent_ = nullptr;
-    size_t glr_limit_ = 200;  // for GLR parsers: reductions per token
 
     void take(Arena& o) {
         blocks_ = o.blocks_;
@@ -226,7 +224,6 @@ private:
         o.fins_ = nullptr;
         reused_ = o.reused_;
         scratch_ = std::move(o.scratch_);
-        glr_limit_ = o.glr_limit_;
     }
     void* grow(size_t size, size_t align) {
         if (size > SIZE_MAX - align - sizeof(Block)) std::abort();
@@ -598,37 +595,67 @@ struct Report {
     Loc loc;
 };
 
-/// Result of a recovering parse. `accepted` is false when recovery failed (`value` is then empty).
-/// `errors` lists every reported error in input order. `diagnostics` holds what the start rule's
-/// `#[check]` function reported, in the order it reported them.
-template <class T, class D = Unit>
-struct ParseResult {
-    std::optional<T> value;
-    std::vector<SyntaxError> errors;
-    bool accepted = false;
-    std::vector<Report<D>> diagnostics;
-
-    /// Accepted without any error or error-level report.
-    bool ok() const {
-        if (!accepted || !errors.empty()) return false;
-        for (const auto& r : diagnostics)
-            if (r.level == Level::Error) return false;
-        return true;
-    }
-};
-
-#if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
-/// Thrown by the `parse_*_or_throw` functions (the only functions that throw). It does not refer to
-/// the arena, which may be gone where it is caught.
-class ParseError : public std::runtime_error {
+/// Why there is no value: the syntax errors, or, if there are none, reports of the `#[check]` function
+/// of which one at least is an error. It does not refer to the arena, which may be gone where it is
+/// caught.
+class ParseError : public std::exception {
 public:
-    explicit ParseError(SyntaxError e) : std::runtime_error(e.to_string()), error_(std::move(e)) {}
-    const SyntaxError& error() const { return error_; }
+    std::vector<SyntaxError> errors;
+    std::vector<Report<DiagnosticInfo>> diagnostics;
+
+    ParseError(std::vector<SyntaxError> e, std::vector<Report<DiagnosticInfo>> d);
+    /// The first error as `line:col: message`, and how many more there are (` (and 2 more errors)`)
+    const std::string& to_string() const { return what_; }
+    const char* what() const noexcept override { return what_.c_str(); }
 
 private:
-    SyntaxError error_;
+    std::string what_;
 };
+
+inline std::ostream& operator<<(std::ostream& o, const ParseError& e) { return o << e.to_string(); }
+
+/// Internal: the entry of a diagnostic in `DIAGNOSTICS`
+inline std::optional<DiagnosticInfo> ty_info(const Unit&) { return std::nullopt; }
+
+/// What a parse gives: the value and what is wrong with the input. A parser goes on after an error to
+/// find the others, so `errors` has all it found, in input order. There is a value beside them only if
+/// the grammar says how to go on with one (`error` rules, `#[repair]`). `diagnostics` holds what the
+/// start rule's `#[check]` function reported, in the order it reported them. The value and the
+/// diagnostics live in the arena.
+template <class T, class D = Unit>
+struct Parsed {
+    std::optional<T> value;
+    std::vector<SyntaxError> errors;
+    std::vector<Report<D>> diagnostics;
+
+    /// Whether there are neither syntax errors nor error-level reports. There is a value then.
+    bool ok() const {
+        for (const auto& r : diagnostics)
+            if (r.level == Level::Error) return false;
+        return errors.empty();
+    }
+    /// The value if all is `ok`, else what is wrong. Warnings beside a value are not in it: see
+    /// `diagnostics`.
+    Result<T, ParseError> into_result() const {
+        if (ok()) return *value;
+        return Err<ParseError>{error()};
+    }
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
+    /// The same, but what is wrong is thrown.
+    T value_or_throw() const {
+        if (!ok()) throw error();
+        return *value;
+    }
 #endif
+
+private:
+    ParseError error() const {
+        std::vector<Report<DiagnosticInfo>> ds;
+        for (const auto& r : diagnostics)
+            ds.push_back(Report<DiagnosticInfo>{r.level, r.diagnostic ? ty_info(*r.diagnostic) : std::nullopt, r.message, r.loc});
+        return ParseError(errors, std::move(ds));
+    }
+};
 
 // Canonical S-expressions (identical across target languages; automatic locations are omitted).
 // `ty_sexp(out, v)` appends the S-expression of `v` to `out`; use `to_sexp(v)`.
@@ -864,8 +891,8 @@ struct TyParseTables;
 struct TyBuilder;
 using TyBuilderPtr = const TyBuilder*;
 
-/// Internal: how `Value` holds a T. A value larger than 32 bytes is stored in the arena and held
-/// by pointer, so `Value` (on the parser's stack and in every token) stays small.
+/// Internal: how `StackValue` holds a T. A value larger than 32 bytes is stored in the arena and held
+/// by pointer, so `StackValue` (on the parser's stack and in every token) stays small.
 template <class T>
 struct TyBox {
     const T* p;

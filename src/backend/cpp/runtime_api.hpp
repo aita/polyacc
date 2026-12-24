@@ -4,7 +4,7 @@
 
 /// The semantic value of a stack entry or a token as a T, or null if it holds another type.
 template <class T>
-const T* value_as(const Value& v) {
+const T* value_as(const StackValue& v) {
     if constexpr (ty_boxed<T>) {
         const TyBox<T>* b = std::get_if<TyBox<T>>(&v);
         return b ? b->p : nullptr;
@@ -16,22 +16,22 @@ const T* value_as(const Value& v) {
 /// One token. `kind` is a `TOK_*` constant; kind 1 (ERROR) carries a `SyntaxError`.
 struct Token {
     int kind = 0;
-    Value value;
+    StackValue value;
     Loc loc;
     /// The lexeme, in the arena (or wherever the caller's tokens keep it)
     std::string_view text;
 };
 
 /// One stack entry: the LR state, the grammar symbol it was entered on, its value and location.
-struct Element {
+struct StackElement {
     size_t state = 0;
     const char* symbol = "";
-    Value value;
+    StackValue value;
     Loc loc;
 };
 
 /// An LR(0) item: production number and dot position.
-struct Item {
+struct LrItem {
     size_t production = 0;
     size_t dot = 0;
     const char* lhs = "";
@@ -56,15 +56,15 @@ public:
     /// that is not known after 1000 reductions.
     bool acceptable(int kind) const;
     /// Top of the stack, or nothing if the stack holds only the start state.
-    std::optional<Element> top() const;
+    std::optional<StackElement> top() const;
     /// This state with the top stack entry removed, or nothing if the stack holds only the start state.
     std::optional<Env> pop() const;
     /// Stack entries from bottom to top (the start state is not included).
-    std::vector<Element> stack() const;
+    std::vector<StackElement> stack() const;
     /// Kernel LR(0) items of a state (the current state by default).
-    std::vector<Item> items(std::optional<size_t> state = std::nullopt) const;
+    std::vector<LrItem> items(std::optional<size_t> state = std::nullopt) const;
     /// A production as a completed item (the dot at the end), e.g. that of `AboutToReduce`.
-    Item production(size_t p) const;
+    LrItem production(size_t p) const;
 
     // Internal
     const TyParseTables* ty_tables = nullptr;
@@ -73,6 +73,7 @@ public:
     const Externs* ty_externs = nullptr;
     Arena* ty_arena = nullptr;
     size_t ty_err_shifts = 0;
+    size_t ty_nest = 0;
     std::shared_ptr<const TyErrList> ty_errors;
 };
 
@@ -93,23 +94,23 @@ struct AboutToReduce {
     size_t production = 0;
 };
 
-/// An error was detected; `resume()` performs yacc-style recovery. `error` is the error this step
+/// An error was detected; `resume()` performs yacc-style recovery (no repairs). `error` is the error this step
 /// reports, or nothing when the report is suppressed (fewer than 3 tokens shifted since the
 /// previous error) or was already made by the lexer.
 struct HandlingError {
     Env env;
     std::optional<SyntaxError> error;
-    // Internal: the value of the error symbol to shift, the number of stack entries to drop first
-    // (the right-hand side of a failed action), and whether the lookahead is a lexer error token to
+    // Internal: the value of the error symbol to shift, the production whose action failed (or -1),
+    // whose right-hand side is dropped first, and whether the lookahead is a lexer error token to
     // consume
     SyntaxError ty_info;
-    size_t ty_pop = 0;
+    int ty_reduce = -1;
     bool ty_consume = false;
 };
 
 /// The input was accepted.
 struct Accepted {
-    Value value;
+    StackValue value;
     std::vector<SyntaxError> errors;
 };
 

@@ -7,7 +7,7 @@ typedef enum {
     TYP_INPUT_NEEDED,    /* the parser needs the next token: tyP_offer */
     TYP_SHIFTING,        /* a token (or the error symbol) is about to be shifted: tyP_resume */
     TYP_ABOUT_TO_REDUCE, /* a production is about to be reduced: tyP_resume */
-    TYP_HANDLING_ERROR,  /* an error was detected; tyP_resume performs yacc-style recovery */
+    TYP_HANDLING_ERROR,  /* an error was detected; tyP_resume performs yacc-style recovery (no repairs) */
     TYP_ACCEPTED,        /* the input was accepted */
     TYP_REJECTED         /* recovery failed */
 } TyPCheckpointKind;
@@ -29,7 +29,7 @@ typedef struct {
     TyPErrors errors;
     /* private */
     TyPSyntaxError *ty_info;
-    int ty_pop;
+    int ty_reduce;
     bool ty_consume;
 } TyPCheckpoint;
 
@@ -44,12 +44,12 @@ typedef struct {
     const char *symbol;
     void *value;
     TyPLoc loc;
-} TyPElement;
+} TyPStackElement;
 
 typedef struct {
     size_t len;
-    TyPElement *items;
-} TyPElements;
+    TyPStackElement *items;
+} TyPStackElements;
 
 /* An LR(0) item: production number and dot position. */
 typedef struct {
@@ -58,12 +58,12 @@ typedef struct {
     const char *lhs;
     size_t rhs_len;
     const char *const *rhs;
-} TyPItem;
+} TyPLrItem;
 
 typedef struct {
     size_t len;
-    TyPItem *items;
-} TyPItems;
+    TyPLrItem *items;
+} TyPLrItems;
 
 int tyP_env_state(const TyPEnv *env);
 /* The token being decided on, or NULL. */
@@ -76,14 +76,14 @@ TyPList_str tyP_env_expected_tokens(const TyPEnv *env);
  * known after 1000 reductions. */
 bool tyP_env_acceptable(const TyPEnv *env, int kind);
 /* Top of the stack; false if the stack holds only the start state. */
-bool tyP_env_top(const TyPEnv *env, TyPElement *out);
+bool tyP_env_top(const TyPEnv *env, TyPStackElement *out);
 /* The state with the top entry removed, or NULL if the stack holds only the start state. */
 const TyPEnv *tyP_env_pop(const TyPEnv *env);
 /* Stack entries from bottom to top (the start state is not included). */
-TyPElements tyP_env_stack(const TyPEnv *env);
+TyPStackElements tyP_env_stack(const TyPEnv *env);
 /* Kernel LR(0) items of a state; a negative state means the current one. */
-TyPItems tyP_env_items(const TyPEnv *env, int state);
+TyPLrItems tyP_env_items(const TyPEnv *env, int state);
 /* A production as a completed item (the dot at the end), e.g. that of ABOUT_TO_REDUCE. */
-TyPItem tyP_env_production(const TyPEnv *env, int production);
+TyPLrItem tyP_env_production(const TyPEnv *env, int production);
 /* "lhs -> a . b" in the arena. */
-const char *tyP_item_string(TyPArena *a, TyPItem it);
+const char *tyP_item_string(TyPArena *a, TyPLrItem it);

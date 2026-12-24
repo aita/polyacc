@@ -28,14 +28,8 @@ pub(crate) use body::POLICY;
 const RUNTIME_H: &str = include_str!("runtime.h");
 const RUNTIME_API_H: &str = include_str!("runtime_api.h");
 const RUNTIME_C: &str = include_str!("runtime.c");
-/// With `#[glr]`: the limit of the work, in the header and the source
-const GLR_H: &str = "/* How much work a parse into this arena may take if the input is ambiguous: this many reductions for
- * each token read, and for 1000 more (0: no limit; default 200). An input that takes more is an error. */
-void tyP_arena_set_glr_limit(TyPArena *a, size_t reductions);
-";
-const GLR_C: &str = "
-void tyP_arena_set_glr_limit(TyPArena *a, size_t reductions) { a->glr_limit = reductions; }
-";
+/// Public names of the generated API that the runtime does not have
+const API_NAMES: &str = "TyPParseOptions";
 
 /// C keywords and standard macros or type names that generated identifiers must avoid.
 const KEYWORDS: &[&str] = &[
@@ -105,7 +99,7 @@ fn subst_prefixes(src: &str, camel: &str, lower: &str, upper: &str) -> String {
 /// Identifiers that the runtime defines, after prefix substitution.
 fn runtime_names(camel: &str, lower: &str, upper: &str) -> HashSet<String> {
     let mut out = HashSet::new();
-    for src in [RUNTIME_H, RUNTIME_API_H, RUNTIME_C, GLR_H] {
+    for src in [RUNTIME_H, RUNTIME_API_H, RUNTIME_C, API_NAMES] {
         let s = subst_prefixes(src, camel, lower, upper);
         let mut cur = String::new();
         for ch in s.chars().chain(std::iter::once(' ')) {
@@ -249,15 +243,12 @@ impl Emitter<'_> {
         self.hl("");
         self.h.push_str(&subst(RUNTIME_H, n));
         self.hl("");
-        if c.glr {
-            self.h.push_str(&subst(GLR_H, n));
-            self.hl("");
-        }
         self.token_kinds();
         self.types();
         self.externs();
         self.features();
         self.levels();
+        self.parse_options();
         self.h.push_str(&subst(RUNTIME_API_H, n));
         self.hl("");
 
@@ -292,9 +283,6 @@ impl Emitter<'_> {
                 }
             }
             self.line(l);
-        }
-        if c.glr {
-            self.out.push_str(&subst(GLR_C, n));
         }
         self.line("");
         self.constructors();
@@ -425,6 +413,30 @@ impl Emitter<'_> {
         self.hl("");
     }
 
+    /// `<Prefix>ParseOptions`: what a parse can be told, with the features and levels if the spec has some
+    fn parse_options(&mut self) {
+        let names = &self.x.p.names;
+        self.hl("/* How to parse. Zero-initialize for the defaults. */");
+        self.hl("typedef struct {");
+        self.hl("    /* Stop at this many syntax errors (0: 100). With 1, nothing is done to go on after an error. */");
+        self.hl("    size_t max_errors;");
+        if !self.c.features.is_empty() {
+            self.hl("    /* Which grammar the parser accepts */");
+            self.hl(format!("    {} features;", names.features));
+        }
+        if !names.levels.is_empty() {
+            self.hl("    /* The level each diagnostic is reported at */");
+            self.hl(format!("    {} levels;", names.levels));
+        }
+        if self.c.glr {
+            self.hl("    /* How much work the parse may take, if the input is ambiguous: this many reductions for each token");
+            self.hl("     * read, and for 1000 more (0: 200; SIZE_MAX: no limit). An input that takes more is an error. */");
+            self.hl("    size_t glr_limit;");
+        }
+        self.hl(format!("}} {}ParseOptions;", self.x.s.camel));
+        self.hl("");
+    }
+
     fn externs(&mut self) {
         let x = self.x;
         let n = x.s;
@@ -537,13 +549,16 @@ impl Emitter<'_> {
         }
         let n_extra = triples.len();
         self.table("int32_t", &nm("ty_extra"), &triples);
-        let (rterms, rnts) = crate::backend::repair_tables(self.c, g);
+        let r = crate::backend::repair_tables(self.c, g);
+        let (rterms, rnts) = (r.terms, r.nts);
         let n_rterms = rterms.len();
         let n_rnts = rnts.len();
         let rterms: Vec<String> = rterms.iter().map(|x| x.to_string()).collect();
         let rnts: Vec<String> = rnts.iter().map(|(n, p)| format!("{}, {}", n, p)).collect();
         self.table("int32_t", &nm("ty_repair_terms"), &rterms);
         self.table("int32_t", &nm("ty_repair_nts"), &rnts);
+        let brackets: Vec<String> = r.brackets.iter().map(|x| x.to_string()).collect();
+        self.table("int8_t", &nm("ty_brackets"), &brackets);
         self.line(format!("static const TyParseTables {} = {{", nm("ty_tables")));
         for f in [
             "ty_act_cells".into(),
@@ -572,6 +587,9 @@ impl Emitter<'_> {
             n_rterms.to_string(),
             nm("ty_repair_nts"),
             n_rnts.to_string(),
+            r.keep.to_string(),
+            r.recovers.to_string(),
+            nm("ty_brackets"),
         ] {
             self.line(format!("    {},", f));
         }
@@ -679,14 +697,7 @@ impl Emitter<'_> {
         let multi = !c.features.is_empty();
         let tables = if multi { "ty_tables_for(features)" } else { "&ty_tables" };
         let fparam = if multi { format!(", {} features", names.features) } else { String::new() };
-        let fpass = if multi { ", features" } else { "" };
         let ext_arg = if has_ext { "x" } else { "NULL" };
-        // The parse functions also take the levels of the diagnostics, after the features
-        let (pparam, ppass) = if names.levels.is_empty() {
-            (fparam.clone(), fpass.to_string())
-        } else {
-            (format!("{}, const {} *levels", fparam, names.levels), format!("{}, levels", fpass))
-        };
         let level_of = if names.levels.is_empty() { "NULL" } else { "levels ? ty_level_of : NULL" };
         let levels_arg = if names.levels.is_empty() { "NULL" } else { "levels" };
         self.hl("/* ---------------- Parser API ---------------- */");
@@ -711,113 +722,66 @@ impl Emitter<'_> {
             let read = if x.types().is_unit(ty) { "0".to_string() } else { format!("*({})v", ptr(&rt)) };
             let state = self.v.tables[0].1.start_states[k];
             let part = |p: &str| &names.starts[k].parts[p];
-            let (res, f_parse, f_try) = (part("result"), part("parse"), part("try_parse"));
-            let (f_parse_t, f_try_t) = (part("parse_tokens"), part("try_parse_tokens"));
-            let (f_start, f_sexp) = (part("start"), part("sexp"));
+            let (f_parse, f_parse_t, f_start, f_sexp) = (part("parse"), part("parse_tokens"), part("start"), part("sexp"));
             let check = x.p.code.checks[k];
-            let out_p = decl(&ptr(&rt), "out");
-            // The parse functions from a text and from tokens differ in their source
-            let from_text = format!("ty_from_text({}, a, text, len, {})", lex, ext_arg);
-            let run_params = format!("({}Arena *a, TySource *src{}{}", cm, ext_param, pparam);
-            let run_args = format!("(a, &src{}{}", if has_ext { ", x" } else { "" }, ppass);
-            self.hl(format!("/* Result of {} (with error recovery). value is meaningful only if accepted. */", f_try));
-            self.hl("typedef struct {");
-            self.hl(format!("    {};", decl(&rt, "value")));
-            self.hl(format!("    {}Errors errors;", cm));
-            self.hl("    bool accepted;");
-            self.hl(format!("    {}Reports diagnostics; /* what the `#[check]` function reported (empty without one) */", cm));
-            self.hl(format!("}} {};", res));
-            self.hl("");
-            self.line(format!("static bool ty_parse_{}{}, {}, {}SyntaxError **err) {{", k, run_params, out_p, cm));
-            let unused_levels = check.is_none() && !names.levels.is_empty();
-            if unused_levels {
-                self.line("    (void)levels;");
-            }
-            self.line(format!("    {}SyntaxError *e = NULL;", cm));
-            self.line(format!("    void *v = {}({}, {}, a, src, {}, &e);", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
-            self.line("    if (e) {");
-            self.line("        if (err) *err = e;");
-            self.line("        return false;");
-            self.line("    }");
             // `#[check(f)]`: its reports, in the block `run_check` opens (`rs`)
-            let run_check = |f: FunId, v: &str, lv: &str| {
+            let run_check = |f: FunId, v: &str| {
                 let copy = if c.diagnostic_type.is_some() { "ty_copy_diagnostic" } else { "NULL" };
                 let call = body::call(x, f, &[v.to_string()], || "&ty_no_loc".into(), "");
                 // (A check has no value)
                 let ok = if body::can_fail(x, f) { call } else { format!("({}, true)", call) };
                 [
-                    format!("TyReporter rep = {{a, {}, {}, {}, NULL, 0, 0}};", copy, level_of, lv),
+                    format!("TyReporter rep = {{a, {}, {}, {}, NULL, 0, 0}};", copy, level_of, levels_arg),
                     format!("TyCtx cx_ = {{ty_scratch_open(a), {}, {{0}}, ty_no_loc, &rep}}, *cx = &cx_;", ext_arg),
                     format!("{}Reports rs = ty_reports_done(cx, {});", cm, ok),
                 ]
             };
+            // The parse functions from a text and from tokens differ in their source
+            let out = format!("const {}ParseOptions *opts, {}, {}ParseError *err", cm, decl(&ptr(&rt), "value"), cm);
+            let defaults = format!("    static const {}ParseOptions defaults = {{0}};\n    if (!opts) opts = &defaults;", cm);
+            let otables = if multi { "ty_tables_for(opts->features)" } else { tables };
+            let olex = if c.tokens_vary { "ty_lexer_for(opts->features)" } else { lex };
+            self.line(format!("static bool ty_parse_{}({}Arena *a, TySource *src{}, {}) {{", k, cm, ext_param, out));
+            self.line(format!("    {}ParseError e = {{0}};", cm));
+            self.line("    void *v = NULL;");
+            let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
+            self.line(format!("    e.has_value = {}({}, {}, a, src, {}, opts->{}, &v, &e.errors);", run, otables, state, ext_arg, max));
             if let Some(f) = check {
-                // The first error-level report fails the parse
-                self.line("    {");
-                run_check(f, &read, levels_arg).iter().for_each(|s| self.line(format!("        {}", s)));
-                self.line(format!("        {}SyntaxError *ce = ty_first_error(a, rs);", cm));
-                self.line("        if (ce) {");
-                self.line("            if (err) *err = ce;");
-                self.line("            return false;");
-                self.line("        }");
+                self.line("    if (e.has_value) {");
+                if !names.levels.is_empty() {
+                    self.line(format!("        const {} *levels = &opts->levels;", names.levels));
+                }
+                run_check(f, &read).iter().for_each(|s| self.line(format!("        {}", s)));
+                self.line("        e.diagnostics = rs;");
                 self.line("    }");
             }
-            self.line(format!("    if (out) *out = {};", read));
-            self.line("    return true;");
+            self.line(format!("    if (value && e.has_value) *value = {};", read));
+            self.line("    if (err) *err = e;");
+            self.line("    return ty_parse_ok(&e);");
             self.line("}");
             self.line("");
-            self.line(format!("static {} ty_try_parse_{}{}) {{", res, k, run_params));
-            if unused_levels {
-                self.line("    (void)levels;");
-            }
-            self.line(format!("    {} r;", res));
-            self.line("    memset(&r, 0, sizeof r);");
-            self.line(format!("    void *v = {}({}, {}, a, src, {}, &r.errors, &r.accepted);", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
-            self.line(format!("    if (r.accepted) r.value = {};", read));
-            if let Some(f) = check {
-                self.line("    if (r.accepted) {");
-                run_check(f, "r.value", levels_arg).iter().for_each(|s| self.line(format!("        {}", s)));
-                self.line("        r.diagnostics = rs;");
-                self.line("    }");
-            }
-            self.line("    return r;");
-            self.line("}");
-            self.line("");
+            let run_args = format!("(a, &src{}, opts, value, err)", if has_ext { ", x" } else { "" });
             if !c.lexers.is_empty() {
-                self.hl(format!("/* Parse text[0..len) as `{}`. Stops at the first error: returns false and sets *err. */", r.name));
-                let sig = format!(
-                    "bool {}({}Arena *a, const char *text, size_t len{}{}, {}, {}SyntaxError **err)",
-                    f_parse, cm, ext_param, pparam, out_p, cm
-                );
+                self.hl(format!("/* Parse text[0..len) as `{}`. Returns true, with the value in *value, if there are neither syntax", r.name));
+                self.hl(" * errors nor error-level reports. Otherwise there may be a value too: see err->has_value. opts, value and");
+                self.hl(" * err may be NULL; opts is then the defaults. */");
+                let sig = format!("bool {}({}Arena *a, const char *text, size_t len{}, {})", f_parse, cm, ext_param, out);
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                self.line(format!("    TySource src = {};", from_text));
-                self.line(format!("    return ty_parse_{}{}, out, err);", k, run_args));
-                self.line("}");
-                self.line("");
-                self.hl(format!("/* Parse text[0..len) as `{}` with error recovery. */", r.name));
-                let sig = format!("{} {}({}Arena *a, const char *text, size_t len{}{})", res, f_try, cm, ext_param, pparam);
-                self.hl(format!("{};", sig));
-                self.line(format!("{} {{", sig));
-                self.line(format!("    TySource src = {};", from_text));
-                self.line(format!("    return ty_try_parse_{}{});", k, run_args));
+                self.line(&defaults);
+                self.line(format!("    TySource src = ty_from_text({}, a, text, len, {});", olex, ext_arg));
+                self.line(format!("    return ty_parse_{}{};", k, run_args));
                 self.line("}");
                 self.line("");
             }
-            self.hl("/* Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). */");
-            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}{}, {}, {}SyntaxError **err)", f_parse_t, cm, cm, ext_param, pparam, out_p, cm);
+            self.hl("/* Parse a token sequence produced by an external lexer. It may leave out EOF (kind 0) at the end. ERROR tokens are");
+            self.hl(" * reported as errors. */");
+            let sig = format!("bool {}({}Arena *a, {}Tokens tokens{}, {})", f_parse_t, cm, cm, ext_param, out);
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
-            self.line(format!("    TySource src = ty_from_tokens({}, a, tokens);", tables));
-            self.line(format!("    return ty_parse_{}{}, out, err);", k, run_args));
-            self.line("}");
-            self.line("");
-            self.hl("/* Parse a token sequence with error recovery. ERROR tokens are reported as errors. */");
-            let sig = format!("{} {}({}Arena *a, {}Tokens tokens{}{})", res, f_try_t, cm, cm, ext_param, pparam);
-            self.hl(format!("{};", sig));
-            self.line(format!("{} {{", sig));
-            self.line(format!("    TySource src = ty_from_tokens({}, a, tokens);", tables));
-            self.line(format!("    return ty_try_parse_{}{});", k, run_args));
+            self.line(&defaults);
+            self.line(format!("    TySource src = ty_from_tokens({}, a, tokens);", otables));
+            self.line(format!("    return ty_parse_{}{};", k, run_args));
             self.line("}");
             self.line("");
             // `<prefix>check_<rule>`: the check function on a value of the rule
@@ -829,7 +793,7 @@ impl Emitter<'_> {
                 let sig = format!("{}Reports {}({}Arena *a, {}{}{})", cm, name, cm, decl(&rt, "value"), ext_param, lp);
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
-                run_check(f, "value", levels_arg).iter().for_each(|s| self.line(format!("    {}", s)));
+                run_check(f, "value").iter().for_each(|s| self.line(format!("    {}", s)));
                 self.line("    return rs;");
                 self.line("}");
                 self.line("");

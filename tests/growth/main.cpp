@@ -1,5 +1,6 @@
 #include "growth.hpp"
 
+#include <cstdint>
 #include <ctime>
 #include <fstream>
 #include <iostream>
@@ -26,8 +27,10 @@ static double cost(const std::vector<std::string>& f, size_t n) {
     const std::clock_t t = std::clock();
     {
         growth::Arena a;
+        growth::ParseOptions all;
+        all.max_errors = SIZE_MAX;
         if (start == "items") {
-            auto r = growth::try_parse_items(a, s);
+            auto r = growth::parse_items(a, s, all);
             volatile size_t len = 0;
             if (show) {
                 for (const auto& e : r.errors) len = len + e.to_string().size();
@@ -37,13 +40,13 @@ static double cost(const std::vector<std::string>& f, size_t n) {
                 }
             }
         } else if (start == "names") {
-            growth::try_parse_names(a, s);
+            growth::parse_names(a, s, all);
         } else if (start == "ints") {
-            growth::try_parse_ints(a, s);
+            growth::parse_ints(a, s, all);
         } else if (start == "turned") {
-            growth::try_parse_turned(a, s);
+            growth::parse_turned(a, s, all);
         } else {
-            growth::try_parse_letters(a, s);
+            growth::parse_letters(a, s, all);
         }
     }
     return static_cast<double>(std::clock() - t) / CLOCKS_PER_SEC;

@@ -47,7 +47,7 @@ fn interpret(src: &str) -> Option<String> {
             it.set_level("RN01", Level::Warning).unwrap();
         }
         calls.set(7 * k);
-        let r = it.try_parse(0, "main", input).unwrap();
+        let r = it.parse(0, "main", input, 0).unwrap();
         // The calls first: C prints them at once
         out.push_str(&log.borrow_mut().split_off(0));
         let _ = writeln!(out, "# {}\n{}", input, r.value.map_or("-".into(), |v| it.to_sexp(&v)));
@@ -63,6 +63,7 @@ fn interpret(src: &str) -> Option<String> {
 }
 
 const C_MAIN: &str = r##"#include "random.h"
+#include "value.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -114,8 +115,11 @@ int main(void) {
             random_levels_set(&levels, "RN01", RANDOM_LEVEL_WARNING);
         }
         RandomArena *a = random_arena_new();
-        RandomMainResult r = random_try_parse_main(a, inputs[k], strlen(inputs[k]), &externs, &levels);
-        printf("# %s\n%s\n", inputs[k], r.accepted ? random_sexp_start_main(a, r.value) : "-");
+        RandomParseOptions options = {.levels = levels};
+        Value value;
+        RandomParseError r;
+        random_parse_main(a, inputs[k], strlen(inputs[k]), &externs, &options, &value, &r);
+        printf("# %s\n%s\n", inputs[k], r.has_value ? random_sexp_start_main(a, value) : "-");
         for (size_t i = 0; i < r.errors.len; i++) printf("error %s\n", random_sexp_syntax_error(a, r.errors.items[i]));
         for (size_t i = 0; i < r.diagnostics.len; i++) {
             const RandomReport *d = &r.diagnostics.items[i];
@@ -164,18 +168,18 @@ struct Externs : random_spec::Externs {
 
 int main() {
     const char* const inputs[] = {INPUTS};
-    random_spec::Levels levels;
+    random_spec::ParseOptions options;
     Externs externs;
     int k = 0;
     for (const char* input : inputs) {
         externs.calls = 7 * k;
         if (k++ == 8) {
-            levels.set("plain", random_spec::Level::None);
-            levels.set("RN01", random_spec::Level::Warning);
+            options.levels.set("plain", random_spec::Level::None);
+            options.levels.set("RN01", random_spec::Level::Warning);
         }
         random_spec::Arena a;
-        auto r = random_spec::try_parse_main(a, input, externs, levels);
-        std::cout << "# " << input << "\n" << (r.accepted ? random_spec::to_sexp(*r.value) : "-") << "\n";
+        auto r = random_spec::parse_main(a, input, externs, options);
+        std::cout << "# " << input << "\n" << (r.value ? random_spec::to_sexp(*r.value) : "-") << "\n";
         for (const auto& e : r.errors) std::cout << "error " << random_spec::to_sexp(e) << "\n";
         for (const auto& d : r.diagnostics)
             std::cout << "report " << random_spec::level_name(d.level) << " " << d.loc.start.line << ":" << d.loc.start.col << " " << d.message << " "
@@ -226,8 +230,8 @@ fn main() {
             assert!(levels.set("plain", Level::None) && levels.set("RN01", Level::Warning));
         }
         let a = Arena::new();
-        let r = try_parse_main(&a, input, &notes, &levels);
-        println!("# {}\n{}", input, r.value.filter(|_| r.accepted).map_or("-".into(), |v| to_sexp(&v)));
+        let r = ParseOptions { levels, ..Default::default() }.parse_main(&a, input, &notes);
+        println!("# {}\n{}", input, r.value.map_or("-".into(), |v| to_sexp(&v)));
         for e in &r.errors {
             println!("error {}", to_sexp(e));
         }
@@ -254,17 +258,24 @@ let externs : externs = {
 }
 
 let () =
+  (* With an argument, stop at the first error *)
+  let max_errors = if Array.length Sys.argv > 1 then 1 else 0 in
   let levels = ref default_levels in
   let set name level = levels := Option.get (levels_set name level !levels) in
   List.iteri (fun k input ->
     calls := 7 * k;
     if k = 8 then (set "plain" Level.None; set "RN01" Level.Warning);
-    let r = try_parse_main ~levels:!levels ~externs input in
-    Printf.printf "# %s\n%s\n" input (match r.value with Some v -> to_sexp_main v | None -> "-");
-    List.iter (fun e -> Printf.printf "error %s\n" (sexp_syntax_error e)) r.errors;
+    let reports = ref [] in
+    let value, errors =
+      match parse_main ~max_errors ~levels:!levels ~reports ~externs input with
+      | v -> (Some v, [])
+      | exception Parse_error e -> (Option.map (fun (`Main v) -> v) e.value, e.errors)
+    in
+    Printf.printf "# %s\n%s\n" input (match value with Some v -> to_sexp_main v | None -> "-");
+    List.iter (fun e -> Printf.printf "error %s\n" (sexp_syntax_error e)) errors;
     List.iter (fun d ->
       Printf.printf "report %s %d:%d %s %s\n" (Level.name d.level) d.loc.start.line d.loc.start.col d.message
-        (match d.diagnostic with Some d -> sexp_diagnostic d | None -> "-")) r.diagnostics)
+        (match d.diagnostic with Some d -> sexp_diagnostic d | None -> "-")) !reports)
     [INPUTS]
 "##;
 
@@ -312,23 +323,29 @@ func (externs) NoteBool(x bool) bool {
 }
 
 func main() {
-	levels := &Levels{}
+	opts := &ParseOptions{}
 	for k, input := range []string{INPUTS} {
 		calls = 7 * k
 		if k == 8 {
-			levels.Set("plain", LevelNone)
-			levels.Set("RN01", LevelWarning)
+			opts.Levels.Set("plain", LevelNone)
+			opts.Levels.Set("RN01", LevelWarning)
 		}
-		r := TryParseMain(input, externs{}, levels)
+		var reports []Report
+		opts.Reports = &reports
+		v, err := ParseMain(input, externs{}, opts)
+		failed, _ := err.(*ParseError)
+		if failed == nil {
+			failed = &ParseError{HasValue: true}
+		}
 		value := "-"
-		if r.Accepted {
-			value = ToSexp(r.Value)
+		if failed.HasValue {
+			value = ToSexp(v)
 		}
 		fmt.Printf("# %s\n%s\n", input, value)
-		for _, e := range r.Errors {
+		for _, e := range failed.Errors {
 			fmt.Println("error", ToSexp(e))
 		}
-		for _, d := range r.Diagnostics {
+		for _, d := range reports {
 			what := "-"
 			if d.Diagnostic != nil {
 				what = ToSexp(d.Diagnostic)
@@ -384,13 +401,21 @@ public class Main {
                 levels.set("plain", Level.NONE);
                 levels.set("RN01", Level.WARNING);
             }
-            var r = random.Random.tryParseMain(inputs[k], X, levels);
+            var reports = new java.util.ArrayList<Report>();
+            String value;
+            java.util.List<SyntaxError> errors = java.util.List.of();
+            try {
+                value = random.Random.toSexp(random.Random.parseMain(inputs[k], X, new ParseOptions().levels(levels).reports(reports)));
+            } catch (ParseError e) {
+                value = e.hasValue() ? random.Random.toSexp(e.value()) : "-";
+                errors = e.errors();
+            }
             OUT.println("# " + inputs[k]);
-            OUT.println(r.accepted() ? random.Random.toSexp(r.value().get()) : "-");
-            for (SyntaxError e : r.errors()) {
+            OUT.println(value);
+            for (SyntaxError e : errors) {
                 OUT.println("error " + random.Random.toSexp(e));
             }
-            for (Report d : r.diagnostics()) {
+            for (Report d : reports) {
                 String what = d.diagnostic().isPresent() ? random.Random.toSexp(d.diagnostic().get()) : "-";
                 Pos at = d.loc().start();
                 OUT.println("report " + d.level() + " " + at.line() + ":" + at.col() + " " + d.message() + " " + what);
@@ -457,11 +482,17 @@ for k, text in enumerate([INPUTS]):
         assert levels.set("plain", m.Level.NONE) and levels.set("RN01", m.Level.WARNING)
     externs = Externs()
     externs.calls = 7 * k
-    r = m.try_parse_main(text, externs, levels=levels)
-    print(f"# {text}\n{m._sexp(r.value, MAIN, m._SEXP_INFO) if r.accepted else '-'}")
-    for e in r.errors:
+    reports: list[typing.Any] = []
+    rep: typing.Any = {"reports": reports} if "reports" in (m.parse_main.__kwdefaults__ or {}) else {}
+    ok, errors = True, m.FrozenList[m.SyntaxErrorInfo]()
+    try:
+        value = m.parse_main(text, externs, levels=levels, **rep)
+    except m.ParseError as error:
+        ok, value, errors = error.has_value, error.value, error.errors
+    print(f"# {text}\n{m._sexp(value, MAIN, m._SEXP_INFO) if ok else '-'}")
+    for e in errors:
         print("error", m.to_sexp(e))
-    for d in r.diagnostics:
+    for d in reports:
         print("report", d.level, d.loc.start, d.message, "-" if d.diagnostic is None else m.to_sexp(d.diagnostic))
 "##;
 
@@ -494,10 +525,19 @@ const levels = new m.Levels();
     levels.set("plain", "none");
     levels.set("RN01", "warning");
   }
-  const r = m.tryParseMain(input, X, { levels });
-  out += `# ${input}\n${r.accepted ? m.toSexpMain(r.value!) : "-"}\n`;
-  for (const e of r.errors) out += `error ${m.toSexp(e)}\n`;
-  for (const d of r.diagnostics) {
+  const reports: m.Report<m.Diagnostic>[] = [];
+  let value: ReturnType<typeof m.parseMain> | undefined;
+  let errors: readonly m.SyntaxErrorInfo[] = [];
+  try {
+    value = m.parseMain(input, X, { levels, reports });
+  } catch (e) {
+    if (!(e instanceof m.ParseError)) throw e;
+    value = e.value as typeof value;
+    errors = e.errors;
+  }
+  out += `# ${input}\n${value !== undefined ? m.toSexpMain(value) : "-"}\n`;
+  for (const e of errors) out += `error ${m.toSexp(e)}\n`;
+  for (const d of reports) {
     const at = d.loc.start;
     out += `report ${d.level} ${at.line}:${at.col} ${d.message} ${d.diagnostic === null ? "-" : m.toSexp(d.diagnostic)}\n`;
   }
@@ -537,6 +577,10 @@ fn steps(seed: u64, src: &str, nest: &str, polypact: &[&str], commands: &[&[&str
         String::from_utf8_lossy(&r.stdout).into_owned()
     };
     run(Command::new(env!("CARGO_BIN_EXE_polypact")).args(["build", "random.polypact", "-o", "."]).args(polypact).env("POLYPACT_NEST", nest));
+    // (The program in C needs the type of the value, which differs)
+    if let Ok(header) = std::fs::read_to_string(dir.join("random.h")) {
+        std::fs::write(dir.join("value.h"), format!("typedef {} Value;\n", common::c_value_type(&header, "bool random_parse_main("))).unwrap();
+    }
     let out = commands.iter().map(|c| run(Command::new(c[0]).args(&c[1..]))).collect();
     let _ = std::fs::remove_dir_all(&dir);
     out
@@ -602,7 +646,7 @@ fn rust() {
 }
 
 /// With `int` as OCaml's `int`, an input can fail where the program computes more than 63 bits: up to
-/// there it does the same
+/// there it does the same. What it does after such an error can be anything
 #[test]
 fn ocaml() {
     if !have("ocaml") {
@@ -628,14 +672,15 @@ fn ocaml() {
         for nest in ["1", "0"] {
             let run = |mode: &str, int: &str| {
                 let main = [("main.ml", OCAML_MAIN.replace("%sINT", int).replace("INPUTS", &inputs("; ")))];
-                output(seed, &src, nest, &["--target", "ocaml", "--opt", mode], &compile, &main)
+                steps(seed, &src, nest, &["--target", "ocaml", "--opt", mode], &[&compile, &["./random"], &["./random", "1"]], &main)
             };
-            same(seed, &format!("int64, POLYPACT_NEST={}", nest), &src, &want, &run("int=int64", "%Ld"));
+            same(seed, &format!("int64, POLYPACT_NEST={}", nest), &src, &want, &run("int=int64", "%Ld")[1]);
             let got = run("int=int", "%d");
-            let (a, b) = (parts(&want), parts(&got));
-            assert_eq!(a.len(), b.len(), "seed {}: {}", seed, got);
-            for ((calls, results), (calls_63, results_63)) in a.iter().zip(&b) {
-                if results_63.contains("integer overflow") && calls.starts_with(calls_63) {
+            let (a, b, first) = (parts(&want), parts(&got[1]), parts(&got[2]));
+            assert_eq!((a.len(), a.len()), (b.len(), first.len()), "seed {}: {}", seed, got[1]);
+            for (((calls, results), (calls_63, results_63)), (calls_first, _)) in a.iter().zip(&b).zip(&first) {
+                if results_63.contains("integer overflow") {
+                    assert!(calls.starts_with(calls_first), "seed {} (int, POLYPACT_NEST={}): {:?}, not {:?}\n{}", seed, nest, calls_first, calls, src);
                     wide += 1;
                     continue;
                 }

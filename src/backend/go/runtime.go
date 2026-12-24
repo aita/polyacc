@@ -127,39 +127,70 @@ func tyRunCheck(levelOf func(any) Level, f func(r *tyReporter)) (out []Report) {
 	return r.out
 }
 
-// tyFirstError is the error of a non-recovering parse at the first error-level report, or nil.
-func tyFirstError(rs []Report) *SyntaxError {
-	for _, r := range rs {
-		if r.Level == LevelError {
-			return &SyntaxError{Loc: r.Loc, Message: r.Message}
-		}
-	}
-	return nil
-}
-
-// ParseResult is the result of a recovering parse.
-// Accepted is false when recovery failed; Value is then the zero value.
-// Errors lists every reported error in input order.
-// Diagnostics holds what the start rule's `#[check]` function reported, in the order it reported
-// them (nil without one).
-type ParseResult[T any] struct {
-	Value       T
+// ParseError is what is wrong with the input. Errors are the syntax errors in input order: a parser
+// goes on after an error to find the others. Diagnostics holds what the start rule's `#[check]`
+// function reported, in the order it reported them. HasValue tells whether the parse function
+// returned a value all the same. With syntax errors it does so only if the grammar says how to go on
+// with one (`error` rules, `#[repair]`).
+type ParseError struct {
 	Errors      []*SyntaxError
-	Accepted    bool
 	Diagnostics []Report
+	HasValue    bool
 }
 
-// OK reports whether the input was accepted without any error or error-level report.
-func (r ParseResult[T]) OK() bool {
-	if !r.Accepted || len(r.Errors) > 0 {
-		return false
+// Error is the first syntax error, or if there is none the first error-level report, and how many
+// more there are.
+func (e *ParseError) Error() string {
+	msg := ""
+	n := len(e.Errors)
+	if n > 0 {
+		msg = e.Errors[0].Error()
 	}
-	for _, d := range r.Diagnostics {
-		if d.Level == LevelError {
-			return false
+	for _, r := range e.Diagnostics {
+		if r.Level == LevelError {
+			if n == 0 {
+				msg = r.Loc.Start.String() + ": " + r.Message
+			}
+			n++
 		}
 	}
-	return true
+	switch {
+	case n == 2:
+		msg += " (and 1 more error)"
+	case n > 2:
+		msg += " (and " + strconv.Itoa(n-1) + " more errors)"
+	}
+	return msg
+}
+
+// Unwrap returns the syntax errors.
+func (e *ParseError) Unwrap() []error {
+	out := make([]error, len(e.Errors))
+	for i, x := range e.Errors {
+		out[i] = x
+	}
+	return out
+}
+
+// tyResult is what a parse function returns: the value v, if ok, and what is wrong, if anything is.
+// check (nil: none) runs the check function, and out (nil: none) gets the reports.
+func tyResult[T any](v any, ok bool, errs []*SyntaxError, check func(v T) []Report, out *[]Report) (T, error) {
+	value := tyAs[T](v)
+	var reports []Report
+	if ok && check != nil {
+		reports = check(value)
+	}
+	if out != nil {
+		*out = reports
+	}
+	failed := len(errs) > 0
+	for _, r := range reports {
+		failed = failed || r.Level == LevelError
+	}
+	if failed {
+		return value, &ParseError{errs, reports, ok}
+	}
+	return value, nil
 }
 
 // Token is one token. Kind is a TokenKind value; Kind 1 (ERROR) carries a *SyntaxError.
@@ -693,11 +724,17 @@ type tyParseTables struct {
 	extra   map[[2]int][]int
 	prefer  []bool
 	ntNames []string
-	// #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it
-	// is inserted without a value, else the production computing its value (#[missing]); and the
-	// nonterminals a repair may insert, with the production computing their value
+	// Repairs (empty with #[glr]): for each terminal, -1 if a repair never inserts it, -2 if it has no
+	// value, -3 if it has one, which a repair with a value cannot make up, else the production
+	// computing its value (#[missing]); the nonterminals a repair may insert, with the production
+	// computing their value; and #[repair]: whether to try a repair with a value
 	repairTerms []int
 	repairNts   [][2]int
+	repair      bool
+	// Whether a rule has the error symbol
+	recovers bool
+	// For each terminal: 1 an opening bracket, -1 a closing one, 0 none
+	brackets []int8
 }
 
 func (t *tyParseTables) act(state, term int) (int, bool) {
@@ -759,14 +796,30 @@ type tyFrame struct {
 	value any
 	loc   Loc
 	below *tyFrame
+	// There is no value: the phrase has a token made up to find more errors, or its action failed
+	void bool
 }
 
 // Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
 const tyErrShifts = 3
 
+// How many errors a parse finds before it stops, unless the caller says so.
+const tyMaxErrors = 100
+
 type tyErrList struct {
 	info *SyntaxError
 	rest *tyErrList
+	// How many there are, with this one
+	count int
+}
+
+func (e *tyErrList) add(info *SyntaxError) *tyErrList { return &tyErrList{info, e, e.len() + 1} }
+
+func (e *tyErrList) len() int {
+	if e == nil {
+		return 0
+	}
+	return e.count
 }
 
 func (e *tyErrList) list() []*SyntaxError {
@@ -780,23 +833,23 @@ func (e *tyErrList) list() []*SyntaxError {
 	return out
 }
 
-// Element is one stack entry: the LR state, the grammar symbol it was entered on, its value and location.
-type Element struct {
+// StackElement is one stack entry: the LR state, the grammar symbol it was entered on, its value and location.
+type StackElement struct {
 	State  int
 	Symbol string
 	Value  any
 	Loc    Loc
 }
 
-// Item is an LR(0) item: production number and dot position.
-type Item struct {
+// LrItem is an LR(0) item: production number and dot position.
+type LrItem struct {
 	Production int
 	Dot        int
 	Lhs        string
 	Rhs        []string
 }
 
-func (it Item) String() string {
+func (it LrItem) String() string {
 	parts := append([]string{}, it.Rhs[:it.Dot]...)
 	parts = append(parts, ".")
 	parts = append(parts, it.Rhs[it.Dot:]...)
@@ -810,7 +863,9 @@ type Env struct {
 	lookahead *Token
 	externs   Externs
 	errShifts int
-	errors    *tyErrList
+	// The brackets opened in the tokens that recovery dropped since the error symbol was shifted
+	nest   int
+	errors *tyErrList
 }
 
 func (e *Env) with() *Env { c := *e; return &c }
@@ -849,7 +904,7 @@ func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
 			return top
 		}
 		if code >= 0 {
-			return &tyFrame{code, nil, top.loc, top}
+			return &tyFrame{state: code, loc: top.loc, below: top}
 		}
 		if steps == tyTrialSteps {
 			return top
@@ -859,17 +914,17 @@ func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
 		for i := 0; i < p.n; i++ {
 			f = f.below
 		}
-		top = &tyFrame{t.gotoOf(f.state, p.lhs), nil, f.loc, f}
+		top = &tyFrame{state: t.gotoOf(f.state, p.lhs), loc: f.loc, below: f}
 	}
 }
 
 // Top is the top of the stack, or nil if the stack holds only the start state.
-func (e *Env) Top() *Element {
+func (e *Env) Top() *StackElement {
 	f := e.top
 	if f.below == nil {
 		return nil
 	}
-	return &Element{f.state, e.tables.symbol(f.state), f.value, f.loc}
+	return &StackElement{f.state, e.tables.symbol(f.state), f.value, f.loc}
 }
 
 // Pop is this state with the top stack entry removed, or nil if the stack holds only the start state.
@@ -883,10 +938,10 @@ func (e *Env) Pop() *Env {
 }
 
 // Stack lists the stack entries from bottom to top (the start state is not included).
-func (e *Env) Stack() []Element {
-	var out []Element
+func (e *Env) Stack() []StackElement {
+	var out []StackElement
 	for f := e.top; f.below != nil; f = f.below {
-		out = append(out, Element{f.state, e.tables.symbol(f.state), f.value, f.loc})
+		out = append(out, StackElement{f.state, e.tables.symbol(f.state), f.value, f.loc})
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
@@ -895,22 +950,22 @@ func (e *Env) Stack() []Element {
 }
 
 // Items are the kernel LR(0) items of a state; a negative state means the current one.
-func (e *Env) Items(state int) []Item {
+func (e *Env) Items(state int) []LrItem {
 	if state < 0 {
 		state = e.top.state
 	}
 	t := e.tables
-	var out []Item
+	var out []LrItem
 	for _, pd := range t.items(state) {
-		out = append(out, Item{pd[0], pd[1], t.prodLhs[pd[0]], t.prodRhs[pd[0]]})
+		out = append(out, LrItem{pd[0], pd[1], t.prodLhs[pd[0]], t.prodRhs[pd[0]]})
 	}
 	return out
 }
 
 // Production is a production as a completed item (the dot at the end), e.g. that of AboutToReduce.
-func (e *Env) Production(p int) Item {
+func (e *Env) Production(p int) LrItem {
 	t := e.tables
-	return Item{p, len(t.prodRhs[p]), t.prodLhs[p], t.prodRhs[p]}
+	return LrItem{p, len(t.prodRhs[p]), t.prodLhs[p], t.prodRhs[p]}
 }
 
 // Checkpoint is one step of the parser: *InputNeeded, *Shifting, *AboutToReduce, *HandlingError, *Accepted or *Rejected.
@@ -938,6 +993,8 @@ type HandlingError struct {
 	info *SyntaxError
 	// number of stack entries to drop first (the right-hand side of a failed action)
 	pop int
+	// The production whose action failed (-1: none did)
+	reduce int
 	// the lookahead is a lexer error token: consume it rather than keep it
 	consume bool
 }
@@ -963,13 +1020,16 @@ func (*Rejected) isCheckpoint()      {}
 
 // Offer feeds the next token.
 func (c *InputNeeded) Offer(tok Token) Checkpoint {
-	e := c.Env.with()
-	tok = *e.tables.check(&tok)
+	return tyOffer(c.Env, c.Env.tables.check(&tok))
+}
+
+func tyOffer(env *Env, tok *Token) Checkpoint {
+	e := env.with()
 	if tok.Kind == 1 {
 		// An error token from the lexer has already been diagnosed: record it as is
-		e.errors = &tyErrList{tyTokenError(&tok), e.errors}
+		e.errors = e.errors.add(tyTokenError(tok))
 	}
-	e.lookahead = &tok
+	e.lookahead = tok
 	return tyDecide(e)
 }
 
@@ -989,17 +1049,22 @@ func (c *AboutToReduce) Resume() (cp Checkpoint) {
 			default:
 				panic(r)
 			}
-			cp = &HandlingError{c.Env, info, info, c.Env.tables.prods[c.Production].n, false}
+			cp = &HandlingError{c.Env, info, info, c.Env.tables.prods[c.Production].n, c.Production, false}
 		}
 	}()
 	return tyDecide(tyReduce(c.Env, c.Production))
 }
 
 // Resume performs one round of error recovery.
-func (c *HandlingError) Resume() Checkpoint { return tyRecover(c) }
+func (c *HandlingError) Resume() Checkpoint {
+	if env := tyClose(c); env != nil {
+		return tyDecide(env)
+	}
+	return tyRecover(c)
+}
 
 func tyStart(t *tyParseTables, state int, x Externs) *InputNeeded {
-	return &InputNeeded{&Env{t, &tyFrame{state, nil, NoLoc, nil}, nil, x, 0, nil}}
+	return &InputNeeded{&Env{tables: t, top: &tyFrame{state: state, loc: NoLoc}, externs: x}}
 }
 
 func tyTokenError(tok *Token) *SyntaxError {
@@ -1023,18 +1088,18 @@ func tyDecide(env *Env) Checkpoint {
 	code, ok := t.act(env.top.state, la.Kind)
 	if !ok {
 		if la.Kind == 1 {
-			return &HandlingError{env, nil, tyTokenError(la), 0, true}
+			return &HandlingError{env, nil, tyTokenError(la), 0, -1, true}
 		}
 		info := tySyntaxError(env)
 		if env.errShifts == 0 {
-			return &HandlingError{env, info, info, 0, false}
+			return &HandlingError{env, info, info, 0, -1, false}
 		}
 		// Suppressed: the error symbol keeps carrying the most recently reported error
 		last := info
 		if env.errors != nil {
 			last = env.errors.info
 		}
-		return &HandlingError{env, nil, last, 0, false}
+		return &HandlingError{env, nil, last, 0, -1, false}
 	}
 	if code >= 0 {
 		var value any
@@ -1048,7 +1113,10 @@ func tyDecide(env *Env) Checkpoint {
 				n--
 			}
 		}
-		after := &Env{t, &tyFrame{code, value, la.Loc, env.top}, nil, env.externs, n, env.errors}
+		after := env.with()
+		after.top = &tyFrame{state: code, value: value, loc: la.Loc, below: env.top}
+		after.lookahead = nil
+		after.errShifts = n
 		return &Shifting{env, after}
 	}
 	if code == -1 {
@@ -1072,14 +1140,62 @@ func (t *tyParseTables) onlyReduction(state int) int {
 	return prod
 }
 
-// tyRecover is yacc-style recovery: pop to a state that can shift error, then shift it.
-// See the Python runtime for the exact rules; both must behave identically.
+// tyClose: recovery drops tokens until one fits, but not past the end of the brackets around the
+// error: if the token closes them, what has the error goes, and the parser continues inside the
+// brackets without it. nil if this is not so.
+func tyClose(h *HandlingError) *Env {
+	e := h.Env
+	t := e.tables
+	if e.lookahead == nil || h.consume || h.pop > 0 || h.Error != nil || e.errShifts != tyErrShifts || e.nest > 0 ||
+		t.brackets[e.lookahead.Kind] != -1 {
+		return nil
+	}
+	budget := tyTrialSteps
+	var closed []int
+	for top := e.top.below; top != nil && budget > 0; top = top.below {
+		budget--
+		if st, _ := tyRepairStep(t, top, e.lookahead.Kind, &budget); st != 2 {
+			env := e.with()
+			env.top = top
+			return env
+		}
+		b := t.errInfo(top.state).bracket
+		if b < 0 {
+			closed = append(closed, -b)
+		} else if b > 0 {
+			n := len(closed) - 1
+			if n < 0 || closed[n] != b {
+				return nil
+			}
+			closed = closed[:n]
+		}
+	}
+	return nil
+}
+
+// tyRecover is one round of recovery. Without a state that can shift error the input is rejected.
 func tyRecover(h *HandlingError) Checkpoint {
+	s, errors := tyTryRecover(h)
+	if s != nil {
+		return s
+	}
+	errs := errors.list()
+	first := h.info
+	if len(errs) > 0 {
+		first = errs[0]
+	}
+	return &Rejected{first, errs}
+}
+
+// tyTryRecover is yacc-style recovery: pop to a state that can shift error, then shift it. If there is
+// none, it returns nil and the errors.
+// See the Python runtime for the exact rules; both must behave identically.
+func tyTryRecover(h *HandlingError) (*Shifting, *tyErrList) {
 	e := h.Env
 	t := e.tables
 	errors := e.errors
 	if h.Error != nil {
-		errors = &tyErrList{h.Error, errors}
+		errors = errors.add(h.Error)
 	}
 	var lo, hi *Pos
 	cover := func(l Loc) {
@@ -1092,20 +1208,13 @@ func tyRecover(h *HandlingError) Checkpoint {
 			hi = &x
 		}
 	}
-	reject := func() Checkpoint {
-		errs := errors.list()
-		first := h.info
-		if len(errs) > 0 {
-			first = errs[0]
-		}
-		return &Rejected{first, errs}
-	}
 	top := e.top
 	for i := 0; i < h.pop; i++ {
 		cover(top.loc)
 		top = top.below
 	}
 	la := e.lookahead
+	nest := 0
 	if la != nil {
 		cover(la.Loc)
 		if h.consume {
@@ -1113,7 +1222,13 @@ func tyRecover(h *HandlingError) Checkpoint {
 		} else if e.errShifts == tyErrShifts {
 			// Recovery just happened and this token still does not fit: discard it
 			if la.Kind == 0 {
-				return reject()
+				return nil, errors
+			}
+			switch nest = e.nest; t.brackets[la.Kind] {
+			case 1:
+				nest++
+			case -1:
+				nest = max(nest-1, 0)
 			}
 			la = nil
 		}
@@ -1136,7 +1251,7 @@ func tyRecover(h *HandlingError) Checkpoint {
 			if next, info := tyTryReduce(env, red); info == nil {
 				top = next.top
 			} else {
-				errors = &tyErrList{info, errors}
+				errors = errors.add(info)
 				for i := 0; i < t.prods[red].n; i++ {
 					cover(top.loc)
 					top = top.below
@@ -1146,7 +1261,7 @@ func tyRecover(h *HandlingError) Checkpoint {
 			continue
 		}
 		if top.below == nil {
-			return reject()
+			return nil, errors
 		}
 		cover(top.loc)
 		top = top.below
@@ -1156,8 +1271,8 @@ func tyRecover(h *HandlingError) Checkpoint {
 		l, h := top.loc.End, top.loc.End
 		lo, hi = &l, &h
 	}
-	after := &Env{t, &tyFrame{code, h.info, Loc{*lo, *hi}, top}, la, e.externs, tyErrShifts, errors}
-	return &Shifting{e, after}
+	top = &tyFrame{state: code, value: h.info, loc: Loc{*lo, *hi}, below: top}
+	return &Shifting{e, &Env{t, top, la, e.externs, tyErrShifts, nest, errors}}, nil
 }
 
 func tyTryReduce(env *Env, prod int) (next *Env, info *SyntaxError) {
@@ -1195,9 +1310,11 @@ func tyReduce(env *Env, prod int) *Env {
 	vals := make([]any, p.n)
 	locs := make([]Loc, p.n)
 	f := env.top
+	void := false
 	for i := p.n - 1; i >= 0; i-- {
 		vals[i] = f.value
 		locs[i] = f.loc
+		void = void || f.void
 		f = f.below
 	}
 	var loc Loc
@@ -1206,9 +1323,29 @@ func tyReduce(env *Env, prod int) *Env {
 	} else {
 		loc = Loc{f.loc.End, f.loc.End}
 	}
-	value := p.fn(vals, locs, loc, env.externs)
+	// The action does not run without the values
+	var value any
+	if !void {
+		value = p.fn(vals, locs, loc, env.externs)
+	}
 	c := env.with()
-	c.top = &tyFrame{t.gotoOf(f.state, p.lhs), value, loc, f}
+	c.top = &tyFrame{t.gotoOf(f.state, p.lhs), value, loc, f, void}
+	return c
+}
+
+// tyReduceVoid is the parser after a reduction whose action failed: it goes on without the value.
+func tyReduceVoid(h *HandlingError) *Env {
+	c := h.Env.with()
+	loc := tyRhsLoc(c, h.reduce)
+	p := c.tables.prods[h.reduce]
+	f := c.top
+	for i := 0; i < p.n; i++ {
+		f = f.below
+	}
+	c.top = &tyFrame{state: c.tables.gotoOf(f.state, p.lhs), loc: loc, below: f, void: true}
+	if h.Error != nil {
+		c.errors = c.errors.add(h.Error)
+	}
 	return c
 }
 
@@ -1356,7 +1493,7 @@ func tySyntaxError(env *Env) *SyntaxError {
 // tyFast is the parsing loop without checkpoints: the stack is held in slices and no
 // intermediate states are built. It returns the value on acceptance. At the first error it
 // returns the checkpoint the checkpoint API would have reached there, and a lexer error token
-// still to be offered to it (then the checkpoint is InputNeeded).
+// still to be offered to it (then the checkpoint is InputNeeded). i counts the tokens read.
 func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x Externs) (any, Checkpoint, *Token) {
 	states := make([]int, 1, 256)
 	values := make([]any, 1, 256)
@@ -1373,9 +1510,7 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x Externs) (any
 		} else {
 			if tok == nil {
 				tok = t.check(&tokens[*i])
-				if *i < len(tokens)-1 {
-					*i++
-				}
+				*i++
 				if tok.Kind == 1 {
 					return nil, &InputNeeded{tyEnvOf(t, states, values, locs, nil, x)}, tok
 				}
@@ -1408,7 +1543,7 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x Externs) (any
 		value, info := tyCall(p.fn, values[base:], locs[base:], loc, x)
 		if info != nil {
 			env := tyEnvOf(t, states, values, locs, tok, x)
-			return nil, &HandlingError{env, info, info, p.n, false}, nil
+			return nil, &HandlingError{env, info, info, p.n, prod, false}, nil
 		}
 		for k := base; k < len(values); k++ {
 			values[k] = nil
@@ -1444,50 +1579,92 @@ func tyCall(fn tyActionFn, v []any, l []Loc, loc Loc, x Externs) (value any, inf
 func tyEnvOf(t *tyParseTables, states []int, values []any, locs []Loc, la *Token, x Externs) *Env {
 	var top *tyFrame
 	for k := range states {
-		top = &tyFrame{states[k], values[k], locs[k], top}
+		top = &tyFrame{state: states[k], value: values[k], loc: locs[k], below: top}
 	}
 	if la != nil {
 		// Not the caller's token
 		tok := *la
 		la = &tok
 	}
-	return &Env{t, top, la, x, 0, nil}
+	return &Env{tables: t, top: top, lookahead: la, externs: x}
 }
 
-// tyRun parses without recovery and stops at the first error.
-func tyRun(t *tyParseTables, state int, tokens []Token, x Externs) (any, error) {
-	i := 0
-	v, cp, tok := tyFast(t, state, tokens, &i, x)
-	if tok != nil {
-		return nil, tyTokenError(tok)
+// tyFull returns the errors, if there are as many as the caller wants, else nil.
+func tyFull(cp Checkpoint, max int) []*SyntaxError {
+	var env *Env
+	var last *SyntaxError
+	switch c := cp.(type) {
+	case *InputNeeded:
+		env = c.Env
+	case *AboutToReduce:
+		env = c.Env
+	case *Shifting:
+		env = c.After
+	case *HandlingError:
+		env, last = c.Env, c.Error
+	default:
+		return nil
 	}
-	if cp == nil {
-		return v, nil
+	errors := env.errors
+	if n := errors.len(); n < max-1 || n < max && last == nil {
+		return nil
 	}
-	c := cp.(*HandlingError)
-	if c.Error != nil {
-		return nil, c.Error
+	if last != nil {
+		errors = errors.add(last)
 	}
-	return nil, c.info
+	return tyFirst(errors.list(), max)
 }
 
-// tyRunRecover parses with error recovery.
-func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, []*SyntaxError, bool) {
+// tyFirst returns at most max of the errors.
+func tyFirst(errors []*SyntaxError, max int) []*SyntaxError {
+	return errors[:min(len(errors), max)]
+}
+
+// tyEnded returns tokens, with EOF after them if the caller left it out.
+func tyEnded(tokens []Token) []Token {
+	n := len(tokens)
+	if n > 0 && tokens[n-1].Kind == 0 {
+		return tokens
+	}
+	end := NoLoc.End
+	if n > 0 {
+		end = tokens[n-1].Loc.End
+	}
+	return append(tokens[:n:n], Token{Loc: Loc{end, end}})
+}
+
+// tyRun parses, and goes on after errors, up to max of them (0: the default). It returns the value,
+// whether there is one, and the errors.
+func tyRun(t *tyParseTables, state int, tokens []Token, max int, x Externs) (any, bool, []*SyntaxError) {
+	tokens = tyEnded(tokens)
 	i := 0
 	v, cp, tok := tyFast(t, state, tokens, &i, x)
 	if cp == nil {
-		return v, []*SyntaxError{}, true
+		return v, true, nil
 	}
 	if tok != nil {
-		cp = cp.(*InputNeeded).Offer(*tok)
+		cp = tyOffer(cp.(*InputNeeded).Env, tok)
 	}
+	if max <= 0 {
+		max = tyMaxErrors
+	}
+	return tyGoOn(t, cp, tokens, i, max)
+}
+
+// tyGoOn is the rest of a parse, from the first error on. i: the number of tokens read.
+//
+// With #[repair], a repair is tried first, then the error symbol. Without it the error symbol is
+// tried first. If neither helps, the parser still goes on to find more errors, but there is no value
+// then: it leaves out a token of a lexical error, does without the value of an action that failed, and
+// makes up tokens where one is missing. Actions run only where all their values are there.
+func tyGoOn(t *tyParseTables, cp Checkpoint, tokens []Token, i int, max int) (any, bool, []*SyntaxError) {
 	next := func() Token {
-		tok := tokens[i]
-		if i < len(tokens)-1 {
-			i++
+		if i == len(tokens) {
+			i--
 		}
-		tok = *t.check(&tok)
-		return tok
+		tok := tokens[i]
+		i++
+		return *t.check(&tok)
 	}
 	// Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
 	var pending []tyInsert
@@ -1495,7 +1672,14 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 	// The token after a repair is not repaired again: an action may fail there, and the parser would
 	// find the same repair for ever. So this counts the tokens offered since the last repair.
 	since := 2
+	// The token being shifted is made up
+	void := false
+	// There is no value at the end
+	lost := false
 	for {
+		if errors := tyFull(cp, max); errors != nil {
+			return nil, false, errors
+		}
 		switch c := cp.(type) {
 		case *InputNeeded:
 			if len(pending) > 0 {
@@ -1503,50 +1687,102 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 				pending = pending[1:]
 				if ins.nt >= 0 {
 					e := c.Env.with()
-					e.top = &tyFrame{t.gotoOf(e.top.state, ins.nt), ins.tok.Value, ins.tok.Loc, e.top}
+					e.top = &tyFrame{state: t.gotoOf(e.top.state, ins.nt), value: ins.tok.Value, loc: ins.tok.Loc, below: e.top}
 					cp = tyDecide(e)
 				} else {
-					cp = c.Offer(ins.tok)
+					void = lost
+					cp = tyOffer(c.Env, &ins.tok)
 				}
-			} else if since++; len(buf) > 0 {
-				tok := buf[0]
+				continue
+			}
+			since++
+			var tok Token
+			if len(buf) > 0 {
+				tok = buf[0]
 				buf = buf[1:]
-				cp = c.Offer(tok)
 			} else {
-				cp = c.Offer(next())
+				tok = next()
 			}
+			cp = tyOffer(c.Env, &tok)
 		case *Shifting:
-			cp = c.Resume()
-		case *AboutToReduce:
-			cp = c.Resume()
-		case *HandlingError:
-			var rep Checkpoint
-			if len(t.repairTerms) > 0 && !c.consume && since >= 2 && len(pending) == 0 && tyUnfit(c.Env) {
-				rep = tyTryRepair(c, &pending, &buf, next)
-			}
-			if rep != nil {
-				since = 0
-				cp = rep
+			if void {
+				void = false
+				e := c.After.with()
+				e.top = &tyFrame{state: e.top.state, loc: e.top.loc, below: e.top.below, void: true}
+				cp = tyDecide(e)
 			} else {
 				cp = c.Resume()
 			}
+		case *AboutToReduce:
+			cp = c.Resume()
+		case *HandlingError:
+			may := !c.consume && since >= 2 && len(pending) == 0 && tyUnfit(c.Env)
+			if may && t.repair {
+				if env := tyTryRepair(c, true, &pending, &buf, next); env != nil {
+					since = 0
+					cp = &InputNeeded{env}
+					continue
+				}
+			}
+			if env := tyClose(c); env != nil {
+				cp = tyDecide(env)
+				continue
+			}
+			if t.recovers {
+				if s, _ := tyTryRecover(c); s != nil {
+					cp = s
+					continue
+				}
+			}
+			lost = true
+			if c.consume {
+				cp = &InputNeeded{tyLeaveOut(c.Env)}
+				continue
+			}
+			if c.reduce >= 0 {
+				cp = tyDecide(tyReduceVoid(c))
+				continue
+			}
+			if may {
+				if env := tyTryRepair(c, false, &pending, &buf, next); env != nil {
+					since = 0
+					cp = &InputNeeded{env}
+					continue
+				}
+			}
+			cp = tyRecover(c)
 		case *Accepted:
-			return c.Value, c.Errors, true
+			if lost {
+				return nil, false, tyFirst(c.Errors, max)
+			}
+			return c.Value, true, tyFirst(c.Errors, max)
 		case *Rejected:
-			return nil, c.Errors, false
+			return nil, false, tyFirst(c.Errors, max)
 		}
 	}
 }
 
-// ---------------- Repairs (#[repair]) ----------------
+// tyLeaveOut is the parser without the lookahead. What follows from that is not reported for some tokens.
+func tyLeaveOut(env *Env) *Env {
+	c := env.with()
+	c.lookahead = nil
+	c.errShifts = tyErrShifts
+	return c
+}
+
+// ---------------- Repairs ----------------
 //
 // The same search as the Python runtime: costs 1 to tyRepairCost, deletions from 0 up, insertions
-// depth-first (nonterminals with #[missing] first, then terminals), checked on the next
-// tyRepairCheck tokens, within a budget of tyRepairBudget simulated steps.
+// depth-first (nonterminals with #[missing] first, then terminals). A repair fits if the parser takes
+// the next tyRepairCheck tokens after it. Of those of the smallest cost, the one with which it gets
+// furthest in the next tyRepairTokens tokens is taken, or else the first. A repair whose value is kept
+// (#[repair]) inserts only what has no value or a #[missing] one. The search stops after
+// tyRepairBudget shifts and reductions, which are only simulated.
 
 const (
 	tyRepairCost   = 3
 	tyRepairCheck  = 3
+	tyRepairTokens = 12
 	tyRepairBudget = 4000
 )
 
@@ -1556,107 +1792,127 @@ type tyInsert struct {
 	tok Token
 }
 
-// tyRepairStep feeds a terminal on states only: 0 after a shift, 1 on accept, 2 on an error.
-func tyRepairStep(t *tyParseTables, top *tyFrame, kind int) (int, *tyFrame) {
+// tyRepairStep feeds a terminal on states only: 0 after a shift, 1 on accept, 2 on an error or
+// without a budget.
+func tyRepairStep(t *tyParseTables, top *tyFrame, kind int, budget *int) (int, *tyFrame) {
 	for {
+		*budget--
 		code, ok := t.act(top.state, kind)
-		if !ok {
+		if !ok || *budget < 0 {
 			return 2, top
 		}
 		if code == -1 {
 			return 1, top
 		}
 		if code >= 0 {
-			return 0, &tyFrame{code, nil, top.loc, top}
+			return 0, &tyFrame{state: code, loc: top.loc, below: top}
 		}
 		p := t.prods[-code-2]
 		f := top
 		for i := 0; i < p.n; i++ {
 			f = f.below
 		}
-		top = &tyFrame{t.gotoOf(f.state, p.lhs), nil, f.loc, f}
+		top = &tyFrame{state: t.gotoOf(f.state, p.lhs), loc: f.loc, below: f}
 	}
 }
 
-// tyRepairSearch returns the number of tokens deleted and the symbols inserted (a terminal k as k,
-// a nonterminal n as -n - 1), or ok = false.
-func tyRepairSearch(t *tyParseTables, top *tyFrame, toks []Token) (int, []int, bool) {
+// tyRepairCands lists what a repair may insert (a terminal k as k, a nonterminal n as -n - 1).
+// keep: its value is kept.
+func tyRepairCands(t *tyParseTables, keep bool) []int {
 	var cands []int
-	for _, x := range t.repairNts {
-		cands = append(cands, -x[0]-1)
+	if keep {
+		for _, x := range t.repairNts {
+			cands = append(cands, -x[0]-1)
+		}
 	}
 	for k := 2; k < len(t.repairTerms); k++ {
-		if t.repairTerms[k] != -1 {
+		if code := t.repairTerms[k]; code != -1 && !(keep && code == -3) {
 			cands = append(cands, k)
 		}
 	}
-	budget := tyRepairBudget
-	check := func(fr *tyFrame, d int) bool {
-		end := d + tyRepairCheck
-		if end > len(toks) {
-			end = len(toks)
+	return cands
+}
+
+type tyRepairSearch struct {
+	t      *tyParseTables
+	toks   []Token
+	cands  []int
+	budget int
+	// The best repair so far: the token that it gets to (-1: there is none), how many tokens are
+	// deleted, and the symbols inserted
+	best    int
+	deleted int
+	seq     []int
+}
+
+// check looks at a repair. It returns true if none can be better.
+func (s *tyRepairSearch) check(fr *tyFrame, d int, seq []int) bool {
+	n := len(s.toks)
+	i := d
+	for i < n {
+		var st int
+		st, fr = tyRepairStep(s.t, fr, s.toks[i].Kind, &s.budget)
+		if st == 2 {
+			break
 		}
-		for _, tok := range toks[d:end] {
-			budget--
+		if st == 1 {
+			i = n
+		} else {
+			i++
+		}
+	}
+	if i >= min(n, d+tyRepairCheck) && i > s.best {
+		s.best, s.deleted, s.seq = i, d, append([]int{}, seq...)
+	}
+	return i == n
+}
+
+func (s *tyRepairSearch) dfs(fr *tyFrame, n int, seq []int, d int) bool {
+	if n == 0 {
+		return s.check(fr, d, seq)
+	}
+	for _, c := range s.cands {
+		if s.budget <= 0 {
+			return true
+		}
+		var nf *tyFrame
+		if c >= 0 {
 			var st int
-			st, fr = tyRepairStep(t, fr, tok.Kind)
-			if st == 2 {
-				return false
+			st, nf = tyRepairStep(s.t, fr, c, &s.budget)
+			if st != 0 {
+				continue
 			}
-			if st == 1 {
-				return true
+		} else {
+			s.budget--
+			to, ok := s.t.gotoOk(fr.state, -c-1)
+			if !ok {
+				continue
 			}
+			nf = &tyFrame{state: to, loc: fr.loc, below: fr}
 		}
-		return true
+		if s.dfs(nf, n-1, append(seq, c), d) {
+			return true
+		}
 	}
-	var dfs func(fr *tyFrame, n int, seq []int, d int) []int
-	dfs = func(fr *tyFrame, n int, seq []int, d int) []int {
-		if n == 0 {
-			if check(fr, d) {
-				return seq
-			}
-			return nil
-		}
-		for _, c := range cands {
-			if budget <= 0 {
-				return nil
-			}
-			budget--
-			var nf *tyFrame
-			if c >= 0 {
-				var st int
-				st, nf = tyRepairStep(t, fr, c)
-				if st != 0 {
-					continue
-				}
-			} else {
-				to, ok := t.gotoOk(fr.state, -c-1)
-				if !ok {
-					continue
-				}
-				nf = &tyFrame{to, nil, fr.loc, fr}
-			}
-			next := append(append([]int{}, seq...), c)
-			if r := dfs(nf, n-1, next, d); r != nil {
-				return r
-			}
-		}
-		return nil
-	}
-	for cost := 1; cost <= tyRepairCost; cost++ {
+	return false
+}
+
+// tyFindRepair returns the number of tokens deleted and the symbols inserted, or ok = false.
+func tyFindRepair(t *tyParseTables, keep bool, top *tyFrame, toks []Token) (d int, seq []int, ok bool) {
+	s := tyRepairSearch{t: t, toks: toks, cands: tyRepairCands(t, keep), budget: tyRepairBudget, best: -1}
+	seq = make([]int, 0, tyRepairCost)
+search:
+	for cost := 1; cost <= tyRepairCost && s.best < 0; cost++ {
 		for d := 0; d <= cost; d++ {
 			if d > 0 && (d >= len(toks) || toks[d-1].Kind == 0) {
 				break
 			}
-			if r := dfs(top, cost-d, []int{}, d); r != nil {
-				return d, r, true
-			}
-			if budget <= 0 {
-				return 0, nil, false
+			if s.dfs(top, cost-d, seq, d) {
+				break search
 			}
 		}
 	}
-	return 0, nil, false
+	return s.deleted, s.seq, s.best >= 0
 }
 
 // tyUnfit tells whether the error is a syntax error at the lookahead. Otherwise an action failed, which
@@ -1670,13 +1926,14 @@ func tyUnfit(env *Env) bool {
 	return !ok
 }
 
-// tyTryRepair repairs the error of h if possible (see _try_repair in the Python runtime).
-func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func() Token) (cp Checkpoint) {
+// tyTryRepair repairs the error of h if possible (see _try_repair in the Python runtime), else it
+// returns nil. keep: the value is kept.
+func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token, next func() Token) (repaired *Env) {
 	e := h.Env
 	t := e.tables
 	la := *e.lookahead
 	toks := []Token{la}
-	for len(toks) < tyRepairCost+tyRepairCheck && toks[len(toks)-1].Kind != 0 {
+	for len(toks) < tyRepairTokens && toks[len(toks)-1].Kind != 0 {
 		k := len(toks) - 1
 		if k == len(*buf) {
 			*buf = append(*buf, next())
@@ -1686,7 +1943,7 @@ func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func(
 		}
 		toks = append(toks, (*buf)[k])
 	}
-	d, seq, ok := tyRepairSearch(t, e.top, toks)
+	d, seq, ok := tyFindRepair(t, keep, e.top, toks)
 	if !ok {
 		return nil
 	}
@@ -1697,7 +1954,7 @@ func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func(
 		if r := recover(); r != nil {
 			switch r.(type) {
 			case *tyActionError, *ActionError:
-				cp = nil
+				repaired = nil
 			default:
 				panic(r)
 			}
@@ -1706,7 +1963,7 @@ func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func(
 	for _, c := range seq {
 		if c >= 0 {
 			var v any
-			if code := t.repairTerms[c]; code != -2 {
+			if code := t.repairTerms[c]; code >= 0 && keep {
 				v = t.prods[code].fn(nil, nil, loc, e.externs)
 			}
 			inserted = append(inserted, tyInsert{-1, Token{Kind: c, Value: v, Loc: loc, Text: ""}})
@@ -1746,8 +2003,10 @@ func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func(
 	c := e.with()
 	if h.Error != nil {
 		info := *h.Error
-		info.Message = info.Message + " (repaired by " + how + ")"
-		c.errors = &tyErrList{&info, c.errors}
+		if keep {
+			info.Message += " (repaired by " + how + ")"
+		}
+		c.errors = c.errors.add(&info)
 	}
 	if d > 0 {
 		*buf = (*buf)[d-1:]
@@ -1756,7 +2015,7 @@ func tyTryRepair(h *HandlingError, pending *[]tyInsert, buf *[]Token, next func(
 	}
 	*pending = append(*pending, inserted...)
 	c.lookahead = nil
-	return &InputNeeded{c}
+	return c
 }
 
 // ---------------- GLR ----------------
@@ -1896,7 +2155,7 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x Extern
 		}
 		live := len(frontier)
 		w.max = math.MaxInt
-		if count := i + 1 + tyGlrTokens; limit > 0 && limit <= math.MaxInt/count {
+		if count := i + 1 + tyGlrTokens; limit <= math.MaxInt/count {
 			w.max = limit * count
 		}
 		w.empty = w.empty[:0]
@@ -2219,31 +2478,17 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, x Externs) (any, *SyntaxError) {
 	return root.value, nil
 }
 
-// tyGlrLimitOf is the limit given to a parse function, or the default.
-func tyGlrLimitOf(limit []int) int {
-	if len(limit) > 0 {
-		return limit[0]
+// tyGlrRun parses with the GLR parser, which does not go on after an error. limit: reductions per
+// token (0: the default).
+func tyGlrRun(t *tyParseTables, state int, tokens []Token, limit int, x Externs) (any, bool, []*SyntaxError) {
+	if limit <= 0 {
+		limit = tyGlrLimit
 	}
-	return tyGlrLimit
-}
-
-// tyGlrRun parses with the GLR parser and stops at the first error or unresolved ambiguity.
-// limit: reductions per token (0: no limit).
-func tyGlrRun(t *tyParseTables, state int, tokens []Token, limit int, x Externs) (any, error) {
-	v, err := tyGlrParse(t, state, tokens, limit, x)
+	v, err := tyGlrParse(t, state, tyEnded(tokens), limit, x)
 	if err != nil {
-		return nil, err
+		return nil, false, []*SyntaxError{err}
 	}
-	return v, nil
-}
-
-// tyGlrRunRecover is tyGlrRun with the result of a recovering parse: the GLR parser does not recover.
-func tyGlrRunRecover(t *tyParseTables, state int, tokens []Token, limit int, x Externs) (any, []*SyntaxError, bool) {
-	v, err := tyGlrParse(t, state, tokens, limit, x)
-	if err != nil {
-		return nil, []*SyntaxError{err}, false
-	}
-	return v, []*SyntaxError{}, true
+	return v, true, nil
 }
 
 // ---------------- Actions for EBNF expansions ----------------

@@ -45,11 +45,10 @@ int main(void) {
             for (int i = 0; i < 5; i++)
                 if (i == at || at == 5) tokens.items[i].kind = kind;
             size_t offset = tokens.items[at % 5].loc.start.offset;
-            KindsNumbers *value;
-            KindsSyntaxError *e = NULL;
-            check(!kinds_parse_main_tokens(a, tokens, &value, &e) && e && strcmp(e->message.ptr, want) == 0 && e->loc.start.offset == offset, kind, at);
-            KindsMainResult r = kinds_try_parse_main_tokens(a, tokens);
-            check(r.errors.len > 0 && strcmp(r.errors.items[0]->message.ptr, want) == 0, kind, at);
+            KindsParseError r;
+            check(!kinds_parse_main_tokens(a, tokens, NULL, NULL, &r) && r.errors.len > 0, kind, at);
+            const KindsSyntaxError *e = r.errors.items[0];
+            check(strcmp(e->message.ptr, want) == 0 && e->loc.start.offset == offset, kind, at);
             check(tokens.items[at % 5].kind == kind, kind, at);
         }
 #ifndef GLR
@@ -87,15 +86,13 @@ int main() {
             // (All of them at last)
             for (size_t i = 0; i < 5; i++)
                 if (i == at || at == 5) tokens[i].kind = kind;
-            auto s = kinds::parse_main_tokens(a, tokens);
-            check(!s && s.error().message == want && s.error().loc.start.offset == tokens[at % 5].loc.start.offset, kind, at);
-            auto r = kinds::try_parse_main_tokens(a, tokens);
-            check(!r.errors.empty() && r.errors[0].message == want, kind, at);
+            auto r = kinds::parse_main_tokens(a, tokens);
+            check(!r.value && !r.errors.empty() && r.errors[0].message == want && r.errors[0].loc.start.offset == tokens[at % 5].loc.start.offset, kind, at);
         }
 #ifndef GLR
         kinds::Checkpoint cp = kinds::start_main(a);
         check(!cp.get_if<kinds::InputNeeded>()->env.acceptable(kind), kind, 9);
-        cp = cp.offer(kinds::Token{kind, kinds::Value(), kinds::NO_LOC, ""});
+        cp = cp.offer(kinds::Token{kind, kinds::StackValue(), kinds::NO_LOC, ""});
         const auto* h = cp.get_if<kinds::HandlingError>();
         check(h && h->env.errors()[0].message == want, kind, 9);
 #endif
@@ -115,10 +112,8 @@ fn main() {
             assert_eq!(tokens.len(), 5);
             // (All of them at last)
             (0..5).filter(|i| *i == at || at == 5).for_each(|i| tokens[i].kind = kind);
-            let e = parse_main_tokens(&a, tokens.clone()).unwrap_err();
-            assert_eq!((&e.message, e.loc), (&want, tokens[at % 5].loc));
-            let r = try_parse_main_tokens(&a, tokens);
-            assert_eq!(r.errors[0].message, want);
+            let r = parse_main_tokens(&a, tokens.clone());
+            assert_eq!((&r.errors[0].message, r.errors[0].loc), (&want, tokens[at % 5].loc));
         }
         // CHECKPOINTS
     }

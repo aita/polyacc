@@ -1,6 +1,7 @@
 // Inputs made to take much time.
 #include "hostile.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <unordered_map>
@@ -33,10 +34,17 @@ int main() {
     CHECK(used > static_cast<size_t>(n) / 2);
     CHECK(hostile::TyHash()(std::string_view("a")) != hostile::TyHash()(std::string_view("b")));
     hostile::Arena arena;
-    auto r = hostile::parse_ints(arena, text);
+    auto r = hostile::parse_ints(arena, text).into_result();
     CHECK(r && r->size() == static_cast<size_t>(n) && r->get(3 * static_cast<int64_t>(buckets)) == 1);
     // The bindings are in the order of the keys, whatever the hash function
     int64_t i = 0;
     for (const auto& [k, v] : r->entries()) CHECK(k == i++ * static_cast<int64_t>(buckets) && v == 1);
+    // More errors than a parse finds by default
+    text.clear();
+    for (int k = 0; k < 20000; k++) text += "+;a;a;";
+    hostile::ParseOptions all;
+    CHECK(hostile::parse_items(arena, text).errors.size() == 100);
+    all.max_errors = SIZE_MAX;
+    CHECK(hostile::parse_items(arena, text, all).errors.size() >= 20000);
     return 0;
 }

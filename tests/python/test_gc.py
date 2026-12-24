@@ -116,8 +116,12 @@ for mode in ("off", "on", "always"):
     elif mode == "always":
         gc.set_threshold(1, 1, 1)
     v = m.parse_items(text, Ext())
-    r = m.try_parse_items(text + ") a; b", Ext())
-    out.append((m.to_sexp(v), repr(v), m.to_sexp(r.value) if r.value is not None else None, repr(r.errors)))
+    try:
+        m.parse_items(text + ") a; b", Ext())
+        raise AssertionError
+    except m.ParseError as e:
+        r = e
+    out.append((m.to_sexp(v), repr(v), m.to_sexp(r.value) if r.has_value else None, repr(r.errors)))
     gc.set_threshold(*old)
     gc.enable()
 assert out[0] == out[1] == out[2]

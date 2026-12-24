@@ -33,9 +33,9 @@ strict error 1:1: unexpected character '"'
 tokens 1:1:1-1:2 3:1:2-1:14 5:1:14-1:15 0:1:15-1:15
 # 6
 accepted
-value [(Bad "expected \":\" before STR; IDENT at 1:1 has no matching \":\"")]
-error {SyntaxError :loc @1:3-1:18 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+value [(Bad "expected \":\" before STR")]
+error {SyntaxError :loc @1:3-1:18 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:18 5:1:18-1:19 0:1:19-1:19
 # 7
 accepted
@@ -75,9 +75,9 @@ strict error 1:1: invalid escape sequence
 tokens 1:1:1-1:5 3:1:6-1:7 1:1:8-1:12 3:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 13
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:7 3:1:7-1:8 1:1:9-1:10 3:1:11-1:12 2:1:13-1:19 5:1:20-1:21 3:1:22-1:23 0:1:23-1:23
 # 14
 rejected
@@ -221,10 +221,10 @@ strict ok []
 tokens 0:1:1-1:1
 # 35
 rejected
-error {SyntaxError :loc @1:3-1:13 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:13 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:19-1:20 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:21-1:22 :message "unexpected character '\"'" :expected [] :found "'\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:13 3:1:13-1:14 2:1:14-1:19 1:1:19-1:20 3:1:20-1:21 1:1:21-1:22 0:1:22-1:22
 # 36
 accepted
@@ -277,10 +277,10 @@ strict error 1:3: expected ":", found IDENT
 tokens 3:1:1-1:2 3:1:3-1:4 1:1:5-1:6 2:1:7-1:11 3:1:11-1:12 1:1:13-1:14 3:1:15-1:16 3:1:17-1:18 1:1:19-1:20 3:1:20-1:21 0:1:21-1:21
 # 43
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 1:1:7-1:8 4:1:9-1:10 4:1:11-1:12 3:1:13-1:14 4:1:15-1:16 3:1:17-1:18 1:1:19-1:20 0:1:20-1:20
 # 44
 rejected
@@ -424,8 +424,8 @@ strict error 1:5: unexpected character '$'
 tokens 2:1:1-1:4 1:1:5-1:6 1:1:7-1:11 4:1:12-1:13 2:1:14-1:20 3:1:21-1:22 1:1:23-1:24 1:1:25-1:26 1:1:27-1:31 1:1:32-1:33 3:1:34-1:35 4:1:36-1:37 0:1:37-1:37
 # 64
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 5:1:10-1:11 3:1:12-1:13 5:1:14-1:15 3:1:16-1:17 3:1:18-1:19 2:1:20-1:23 0:1:23-1:23
 # 65
 rejected
@@ -442,10 +442,10 @@ strict error 1:8: expected ";" before IDENT
 tokens 2:1:1-1:7 3:1:8-1:9 5:1:10-1:11 2:1:12-1:18 3:1:19-1:20 0:1:20-1:20
 # 67
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:10-1:11 :message "unexpected character '\"'" :expected [] :found "'\"'"}
 error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 1:1:10-1:11 3:1:11-1:12 3:1:13-1:14 4:1:15-1:16 3:1:17-1:18 1:1:19-1:20 0:1:20-1:20
 # 68
 rejected
@@ -454,10 +454,10 @@ strict error 1:8: unexpected character '"'
 tokens 2:1:1-1:7 1:1:8-1:9 3:1:9-1:10 0:1:10-1:10
 # 69
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:28-1:32 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 3:1:7-1:8 3:1:9-1:10 1:1:11-1:12 4:1:13-1:14 4:1:15-1:16 2:1:17-1:23 2:1:24-1:27 1:1:28-1:32 0:1:32-1:32
 # 70
 rejected
@@ -482,8 +482,8 @@ strict error 1:1: expected IDENT before ":"
 tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:10 0:1:10-1:10
 # 73
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 4:1:10-1:11 2:1:12-1:15 2:1:16-1:22 0:1:22-1:22
 # 74
 accepted
@@ -582,9 +582,9 @@ strict error 1:1: invalid escape sequence
 tokens 1:1:1-1:5 1:1:6-1:10 0:1:10-1:10
 # 89
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:13-1:14 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 5:1:7-1:8 2:1:9-1:13 1:1:13-1:14 3:1:14-1:15 2:1:15-1:18 3:1:18-1:19 2:1:20-1:26 0:1:26-1:26
 # 90
 accepted
@@ -634,8 +634,8 @@ strict error 1:1: invalid escape sequence
 tokens 1:1:1-1:5 2:1:6-1:14 3:1:14-1:15 2:1:15-1:18 3:1:18-1:19 2:1:19-1:24 3:1:24-1:25 2:1:25-1:28 3:1:28-1:29 1:1:29-1:30 3:1:30-1:32 2:1:32-1:35 3:1:35-1:36 2:1:36-1:41 3:1:41-1:42 1:1:42-1:43 3:1:43-1:45 1:1:45-1:46 0:1:46-1:46
 # 96
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 2:1:7-1:13 3:1:14-1:15 3:1:16-1:17 3:1:18-1:19 3:1:20-1:21 3:1:22-1:23 5:1:24-1:25 2:1:26-1:30 3:1:30-1:31 2:1:32-1:38 0:1:38-1:38
 # 97
 rejected
@@ -735,8 +735,8 @@ strict error 1:1: invalid escape sequence
 tokens 1:1:1-1:5 3:1:6-1:7 1:1:8-1:9 3:1:10-1:11 1:1:12-1:16 1:1:17-1:18 2:1:19-1:29 3:1:29-1:30 1:1:30-1:31 3:1:31-1:33 2:1:33-1:42 1:1:42-1:43 3:1:43-1:44 1:1:44-1:45 0:1:45-1:45
 # 110
 rejected
-error {SyntaxError :loc @1:3-1:15 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+error {SyntaxError :loc @1:3-1:15 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:15 3:1:15-1:16 2:1:16-1:25 3:1:25-1:26 4:1:27-1:28 0:1:28-1:28
 # 111
 rejected
@@ -752,10 +752,10 @@ strict error 1:1: expected STR before ";"
 tokens 5:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:10 4:1:11-1:12 4:1:13-1:14 2:1:15-1:21 3:1:22-1:23 5:1:24-1:25 2:1:26-1:29 4:1:30-1:31 2:1:32-1:38 4:1:39-1:40 2:1:41-1:44 1:1:45-1:49 0:1:49-1:49
 # 113
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:11-1:15 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:30-1:31 :message "expected \":\", found IDENT" :expected ["\":\""] :found "IDENT"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 2:1:7-1:10 1:1:11-1:15 5:1:16-1:17 3:1:18-1:19 4:1:20-1:21 2:1:22-1:25 5:1:26-1:27 3:1:28-1:29 3:1:30-1:31 2:1:32-1:38 4:1:39-1:40 0:1:40-1:40
 # 114
 rejected
@@ -927,9 +927,9 @@ strict error 1:1: expected STR before ";"
 tokens 5:1:1-1:2 0:1:2-1:2
 # 139
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 1:1:10-1:11 2:1:12-1:15 2:1:16-1:20 3:1:20-1:21 2:1:22-1:25 0:1:25-1:25
 # 140
 rejected
@@ -1006,8 +1006,8 @@ strict error 1:1: expected IDENT before ":"
 tokens 4:1:1-1:2 5:1:3-1:4 2:1:5-1:11 1:1:12-1:13 3:1:14-1:15 1:1:16-1:17 2:1:18-1:26 3:1:26-1:27 1:1:27-1:28 3:1:28-1:30 2:1:30-1:33 3:1:33-1:34 1:1:34-1:35 3:1:35-1:37 1:1:37-1:38 0:1:38-1:38
 # 150
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 2:1:7-1:10 4:1:11-1:12 5:1:13-1:14 3:1:15-1:16 0:1:16-1:16
 # 151
 rejected
@@ -1268,10 +1268,10 @@ strict error 1:1: expected IDENT before ":"
 tokens 4:1:1-1:2 3:1:3-1:4 4:1:5-1:6 1:1:7-1:8 2:1:9-1:15 2:1:16-1:22 5:1:23-1:24 3:1:25-1:26 4:1:27-1:28 1:1:29-1:33 0:1:33-1:33
 # 189
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:24-1:28 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:33-1:37 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 5:1:10-1:11 3:1:12-1:13 2:1:14-1:20 3:1:20-1:21 3:1:22-1:23 1:1:24-1:28 4:1:29-1:30 3:1:31-1:32 1:1:33-1:37 0:1:37-1:37
 # 190
 rejected
@@ -1327,10 +1327,10 @@ strict ok []
 tokens 0:1:1-1:1
 # 197
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:8-1:9 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '\"'" :expected [] :found "'\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:7 3:1:7-1:8 1:1:8-1:9 3:1:9-1:11 1:1:11-1:12 3:1:13-1:14 0:1:14-1:14
 # 198
 rejected
@@ -1411,10 +1411,10 @@ strict ok []
 tokens 0:1:1-1:1
 # 210
 rejected
-error {SyntaxError :loc @1:3-1:13 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:13 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:15-1:19 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:32-1:33 :message "unexpected character '\"'" :expected [] :found "'\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:13 3:1:13-1:14 1:1:15-1:19 2:1:20-1:23 4:1:24-1:25 3:1:26-1:27 2:1:28-1:31 1:1:32-1:33 3:1:33-1:34 0:1:34-1:34
 # 211
 rejected
@@ -1453,15 +1453,15 @@ strict error 1:1: expected IDENT before ":"
 tokens 4:1:1-1:2 2:1:3-1:7 3:1:7-1:8 1:1:8-1:9 3:1:9-1:11 2:1:11-1:20 3:1:20-1:21 1:1:21-1:22 0:1:22-1:22
 # 216
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:7 3:1:7-1:8 5:1:9-1:10 1:1:11-1:12 2:1:13-1:19 2:1:20-1:26 4:1:27-1:28 0:1:28-1:28
 # 217
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 1:1:7-1:8 2:1:9-1:12 0:1:12-1:12
 # 218
 rejected
@@ -1470,20 +1470,20 @@ strict error 1:1: expected IDENT before ":"
 tokens 4:1:1-1:2 0:1:2-1:2
 # 219
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:7-1:11 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:16-1:17 :message "unexpected character '\"'" :expected [] :found "'\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 1:1:7-1:11 5:1:12-1:13 3:1:14-1:15 1:1:16-1:17 3:1:17-1:18 0:1:18-1:18
 # 220
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:17-1:18 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:28-1:32 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:35-1:36 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:37-1:41 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:42-1:43 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:6 2:1:7-1:17 1:1:17-1:18 3:1:18-1:19 2:1:19-1:26 3:1:26-1:27 1:1:28-1:32 3:1:33-1:34 1:1:35-1:36 1:1:37-1:41 1:1:42-1:43 0:1:43-1:43
 # 221
 rejected
@@ -1571,11 +1571,11 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 1:1:5-1:9 4:1:10-1:11 3:1:12-1:13 2:1:14-1:18 3:1:18-1:19 3:1:20-1:21 4:1:22-1:23 4:1:24-1:25 1:1:26-1:30 2:1:31-1:34 5:1:35-1:36 5:1:37-1:38 4:1:39-1:40 0:1:40-1:40
 # 232
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:12-1:16 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:23-1:27 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 4:1:10-1:11 1:1:12-1:16 5:1:17-1:18 4:1:19-1:20 1:1:21-1:22 1:1:23-1:27 5:1:28-1:29 4:1:30-1:31 2:1:32-1:35 2:1:36-1:39 2:1:40-1:46 0:1:46-1:46
 # 233
 rejected
@@ -1669,8 +1669,8 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 2:1:3-1:19 3:1:19-1:20 1:1:20-1:21 3:1:21-1:23 2:1:23-1:28 3:1:28-1:29 1:1:29-1:30 0:1:30-1:30
 # 245
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 3:1:9-1:10 3:1:11-1:12 0:1:12-1:12
 # 246
 rejected
@@ -1801,9 +1801,9 @@ strict error 1:1: invalid escape sequence
 tokens 1:1:1-1:5 5:1:6-1:7 2:1:8-1:14 2:1:15-1:18 0:1:18-1:18
 # 265
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 2:1:10-1:14 3:1:14-1:15 1:1:16-1:17 0:1:17-1:17
 # 266
 accepted
@@ -1991,9 +1991,9 @@ tokens 3:1:1-1:2 1:1:3-1:7 5:1:8-1:9 3:1:10-1:11 2:1:12-1:15 2:1:16-1:19 4:1:20-
 # 295
 accepted
 value [(Bad "invalid escape sequence")]
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:19-1:23 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 3:1:10-1:11 2:1:12-1:18 1:1:19-1:23 3:1:24-1:25 5:1:26-1:27 0:1:27-1:27
 # 296
 accepted
@@ -2358,14 +2358,14 @@ strict error 1:1: expected STR before ";"
 tokens 5:1:1-1:2 1:1:3-1:4 1:1:5-1:9 0:1:9-1:9
 # 349
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:7 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:7-1:8 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:12-1:13 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:23-1:27 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:44-1:45 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:53-1:54 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:56-1:57 :message "unexpected character '\"'" :expected [] :found "'\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:7 1:1:7-1:8 3:1:8-1:9 2:1:9-1:12 1:1:12-1:13 3:1:13-1:14 2:1:14-1:17 3:1:17-1:18 2:1:18-1:21 3:1:21-1:22 1:1:23-1:27 4:1:28-1:29 4:1:30-1:31 2:1:32-1:38 2:1:39-1:43 3:1:43-1:44 1:1:44-1:45 3:1:45-1:47 2:1:47-1:52 3:1:52-1:53 1:1:53-1:54 3:1:54-1:56 1:1:56-1:57 0:1:57-1:57
 # 350
 rejected
@@ -2483,10 +2483,10 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 2:1:3-1:6 2:1:7-1:10 2:1:11-1:14 3:1:15-1:16 2:1:17-1:33 3:1:33-1:34 1:1:35-1:36 3:1:36-1:37 0:1:37-1:37
 # 367
 rejected
-error {SyntaxError :loc @1:3-1:15 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:15 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:16-1:17 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:26-1:30 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:15 3:1:15-1:16 1:1:16-1:17 3:1:17-1:19 2:1:19-1:22 3:1:22-1:23 3:1:24-1:25 1:1:26-1:30 0:1:30-1:30
 # 368
 rejected
@@ -2549,12 +2549,12 @@ strict ok []
 tokens 0:1:1-1:1
 # 377
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:26-1:27 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:31-1:32 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:39-1:40 :message "unexpected character '\\\\'" :expected [] :found "'\\\\'"}
 error {SyntaxError :loc @1:42-1:43 :message "unexpected character '\"'" :expected [] :found "'\"'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 4:1:10-1:11 3:1:12-1:13 2:1:14-1:18 3:1:18-1:19 2:1:19-1:26 1:1:26-1:27 3:1:27-1:28 2:1:28-1:31 1:1:31-1:32 3:1:32-1:33 2:1:33-1:38 3:1:38-1:39 1:1:39-1:40 3:1:40-1:42 1:1:42-1:43 0:1:43-1:43
 # 378
 accepted
@@ -2701,11 +2701,11 @@ strict error 1:3: unexpected character '$'
 tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:11 0:1:11-1:11
 # 398
 rejected
-error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR; IDENT at 1:1 has no matching \":\"" :expected ["\":\""] :found "STR"}
+error {SyntaxError :loc @1:3-1:9 :message "expected \":\" before STR" :expected ["\":\""] :found "STR"}
 error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:25-1:29 :message "invalid escape sequence" :expected [] :found "'\"\\\\q\"'"}
 error {SyntaxError :loc @1:34-1:35 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected ":" before STR; IDENT at 1:1 has no matching ":"
+strict error 1:3: expected ":" before STR
 tokens 3:1:1-1:2 2:1:3-1:9 3:1:10-1:11 5:1:12-1:13 2:1:14-1:20 1:1:21-1:22 3:1:23-1:24 1:1:25-1:29 5:1:30-1:31 3:1:32-1:33 1:1:34-1:35 0:1:35-1:35
 # 399
 rejected

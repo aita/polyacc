@@ -45,7 +45,7 @@ pub struct Machine<'f, 'a> {
 }
 
 fn frame<'a>(state: usize, value: TyV<'a>, states: &Value, loc: Loc, below: Option<Rc<TyFrame<'a>>>) -> Rc<TyFrame<'a>> {
-    Rc::new(TyFrame { state, value: TyV(value.0, Some(states.clone()), std::marker::PhantomData), loc, below })
+    Rc::new(TyFrame { state, value: TyV(value.0, Some(states.clone()), std::marker::PhantomData), loc, void: false, below })
 }
 
 impl Fx {
@@ -139,7 +139,7 @@ impl<'f, 'a> Machine<'f, 'a> {
                             Err(e) => {
                                 let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                                 self.raised = true;
-                                return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, consume: false });
+                                return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, reduce: None, consume: false });
                             }
                         }
                     }
@@ -155,17 +155,18 @@ impl<'f, 'a> Machine<'f, 'a> {
         }
         let info = syntax_error(self.fx, self.before.as_ref().filter(|_| self.fx.base(kind) == kind).unwrap_or(&env));
         if env.err_shifts == 0 {
-            return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, consume: false });
+            return Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: 0, reduce: None, consume: false });
         }
         let last = env.errors.as_ref().map(|e| e.info.clone()).unwrap_or(info);
-        Checkpoint::HandlingError(HandlingError { env, error: None, info: last, pop: 0, consume: false })
+        Checkpoint::HandlingError(HandlingError { env, error: None, info: last, pop: 0, reduce: None, consume: false })
     }
 
     /// The frame a shift adds keeps the current states.
     fn with_states(&self, cp: Checkpoint<'a>) -> Checkpoint<'a> {
         let Checkpoint::Shifting { before, mut after } = cp else { return cp };
         let f = &after.top;
-        after.top = frame(f.state, f.value.clone(), &self.fx.states(), f.loc, f.below.clone());
+        let value = TyV(f.value.0.clone(), Some(self.fx.states()), std::marker::PhantomData);
+        after.top = Rc::new(TyFrame { state: f.state, value, loc: f.loc, void: f.void, below: f.below.clone() });
         Checkpoint::Shifting { before, after }
     }
 
@@ -190,7 +191,7 @@ impl<'f, 'a> Machine<'f, 'a> {
                     let info = SyntaxError { loc: e.loc, message: e.message, expected: vec![], found: String::new() };
                     let pop = env.tables.prods[production].1;
                     self.raised = true;
-                    self.cp = Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop, consume: false });
+                    self.cp = Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop, reduce: Some(production), consume: false });
                 }
             },
             Checkpoint::HandlingError(mut h) => {
@@ -202,6 +203,11 @@ impl<'f, 'a> Machine<'f, 'a> {
                     top = top.below.clone().unwrap();
                 }
                 self.fx.restore(&top);
+                if let Some(env) = ty_close(&h) {
+                    self.fx.restore(&env.top);
+                    self.cp = self.decide(env);
+                    return;
+                }
                 self.cp = ty_recover(&h);
                 if let Checkpoint::Shifting { after, .. } = &self.cp {
                     self.fx.restore(after.top.below.as_ref().unwrap());
@@ -221,32 +227,13 @@ impl<'f, 'a> Machine<'f, 'a> {
     }
 }
 
-/// Parse, stopping at the first error. The states at the end are the current ones.
-pub fn run<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> Result<Value, SyntaxError> {
-    let mut it = tokens.into_iter();
-    loop {
-        match &m.cp {
-            Checkpoint::InputNeeded(_) => {
-                let tok = it.next().expect("polypact: token sequence must end with EOF");
-                if tok.kind == 1 {
-                    return Err(ty_token_error(&tok));
-                }
-                m.offer(tok);
-            }
-            Checkpoint::HandlingError(h) => return Err(h.error.clone().unwrap_or_else(|| h.info.clone())),
-            Checkpoint::Accepted { value, .. } => return Ok(value.0.clone()),
-            Checkpoint::Rejected { error, .. } => return Err(error.clone()),
-            _ => m.resume(),
-        }
-    }
-}
-
-/// Parse with error recovery: (value, errors, accepted), as `ty_run_recover`.
-pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
+/// Parse, and go on after errors, as `ty_run`
+pub fn run<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>, max: usize) -> (Option<Value>, Vec<SyntaxError>) {
+    let max = if max == 0 { TY_MAX_ERRORS } else { max };
     let mut it = tokens.into_iter();
     let mut last: Option<Token<'a>> = None;
     let mut next = move || {
-        let tok = it.next().or_else(|| last.clone()).expect("polypact: token sequence must end with EOF");
+        let tok = it.next().unwrap_or_else(|| ty_end(last.as_ref()));
         last = Some(tok.clone());
         tok
     };
@@ -256,7 +243,12 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
     // than the search, which takes a token through any reading, and the parser would find the same
     // repair for ever. So this counts the tokens offered since the last repair.
     let mut since = 2;
+    let mut void = false;
+    let mut lost = false;
     loop {
+        if let Some(errors) = ty_full(&m.cp, max) {
+            return (None, errors);
+        }
         match &m.cp {
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
                 Some(TyInsert { nt: Some(nt), tok }) => {
@@ -266,6 +258,7 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
                     m.cp = m.decide(e);
                 }
                 Some(TyInsert { nt: None, tok }) => {
+                    void = lost;
                     m.offer_as(tok, true);
                 }
                 None => {
@@ -274,24 +267,63 @@ pub fn run_recover<'a>(mut m: Machine<'_, 'a>, tokens: Vec<Token<'a>>) -> (Optio
                     m.offer(tok);
                 }
             },
+            Checkpoint::Shifting { after, .. } if void => {
+                void = false;
+                let mut e = after.clone();
+                let f = &e.top;
+                e.top = Rc::new(TyFrame { state: f.state, value: f.value.clone(), loc: f.loc, void: true, below: f.below.clone() });
+                m.decided = false;
+                m.cp = m.decide(e);
+            }
             Checkpoint::HandlingError(h) => {
-                let may = !h.env.tables.repair_terms.is_empty() && !h.consume && since >= 2 && pending.is_empty() && !m.raised;
+                let t = h.env.tables;
+                let may = !t.repair_terms.is_empty() && !h.consume && since >= 2 && pending.is_empty() && !m.raised;
                 let mut h = h.clone();
-                let repair = may.then(|| {
+                if may && t.repair {
                     m.unread(&mut h.env);
-                    try_repair(m.fx, &h, &mut pending, &mut buf, &mut next)
-                });
-                match repair.flatten() {
-                    Some(env) => {
+                    if let Some(env) = try_repair(m.fx, &h, true, &mut pending, &mut buf, &mut next) {
                         since = 0;
                         m.fx.restore(&env.top);
                         m.cp = Checkpoint::InputNeeded(env);
+                        continue;
                     }
-                    None => m.resume(),
                 }
+                // Without the error symbol there is nothing to recover to, and what stays is this error
+                if t.recovers || ty_close(&h).is_some() {
+                    m.resume();
+                    if !matches!(m.cp, Checkpoint::Rejected { .. }) {
+                        continue;
+                    }
+                }
+                lost = true;
+                if let Some(p) = h.reduce {
+                    // As if the action had not run
+                    m.fx.restore(&h.env.top);
+                    let mut e = ty_reduce_void(&h, p);
+                    let f = &e.top;
+                    let value = TyV(ty_unit().0, Some(m.fx.states()), std::marker::PhantomData);
+                    e.top = Rc::new(TyFrame { state: f.state, value, loc: f.loc, void: true, below: f.below.clone() });
+                    m.cp = m.decide(e);
+                    continue;
+                }
+                let mut go_on = None;
+                if h.consume {
+                    go_on = Some(ty_leave_out(&h.env));
+                } else if may {
+                    m.unread(&mut h.env);
+                    go_on = try_repair(m.fx, &h, false, &mut pending, &mut buf, &mut next);
+                    since = 0;
+                }
+                m.cp = match go_on {
+                    Some(env) => {
+                        m.fx.restore(&env.top);
+                        Checkpoint::InputNeeded(env)
+                    }
+                    None => ty_recover(&h),
+                };
             }
-            Checkpoint::Accepted { value, errors } => return (Some(value.0.clone()), errors.clone(), true),
-            Checkpoint::Rejected { errors, .. } => return (None, errors.clone(), false),
+            Checkpoint::Accepted { value, errors } => return ((!lost).then(|| value.0.clone()), ty_first(errors, max)),
+            Checkpoint::Rejected { errors, .. } => return (None, ty_first(errors, max)),
             _ => m.resume(),
         }
     }
@@ -322,42 +354,55 @@ struct Search<'t, 'a> {
     toks: &'t [Token<'a>],
     cands: Vec<i64>,
     budget: i64,
+    best: Option<(usize, TyEdits)>,
 }
 
 impl<'a> Search<'_, 'a> {
-    /// Whether tokens i..end can be taken
-    fn check(&mut self, fr: Rc<TyFrame<'a>>, i: usize, end: usize) -> bool {
-        if i == end {
-            return true;
-        }
-        let fx = self.fx;
-        fx.readings(self.toks[i].kind).any(|k| {
-            self.budget -= 1;
-            match ty_repair_step(self.t, fr.clone(), k) {
-                (2, _) => false,
-                (1, _) => true,
-                (_, nf) => self.check(nf, i + 1, end),
+    /// The token that the parser gets to from token i
+    fn reach(&mut self, fr: Rc<TyFrame<'a>>, i: usize) -> usize {
+        let (fx, n) = (self.fx, self.toks.len());
+        let mut far = i;
+        if i < n {
+            for k in fx.readings(self.toks[i].kind) {
+                far = far.max(match ty_repair_step(self.t, fr.clone(), k, &mut self.budget) {
+                    (2, _) => i,
+                    (1, _) => n,
+                    (_, nf) => self.reach(nf, i + 1),
+                });
+                if far == n {
+                    break;
+                }
             }
-        })
+        }
+        far
+    }
+
+    fn check(&mut self, fr: Rc<TyFrame<'a>>, d: usize, seq: &[i64]) -> bool {
+        let n = self.toks.len();
+        let i = self.reach(fr, d);
+        if i >= n.min(d + TY_REPAIR_CHECK) && self.best.as_ref().is_none_or(|b| i > b.0) {
+            self.best = Some((i, (d, seq.to_vec())));
+        }
+        i == n
     }
 
     fn dfs(&mut self, fr: Rc<TyFrame<'a>>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
         if n == 0 {
-            return self.check(fr, d, (d + TY_REPAIR_CHECK).min(self.toks.len()));
+            return self.check(fr, d, seq);
         }
         for ci in 0..self.cands.len() {
             if self.budget <= 0 {
-                return false;
+                return true;
             }
-            self.budget -= 1;
             let c = self.cands[ci];
             let nf = if c >= 0 {
-                let (st, nf) = ty_repair_step(self.t, fr.clone(), c as usize);
+                let (st, nf) = ty_repair_step(self.t, fr.clone(), c as usize, &mut self.budget);
                 if st != 0 {
                     continue;
                 }
                 nf
             } else {
+                self.budget -= 1;
                 match self.t.goto_opt(fr.state, (-c - 1) as usize) {
                     None => continue,
                     Some(to) => ty_repair_frame(to, fr.clone()),
@@ -373,34 +418,32 @@ impl<'a> Search<'_, 'a> {
     }
 }
 
-fn repair_search<'a>(fx: &Fx, t: &TyParseTables, top: &Rc<TyFrame<'a>>, toks: &[Token<'a>]) -> Option<(usize, Vec<i64>)> {
-    let mut cands: Vec<i64> = t.repair_nts.iter().map(|&(n, _)| -(n as i64) - 1).collect();
-    cands.extend((2..t.repair_terms.len()).filter(|&k| t.repair_terms[k] != -1).map(|k| k as i64));
-    let mut s = Search { fx, t, toks, cands, budget: TY_REPAIR_BUDGET };
+fn repair_search<'a>(fx: &Fx, t: &TyParseTables, keep: bool, top: &Rc<TyFrame<'a>>, toks: &[Token<'a>]) -> Option<TyEdits> {
+    let cands = ty_repair_cands(t, keep);
+    let mut s = Search { fx, t, toks, cands, budget: TY_REPAIR_BUDGET, best: None };
     for cost in 1..=TY_REPAIR_COST {
         for d in 0..=cost {
             if d > 0 && (d >= toks.len() || toks[d - 1].kind == 0) {
                 break;
             }
-            let mut seq = Vec::new();
-            if s.dfs(top.clone(), cost - d, &mut seq, d) {
-                return Some((d, seq));
-            }
-            if s.budget <= 0 {
-                return None;
+            if s.dfs(top.clone(), cost - d, &mut Vec::new(), d) {
+                return s.best.map(|b| b.1);
             }
         }
+        if s.best.is_some() {
+            break;
+        }
     }
-    None
+    s.best.map(|b| b.1)
 }
 
 /// `ty_try_repair`, with this module's search: the parser to go on with, which needs input
-fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInsert<'a>>, buf: &mut VecDeque<Token<'a>>, next: &mut dyn FnMut() -> Token<'a>) -> Option<Env<'a>> {
+fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, keep: bool, pending: &mut VecDeque<TyInsert<'a>>, buf: &mut VecDeque<Token<'a>>, next: &mut dyn FnMut() -> Token<'a>) -> Option<Env<'a>> {
     let e = &h.env;
     let t = e.tables;
     let la = e.lookahead.clone().unwrap();
     let mut toks = vec![la.clone()];
-    while toks.len() < TY_REPAIR_COST + TY_REPAIR_CHECK && toks.last().unwrap().kind != 0 {
+    while toks.len() < TY_REPAIR_TOKENS && toks.last().unwrap().kind != 0 {
         let k = toks.len() - 1;
         if k == buf.len() {
             buf.push_back(next());
@@ -410,14 +453,14 @@ fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInser
         }
         toks.push(buf[k].clone());
     }
-    let (d, seq) = repair_search(fx, t, &e.top, &toks)?;
+    let (d, seq) = repair_search(fx, t, keep, &e.top, &toks)?;
     let at = toks[d].loc.start;
     let loc = Loc { start: at, end: at };
     let mut inserted = Vec::new();
     for &c in &seq {
         if c >= 0 {
             let code = t.repair_terms[c as usize];
-            let value = if code == -2 { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, e.cx).ok()? };
+            let value = if code < 0 || !keep { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, e.cx).ok()? };
             inserted.push(TyInsert { nt: None, tok: Token { kind: c as usize, value, loc, text: "" } });
         } else {
             let nt = (-c - 1) as usize;
@@ -438,8 +481,10 @@ fn try_repair<'a>(fx: &Fx, h: &HandlingError<'a>, pending: &mut VecDeque<TyInser
     let mut c = e.clone();
     if let Some(err) = &h.error {
         let mut info = err.clone();
-        info.message = format!("{} (repaired by {})", info.message, how);
-        c.errors = Some(Rc::new(TyErrList { info, rest: c.errors.clone() }));
+        if keep {
+            info.message = format!("{} (repaired by {})", info.message, how);
+        }
+        c.errors = ty_add_err(c.errors.take(), info);
     }
     if d > 0 {
         buf.drain(..d - 1);

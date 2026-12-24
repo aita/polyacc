@@ -265,15 +265,33 @@ pub fn feature_strides(c: &Checked) -> Vec<usize> {
     out
 }
 
-/// `#[repair]` tables, shared by all configurations: for each terminal, -1 if a repair never inserts it,
-/// -2 if it is inserted without a value, else the production computing its value; and the
-/// nonterminals a repair may insert, with their value's production. Both empty without `#[repair]`.
-pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>) {
-    if !c.repair {
-        return (vec![], vec![]);
+/// What repairs and recovery need, shared by all configurations
+pub struct RepairTables {
+    /// For each terminal, -1 if a repair never inserts it, -2 if it has no value, -3 if it has one,
+    /// which a repair with a value cannot make up, else the production computing its value. Empty with `#[glr]`: such a parser makes no repairs
+    pub terms: Vec<i64>,
+    /// The nonterminals a repair may insert, with their value's production
+    pub nts: Vec<(usize, usize)>,
+    /// `#[repair]`: whether to try repairs that keep the value. The others only look for more errors
+    pub keep: bool,
+    /// Whether a rule has the error symbol
+    pub recovers: bool,
+    /// For each terminal, 1 if it opens a bracket, -1 if it closes one, else 0
+    pub brackets: Vec<i64>,
+}
+
+pub fn repair_tables(c: &Checked, g: &Grammar) -> RepairTables {
+    let recovers = g.prods.iter().any(|p| p.rhs.contains(&crate::grammar::GSym::T(1)));
+    let mut brackets = vec![0; g.terminals.len()];
+    for (open, close) in crate::grammar::errors::bracket_pairs(g) {
+        brackets[open] = 1;
+        brackets[close] = -1;
+    }
+    if c.glr {
+        return RepairTables { terms: vec![], nts: vec![], keep: false, recovers, brackets };
     }
     // Hidden terminals stand for tokens that pass a guard, which a repair cannot promise
-    let mut terms: Vec<i64> = g.terminals.iter().map(|t| if t.has_value || t.guarded.is_some() { -1 } else { -2 }).collect();
+    let mut terms: Vec<i64> = g.terminals.iter().map(|t| if t.guarded.is_some() { -1 } else if t.has_value { -3 } else { -2 }).collect();
     // Never end of input or error
     terms[0] = -1;
     terms[1] = -1;
@@ -285,7 +303,7 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>
         }
     }
     nts.sort();
-    (terms, nts)
+    RepairTables { terms, nts, keep: c.repair, recovers, brackets }
 }
 
 /// Why a built-in backend refuses a spec with effects, guarded terminals or tokens whose value is an

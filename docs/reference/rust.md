@@ -32,9 +32,9 @@ impl notes::Externs for Externs {
 const INPUT: &str = r#"note "milk" ! due 12/24 "whole" link "https://example.org" as "shop";
 note "rest" line;"#;
 
-fn main() -> Result<(), notes::SyntaxError> {
+fn main() -> Result<(), notes::ParseError> {
     let arena = Arena::new();
-    for note in notes::parse_notes(&arena, INPUT, &Externs)? {
+    for note in notes::parse_notes(&arena, INPUT, &Externs).into_result()? {
         let high = if note.priority == Priority::High { "(high)" } else { "" };
         println!("{} {} {}", note.loc.start, note.title, high);
         if let Some((month, day)) = note.due {
@@ -49,7 +49,7 @@ fn main() -> Result<(), notes::SyntaxError> {
         }
     }
 
-    if let Err(e) = notes::parse_notes(&arena, "note \"\";", &Externs) {
+    if let Err(e) = notes::parse_notes(&arena, "note \"\";", &Externs).into_result() {
         println!("{e}");
     }
     Ok(())
@@ -77,18 +77,23 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 
 | Function | Result |
 |---|---|
-| `parse_notes(&arena, text[, &externs][, features][, &levels])` | A `Result<T, SyntaxError>` |
-| `try_parse_notes(&arena, text[, ...])` | A `ParseResult<T>` |
-| `parse_notes_tokens(&arena, tokens[, ...])`, `try_parse_notes_tokens(&arena, tokens[, ...])` | The same from a `Vec<Token>` |
+| `parse_notes(&arena, text[, &externs])` | A `Parsed<T>` |
+| `parse_notes_tokens(&arena, tokens[, &externs])` | The same from a `Vec<Token>` |
+| `options.parse_notes(&arena, text[, &externs])`, `options.parse_notes_tokens(...)` | The same with `ParseOptions` |
 | `check_notes(&arena, value[, &externs][, &levels])` | A `Vec<Report>`. Only with `#[check]` |
 | `start_notes(&arena[, &externs][, features])` | A `Checkpoint` |
 | `tokenize(&arena, text[, &externs][, features])` | A `Vec<Token>` |
 | `to_sexp(&value)` | The [S-expression](cli.md#polypact-run) |
 
+- `Parsed` has the fields `value` (an `Option`), `errors` and `diagnostics`. `ok()` tells whether the
+  parse succeeded. `into_result()` gives a `Result<T, ParseError>`, for `?`.
+- `ParseError` has the fields `errors` and `diagnostics`. It implements `std::error::Error`, prints as
+  `1:5: message (and 2 more errors)`, and does not borrow from the arena.
+- `ParseOptions` has the fields `max_errors`, and if the spec has a use for them `features`, `levels` and
+  `glr_limit`. It implements `Default`: `ParseOptions { max_errors: 1, ..Default::default() }`. See
+  [Options](api.md#options).
 - `SyntaxError` has the fields `loc`, `message`, `expected` and `found`. It implements
   `std::error::Error`, prints as `1:5: message`, and does not borrow from the arena.
-- `ParseResult` has the fields `value` (an `Option`), `errors`, `accepted` and `diagnostics`, and
-  the method `ok()`.
 - `Report` has the fields `level` (`Level::Warning` or `Level::Error`), `diagnostic` (an `Option`),
   `message` and `loc`.
 - `Features` and `Levels` are structs with a field for each feature or diagnostic, and implement
@@ -130,7 +135,7 @@ error of the input. A string or list that it makes has to live in the arena: `ar
 `HandlingError(..)`, `Accepted { value, errors }` and `Rejected { error, errors }`. `offer` and
 `resume` are its methods, and panic if they do not fit. The methods of `Env` are `state`,
 `lookahead`, `errors`, `expected_tokens`, `acceptable`, `stack`, `top`, `pop`, `items` and
-`production`. Values have the type `Value`: `value.get::<&[Note]>()` gives an `Option`.
+`production`. Values have the type `StackValue`: `value.get::<&[Note]>()` gives an `Option`.
 
 ```rust file=complete.rs
 mod notes;
@@ -198,18 +203,18 @@ impl notes::Externs for Externs {
 }
 
 /// Parses into a new arena
-fn parse(text: &str) -> Result<Owned<&'static [Note<'static>]>, notes::SyntaxError> {
-    Owned::try_new(|arena| notes::parse_notes(arena, text, &Externs))
+fn parse(text: &str) -> Result<Owned<&'static [Note<'static>]>, notes::ParseError> {
+    Owned::try_new(|arena| notes::parse_notes(arena, text, &Externs).into_result())
 }
 
 /// Copies a part of a tree
-fn first(text: &str) -> Result<Owned<Note<'static>>, notes::SyntaxError> {
+fn first(text: &str) -> Result<Owned<Note<'static>>, notes::ParseError> {
     let arena = Arena::new();
-    let all = notes::parse_notes(&arena, text, &Externs)?;
+    let all = notes::parse_notes(&arena, text, &Externs).into_result()?;
     Ok(notes::to_owned(all[0]))
 }
 
-fn main() -> Result<(), notes::SyntaxError> {
+fn main() -> Result<(), notes::ParseError> {
     let all = parse("note \"milk\"; note \"rest\";")?;
     let last = all.map::<Note>(|notes| notes[1]);
     println!("{} {}", all.get().len(), last.get().title);

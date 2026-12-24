@@ -378,7 +378,7 @@ pub fn to_tree(ir: &Ir) -> Tree {
             ("lexer_varies", Tree::Bool(ir.lexer_varies)),
             ("lexers", list(&ir.lexers, lexer)),
             ("tables", list(&ir.tables, table)),
-            ("repair_tables", rec("RepairTables", vec![("terminals", ints(&ir.repair_tables.terminals)), ("nonterminals", pairs(&ir.repair_tables.nonterminals))])),
+            ("repair_tables", rec("RepairTables", vec![("terminals", ints(&ir.repair_tables.terminals)), ("nonterminals", pairs(&ir.repair_tables.nonterminals)), ("brackets", ints(&ir.repair_tables.brackets))])),
             ("externs", list(&ir.externs, |e| rec("Extern", vec![("name", s(&e.name)), ("params", list(&e.params, ty)), ("ret", ty(&e.ret))]))),
             (
                 "functions",

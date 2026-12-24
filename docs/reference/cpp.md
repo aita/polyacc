@@ -34,8 +34,8 @@ int main() {
     Externs externs;
     notes::Arena arena;
     auto all = notes::parse_notes(arena, input, externs);
-    if (!all) return 1;
-    for (const notes::Note& n : *all) {
+    if (!all.ok()) return 1;
+    for (const notes::Note& n : *all.value) {
         std::cout << n.loc.start << " " << n.title << (n.priority == notes::Priority::High ? " (high)" : "") << "\n";
         if (n.due) {
             auto [month, day] = *n.due;
@@ -52,7 +52,7 @@ int main() {
         }
     }
 
-    auto bad = notes::parse_notes(arena, "note \"\";", externs);
+    auto bad = notes::parse_notes(arena, "note \"\";", externs).into_result();
     if (!bad) std::cout << bad.error() << "\n";
 }
 ```
@@ -76,24 +76,35 @@ $ ./main
 
 For a start rule `notes`. The arguments in brackets are there only if the spec has
 [externs](#externs), or [features or diagnostics](api.md#features-and-levels), in this order.
-Features and levels can be left out.
+Options, features and levels can be left out.
 
 | Function | Result |
 |---|---|
-| `parse_notes(arena, text[, externs][, features][, levels])` | A `Result<T, SyntaxError>`: a value or an error |
-| `parse_notes_or_throw(arena, text[, ...])` | The value. Throws `ParseError` |
-| `try_parse_notes(arena, text[, ...])` | A `ParseResult<T>` |
-| `parse_notes_tokens(arena, tokens[, ...])`, `try_parse_notes_tokens(arena, tokens[, ...])` | The same from a `std::vector<Token>` |
+| `parse_notes(arena, text[, externs], options)` | A `Parsed<T, D>` |
+| `parse_notes_tokens(arena, tokens[, externs], options)` | The same from a `std::vector<Token>` |
 | `check_notes(arena, value[, externs][, levels])` | A `std::vector<Report>`. Only with `#[check]` |
 | `start_notes(arena[, externs][, features])` | A `Checkpoint` |
 | `tokenize(arena, text[, externs][, features])` | A `std::vector<Token>` |
 | `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
+- `ParseOptions` has the members below.
+  - `max_errors`: the parse stops at this many syntax errors. 0 stands for 100, and `SIZE_MAX` is no
+    limit. With 1, the parser does not try to go on after an error.
+  - `features` and `levels`, if the spec has [some](api.md#features-and-levels).
+  - `glr_limit`, with [`#[glr]`](api.md): how many reductions the parser may make for each token. 0
+    stands for 200, and `SIZE_MAX` is no limit.
+- `Parsed` has the members `value` (a `std::optional`), `errors` (the syntax errors, in the order of
+  the input) and `diagnostics` (what `#[check]` reported). There may be a value beside errors, which
+  [recovery](rules.md#recovery) or [repair](rules.md#repair) made.
+  - `ok()`: there are neither syntax errors nor reports of errors.
+  - `into_result()`: a `Result<T, ParseError>`, with the value if all is `ok()`.
+  - `value_or_throw()`: the value if all is `ok()`. Otherwise it throws the `ParseError`.
 - A `Result` converts to `bool`. `*r` and `r->` give the value, and `r.error()` the error.
+- `ParseError` is a `std::exception` with the members `errors` and `diagnostics`, whose `diagnostic`
+  is only the code and name. `what()`, `to_string()` and `<<` give the first error and how many more
+  there are: `1:5: message (and 2 more errors)`.
 - `SyntaxError` has the members `loc`, `message`, `expected` and `found`. `to_string()` and `<<`
   give `1:5: message`.
-- `ParseResult` has the members `value` (a `std::optional`), `errors`, `accepted` and `diagnostics`,
-  and the function `ok()`.
 - `Report` has the members `level` (`Level::Warning` or `Level::Error`), `diagnostic` (a
   `std::optional`), `message` and `loc`.
 - `Features().with_gnu().with_std_(Std::C17)` sets features. `Levels` has a member for each
@@ -203,8 +214,8 @@ using Notes = notes::List<notes::Note>;
 notes::Owned<Notes> parse(std::string_view text) {
     notes::Arena arena;
     auto all = notes::parse_notes(arena, text, Externs());
-    if (!all) return {};
-    return notes::Owned<Notes>::adopt(std::move(arena), *all);
+    if (!all.ok()) return {};
+    return notes::Owned<Notes>::adopt(std::move(arena), *all.value);
 }
 
 int main() {
@@ -224,7 +235,7 @@ $ ./owned
 
 ## Exceptions and threads
 
-Only `parse_notes_or_throw` throws. With `-fno-exceptions` it is left out.
+Only `value_or_throw()` throws. With `-fno-exceptions` it is left out.
 
 The trees never change, so threads can share them, except for maps: reading an older version of a
 [`Map`](expressions.md#maps) changes how it is stored. Do not use versions of the same map in several

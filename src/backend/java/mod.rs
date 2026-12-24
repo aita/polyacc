@@ -1,6 +1,6 @@
 //! Java backend: generates one Java 21 source file, `<package>/<Class>.java`, holding one public final
 //! class with the types (records, sealed interfaces, enums), the runtime, the tables (compressed
-//! into strings, decoded when first used) and the public API (`parse<Start>`, `tryParse<Start>`,
+//! into strings, decoded when first used) and the public API (`parse<Start>`, `ParseOptions`,
 //! `start<Start>`, `tokenize`, `toSexp`).
 
 use super::layout::{self, LexLayout, Nums, ParseLayout, Sections};
@@ -38,7 +38,7 @@ const RESERVED: &[&str] = &[
     "Throwable", "StringBuilder", "System", "Class", "Void", "Record", "Enum", "Iterable", "Comparable", "Number", "Runnable",
     "Thread", "Short", "Byte", "Float", "CharSequence", "FunctionalInterface", "SafeVarargs", "Cloneable", "AutoCloseable",
     "ArrayDeque", "ArrayList", "Arrays", "Collections", "HashMap", "List", "Map", "Objects", "Optional", "Comparator", "Pos", "Loc", "Unit",
-    "SyntaxError", "ParseError", "ActionError", "Level", "DiagnosticInfo", "Report", "ParseResult", "Token", "Element", "Item",
+    "SyntaxError", "ParseError", "ActionError", "Level", "DiagnosticInfo", "Report", "ParseOptions", "Token", "StackElement", "LrItem",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs",
 ];
 
@@ -548,9 +548,11 @@ impl<'a> Emitter<'a> {
         let mut tables = std::mem::take(&mut b.tables);
         l.record_sections(&mut tables, |x| b.str(x));
         b.tables = tables;
-        let (terms, nts) = crate::backend::repair_tables(c, g);
-        b.tables.signed(terms);
-        b.nums(nts.into_iter().flat_map(|(n, p)| [n, p]));
+        let r = crate::backend::repair_tables(c, g);
+        b.tables.signed(r.terms);
+        b.nums(r.nts.into_iter().flat_map(|(n, p)| [n, p]));
+        b.nums([r.keep as usize, r.recovers as usize]);
+        b.tables.signed(r.brackets);
         self.line("private static final class TySh {");
         self.line(format!("    static final TyShared S = new TyShared(new TyReader({}));", b.finish()));
         self.line("}");
@@ -604,6 +606,68 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `ParseOptions`: what a parse can be told, with the features and levels if the spec has some
+    fn parse_options(&mut self, features: bool, levels: bool) {
+        let names = &self.x.p.names;
+        // The type, the name and the default of each, and what it is for
+        let mut fields = vec![(
+            "int",
+            "maxErrors",
+            "0".to_string(),
+            "Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error.",
+        )];
+        if features {
+            fields.push((&names.features, "features", format!("new {}()", names.features), "Which grammar the parser accepts."));
+        }
+        if levels {
+            fields.push((&names.levels, "levels", "null".into(), "The level each diagnostic is reported at (null: that of the check)."));
+        }
+        if self.c.glr {
+            fields.push((
+                "int",
+                "glrLimit",
+                "0".into(),
+                "How much work the parse may take, if the input is ambiguous: this many reductions for each token read, and for 1000 more (0: the default, 200). An input that takes more is an error.",
+            ));
+        }
+        fields.push((
+            "List<Report>",
+            "reports",
+            "null".into(),
+            "A list to which the reports of the {@code #[check]} function are added, also those of a parse that succeeds (null: none).",
+        ));
+        self.line("/**");
+        self.line(" * How to parse: {@code new ParseOptions().maxErrors(1)}. It is immutable: each method gives a copy with");
+        self.line(" * one option set.");
+        self.line(" */");
+        self.line("public static final class ParseOptions {");
+        for (t, f, ..) in &fields {
+            self.line(format!("    final {} {};", t, f));
+        }
+        self.line("");
+        self.line("    /** The defaults. */");
+        self.line("    public ParseOptions() {");
+        self.line(format!("        this({});", fields.iter().map(|f| f.2.as_str()).collect::<Vec<_>>().join(", ")));
+        self.line("    }");
+        self.line("");
+        let params: Vec<String> = fields.iter().map(|(t, f, ..)| format!("{} {}", t, f)).collect();
+        self.line(format!("    private ParseOptions({}) {{", params.join(", ")));
+        for (_, f, ..) in &fields {
+            self.line(format!("        this.{} = {};", f, f));
+        }
+        self.line("    }");
+        let args = fields.iter().map(|f| f.1).collect::<Vec<_>>().join(", ");
+        for (t, f, _, doc) in &fields {
+            self.line("");
+            self.line(format!("    /** {} */", doc));
+            self.line(format!("    public ParseOptions {}({} {}) {{", f, t, f));
+            self.line(format!("        return new ParseOptions({});", args));
+            self.line("    }");
+        }
+        self.line("}");
+        self.line("");
+    }
+
     fn api(&mut self) {
         let c = self.c;
         self.line("// ---------------- Parse functions ----------------");
@@ -617,15 +681,11 @@ impl<'a> Emitter<'a> {
         let levels = &self.x.p.names.levels;
         // Parameters: the externs, the features, the levels (each only if the spec has them)
         let x_param = if has_ext { ", Externs x" } else { "" };
-        let x_pass = if has_ext { ", x" } else { "" };
         let f_param = if multi { format!(", {} features", feats) } else { String::new() };
-        let f_pass = if multi { ", features" } else { "" };
         let f_default = if multi { format!(", new {}()", feats) } else { String::new() };
         let l_param = if levels.is_empty() { String::new() } else { format!(", {} levels", levels) };
-        let l_pass = if levels.is_empty() { "" } else { ", levels" };
-        let l_default = if levels.is_empty() { "" } else { ", null" };
-        let level_of = if levels.is_empty() { "null" } else { "tyLevelOf(levels)" };
-        let has_defaults = multi || !levels.is_empty();
+        let xp = if has_ext { ", x" } else { "" };
+        self.parse_options(multi, !levels.is_empty());
         if !c.lexers.is_empty() {
             let tf_param = if c.tokens_vary { f_param.clone() } else { String::new() };
             self.line("/** Splits the input into tokens. The last token is EOF; lexical errors become ERROR tokens. */");
@@ -636,7 +696,7 @@ impl<'a> Emitter<'a> {
             if c.tokens_vary {
                 self.line("/** tokenize with the default features. */");
                 self.line(format!("public static List<Token> tokenize(String text{}) {{", x_param));
-                self.line(format!("    return tokenize(text{}{});", x_pass, f_default));
+                self.line(format!("    return tokenize(text{}{});", xp, f_default));
                 self.line("}");
                 self.line("");
             }
@@ -647,83 +707,49 @@ impl<'a> Emitter<'a> {
             let (ret, retb) = (self.x.java(ty), self.x.arg(ty));
             let state = self.v.tables[0].1.start_states[k];
             let base = &self.x.p.names.starts[k].base;
-            let params = format!("{}{}{}{}", x_param, f_param, l_param, if c.glr { ", int glrLimit" } else { "" });
-            let pass = format!("{}{}{}{}", x_pass, f_pass, l_pass, if c.glr { ", glrLimit" } else { "" });
-            let limit = if c.glr { "glrLimit, " } else { "" };
-            if c.glr {
-                let inputs = [("", "String text", "text"), ("Tokens", "List<Token> tokens", "tokens")];
-                for (suffix, param, arg) in inputs.into_iter().filter(|i| i.0 == "Tokens" || !c.lexers.is_empty()) {
-                    for (f, ret) in [("parse", ret.clone()), ("tryParse", format!("ParseResult<{}>", retb))] {
-                        self.line(format!("/** {}{}{} with the default limit of the work for ambiguous input. */", f, base, suffix));
-                        self.line(format!("public static {} {}{}{}({}{}{}{}) {{", ret, f, base, suffix, param, x_param, f_param, l_param));
-                        self.line(format!("    return {}{}{}({}{}{}{}, TY_GLR_LIMIT);", f, base, suffix, arg, x_pass, f_pass, l_pass));
-                        self.line("}");
-                        self.line("");
-                    }
-                }
-            }
-            let run_check = |f: usize, v: &str| format!("tyRunCheck({}, r_ -> {})", level_of, body::call(self.x, FunId(f as u32), xarg, &[v.to_string()], "NO_LOC"));
+            let run_check = |f: usize, v: &str, levels_: &str| {
+                let level_of = if levels.is_empty() { "null".to_string() } else { format!("tyLevelOf({})", levels_) };
+                format!("tyRunCheck({}, r_ -> {})", level_of, body::call(self.x, FunId(f as u32), xarg, &[v.to_string()], "NO_LOC"))
+            };
+            let mut inputs = vec![("Tokens", "List<Token> tokens", "tokens")];
             if !c.lexers.is_empty() {
-                self.line(format!("/** Parses the whole input as `{}`. Throws ParseError at the first error. */", comment(&r.name)));
-                self.line(format!("public static {} parse{}(String text{}) {{", ret, base, params));
-                self.line(format!("    return parse{}Tokens(tyLex({}, text, {}){});", base, lex, xarg, pass));
+                inputs.insert(0, ("", "String text", "text"));
+            }
+            for (suffix, param, arg) in inputs {
+                let (what, tokens) = if suffix.is_empty() {
+                    let lex = if c.tokens_vary { "tyLexerFor(options.features)" } else { "TyLex.T[0]" };
+                    ("the whole input", format!("tyLex({}, text, {})", lex, xarg))
+                } else {
+                    ("a token sequence produced by an external lexer, which may leave out EOF (kind 0) at the end,", arg.to_string())
+                };
+                self.line(format!("/** Parses {} as `{}`. Throws ParseError if it has errors. */", what, comment(&r.name)));
+                self.line(format!("public static {} parse{}{}({}{}) {{", ret, base, suffix, param, x_param));
+                self.line(format!("    return parse{}{}({}{}, new ParseOptions());", base, suffix, arg, xp));
                 self.line("}");
                 self.line("");
-                self.line(format!("/** Parses the whole input as `{}` with error recovery. */", comment(&r.name)));
-                self.line(format!("public static ParseResult<{}> tryParse{}(String text{}) {{", retb, base, params));
-                self.line(format!("    return tryParse{}Tokens(tyLex({}, text, {}){});", base, lex, xarg, pass));
+                self.line(format!("/** parse{}{} with options. */", base, suffix));
+                self.line(format!("public static {} parse{}{}({}{}, ParseOptions options) {{", ret, base, suffix, param, x_param));
+                let tables = if multi { "tyTablesFor(options.features)" } else { "TyTab0.T" };
+                let (run, max) = if c.glr { ("tyGlrRun", "glrLimit") } else { ("tyRun", "maxErrors") };
+                let check = match r.check {
+                    Some(f) => format!("v -> {}", run_check(f, &format!("({}) v", retb), "options.levels")),
+                    None => "null".into(),
+                };
+                self.line(format!("    TyParsed r = {}({}, {}, {}, options.{}, {});", run, tables, state, tokens, max, xarg));
+                self.line(format!("    return ({}) tyResult(r, {}, options.reports);", ret, check));
                 self.line("}");
                 self.line("");
-                if has_defaults {
-                    self.line(format!("/** parse{} with the default features and levels. */", base));
-                    self.line(format!("public static {} parse{}(String text{}) {{", ret, base, x_param));
-                    self.line(format!("    return parse{}(text{}{}{});", base, x_pass, f_default, l_default));
-                    self.line("}");
-                    self.line("");
-                    self.line(format!("/** tryParse{} with the default features and levels. */", base));
-                    self.line(format!("public static ParseResult<{}> tryParse{}(String text{}) {{", retb, base, x_param));
-                    self.line(format!("    return tryParse{}(text{}{}{});", base, x_pass, f_default, l_default));
-                    self.line("}");
-                    self.line("");
-                }
             }
-            self.line("/** Parses a token sequence produced by an external lexer; it must end with EOF (kind 0). */");
-            self.line(format!("public static {} parse{}Tokens(List<Token> tokens{}) {{", ret, base, params));
-            self.line(format!("    Object v = {}({}, {}, tokens, {}{});", if c.glr { "tyGlrRun" } else { "tyRun" }, tables, state, limit, xarg));
             if let Some(f) = r.check {
-                // The first error-level report fails the parse
-                self.line(format!("    SyntaxError err = tyFirstError({});", run_check(f, &format!("({}) v", retb))));
-                self.line("    if (err != null) {");
-                self.line("        throw new ParseError(err);");
-                self.line("    }");
-            }
-            self.line(format!("    return ({}) v;", ret));
-            self.line("}");
-            self.line("");
-            self.line("/** Parses a token sequence with error recovery. ERROR tokens are reported as errors. */");
-            self.line(format!("public static ParseResult<{}> tryParse{}Tokens(List<Token> tokens{}) {{", retb, base, params));
-            self.line(format!("    TyRecovered r = {}({}, {}, tokens, {}{});", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, limit, xarg));
-            self.line("    List<Report> reports = List.of();");
-            if let Some(f) = r.check {
-                self.line("    if (r.accepted()) {");
-                self.line(format!("        reports = {};", run_check(f, &format!("({}) r.value()", retb))));
-                self.line("    }");
-            }
-            self.line(format!("    Optional<{}> value = r.accepted() ? Optional.of(({}) r.value()) : Optional.empty();", retb, retb));
-            self.line("    return new ParseResult<>(value, r.errors(), r.accepted(), reports);");
-            self.line("}");
-            self.line("");
-            if let Some(f) = r.check {
-                let xp = if has_ext { ", Externs x" } else { "" };
                 self.line(format!("/** What `#[check]` reports on a value of `{}`, in order; an error raised in the check (`fail`) is the last report. */", comment(&r.name)));
-                self.line(format!("public static List<Report> check{}({} value{}{}) {{", base, ret, xp, l_param));
-                self.line(format!("    return {};", run_check(f, "value")));
+                self.line(format!("public static List<Report> check{}({} value{}{}) {{", base, ret, x_param, l_param));
+                self.line(format!("    return {};", run_check(f, "value", "levels")));
                 self.line("}");
                 self.line("");
                 if !levels.is_empty() {
                     self.line(format!("/** check{} with the levels the check gives. */", base));
-                    self.line(format!("public static List<Report> check{}({} value{}) {{", base, ret, xp));
-                    self.line(format!("    return check{}(value{}, null);", base, x_pass));
+                    self.line(format!("public static List<Report> check{}({} value{}) {{", base, ret, x_param));
+                    self.line(format!("    return check{}(value{}, null);", base, xp));
                     self.line("}");
                     self.line("");
                 }
@@ -737,7 +763,7 @@ impl<'a> Emitter<'a> {
                 if multi {
                     self.line(format!("/** start{} with the default features. */", base));
                     self.line(format!("public static InputNeeded start{}({}) {{", base, x_param.trim_start_matches(", ")));
-                    self.line(format!("    return start{}({});", base, format!("{}{}", x_pass, f_default).trim_start_matches(", ")));
+                    self.line(format!("    return start{}({});", base, format!("{}{}", xp, f_default).trim_start_matches(", ")));
                     self.line("}");
                     self.line("");
                 }

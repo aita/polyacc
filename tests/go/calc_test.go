@@ -1,13 +1,14 @@
 package calc
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 )
 
 func TestTypedResult(t *testing.T) {
-	p, err := ParseProgram("def f(x) = x * 2; f(1 + 2)")
+	p, err := ParseProgram("def f(x) = x * 2; f(1 + 2)", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,17 +29,42 @@ func TestTypedResult(t *testing.T) {
 }
 
 func TestErrors(t *testing.T) {
-	_, err := ParseProgram("1 + * 2")
-	se, ok := err.(*SyntaxError)
-	if !ok || se.Found != `"*"` || se.Error() != "1:5: expected an expression after `+`, found \"*\"" {
+	v, err := ParseProgram("1 + * 2", nil)
+	pe, ok := err.(*ParseError)
+	if !ok || v != nil || pe.HasValue || len(pe.Errors) != 1 || pe.Errors[0].Found != `"*"` || pe.Error() != "1:5: expected an expression after `+`, found \"*\"" {
 		t.Fatalf("err: %v", err)
 	}
-	r := TryParseProgram("1 + * 2")
-	if r.Accepted || r.OK() || len(r.Errors) != 1 || r.Value != nil {
-		t.Fatalf("result: %+v", r)
+	var se *SyntaxError
+	if !errors.As(err, &se) || se != pe.Errors[0] {
+		t.Fatalf("no SyntaxError in %v", err)
 	}
-	if ok := TryParseProgram("1 + 2"); !ok.OK() || ToSexp(ok.Value) != "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}" {
-		t.Fatalf("ok: %+v", ok)
+	// A parser goes on to find more errors, unless it is told not to
+	many := "def f(= 1; 2 + $ )"
+	_, all := ParseProgram(many, nil)
+	_, one := ParseProgram(many, &ParseOptions{MaxErrors: 1})
+	first := one.(*ParseError).Errors
+	if len(all.(*ParseError).Errors) != 2 || len(first) != 1 || all.Error() != first[0].Error()+" (and 1 more error)" || one.Error() != first[0].Error() {
+		t.Fatalf("all: %v\none: %v", all, one)
+	}
+	_, all = ParseProgramTokens(Tokenize("$ $ $"), nil)
+	if !strings.HasSuffix(all.Error(), " more errors)") {
+		t.Fatalf("all: %v", all)
+	}
+	if v, err := ParseProgram("1 + 2", nil); err != nil || ToSexp(v) != "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}" {
+		t.Fatalf("%v, %v", v, err)
+	}
+	// EOF at the end may be left out, and the tokens do not change
+	toks := Tokenize("1 + 2")
+	if v, err := ParseProgramTokens(toks[:len(toks)-1], nil); err != nil || ToSexp(v) != "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}" {
+		t.Fatalf("%v, %v", v, err)
+	}
+	if _, err := ParseProgramTokens(nil, nil); err == nil || !strings.HasSuffix(err.Error(), "found end of input") {
+		t.Fatalf("no tokens: %v", err)
+	}
+	toks = Tokenize("1 + * 2")
+	_, err2 := ParseProgramTokens(toks[:len(toks)-1], nil)
+	if err2 == nil || err2.Error() != err.Error() {
+		t.Fatalf("without EOF: %v", err2)
 	}
 }
 

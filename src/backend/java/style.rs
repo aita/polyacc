@@ -82,6 +82,6 @@ impl Style for JavaStyle {
     }
 
     fn start_parts(&self) -> &'static [&'static str] {
-        &["parse", "tryParse", "parseTokens", "tryParseTokens", "start"]
+        &["parse", "parseTokens", "start"]
     }
 }

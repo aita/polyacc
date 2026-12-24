@@ -6,7 +6,7 @@ open Ints
 let run src =
   match parse_main src with
   | v -> Printf.printf "%s -> %s\n" src (to_sexp_main v)
-  | exception Parse_error e -> Printf.printf "%s -> error %s\n" src e.message
+  | exception Parse_error e -> Printf.printf "%s -> error %s\n" src (List.hd e.errors).message
 
 let () =
   List.iter run

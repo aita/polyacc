@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -34,26 +35,30 @@ func text(f []string, n int) string {
 
 func cost(f []string, n int) float64 {
 	s := text(f, n)
+	all := &growth.ParseOptions{MaxErrors: math.MaxInt}
 	t := clock()
 	switch f[1] {
 	case "items":
-		r := growth.TryParseItems(s)
+		v, err := growth.ParseItems(s, all)
 		if f[2] == "1" {
-			for _, e := range r.Errors {
-				_ = e.Error()
+			failed, _ := err.(*growth.ParseError)
+			if failed != nil {
+				for _, e := range failed.Errors {
+					_ = e.Error()
+				}
 			}
-			if r.Accepted {
-				growth.ToSexp(r.Value)
+			if failed == nil || failed.HasValue {
+				growth.ToSexp(v)
 			}
 		}
 	case "names":
-		growth.TryParseNames(s)
+		growth.ParseNames(s, all)
 	case "ints":
-		growth.TryParseInts(s)
+		growth.ParseInts(s, all)
 	case "turned":
-		growth.TryParseTurned(s)
+		growth.ParseTurned(s, all)
 	default:
-		growth.TryParseLetters(s)
+		growth.ParseLetters(s, all)
 	}
 	return clock() - t
 }

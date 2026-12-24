@@ -112,9 +112,20 @@ pub fn required(tool: &str) -> bool {
     names.iter().any(|n| *n == "all" || *n == tool)
 }
 
+/// The type of the values of a start rule in C, as a generated header has it: from the declaration of the
+/// function that starts so, `bool calc_parse_program(`, which has the parameter `T *value`
+pub fn c_value_type(header: &str, function: &str) -> String {
+    let decl = header.lines().find(|l| l.starts_with(function)).unwrap_or_else(|| panic!("no `{}`", function));
+    decl.split("*opts, ").nth(1).unwrap().split("value,").next().unwrap().strip_suffix('*').unwrap().trim_end().to_string()
+}
+
 /// Whether the tests can use `tool` (a name in `TOOLS`). If not, what needs it is to be skipped,
 /// which standard error says once; or the test fails here, if `POLYPACT_REQUIRE` lists it.
 pub fn have(tool: &str) -> bool {
+    // `POLYPACT_ONLY=rust,go`: just these, for work on one backend
+    if std::env::var("POLYPACT_ONLY").is_ok_and(|only| !only.split(',').any(|t| t == tool)) {
+        return false;
+    }
     static KNOWN: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
     let lost = {
         // (a panic in here must not poison the lock for the other tests)

@@ -34,8 +34,8 @@ int main(void) {
     NotesExterns externs = {.unquote = unquote};
     NotesArena *arena = notes_arena_new();
     NotesList_note notes;
-    NotesSyntaxError *err;
-    if (!notes_parse_notes(arena, input, strlen(input), &externs, &notes, &err)) return 1;
+    NotesParseError err;
+    if (!notes_parse_notes(arena, input, strlen(input), &externs, NULL, &notes, &err)) return 1;
     for (size_t i = 0; i < notes.len; i++) {
         const NotesNote *n = notes.items[i];
         printf("%zu:%zu %s%s\n", n->loc.start.line, n->loc.start.col, n->title.ptr, n->priority == NOTES_PRIORITY_HIGH ? " (high)" : "");
@@ -57,7 +57,7 @@ int main(void) {
     }
 
     const char *bad = "note \"\";";
-    if (!notes_parse_notes(arena, bad, strlen(bad), &externs, &notes, &err)) printf("%s\n", notes_error_string(arena, err));
+    if (!notes_parse_notes(arena, bad, strlen(bad), &externs, NULL, &notes, &err)) printf("%s\n", notes_parse_error_string(arena, &err));
     notes_arena_free(arena);
     return 0;
 }
@@ -82,25 +82,38 @@ $ ./main
 
 For a start rule `notes`. The arguments in brackets are there only if the spec has
 [externs](#externs), or [features or diagnostics](api.md#features-and-levels), in this order.
+`options`, `&value` and `&err` can be `NULL`.
 
 | Function | Result |
 |---|---|
-| `bool notes_parse_notes(arena, text, len[, externs][, features][, levels], &out, &err)` | True with the value in `out`, or false with a `NotesSyntaxError *` in `err` |
-| `NotesNotesResult notes_try_parse_notes(arena, text, len[, ...])` | A result |
-| `notes_parse_notes_tokens(arena, tokens[, ...], &out, &err)`, `notes_try_parse_notes_tokens(arena, tokens[, ...])` | The same from `NotesTokens` |
+| `bool notes_parse_notes(arena, text, len[, externs], options, &value, &err)` | True with the value in `value`, or false if something is wrong. What it is goes in `err`, a `NotesParseError` |
+| `bool notes_parse_notes_tokens(arena, tokens[, externs], options, &value, &err)` | The same from `NotesTokens` |
 | `NotesReports notes_check_notes(arena, value[, externs][, levels])` | Reports. Only with `#[check]` |
 | `NotesCheckpoint notes_start_notes(arena[, externs][, features])` | A checkpoint |
 | `NotesTokens notes_tokenize(arena, text, len[, externs][, features])` | The tokens |
 | `notes_sexp_start_notes(arena, value)`, `notes_sexp_part(arena, value)`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 
+- `NotesParseOptions` has the members below. All zero is the default, as is `NULL` for the options.
+  - `max_errors`: the parse stops at this many syntax errors. 0 stands for 100, and `SIZE_MAX` is no
+    limit. With 1, the parser does not try to go on after an error.
+  - `features` and `levels`, if the spec has [some](api.md#features-and-levels).
+  - `glr_limit`, with [`#[glr]`](api.md): how many reductions the parser may make for each token. 0
+    stands for 200, and `SIZE_MAX` is no limit.
+- `NotesParseError` has the members `errors` (the syntax errors, in the order of the input),
+  `diagnostics` (what `#[check]` reported) and `has_value`. It is filled after a successful parse too,
+  where `diagnostics` can have warnings.
+  - The parse is successful if there are neither syntax errors nor reports of errors.
+  - If it is not, there may be a value all the same, which [recovery](rules.md#recovery) or
+    [repair](rules.md#repair) made. `value` is set only if `has_value` is true.
+  - `notes_parse_error_string(arena, &err)` gives the first error and how many more there are:
+    `1:5: message (and 2 more errors)`. After a successful parse it is empty.
 - `NotesSyntaxError` has the members `loc`, `message`, `expected` and `found`.
   `notes_error_string(arena, err)` gives `1:5: message`.
-- The result has the members `value`, `errors`, `accepted` and `diagnostics`. `value` means
-  something only if `accepted` is true. `errors` and the other lists have `len` and `items`.
+- `errors`, `diagnostics` and the other lists have `len` and `items`.
 - `NotesReport` has the members `level` (`NOTES_LEVEL_WARNING` or `NOTES_LEVEL_ERROR`), `diagnostic`
   (or `NULL`), `message` and `loc`.
 - `NotesFeatures` and `NotesLevels` have a member for each feature or diagnostic. All zero is the
-  default. The levels are passed as a pointer, which can be `NULL`.
+  default. `notes_check_notes` takes the levels as a pointer, which can be `NULL`.
   `notes_levels_set(&levels, "unknown-name", NOTES_LEVEL_NONE)` takes a name or code.
   `notes_diagnostics` lists the diagnostics, and `notes_diagnostic_info(d)` gives the code and name
   of one.
@@ -138,7 +151,7 @@ so a string can have some inside.
 - `notes_str_of("a")` makes one from a C string, without a copy. `notes_str_eq(a, b)` compares two.
 - `notes_arena_strdup(arena, "a")` copies a C string into the arena, and
   `notes_arena_strndup(arena, ptr, len)` copies `len` bytes and puts a NUL after them.
-- What is only there to be read by people is a plain `const char *`: `notes_error_string`,
+- What is only there to be read by people is a plain `const char *`: `notes_error_string`, `notes_parse_error_string`,
   `notes_loc_string`, the S-expressions, and the names of symbols, levels and diagnostics.
 
 ## Externs

@@ -29,7 +29,7 @@ fn interp(name: &str, src: &str) -> Interp {
 
 /// The result of `text`, or the message of the first error
 fn parse(it: &Interp, start: &str, text: &str) -> String {
-    match it.parse(0, start, text).unwrap() {
+    match it.parse(0, start, text, 1).unwrap().into_result() {
         Ok(v) => it.to_sexp(&v),
         Err(e) => format!("{}: {}", e.loc.start, e.message),
     }
@@ -52,7 +52,14 @@ fn c_effects_is_c() {
                 let out = cross_output(it, &|s| (s.to_string(), config), &inputs);
                 // Token kinds are numbered differently, and TYPE_NAME is called "a name", in another place
 let drop = |l: &str| ["\"TYPE_NAME\" ", " \"TYPE_NAME\"", " \"a name\"", "TYPE_NAME, "].iter().fold(l.to_string(), |l, x| l.replace(x, ""));
-                out.lines().filter(|l| !l.starts_with("tokens ") && !l.starts_with("state ")).map(drop).collect::<Vec<_>>()
+                // What is found after an error depends on the token that a repair takes, which may be a TYPE_NAME
+                let mut error = false;
+                let first = |l: &&str| {
+                    let again = error && l.starts_with("error ");
+                    error = !l.starts_with("# ") && (error || l.starts_with("error "));
+                    !again && !l.starts_with("tokens ") && !l.starts_with("state ")
+                };
+                out.lines().filter(first).map(drop).collect::<Vec<_>>()
             });
             for (x, y) in a.iter().zip(&b) {
                 assert_eq!(x, y, "{:?}", settings);
@@ -236,7 +243,7 @@ rule decl =
 "#;
     let it = interp("r.polypact", src);
     let run = |text: &str| {
-        let r = it.try_parse(0, "s", text).unwrap();
+        let r = it.parse(0, "s", text, 0).unwrap();
         (r.value.map(|v| it.to_sexp(&v)), r.errors.iter().map(|e| format!("{}: {}", e.loc.start, e.message)).collect::<Vec<_>>(), r.states.iter().map(|s| it.to_sexp(s)).collect::<Vec<_>>())
     };
     assert_eq!(run("try { T a; } T").0.unwrap(), "#([\"T a\"] \"T\")");

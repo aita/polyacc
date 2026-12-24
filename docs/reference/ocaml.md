@@ -42,7 +42,7 @@ let () =
   List.iter print_note (parse_notes ~externs input);
   match parse_notes ~externs {|note "";|} with
   | _ -> ()
-  | exception Parse_error e -> print_endline (string_of_syntax_error e)
+  | exception Parse_error e -> print_endline (string_of_parse_error e)
 ```
 
 ```console
@@ -61,23 +61,35 @@ $ ./main
 
 ## Functions
 
-For a start rule `notes`. `~externs` is there only if the spec has [externs](#externs), `?features`
-and `?levels` only if it has [features or diagnostics](api.md#features-and-levels).
+For a start rule `notes`. `~externs` is there only if the spec has [externs](#externs).
 
 | Function | Result |
 |---|---|
-| `parse_notes ?features ?levels ~externs text` | The value. Raises `Parse_error e` |
-| `try_parse_notes ?features ?levels ~externs text` | A `parse_result` |
-| `parse_notes_tokens ... tokens`, `try_parse_notes_tokens ... tokens` | The same from a `token list`, which ends with EOF; an unknown `kind` is an `Invalid_argument` |
+| `parse_notes ?max_errors ?features ?levels ?glr_limit ?reports ~externs text` | The value. Raises `Parse_error e` |
+| `parse_notes_tokens ... tokens` | The same from a `token list`, which may leave out EOF at the end; an unknown `kind` is an `Invalid_argument` |
 | `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
 | `start_notes ?features ~externs ()` | A `checkpoint` |
 | `tokenize ?features ~externs text` | A `token list` |
 | `to_sexp_notes value`, `sexp_part value`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 
-- An error is a record with the fields `loc`, `message`, `expected` and `found`.
+The optional arguments of the parse functions are
+
+- `max_errors`: stop at this many syntax errors. The default is 100. With 1, the parser does nothing to
+  go on after an error,
+- `features` and `levels`, only if the spec has [features or diagnostics](api.md#features-and-levels),
+- `glr_limit`, only with `#[glr]`: how much work the parse of an ambiguous input may take, in reductions
+  for each token. The default is 200,
+- `reports`: a `report list ref` to which the reports of the `#[check]` function are added, also if
+  there is no error.
+
+The types:
+
+- The argument of `Parse_error` is a `parse_error`, a record. `errors` is the list of the syntax errors
+  and `diagnostics` the list of the reports. `value` is the value beside the errors, an `option`. Its
+  tag tells the start rule: `` Some (`Notes notes) ``. `string_of_parse_error e` gives `1:5: message` for
+  the first error, and then ` (and 2 more errors)` if there are more.
+- A syntax error is a record with the fields `loc`, `message`, `expected` and `found`.
   `string_of_syntax_error e` gives `1:5: message`.
-- `parse_result` has the fields `value` (an `option`), `errors`, `accepted` and `diagnostics`.
-  `ok r` says whether there are no errors.
 - `report` has the fields `level` (`Level.Warning` or `Level.Error`), `diagnostic` (an `option`),
   `message` and `loc`.
 - `features` is a record with a `bool` or a polymorphic variant for each feature:

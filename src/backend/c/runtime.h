@@ -102,6 +102,21 @@ typedef struct {
     TyPReport *items;
 } TyPReports;
 
+/* What is wrong with the input. A parser goes on after an error to find the others, so errors has all it
+ * found, in input order. */
+typedef struct {
+    TyPErrors errors;
+    /* what the `#[check]` function reported, also if the parse succeeded (empty without one) */
+    TyPReports diagnostics;
+    /* whether there is a value. With errors, there is one only if the grammar says how to go on with one
+     * (`error` rules, `#[repair]`). */
+    bool has_value;
+} TyPParseError;
+
+/* The first syntax error, or else the first error-level report, as "line:col: message", and how many more
+ * there are (" (and 2 more errors)"); in the arena. "" if there is none. */
+const char *tyP_parse_error_string(TyPArena *a, const TyPParseError *e);
+
 /* "line:col: message" in the arena, up to the first NUL character of the message. */
 const char *tyP_error_string(TyPArena *a, const TyPSyntaxError *e);
 /* Canonical S-expression of an error, in the arena. */

@@ -67,7 +67,7 @@ fn check_spec(path: &Path, seed: u64) -> Found {
                     let kinds: Vec<usize> = toks[..toks.len() - 1].iter().map(|t| t.kind).collect();
                     assert_eq!(kinds, s.tokens, "{}: {:?}", what, s.text);
                 }
-                if let Err(e) = it.parse_unchecked(config, start, &s.text).unwrap() {
+                if let Err(e) = it.parse(config, start, &s.text, 1).unwrap().into_result() {
                     if e.message.starts_with("ambiguous input") && c.glr {
                         found.ambiguous += 1;
                     } else {

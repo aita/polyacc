@@ -1,5 +1,5 @@
 # The conformance driver of the pyref backend (the driver protocol of docs/IR.md): for each case of
-# the cases file, the recovering parse, its errors and reports, the strict parse and the tokens.
+# the cases file, the parse, its errors and reports, the parse that stops at the first error and the tokens.
 import json
 import sys
 
@@ -60,7 +60,12 @@ def main():
             c = json.loads(line)
             start, text, config = c["start"], c["input"], c["config"]
             out.append(f"# {i}")
-            value, errors, accepted, reports = m.try_parse(start, text, config, X)
+            reports = []
+            accepted, errors = True, []
+            try:
+                value = m.parse(start, text, config, X, reports=reports)
+            except m.ParseError as e:
+                accepted, value, errors = e.has_value, e.value, e.errors
             if accepted:
                 out.append("accepted")
                 out.append("value " + m.to_sexp(value))
@@ -72,9 +77,9 @@ def main():
                 d = "-" if r.diagnostic is None else m.to_sexp(r.diagnostic)
                 out.append(f"report {r.level} {r.loc.start} {d} {r.message}")
             try:
-                out.append("strict ok " + m.to_sexp(m.parse(start, text, config, X)))
+                out.append("strict ok " + m.to_sexp(m.parse(start, text, config, X, max_errors=1)))
             except m.ParseError as e:
-                out.append("strict error " + str(e.info))
+                out.append("strict error " + str(e))
             out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in m.tokenize(text, config, X)))
     print("\n".join(out))
 

@@ -188,7 +188,7 @@ try {
   parseProgram("let x = ;");
 } catch (error) {
   if (!(error instanceof ParseError)) throw error;
-  const e = error.info;
+  const e = error.errors[0]!;
   console.log(error.message);
   console.log(e.loc.start.line, e.loc.start.col);
   console.log(e.message);
@@ -214,15 +214,22 @@ expected: NUM, NAME, "-", "("
 
 ```ts file=recover.ts
 import { readFileSync } from "node:fs";
-import { tryParseProgram } from "./calc.ts";
+import { ParseError, parseProgram } from "./calc.ts";
 
 const name = process.argv[2]!;
-const result = tryParseProgram(readFileSync(name, "utf8"));
-for (const e of result.errors) {
-  console.log(`${name}:${e.loc.start}: ${e.message}`);
+let program: ReturnType<typeof parseProgram> | undefined;
+try {
+  program = parseProgram(readFileSync(name, "utf8"));
+} catch (error) {
+  if (!(error instanceof ParseError)) throw error;
+  for (const e of error.errors) console.log(`${name}:${e.loc.start}: ${e.message}`);
+  program = error.value as typeof program;
 }
-if (result.value !== null) console.log(result.value.length, "statements");
+if (program !== undefined) console.log(program.length, "statements");
 ```
+
+The `value` of a `ParseError` is the value beside the errors, or `undefined`. Its type is `unknown`, as
+the class is the same for all start rules.
 
 With `wrong.calc` from the tutorial:
 
@@ -247,36 +254,43 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions take the levels as an option.
+In a spec with diagnostics, the parse functions take the levels as an option. The option `reports` is
+an array to which all reports are added, those of a program without errors too.
 
 ```ts file=diagnose.ts
-import { Levels, tryParseProgram } from "./calc.ts";
+import { type Diagnostic, Levels, ParseError, parseProgram, type Report } from "./calc.ts";
 
 const source = "let a = 2; print a + b; print a / 0;";
 
-let result = tryParseProgram(source);
-for (const r of result.diagnostics) {
+let reports: Report<Diagnostic>[] = [];
+try {
+  parseProgram(source, { reports });
+} catch (error) {
+  if (!(error instanceof ParseError)) throw error;
+  console.log(error.message);
+}
+for (const r of reports) {
   console.log(`${r.loc.start}: ${r.level}: ${r.message}`);
   if (r.diagnostic?.tag === "UndefinedName") console.log("  the name is", r.diagnostic._0);
 }
-console.log(result.ok);
 
 const levels = new Levels();
 levels.undefinedName = "warning";
 levels.divisionByZero = "none";
-result = tryParseProgram(source, { levels });
-console.log(result.diagnostics.length, result.ok);
+reports = [];
+const program = parseProgram(source, { levels, reports });
+console.log(program.length, "statements,", reports.length, "report");
 ```
 
 ```console
 $ polypact build calc.polypact --target ts
 wrote ./calc.ts (31 states, 17 productions)
 $ node diagnose.ts
+1:22: `b` is not defined
 1:22: error: `b` is not defined
   the name is b
 1:31: warning: division by zero
-false
-1 true
+3 statements, 1 report
 ```
 
 ## Step 9

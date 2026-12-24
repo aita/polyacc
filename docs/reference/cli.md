@@ -136,10 +136,10 @@ What to parse, and how:
 | `-e <text>` | Parse this text |
 | `--start <rule>` | Parse from this start rule. Default: the first |
 | `-F <feature>`, `-F <feature>=<value>` | Set a [feature](spec.md#feature). Can be given several times |
-| `--strict` | Stop at the first error, like the `parse_...` functions of the generated parsers. The default is to [recover](rules.md#recovery), like `try_parse_...` |
+| `--max-errors <n>` | Stop at the n-th syntax error. The default is to [go on](rules.md#recovery) up to 100 errors, like the generated parsers |
 | `-W <diagnostic>=<level>` | Report a [diagnostic](expressions.md#checks) at this level: `none`, `warning` or `error`. The diagnostic is given by its name or code. Can be given several times |
 | `--werror` | Report warnings as errors |
-| `--glr-limit <n>` | How much work a [GLR parser](rules.md#glr-parsers) may take for [ambiguous input](api.md#the-limit-for-ambiguous-input). Default: 200; 0 for no limit |
+| `--glr-limit <n>` | How much work a [GLR parser](rules.md#glr-parsers) may take for [ambiguous input](api.md#the-limit-for-ambiguous-input). Default: 200 |
 | `--init <handler>=<expression>` | Start with this state of the handler of an [effect](effects.md#on-the-command-line). Can be given several times |
 
 ```console
@@ -148,7 +148,7 @@ $ polypact run sums.polypact -F minus -e '3 - 2;'
 ```
 
 ```console exit=1
-$ polypact run sums.polypact -e '1 + ; 2;' --strict
+$ polypact run sums.polypact -e '1 + ; 2 3;' --max-errors 1
 <-e>:1:5: error: expected NUM before ";"
 ```
 

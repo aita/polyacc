@@ -170,9 +170,12 @@ fn main() -> std::process::ExitCode {
     `terminals`, and per state `expects` (indices of categories), `ctx` and `bracket`.
   - `classify`: per state, the tokens whose reading matters there (see "Effects and guarded
     terminals"). A token without an entry is plain.
-- **`repair_tables`.** What a repair may insert: terminals (with the `#[missing]` production
-  that computes their value, or −2 for "no value") and nonterminals with their production.
-  Hidden terminals are never inserted (−1).
+- **`repair_tables`.** What repairs and recovery need:
+  - `terminals`: what a repair may insert: −2 for a terminal without a value, −3 for one with a value,
+    which only a repair without a value can insert, else the `#[missing]` production that computes its
+    value. EOF, `error` and hidden terminals are never inserted (−1). Empty with `#[glr]`.
+  - `nonterminals`: those a repair may insert, with their production.
+  - `brackets`: per terminal 1 if it opens a bracket, −1 if it closes one, else 0.
 
 ## Runtime semantics
 
@@ -195,8 +198,22 @@ to get wrong; the two Python runtimes named at the top are the precise reference
     read the token first (an action that always fails would otherwise never let it be discarded).
   - The location of a reduction runs from the first symbol's start to the last symbol's end.
     For an empty right-hand side it is the empty range at the end of the symbol below it.
-  - An action error is a syntax error at the action's location, with that message, and enters
-    recovery.
+  - An action error is a syntax error at the action's location, with that message.
+- **Going on after an error.** The parser goes on until it has found `max_errors` errors, 100 if the
+  caller does not say. With each error, the first of these that applies:
+  1. With `#[repair]`, a repair that keeps the value.
+  2. If recovery would discard a token that closes the brackets around the error, the parser drops
+     what has the error and goes on inside the brackets with that token. That is, right after `error`
+     was shifted, with no brackets opened in the discarded tokens, a closing bracket pops the entries
+     of the stack up to the one that takes it. The bracket it closes must be the innermost open one.
+  3. If a rule has `error`: recovery.
+  4. Otherwise the parser goes on only to find more errors, and there is no value at the end. A lexical
+     error's token is left out. A failed action counts as done, without a value. For a syntax error
+     there is a repair without a value, which can also insert the terminals of code −3.
+  5. If there is none, the parse ends.
+
+  A phrase with a part that has no value has none either, and its action does not run. The steps
+  2 and 3 are also what `resume` of HandlingError does in the checkpoint API.
 - **Recovery** (yacc style, §7.2):
   1. Pop the states that cannot shift `error`. While nothing has been popped yet, a state whose
      only action is one reduction reduces first (a default reduction).
@@ -204,14 +221,16 @@ to get wrong; the two Python runtimes named at the top are the precise reference
      lookahead.
   3. Three tokens must be shifted before a new error is reported. A token that still fails right
      after a recovery is discarded; at the end of input the parse is rejected.
-- **Repairs** (`#[repair]`, §7.3):
+- **Repairs** (§7.3):
   - Try candidate edits in order of cost, up to 3. A candidate deletes d of the next tokens and
-    then inserts symbols: nonterminals first, then terminals, in number order.
-  - Each candidate is checked against the next 3 tokens, with a budget of 4000 steps.
+    then inserts symbols: nonterminals first (only if the value is kept), then terminals, in number order.
+  - A candidate fits if the parser takes the next 3 tokens after it. Of those of the smallest cost, the
+    one with which the parser gets furthest in the next 12 tokens is taken; of equal ones, the first.
+  - The search has a budget of 4000 simulated steps: each shift and each reduction is one.
   - Only syntax errors are repaired: not failed actions, and not lexical errors. An error at the first
-    token after a repair is not repaired again, but recovered from; otherwise an action that fails there
+    token after a repair is not repaired again; otherwise an action that fails there
     leads to the same repair for ever.
-  - The error message gets ` (repaired by inserting X)`, `deleting X` or `replacing X with Y`
+  - If the value is kept, the error message gets ` (repaired by inserting X)`, `deleting X` or `replacing X with Y`
     appended.
 - **Syntax error messages** (§7.4). In order:
   1. Find the *expected* terminals: those with an action in the state, except `error`, that would be
@@ -239,14 +258,14 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - The work is limited. A reduction is a production and the edges of the graph it takes, counted
     once. With more than 200 * (n + 1000) of them after the reductions at the nth token, the parse
     ends at that token with the error `too ambiguous: gave up after <that number> reductions`. A
-    parser should have a way to set another limit than 200, or none.
+    parser should have a way to set another limit than 200.
   - GLR parsers do not recover: the first error rejects the input.
 - **Checks.**
   - After a successful parse, the start rule's `#[check]` function runs on the value and
     collects reports.
   - It runs on every accepted value, including `None` from a start rule of an option type.
   - An action error inside it becomes a last `error` report at its location.
-  - The strict entry point fails with the first `error`-level report.
+  - An `error`-level report makes the parse fail, as a syntax error does; the caller also gets the value.
 - **Effects and guarded terminals.** See the next section.
 - **Canonical S-expressions**, which drivers print:
   - integers: decimal;
@@ -306,7 +325,7 @@ DESIGN §3.6 and §3.8 give the reasons. The reference implementation is `src/in
   at the same offset, it is recovered from, not repaired a second time.
 - **`acceptable(kind)`** is true if the token can be shifted in any reading, by the same
   simulation and without evaluating guards; `expected_tokens` is as in syntax errors.
-- **Accepted** and `ParseResult` give the current states at the end.
+- **Accepted** gives the current states at the end.
 
 ### Self tail calls
 
@@ -385,13 +404,16 @@ interpreter itself.
 
   ```
   # i
-  accepted | rejected                  the recovering parse
+  accepted | rejected                  whether the parse gives a value
   value <sexp>                         if accepted: the value (canonical S-expression)
   state <handler> <sexp>               if accepted: the last state of each handler, in order
-  error <SyntaxError sexp>             each error of the recovering parse, in order
+  error <SyntaxError sexp>             each syntax error, in order
   report <level> <l:c> <diag|-> <msg>  each report of #[check] (after an accepted parse)
   strict ok <sexp> | strict error <l:c>: <message>
-                                       the strict parse (first error, or first error-level report)
+                                       the parse with max_errors 1: the value if there is no error, else
+                                       the first syntax error, or else the first error-level report.
+                                       With n > 1 of both, " (and <n - 1> more errors)" follows
+                                       ("error" if n is 2)
   tokens <kind>:<l:c-l:c> ...          the tokens of the input, end of input included
   ```
 
@@ -411,7 +433,7 @@ interpreter itself.
 
 - **The generated module** is `<module>.py`. It holds the IR as JSON and a generic table-driven
   runtime of about 1600 lines, which implements everything above by interpreting the IR. It
-  exposes `parse`, `try_parse`, `tokenize` and `to_sexp`.
+  exposes `parse`, `tokenize` and `to_sexp`.
 - **Its driver** is a Python script that follows the driver protocol.
 - **It passes conformance on every spec of the manifest** except those with effects and guarded
   terminals, which it does not support yet and which are skipped.

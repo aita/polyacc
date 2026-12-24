@@ -40,7 +40,7 @@ $ ./tokens
 let () =
   match Calc.parse_program "1 + 2 * (3 - -4)" with
   | value -> Printf.printf "%d\n" value
-  | exception Calc.Parse_error e -> print_endline (Calc.string_of_syntax_error e)
+  | exception Calc.Parse_error e -> print_endline (Calc.string_of_parse_error e)
 ```
 
 ```console
@@ -158,8 +158,9 @@ $ ./interpret area.calc
 let () =
   match Calc.parse_program "let x = ;" with
   | _ -> ()
-  | exception Calc.Parse_error e ->
-      print_endline (Calc.string_of_syntax_error e);
+  | exception Calc.Parse_error error ->
+      print_endline (Calc.string_of_parse_error error);
+      let e = List.hd error.errors in
       Printf.printf "%d %d\n" e.loc.start.line e.loc.start.col;
       print_endline e.message;
       print_endline ("found: " ^ e.found);
@@ -186,12 +187,18 @@ expected: NUM, NAME, "-", "("
 let () =
   let name = Sys.argv.(1) in
   let text = In_channel.with_open_bin name In_channel.input_all in
-  let result = Calc.try_parse_program text in
-  List.iter (fun e -> Printf.printf "%s:%s\n" name (Calc.string_of_syntax_error e)) result.errors;
-  match result.value with
-  | Some program -> Printf.printf "%d statements\n" (List.length program)
-  | None -> ()
+  let program =
+    match Calc.parse_program text with
+    | program -> Some program
+    | exception Calc.Parse_error e ->
+        List.iter (fun e -> Printf.printf "%s:%s\n" name (Calc.string_of_syntax_error e)) e.errors;
+        Option.map (fun (`Program program) -> program) e.value
+  in
+  Option.iter (fun program -> Printf.printf "%d statements\n" (List.length program)) program
 ```
+
+The `value` of a `Parse_error` is the value beside the errors, if there is one. Its tag is the name of
+the start rule.
 
 With `wrong.calc` from the tutorial:
 
@@ -217,7 +224,8 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions have an optional argument for the levels.
+In a spec with diagnostics, the parse functions have an optional argument for the levels. All reports
+are added to the list `~reports`, those of a program without errors too.
 
 ```ocaml file=diagnose.ml
 open Calc
@@ -225,18 +233,21 @@ open Calc
 let source = "let a = 2; print a + b; print a / 0;"
 
 let () =
-  let result = try_parse_program source in
+  let reports = ref [] in
+  (match parse_program ~reports source with
+  | _ -> ()
+  | exception Parse_error e -> print_endline (string_of_parse_error e));
   List.iter
     (fun (r : diagnostic report) ->
       Printf.printf "%s: %s: %s\n" (string_of_pos r.loc.start) (Level.name r.level) r.message;
       match r.diagnostic with
       | Some { kind = UndefinedName name; _ } -> print_endline ("  the name is " ^ name)
       | _ -> ())
-    result.diagnostics;
-  Printf.printf "%b\n" (ok result);
+    !reports;
   let levels = { undefined_name = Some Level.Warning; division_by_zero = Some Level.None } in
-  let result = try_parse_program ~levels source in
-  Printf.printf "%d %b\n" (List.length result.diagnostics) (ok result)
+  let reports = ref [] in
+  let program = parse_program ~levels ~reports source in
+  Printf.printf "%d statements, %d report\n" (List.length program) (List.length !reports)
 ```
 
 ```console
@@ -244,11 +255,11 @@ $ polypact build calc.polypact --target ocaml
 wrote ./calc.ml (31 states, 17 productions)
 $ ocamlopt calc.ml diagnose.ml -o diagnose
 $ ./diagnose
+1:22: `b` is not defined
 1:22: error: `b` is not defined
   the name is b
 1:31: warning: division by zero
-false
-1 true
+3 statements, 1 report
 ```
 
 ## Step 9

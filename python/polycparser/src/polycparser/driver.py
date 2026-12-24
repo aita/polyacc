@@ -276,7 +276,7 @@ class Driver:
                     self.reduced(w[0], w[1], env)
             elif isinstance(cp, HandlingError):
                 info = cp.error if cp.error is not None else cp.env.errors[-1]
-                raise ParseError.of(info)
+                raise ParseError([info])
             elif isinstance(cp, Accepted):
                 return t.cast(c.TranslationUnit, cp.value)
             elif isinstance(cp, Rejected):

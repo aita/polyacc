@@ -72,27 +72,34 @@ $ node main.ts
 
 ## Functions
 
-For a start rule `notes`. `externs` is there only if the spec has [externs](#externs), and `options`
-only if it has [features or diagnostics](api.md#features-and-levels).
+For a start rule `notes`. `externs` is there only if the spec has [externs](#externs).
 
 | Function | Result |
 |---|---|
 | `parseNotes(text, externs, options?)` | The value. Throws `ParseError` |
-| `tryParseNotes(text, externs, options?)` | A `ParseResult<T>` |
-| `parseNotesTokens(tokens, ...)`, `tryParseNotesTokens(tokens, ...)` | The same from an iterable of `Token` |
+| `parseNotesTokens(tokens, externs, options?)` | The same from an iterable of `Token` |
 | `checkNotes(value, externs, levels?)` | An array of `Report`. Only with `#[check]` |
 | `startNotes(externs, options?)` | An `InputNeeded<T>` |
 | `tokenize(text, externs, options?)` | An array of `Token` |
 | `toSexp(value)`, `toSexpNotes(value)` | The [S-expression](cli.md#polypact-run) |
 
-- `ParseError` is an `Error` whose message is `1:5: message`. Its `info` has `loc`, `message`,
-  `expected` and `found`, like the elements of `errors` in a `ParseResult`.
-- `ParseResult` has `value` (`null` if there is none), `errors`, `accepted`, `diagnostics` and `ok`.
+- `ParseError` is an `Error` whose message is `1:5: message`, for the first error, and then
+  ` (and 2 more errors)` if there are more. `errors` has the syntax errors, each with `loc`,
+  `message`, `expected` and `found`. `diagnostics` has the reports of the `#[check]` function, warnings
+  too. `value` is the value beside the errors, or `undefined` if there is none. Its type is `unknown`.
 - `Report` has `level` (`"warning"` or `"error"`), `diagnostic` (or `null`), `message` and `loc`.
-- `options` is `{ features, levels }`, and both can be left out. `features` is an object such as
-  `{ gnu: true, std: "c17" }`. `levels` is a `Levels`, which has a property for each diagnostic, and
-  `set(nameOrCode, level)`. `DIAGNOSTICS` lists the diagnostics, and `diagnosticInfo(d)` gives the
-  code and name of one.
+- `options` is a `ParseOptions`, an object whose properties can all be left out:
+  - `maxErrors`: stop at this many syntax errors. The default is 100. With 1, the parser does nothing to
+    go on after an error.
+  - `features`, only if the spec has [features](api.md#features-and-levels): an object such as
+    `{ gnu: true, std: "c17" }`.
+  - `levels`, only if it has diagnostics: a `Levels`, which has a property for each diagnostic, and
+    `set(nameOrCode, level)`. `DIAGNOSTICS` lists the diagnostics, and `diagnosticInfo(d)` gives the
+    code and name of one.
+  - `glrLimit`, only with `#[glr]`: how much work the parse of an ambiguous input may take, in
+    reductions for each token. The default is 200.
+  - `reports`: an array of `Report` to which the reports are added, also if there is no error. In a spec
+    with diagnostics it is a `Report<Diagnostic>[]`.
 - `Token` has `kind`, `value`, `loc` and `text`. `TokenKind` has the kinds. A token of another
   kind is an error in the input.
 

@@ -81,7 +81,7 @@ fn observe(src: &str, how: How) -> Result<String, String> {
             it.set_level("RN01", super::Level::Warning).unwrap();
         }
         *it.m.log.borrow_mut() = Some(vec![]);
-        let r = it.try_parse(0, "main", input).unwrap();
+        let r = it.parse(0, "main", input, 0).unwrap();
         let _ = writeln!(out, "# {}\n{}", input, r.value.map_or("-".into(), |v| it.to_json(&v, true).compact()));
         for e in &r.errors {
             let _ = writeln!(out, "error {}", it.error_sexp(e));
@@ -178,7 +178,7 @@ fn deep_recursion() {
     let src = "grammar T\ntoken W(string) = /[a-z]+/\nstart main\nfn count(xs: List<string>, n: int) -> int = match xs with [] -> n | [_, ..r] -> 1 + count(r, n)\nrule main = | w=W -> count(chars(w), 5)\n";
     let run = move || {
         let it = load(src, MACHINE).unwrap();
-        let v = it.parse(0, "main", &"a".repeat(300_000)).unwrap().unwrap();
+        let v = it.parse(0, "main", &"a".repeat(300_000), 1).unwrap().into_result().unwrap();
         assert_eq!(it.to_sexp(&v), "300005");
     };
     std::thread::Builder::new().stack_size(512 << 10).spawn(run).unwrap().join().unwrap();

@@ -57,12 +57,14 @@ struct TyReporter {
     }
 };
 
-/// The error of a non-recovering parse at the first error-level report, if any.
-template <class D>
-static std::optional<SyntaxError> ty_first_error(const std::vector<Report<D>>& rs) {
-    for (const auto& r : rs)
-        if (r.level == Level::Error) return SyntaxError{r.loc, r.message, {}, ""};
-    return std::nullopt;
+ParseError::ParseError(std::vector<SyntaxError> e, std::vector<Report<DiagnosticInfo>> d) : errors(std::move(e)), diagnostics(std::move(d)) {
+    size_t n = errors.size();
+    if (n) what_ = errors[0].to_string();
+    for (const auto& r : diagnostics) {
+        if (r.level != Level::Error) continue;
+        if (n++ == 0) what_ = SyntaxError{r.loc, r.message, {}, ""}.to_string();
+    }
+    if (n > 1) what_ += " (and " + std::to_string(n - 1) + (n == 2 ? " more error)" : " more errors)");
 }
 
 /// The SyntaxError of an action error.
@@ -113,14 +115,14 @@ uint64_t ty_hash(const void* data, size_t n) {
 }
 
 template <class T>
-static const T& ty_get(const Value& v) {
+static const T& ty_get(const StackValue& v) {
     if constexpr (ty_boxed<T>) return *std::get_if<TyBox<T>>(&v)->p;
     else return *std::get_if<T>(&v);
 }
 
 /// Store x in out (in the arena if it is large).
 template <class T>
-static void ty_put(Arena& a, Value& out, const T& x) {
+static void ty_put(Arena& a, StackValue& out, const T& x) {
     if constexpr (ty_boxed<T>) out.emplace<TyBox<T>>(TyBox<T>{a.make<T>(x)});
     else out.emplace<T>(x);
 }
@@ -383,7 +385,7 @@ static bool ty_is_float_syntax(std::string_view s) {
 // ---------------- Lexing ----------------
 
 /// The conversion of a token's text to its value; false with the error in cx on failure.
-using TyConvertFn = bool (*)(TyCtx& cx, int kind, std::string_view s, Loc loc, Value& out);
+using TyConvertFn = bool (*)(TyCtx& cx, int kind, std::string_view s, Loc loc, StackValue& out);
 
 // The number types of the tables (TyLexClass, TyActBase, ...) are the narrowest that fit; they are
 // defined at the top of this file.
@@ -423,9 +425,11 @@ static inline size_t ty_lex_step(const TyLexTables* t, size_t state, char c) {
     return t->trans[state * t->num_classes + t->byte_class[(unsigned char)c]];
 }
 
-/// The source of a parse's tokens. After EOF, `next` gives EOF again.
+/// The source of a parse's tokens. After the last one, `next` gives it again.
 struct TySource {
     virtual const Token& next() = 0;
+    /// Where the last token ends, if `next` has given it and there may be none like it after it
+    virtual std::optional<Pos> ended() const { return std::nullopt; }
 
 protected:
     ~TySource() = default;
@@ -448,7 +452,7 @@ struct TyLexer final : TySource {
         : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC} {}
 
     const Token& error(const SyntaxError& e, Loc loc, std::string_view lexeme) {
-        tok = Token{1, Value(), loc, lexeme};
+        tok = Token{1, StackValue(), loc, lexeme};
         ty_put(arena, tok.value, ErrorValue::of(arena, e));
         return tok;
     }
@@ -523,7 +527,7 @@ struct TyLexer final : TySource {
             if (!t->convert(cx, last_acc, lexeme, loc, tok.value)) return error(SyntaxError{cx.err_loc, cx.err_msg, {}, ty_py_repr(lexeme)}, loc, lexeme);
             return tok;
         }
-        tok = Token{0, Value(), Loc{pos, pos}, std::string_view()};
+        tok = Token{0, StackValue(), Loc{pos, pos}, std::string_view()};
         return tok;
     }
 
@@ -547,33 +551,38 @@ static void ty_check_token(int terms, Arena& a, Token& tok) {
     ty_put(a, tok.value, ErrorValue::of(a, e));
 }
 
-/// The tokens of an array
+/// The tokens of an array, and EOF if it is not the last of them
 struct TyTokens final : TySource {
     const Token* tokens;
     size_t n, i = 0;
-    /// A copy, if some are of unknown kinds
+    /// A copy, if some are of unknown kinds or EOF is missing
     std::vector<Token> checked;
 
     TyTokens(Arena& a, int terms, const std::vector<Token>& toks) : tokens(toks.data()), n(toks.size()) {
-        if (toks.empty()) std::abort();
-        if (std::all_of(toks.begin(), toks.end(), [&](const Token& t) { return ty_known(terms, t.kind); })) return;
+        const bool ends = n && toks[n - 1].kind == 0;
+        if (ends && std::all_of(toks.begin(), toks.end(), [&](const Token& t) { return ty_known(terms, t.kind); })) return;
+        checked.reserve(n + 1);
         checked = toks;
         for (Token& t : checked) ty_check_token(terms, a, t);
+        if (!ends) {
+            const Pos end = n ? toks[n - 1].loc.end : NO_LOC.start;
+            checked.push_back(Token{0, StackValue(), Loc{end, end}, std::string_view()});
+        }
         tokens = checked.data();
+        n = checked.size();
     }
     TyTokens(const TyTokens&) = delete;
     TyTokens& operator=(const TyTokens&) = delete;
     const Token& next() override {
-        const Token& t = tokens[i];
-        if (i + 1 < n) i++;
-        return t;
+        return tokens[i < n ? i++ : n - 1];
     }
+    std::optional<Pos> ended() const override { return i < n ? std::nullopt : std::optional<Pos>(tokens[n - 1].loc.end); }
 };
 
 // ---------------- Parsing (checkpoint style) ----------------
 
 /// A production's action: reads the right-hand side's values (it may move them out) and locations.
-using TyActionFn = bool (*)(TyCtx& cx, Value* v, const Loc* l, Loc loc, Value& out);
+using TyActionFn = bool (*)(TyCtx& cx, StackValue* v, const Loc* l, Loc loc, StackValue& out);
 
 struct TyProd {
     int lhs;
@@ -631,13 +640,20 @@ struct TyParseTables {
     size_t extra_len;
     const bool* prefer;
     const char* const* nt_names;
-    // #[repair] (repair_terms_len = 0 unless declared): for each terminal, -1 if a repair never
-    // inserts it, -2 if it is inserted without a value, else the production computing its value
-    // (#[missing]); and the nonterminals a repair may insert, as pairs (nonterminal, production)
+    // Repairs (repair_terms_len = 0 with #[glr]): for each terminal, -1 if a repair never inserts it,
+    // -2 if it has no value, -3 if it has one, which a repair with a value cannot make up, else the
+    // production computing its value (#[missing]); and the nonterminals a repair may insert, as pairs
+    // (nonterminal, production)
     const int32_t* repair_terms;
     size_t repair_terms_len;
     const int32_t* repair_nts;
     size_t repair_nts_len;
+    // #[repair]: whether to try a repair with a value
+    bool repair;
+    // Whether a rule has the error symbol
+    bool recovers;
+    // For each terminal: 1 an opening bracket, -1 a closing one, 0 none
+    const int8_t* brackets;
 };
 
 template <int Bits, class Cell>
@@ -685,11 +701,13 @@ static void ty_each_action(const TyParseTables* t, size_t state, F f) {
 
 struct TyFrame {
     size_t state;
-    Value value;
+    StackValue value;
     Loc loc;
+    // There is no value: the phrase has a token made up to find more errors, or its action failed
+    bool is_void;
     mutable std::shared_ptr<const TyFrame> below;
 
-    TyFrame(size_t s, Value v, Loc l, std::shared_ptr<const TyFrame> b) : state(s), value(std::move(v)), loc(l), below(std::move(b)) {}
+    TyFrame(size_t s, StackValue v, Loc l, std::shared_ptr<const TyFrame> b, bool vo) : state(s), value(std::move(v)), loc(l), is_void(vo), below(std::move(b)) {}
     TyFrame(const TyFrame&) = delete;
     TyFrame& operator=(const TyFrame&) = delete;
     /// (Not recursive, as it would be without this: the input decides how deep the stack is)
@@ -701,18 +719,23 @@ struct TyFrame {
 
 using TyFramePtr = std::shared_ptr<const TyFrame>;
 
-static TyFramePtr ty_frame(size_t state, Value value, Loc loc, TyFramePtr below) {
-    return std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below));
+static TyFramePtr ty_frame(size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false) {
+    return std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below), is_void);
 }
 
 /// Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
 static constexpr size_t TY_ERR_SHIFTS = 3;
 
+/// How many errors a parse finds before it stops, unless the caller says so.
+[[maybe_unused]] static constexpr size_t TY_MAX_ERRORS = 100;
+
 struct TyErrList {
     SyntaxError info;
+    // How many there are, with this one
+    size_t count;
     mutable std::shared_ptr<const TyErrList> rest;
 
-    TyErrList(SyntaxError i, std::shared_ptr<const TyErrList> r) : info(std::move(i)), rest(std::move(r)) {}
+    TyErrList(SyntaxError i, std::shared_ptr<const TyErrList> r) : info(std::move(i)), count(r ? r->count + 1 : 1), rest(std::move(r)) {}
     TyErrList(const TyErrList&) = delete;
     TyErrList& operator=(const TyErrList&) = delete;
     ~TyErrList() {
@@ -751,7 +774,7 @@ static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
         if (code == -1) return top;
         if (code >= 0) {
             Loc loc = top->loc;
-            return ty_frame((size_t)code, Value(), loc, std::move(top));
+            return ty_frame((size_t)code, StackValue(), loc, std::move(top));
         }
         if (steps == TY_TRIAL_STEPS) return top;
         const TyProd* p = &t->prods[-code - 2];
@@ -759,7 +782,7 @@ static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
         TyFramePtr fp = top;
         for (int i = 0; i < p->n; i++) fp = fp->below;
         f = fp.get();
-        top = ty_frame(ty_goto(t, f->state, p->lhs), Value(), f->loc, fp);
+        top = ty_frame(ty_goto(t, f->state, p->lhs), StackValue(), f->loc, fp);
     }
 }
 
@@ -783,10 +806,10 @@ std::vector<std::string> Env::expected_tokens() const { return ty_names_of(ty_ta
 
 bool Env::acceptable(int kind) const { return ty_known(ty_tables->num_terms, kind) && ty_feed(ty_tables, ty_top, kind) != nullptr; }
 
-std::optional<Element> Env::top() const {
+std::optional<StackElement> Env::top() const {
     const TyFrame* f = ty_top.get();
     if (!f->below) return std::nullopt;
-    return Element{f->state, ty_state_symbol(ty_tables, f->state), f->value, f->loc};
+    return StackElement{f->state, ty_state_symbol(ty_tables, f->state), f->value, f->loc};
 }
 
 std::optional<Env> Env::pop() const {
@@ -796,16 +819,16 @@ std::optional<Env> Env::pop() const {
     return e;
 }
 
-std::vector<Element> Env::stack() const {
-    std::vector<Element> out;
+std::vector<StackElement> Env::stack() const {
+    std::vector<StackElement> out;
     for (const TyFrame* f = ty_top.get(); f->below; f = f->below.get())
-        out.push_back(Element{f->state, ty_state_symbol(ty_tables, f->state), f->value, f->loc});
+        out.push_back(StackElement{f->state, ty_state_symbol(ty_tables, f->state), f->value, f->loc});
     std::reverse(out.begin(), out.end());
     return out;
 }
 
-static Item ty_item(const TyParseTables* t, size_t p, size_t dot) {
-    Item it;
+static LrItem ty_item(const TyParseTables* t, size_t p, size_t dot) {
+    LrItem it;
     it.production = p;
     it.lhs = t->prod_lhs[p];
     for (const char* const* r = t->prod_rhs[p]; *r; r++) it.rhs.push_back(*r);
@@ -813,19 +836,19 @@ static Item ty_item(const TyParseTables* t, size_t p, size_t dot) {
     return it;
 }
 
-std::vector<Item> Env::items(std::optional<size_t> state) const {
+std::vector<LrItem> Env::items(std::optional<size_t> state) const {
     const TyParseTables* t = ty_tables;
     size_t s = state ? *state : ty_top->state;
-    std::vector<Item> out;
+    std::vector<LrItem> out;
     size_t kernel = t->state_kernel[s];
     for (size_t k = t->kernel_off[kernel]; k < t->kernel_off[kernel + 1]; k++)
         out.push_back(ty_item(t, t->kernel_items[2 * k], t->kernel_items[2 * k + 1]));
     return out;
 }
 
-Item Env::production(size_t p) const { return ty_item(ty_tables, p, SIZE_MAX); }
+LrItem Env::production(size_t p) const { return ty_item(ty_tables, p, SIZE_MAX); }
 
-std::string Item::to_string() const {
+std::string LrItem::to_string() const {
     std::string b = lhs;
     b += " ->";
     for (size_t i = 0; i <= rhs.size(); i++) {
@@ -843,7 +866,7 @@ std::string Item::to_string() const {
     Env e;
     e.ty_arena = &a;
     e.ty_tables = t;
-    e.ty_top = ty_frame(state, Value(), NO_LOC, nullptr);
+    e.ty_top = ty_frame(state, StackValue(), NO_LOC, nullptr);
     e.ty_externs = x;
     return Checkpoint(InputNeeded{std::move(e)});
 }
@@ -928,8 +951,9 @@ static SyntaxError ty_syntax_error(const Env& env) {
     return SyntaxError{la.loc, std::move(msg), ty_names_of(t, kinds), std::move(found)};
 }
 
-static Checkpoint ty_handling(Env env, std::optional<SyntaxError> error, SyntaxError info, size_t pop, bool consume) {
-    return Checkpoint(HandlingError{std::move(env), std::move(error), std::move(info), pop, consume});
+/// `reduce`: the production whose action failed, or -1
+static Checkpoint ty_handling(Env env, std::optional<SyntaxError> error, SyntaxError info, int reduce, bool consume) {
+    return Checkpoint(HandlingError{std::move(env), std::move(error), std::move(info), reduce, consume});
 }
 
 static Checkpoint ty_decide(Env env) {
@@ -946,16 +970,16 @@ static Checkpoint ty_decide(Env env) {
     if (!ty_action(t, env.ty_top->state, la.kind, &code)) {
         if (la.kind == 1) {
             SyntaxError info = ty_token_error(la);
-            return ty_handling(std::move(env), std::nullopt, std::move(info), 0, true);
+            return ty_handling(std::move(env), std::nullopt, std::move(info), -1, true);
         }
         SyntaxError info = ty_syntax_error(env);
-        if (env.ty_err_shifts == 0) return ty_handling(std::move(env), info, info, 0, false);
+        if (env.ty_err_shifts == 0) return ty_handling(std::move(env), info, info, -1, false);
         // Suppressed: the error symbol keeps carrying the most recently reported error
         SyntaxError last = env.ty_errors ? env.ty_errors->info : info;
-        return ty_handling(std::move(env), std::nullopt, std::move(last), 0, false);
+        return ty_handling(std::move(env), std::nullopt, std::move(last), -1, false);
     }
     if (code >= 0) {
-        Value value;
+        StackValue value;
         size_t n;
         if (la.kind == 1) {
             ty_put(*env.ty_arena, value, ErrorValue::of(*env.ty_arena, ty_token_error(la)));
@@ -971,21 +995,23 @@ static Checkpoint ty_decide(Env env) {
         return Checkpoint(Shifting{std::move(env), std::move(after)});
     }
     if (code == -1) {
-        Value v = env.ty_top->value;
+        StackValue v = env.ty_top->value;
         return Checkpoint(Accepted{std::move(v), env.errors()});
     }
     return Checkpoint(AboutToReduce{std::move(env), (size_t)(-code - 2)});
 }
 
-/// Reduce; on an action error returns nothing and fills err.
+/// Reduce; on an action error returns nothing and fills err. The action does not run without the values.
 static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& err) {
     const TyParseTables* t = env.ty_tables;
     const TyProd* p = &t->prods[prod];
-    std::vector<Value> v((size_t)p->n);
+    std::vector<StackValue> v((size_t)p->n);
     std::vector<Loc> l((size_t)p->n);
     const TyFrame* f = env.ty_top.get();
     TyFramePtr fp = env.ty_top;
+    bool is_void = false;
     for (int i = p->n - 1; i >= 0; i--) {
+        is_void = is_void || fp->is_void;
         v[(size_t)i] = fp->value;
         l[(size_t)i] = fp->loc;
         fp = fp->below;
@@ -993,14 +1019,29 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
     f = fp.get();
     Loc loc = p->n > 0 ? Loc{l[0].start, l[(size_t)p->n - 1].end} : Loc{f->loc.end, f->loc.end};
     TyCtx cx{env.ty_arena, env.ty_externs, {}, NO_LOC};
-    Value value;
-    if (!p->fn(cx, v.data(), l.data(), loc, value)) {
+    StackValue value;
+    if (!is_void && !p->fn(cx, v.data(), l.data(), loc, value)) {
         err = ty_action_error(cx);
         return std::nullopt;
     }
     Env c = env;
-    c.ty_top = ty_frame(ty_goto(t, f->state, p->lhs), std::move(value), loc, fp);
+    c.ty_top = ty_frame(ty_goto(t, f->state, p->lhs), std::move(value), loc, fp, is_void);
     return c;
+}
+
+/// The parser after a reduction whose action failed: it goes on without the value.
+static Env ty_reduce_void(const HandlingError& h) {
+    Env e = h.env;
+    const TyProd* p = &e.ty_tables->prods[h.ty_reduce];
+    TyFramePtr f = e.ty_top;
+    Loc loc{f->loc.end, f->loc.end};
+    for (int i = 0; i < p->n; i++) {
+        loc.start = f->loc.start;
+        f = f->below;
+    }
+    e.ty_top = ty_frame(ty_goto(e.ty_tables, f->state, p->lhs), StackValue(), loc, f, true);
+    if (h.error) e.ty_errors = ty_errs_push(*h.error, e.ty_errors);
+    return e;
 }
 
 static int ty_only_reduction(const TyParseTables* t, size_t state) {
@@ -1015,11 +1056,12 @@ static int ty_only_reduction(const TyParseTables* t, size_t state) {
 }
 
 /// yacc-style recovery: pop to a state that can shift error, then shift it.
-/// See the Python runtime for the exact rules; all languages must behave identically.
-static Checkpoint ty_recover(const HandlingError& h) {
+/// See the Python runtime for the exact rules; all languages must behave identically. Nothing if there
+/// is no such state; errors is then the errors.
+static std::optional<Checkpoint> ty_try_recover(const HandlingError& h, TyErrs& errors) {
     const Env& e = h.env;
     const TyParseTables* t = e.ty_tables;
-    TyErrs errors = e.ty_errors;
+    errors = e.ty_errors;
     if (h.error) errors = ty_errs_push(*h.error, errors);
     bool have = false;
     Pos lo = START_POS, hi = START_POS;
@@ -1029,12 +1071,13 @@ static Checkpoint ty_recover(const HandlingError& h) {
         have = true;
     };
     TyFramePtr top = e.ty_top;
-    for (size_t i = 0; i < h.ty_pop; i++) {
+    for (int i = h.ty_reduce < 0 ? 0 : t->prods[h.ty_reduce].n; i > 0; i--) {
         cover(top->loc);
         top = top->below;
     }
     std::optional<Token> la = e.ty_lookahead;
     bool reject = false;
+    size_t nest = 0;
     if (la) {
         cover(la->loc);
         if (h.ty_consume) {
@@ -1042,6 +1085,8 @@ static Checkpoint ty_recover(const HandlingError& h) {
         } else if (e.ty_err_shifts == TY_ERR_SHIFTS) {
             // Recovery just happened and this token still does not fit: discard it
             if (la->kind == 0) reject = true;
+            int b = t->brackets[la->kind];
+            nest = b > 0 ? e.ty_nest + 1 : b < 0 && e.ty_nest > 0 ? e.ty_nest - 1 : e.ty_nest;
             la.reset();
         }
     }
@@ -1080,27 +1125,91 @@ static Checkpoint ty_recover(const HandlingError& h) {
         top = top->below;
         popped = true;
     }
-    if (reject) {
-        std::vector<SyntaxError> errs = ty_errs_list(errors);
-        SyntaxError first = errs.empty() ? h.ty_info : errs[0];
-        return Checkpoint(Rejected{std::move(first), std::move(errs)});
-    }
+    if (reject) return std::nullopt;
     if (!have) lo = hi = top->loc.end;
     Env after = e;
-    Value ev;
+    StackValue ev;
     ty_put(*e.ty_arena, ev, ErrorValue::of(*e.ty_arena, h.ty_info));
     after.ty_top = ty_frame((size_t)code, std::move(ev), Loc{lo, hi}, top);
     after.ty_lookahead = std::move(la);
     after.ty_err_shifts = TY_ERR_SHIFTS;
+    after.ty_nest = nest;
     after.ty_errors = std::move(errors);
     return Checkpoint(Shifting{e, std::move(after)});
 }
 
-Checkpoint Checkpoint::offer(Token tok) const {
-    const InputNeeded* in = std::get_if<InputNeeded>(&v_);
-    if (!in) std::abort();
-    Env e = in->env;
-    ty_check_token(e.ty_tables->num_terms, *e.ty_arena, tok);
+static Checkpoint ty_recover(const HandlingError& h) {
+    TyErrs errors;
+    if (auto cp = ty_try_recover(h, errors)) return std::move(*cp);
+    std::vector<SyntaxError> errs = ty_errs_list(errors);
+    SyntaxError first = errs.empty() ? h.ty_info : errs[0];
+    return Checkpoint(Rejected{std::move(first), std::move(errs)});
+}
+
+/// A stack of the search: the frames of the parser from base down, and states above them. Copying it doesn't
+/// copy the parser's stack, whose depth the input decides.
+struct TyRStack {
+    const TyFrame* base;
+    std::vector<size_t> st = {};
+
+    size_t top() const { return st.empty() ? base->state : st.back(); }
+    void push(size_t state) { st.push_back(state); }
+    void pop(size_t n) {
+        for (; n && !st.empty(); n--) st.pop_back();
+        for (; n; n--) base = base->below.get();
+    }
+};
+
+/// Feed a terminal on a stack of states, in place: 0 after a shift, 1 on accept, 2 on an error or without a
+/// budget.
+static int ty_repair_step(const TyParseTables* t, TyRStack& s, int kind, long& budget) {
+    for (;;) {
+        int32_t code;
+        budget--;
+        if (!ty_action(t, s.top(), kind, &code) || budget < 0) return 2;
+        if (code == -1) return 1;
+        if (code >= 0) {
+            s.push((size_t)code);
+            return 0;
+        }
+        const TyProd* p = &t->prods[-code - 2];
+        s.pop((size_t)p->n);
+        s.push(ty_goto(t, s.top(), p->lhs));
+    }
+}
+
+/// Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
+/// token closes them, what has the error goes, and the parser continues inside the brackets without it.
+/// Nothing if this is not so.
+static std::optional<Env> ty_close(const HandlingError& h) {
+    const Env& e = h.env;
+    const TyParseTables* t = e.ty_tables;
+    if (!e.ty_lookahead || h.ty_consume || h.ty_reduce >= 0 || h.error || e.ty_err_shifts != TY_ERR_SHIFTS || e.ty_nest > 0) return std::nullopt;
+    int kind = e.ty_lookahead->kind;
+    if (t->brackets[kind] != -1) return std::nullopt;
+    long budget = TY_TRIAL_STEPS;
+    std::vector<int> closed;
+    for (TyFramePtr top = e.ty_top->below; top && budget > 0; top = top->below) {
+        budget--;
+        TyRStack s{top.get()};
+        if (ty_repair_step(t, s, kind, budget) != 2) {
+            Env env = e;
+            env.ty_top = top;
+            return env;
+        }
+        int b = t->errors[t->state_error[top->state]].bracket;
+        if (b < 0) {
+            closed.push_back(-b);
+        } else if (b > 0) {
+            if (closed.empty() || closed.back() != b) return std::nullopt;
+            closed.pop_back();
+        }
+    }
+    return std::nullopt;
+}
+
+/// Feed a token whose kind the grammar has.
+static Checkpoint ty_offer(Env e, Token tok) {
     if (tok.kind == 1) {
         // An error token from the lexer has already been diagnosed: record it as is
         e.ty_errors = ty_errs_push(ty_token_error(tok), e.ty_errors);
@@ -1109,26 +1218,35 @@ Checkpoint Checkpoint::offer(Token tok) const {
     return ty_decide(std::move(e));
 }
 
+Checkpoint Checkpoint::offer(Token tok) const {
+    const InputNeeded* in = std::get_if<InputNeeded>(&v_);
+    if (!in) std::abort();
+    ty_check_token(in->env.ty_tables->num_terms, *in->env.ty_arena, tok);
+    return ty_offer(in->env, std::move(tok));
+}
+
 Checkpoint Checkpoint::resume() const {
     if (const Shifting* s = std::get_if<Shifting>(&v_)) return ty_decide(s->after);
     if (const AboutToReduce* r = std::get_if<AboutToReduce>(&v_)) {
         SyntaxError err;
         std::optional<Env> next = ty_reduce(r->env, r->production, err);
         if (next) return ty_decide(std::move(*next));
-        return ty_handling(r->env, err, err, (size_t)r->env.ty_tables->prods[r->production].n, false);
+        return ty_handling(r->env, err, err, (int)r->production, false);
     }
-    if (const HandlingError* h = std::get_if<HandlingError>(&v_)) return ty_recover(*h);
+    if (const HandlingError* h = std::get_if<HandlingError>(&v_)) {
+        if (auto env = ty_close(*h)) return ty_decide(std::move(*env));
+        return ty_recover(*h);
+    }
     std::abort();
 }
 
-/// One entry of the fast loop's stack
 /// The stack of the fast loop: parallel arrays, so that the values and locations of a
 /// production's right-hand side are contiguous and the action reads them in place.
 struct TyStack {
     std::vector<size_t> states;
-    std::vector<Value> vals;
+    std::vector<StackValue> vals;
     std::vector<Loc> locs;
-    void push(size_t s, Value&& v, Loc l) {
+    void push(size_t s, StackValue&& v, Loc l) {
         states.push_back(s);
         vals.push_back(std::move(v));
         locs.push_back(l);
@@ -1159,13 +1277,13 @@ static Env ty_env_of(Arena& a, const TyParseTables* t, const Externs* x, const T
 /// checkpoint the checkpoint API would have reached there; pending is then a lexer error token still
 /// to be offered to it (and cp is InputNeeded), or empty. (`Src` is a `TySource` whose calls are direct)
 template <class Src>
-static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, Value& value,
+static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, StackValue& value,
                     std::optional<Checkpoint>& cp, std::optional<Token>& pending) {
     TyStack st;
     st.states.reserve(256);
     st.vals.reserve(256);
     st.locs.reserve(256);
-    st.push(state, Value(), NO_LOC);
+    st.push(state, StackValue(), NO_LOC);
     TyCtx cx{&arena, x, {}, NO_LOC};
     const size_t reducing = t->reducing;
     // The next token, once it is read
@@ -1190,7 +1308,7 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
             }
             if (code >= 0) {
                 state = (size_t)code;
-                st.push(state, Value(tok->value), tok->loc);
+                st.push(state, StackValue(tok->value), tok->loc);
                 tok = nullptr;
                 continue;
             }
@@ -1205,12 +1323,12 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
         size_t base = st.size() - n;
         const Loc* l = st.locs.data() + base;
         Loc loc = n > 0 ? Loc{l[0].start, l[n - 1].end} : Loc{st.locs[base - 1].end, st.locs[base - 1].end};
-        Value out;
+        StackValue out;
         // The action reads its arguments in place; it moves out of them only when it cannot
         // fail (the EBNF actions), so on failure the stack is intact
         if (!p->fn(cx, st.vals.data() + base, l, loc, out)) {
             SyntaxError e = ty_action_error(cx);
-            cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt), e, e, n, false);
+            cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt), e, e, (int)prod, false);
             return false;
         }
         st.resize(base);
@@ -1219,26 +1337,18 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
     }
 }
 
-/// Parse without recovery: stop at the first error.
-template <class Src>
-[[maybe_unused]] static Result<Value, SyntaxError> ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x) {
-    Value value;
-    std::optional<Checkpoint> cp;
-    std::optional<Token> pending;
-    if (ty_fast(arena, t, state, tokens, x, value, cp, pending)) return value;
-    if (pending) return Err<SyntaxError>{ty_token_error(*pending)};
-    const HandlingError* h = cp->get_if<HandlingError>();
-    return Err<SyntaxError>{h->error ? *h->error : h->ty_info};
-}
-
-// ---------------- Repairs (#[repair]) ----------------
+// ---------------- Repairs ----------------
 //
 // The same search as the Python runtime: costs 1 to TY_REPAIR_COST, deletions from 0 up, insertions
-// depth-first (nonterminals with #[missing] first, then terminals), checked on the next
-// TY_REPAIR_CHECK tokens, within a budget of TY_REPAIR_BUDGET simulated steps.
+// depth-first (nonterminals with #[missing] first, then terminals). A repair fits if the parser takes the
+// next TY_REPAIR_CHECK tokens after it. Of those of the smallest cost, the one with which it gets furthest
+// in the next TY_REPAIR_TOKENS tokens is taken, or else the first. A repair whose value is kept
+// (#[repair]) inserts only what has no value or a #[missing] one. The search stops after
+// TY_REPAIR_BUDGET shifts and reductions, which are only simulated.
 
 static constexpr int TY_REPAIR_COST = 3;
 static constexpr size_t TY_REPAIR_CHECK = 3;
+static constexpr size_t TY_REPAIR_TOKENS = 12;
 static constexpr long TY_REPAIR_BUDGET = 4000;
 
 /// A symbol a repair inserts: a terminal (nt < 0) or a nonterminal with its value (in tok).
@@ -1252,85 +1362,80 @@ struct TyAhead {
     TySource& src;
     std::deque<Token> buf = {};
 
+    /// The next token of the source, and EOF after the last one. (That may have been made an ERROR token.)
+    Token read() {
+        if (std::optional<Pos> end = src.ended()) return Token{0, StackValue(), Loc{*end, *end}, std::string_view()};
+        return src.next();
+    }
     Token next() {
-        if (buf.empty()) return src.next();
+        if (buf.empty()) return read();
         Token t = std::move(buf.front());
         buf.pop_front();
         return t;
     }
     const Token& peek(size_t k) {
-        while (buf.size() <= k) buf.push_back(src.next());
+        while (buf.size() <= k) buf.push_back(read());
         return buf[k];
     }
 };
-
-/// A stack of the search: the frames of the parser from base down, and states above them. Copying it doesn't
-/// copy the parser's stack, whose depth the input decides.
-struct TyRStack {
-    const TyFrame* base;
-    std::vector<size_t> st = {};
-
-    size_t top() const { return st.empty() ? base->state : st.back(); }
-    void push(size_t state) { st.push_back(state); }
-    void pop(size_t n) {
-        for (; n && !st.empty(); n--) st.pop_back();
-        for (; n; n--) base = base->below.get();
-    }
-};
-
-/// Feed a terminal on a stack of states, in place: 0 after a shift, 1 on accept, 2 on an error.
-static int ty_repair_step(const TyParseTables* t, TyRStack& s, int kind) {
-    for (;;) {
-        int32_t code;
-        if (!ty_action(t, s.top(), kind, &code)) return 2;
-        if (code == -1) return 1;
-        if (code >= 0) {
-            s.push((size_t)code);
-            return 0;
-        }
-        const TyProd* p = &t->prods[-code - 2];
-        s.pop((size_t)p->n);
-        s.push(ty_goto(t, s.top(), p->lhs));
-    }
-}
 
 struct TyRepair {
     const TyParseTables* t;
     const std::vector<Token>* toks;
     std::vector<int> cands;
-    long budget;
-    int seq[TY_REPAIR_COST];
+    long budget = TY_REPAIR_BUDGET;
+    std::vector<int> seq = {};
+    /// The best repair so far: the token that it gets to (0: there is none), how many tokens it deletes,
+    /// and the symbols it inserts (a terminal k as k, a nonterminal n as -n - 1)
+    size_t best = 0, deleted = 0;
+    std::vector<int> inserted = {};
 
+    /// Look at a repair, whose insertions are in seq. True if none can be better
     bool check(TyRStack s, size_t d) {
-        for (size_t i = d; i < d + TY_REPAIR_CHECK && i < toks->size(); i++) {
-            budget--;
-            int res = ty_repair_step(t, s, (*toks)[i].kind);
-            if (res == 2) return false;
-            if (res == 1) break;
+        const size_t n = toks->size();
+        size_t i = d;
+        while (i < n) {
+            int res = ty_repair_step(t, s, (*toks)[i].kind, budget);
+            if (res == 2) break;
+            i = res == 1 ? n : i + 1;
         }
-        return true;
+        if ((i >= d + TY_REPAIR_CHECK || i == n) && i > best) {
+            best = i;
+            deleted = d;
+            inserted = seq;
+        }
+        return i == n;
     }
 
-    bool dfs(const TyRStack& st, int left, int at, size_t d) {
+    /// True if the search is over
+    bool dfs(const TyRStack& st, int left, size_t d) {
         if (left == 0) return check(st, d);
         for (int c : cands) {
-            if (budget <= 0) break;
-            budget--;
+            if (budget <= 0) return true;
             TyRStack s = st;
-            bool ok = true;
             if (c >= 0) {
-                ok = ty_repair_step(t, s, c) == 0;
+                if (ty_repair_step(t, s, c, budget) != 0) continue;
             } else {
+                budget--;
                 int32_t to = ty_goto_opt(t, s.top(), -c - 1);
-                if (to < 0) ok = false;
-                else s.push((size_t)to);
+                if (to < 0) continue;
+                s.push((size_t)to);
             }
-            if (ok) {
-                seq[at] = c;
-                if (dfs(s, left - 1, at + 1, d)) return true;
-            }
+            seq.push_back(c);
+            if (dfs(s, left - 1, d)) return true;
+            seq.pop_back();
         }
         return false;
+    }
+
+    void search(const TyFrame* top) {
+        const TyRStack st{top};
+        for (int cost = 1; cost <= TY_REPAIR_COST && best == 0; cost++) {
+            for (int d = 0; d <= cost; d++) {
+                if (d > 0 && ((size_t)d >= toks->size() || (*toks)[(size_t)d - 1].kind == 0)) break;
+                if (dfs(st, cost - d, (size_t)d)) return;
+            }
+        }
     }
 };
 
@@ -1341,96 +1446,107 @@ static bool ty_unfit(const Env& env) {
     return env.ty_lookahead && env.ty_top->state < env.ty_tables->reducing && !ty_action(env.ty_tables, env.ty_top->state, env.ty_lookahead->kind, &code);
 }
 
-/// Repair the error of h if possible (see _try_repair in the Python runtime). The lookahead is the
-/// token before the next one (a repair is not tried while inserted symbols are pending); the next
-/// one is then the first token not deleted.
-static bool ty_try_repair(const HandlingError& h, TyAhead& tokens, std::vector<TyInsert>& ins, std::optional<Checkpoint>& out) {
+/// The parser after a repair of the error of h, or nothing (see _try_repair in the Python runtime).
+/// `keep`: the value is kept. The lookahead is the token before the next one (a repair is not tried while
+/// inserted symbols are pending); the next one is then the first token not deleted.
+static std::optional<Env> ty_try_repair(const HandlingError& h, bool keep, TyAhead& tokens, std::vector<TyInsert>& ins) {
     const Env& e = h.env;
     const TyParseTables* t = e.ty_tables;
     std::vector<Token> toks;
     toks.push_back(*e.ty_lookahead);
-    while (toks.size() < (size_t)TY_REPAIR_COST + TY_REPAIR_CHECK && toks.back().kind != 0) {
+    while (toks.size() < TY_REPAIR_TOKENS && toks.back().kind != 0) {
         const Token& tk = tokens.peek(toks.size() - 1);
         if (tk.kind == 1) break;
         toks.push_back(tk);
     }
-    TyRepair r;
-    r.t = t;
-    r.toks = &toks;
-    for (size_t k = 0; k < t->repair_nts_len; k++) r.cands.push_back(-t->repair_nts[2 * k] - 1);
+    TyRepair r{t, &toks, {}};
+    for (size_t k = 0; keep && k < t->repair_nts_len; k++) r.cands.push_back(-t->repair_nts[2 * k] - 1);
     for (size_t k = 2; k < t->repair_terms_len; k++)
-        if (t->repair_terms[k] != -1) r.cands.push_back((int)k);
-    r.budget = TY_REPAIR_BUDGET;
-    const TyRStack st{e.ty_top.get()};
-    int found_d = -1, found_len = 0;
-    for (int cost = 1; cost <= TY_REPAIR_COST && found_d < 0; cost++) {
-        for (int d = 0; d <= cost; d++) {
-            if (d > 0 && ((size_t)d >= toks.size() || toks[(size_t)d - 1].kind == 0)) break;
-            if (r.dfs(st, cost - d, 0, (size_t)d)) {
-                found_d = d;
-                found_len = cost - d;
-                break;
-            }
-            if (r.budget <= 0) break;
-        }
-        if (r.budget <= 0) break;
-    }
-    if (found_d < 0) return false;
-    size_t d = (size_t)found_d;
+        if (t->repair_terms[k] != -1 && !(keep && t->repair_terms[k] == -3)) r.cands.push_back((int)k);
+    r.search(e.ty_top.get());
+    if (r.best == 0) return std::nullopt;
+    const size_t d = r.deleted;
     Pos at = toks[d].loc.start;
     Loc loc{at, at};
     std::vector<TyInsert> inserted;
-    for (int k = 0; k < found_len; k++) {
-        int c = r.seq[k];
+    for (int c : r.inserted) {
         TyCtx cx{e.ty_arena, e.ty_externs, {}, NO_LOC};
-        Value value;
+        StackValue value;
         int prod = -1;
         if (c >= 0) {
-            prod = t->repair_terms[c];
+            prod = keep ? t->repair_terms[c] : -1;
         } else {
             for (size_t j = 0; j < t->repair_nts_len; j++)
                 if (t->repair_nts[2 * j] == -c - 1) prod = t->repair_nts[2 * j + 1];
         }
-        if (prod >= 0 && !t->prods[prod].fn(cx, nullptr, nullptr, loc, value)) return false;
+        if (prod >= 0 && !t->prods[prod].fn(cx, nullptr, nullptr, loc, value)) return std::nullopt;
         inserted.push_back(TyInsert{c >= 0 ? -1 : -c - 1, Token{c >= 0 ? c : 0, std::move(value), loc, std::string_view()}});
     }
     ins = std::move(inserted);
     Env c = e;
     if (h.error) {
-        std::string b = h.error->message;
-        b += " (repaired by ";
-        b += d == 0 ? "inserting " : found_len == 0 ? "deleting " : "replacing ";
-        for (size_t k = 0; k < d; k++) {
-            if (k) b += ' ';
-            b += toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind];
-        }
-        if (d > 0 && found_len > 0) b += " with ";
-        for (int k = 0; k < found_len; k++) {
-            if (k) b += ' ';
-            int s = r.seq[k];
-            b += s >= 0 ? t->term_names[s] : t->nt_names[-s - 1];
-        }
-        b += ')';
         SyntaxError info = *h.error;
-        info.message = std::move(b);
+        if (keep) {
+            std::string& b = info.message;
+            b += " (repaired by ";
+            b += d == 0 ? "inserting" : r.inserted.empty() ? "deleting" : "replacing";
+            for (size_t k = 0; k < d; k++) {
+                b += ' ';
+                b += toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind];
+            }
+            if (d > 0 && !r.inserted.empty()) b += " with";
+            for (int k : r.inserted) {
+                b += ' ';
+                b += k >= 0 ? t->term_names[k] : t->nt_names[-k - 1];
+            }
+            b += ')';
+        }
         c.ty_errors = ty_errs_push(std::move(info), c.ty_errors);
     }
     c.ty_lookahead.reset();
     if (d == 0) tokens.buf.push_front(*e.ty_lookahead);
     for (size_t k = 1; k < d; k++) tokens.buf.pop_front();
-    out = Checkpoint(InputNeeded{std::move(c)});
+    return c;
+}
+
+/// What a parse gives: the value, if there is one, and the errors
+struct TyOutcome {
+    std::optional<StackValue> value;
+    std::vector<SyntaxError> errors;
+};
+
+/// The parser without the lookahead. What follows from that is not reported for some tokens
+static Env ty_leave_out(Env e) {
+    e.ty_lookahead.reset();
+    e.ty_err_shifts = TY_ERR_SHIFTS;
+    return e;
+}
+
+/// Whether there are as many errors as the caller wants: out is then those
+static bool ty_full(const Checkpoint& cp, size_t max, std::vector<SyntaxError>& out) {
+    const Env* env = nullptr;
+    const SyntaxError* last = nullptr;
+    if (const auto* n = cp.get_if<InputNeeded>()) env = &n->env;
+    if (const auto* r = cp.get_if<AboutToReduce>()) env = &r->env;
+    if (const auto* s = cp.get_if<Shifting>()) env = &s->after;
+    if (const auto* h = cp.get_if<HandlingError>()) {
+        env = &h->env;
+        if (h->error) last = &*h->error;
+    }
+    if (!env || (env->ty_errors ? env->ty_errors->count : 0) + (last ? 1 : 0) < max) return false;
+    out = env->errors();
+    if (last) out.push_back(*last);
+    if (out.size() > max) out.erase(out.begin() + (ptrdiff_t)max, out.end());
     return true;
 }
 
-/// What a recovering parse gives: the value if accepted, the errors, and whether it was accepted.
-struct TyRecovered {
-    std::optional<Value> value;
-    std::vector<SyntaxError> errors;
-    bool accepted;
-};
-
-/// The rest of a parse with error recovery, from the checkpoint of the first error on.
-static TyRecovered ty_go_on(const TyParseTables* t, std::optional<Checkpoint> cp, TySource& src) {
+/// The rest of a parse, from the first error on.
+///
+/// With #[repair], a repair is tried first, then the error symbol. Without it the error symbol is tried
+/// first. If neither helps, the parser still goes on to find more errors, but there is no value then: it
+/// leaves out a token of a lexical error, does without the value of an action that failed, and makes up
+/// tokens where one is missing. Actions run only where all their values are there.
+static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, size_t max) {
     TyAhead tokens{src};
     // Symbols a repair inserts: offered before reading on
     std::vector<TyInsert> ins;
@@ -1438,51 +1554,90 @@ static TyRecovered ty_go_on(const TyParseTables* t, std::optional<Checkpoint> cp
     // The token after a repair is not repaired again: an action may fail there, and the parser would
     // find the same repair for ever. So this counts the tokens offered since the last repair.
     size_t since = 2;
+    // The token being shifted is made up
+    bool is_void = false;
+    // There is no value at the end
+    bool lost = false;
+    std::vector<SyntaxError> full;
     for (;;) {
-        if (const InputNeeded* in = cp->get_if<InputNeeded>()) {
+        if (ty_full(cp, max, full)) return TyOutcome{std::nullopt, std::move(full)};
+        if (const InputNeeded* in = cp.get_if<InputNeeded>()) {
             if (iins < ins.size()) {
-                TyInsert& s = ins[iins++];
+                const TyInsert& s = ins[iins++];
                 if (s.nt >= 0) {
                     Env e = in->env;
                     e.ty_top = ty_frame(ty_goto(t, e.ty_top->state, s.nt), s.tok.value, s.tok.loc, e.ty_top);
                     cp = ty_decide(std::move(e));
                 } else {
-                    cp = cp->offer(s.tok);
+                    is_void = lost;
+                    cp = ty_offer(in->env, s.tok);
                 }
                 continue;
             }
             since++;
-            cp = cp->offer(tokens.next());
+            cp = ty_offer(in->env, tokens.next());
             continue;
         }
-        if (const HandlingError* h = cp->get_if<HandlingError>()) {
-            if (t->repair_terms_len > 0 && !h->ty_consume && since >= 2 && iins == ins.size() && ty_unfit(h->env)) {
-                std::optional<Checkpoint> r;
-                if (ty_try_repair(*h, tokens, ins, r)) {
-                    iins = 0;
-                    since = 0;
-                    cp = std::move(r);
+        if (const HandlingError* h = cp.get_if<HandlingError>()) {
+            const bool may = !h->ty_consume && since >= 2 && iins == ins.size() && ty_unfit(h->env);
+            std::optional<Env> next;
+            if (may && t->repair) next = ty_try_repair(*h, true, tokens, ins);
+            if (next) {
+                iins = since = 0;
+                cp = Checkpoint(InputNeeded{std::move(*next)});
+                continue;
+            }
+            if ((next = ty_close(*h))) {
+                cp = ty_decide(std::move(*next));
+                continue;
+            }
+            if (t->recovers) {
+                TyErrs errors;
+                if (auto r = ty_try_recover(*h, errors)) {
+                    cp = std::move(*r);
                     continue;
                 }
             }
-            cp = cp->resume();
+            lost = true;
+            if (h->ty_consume) {
+                cp = Checkpoint(InputNeeded{ty_leave_out(h->env)});
+            } else if (h->ty_reduce >= 0) {
+                cp = ty_decide(ty_reduce_void(*h));
+            } else if (may && (next = ty_try_repair(*h, false, tokens, ins))) {
+                iins = since = 0;
+                cp = Checkpoint(InputNeeded{std::move(*next)});
+            } else {
+                cp = ty_recover(*h);
+            }
             continue;
         }
-        if (const Accepted* a = cp->get_if<Accepted>()) return TyRecovered{a->value, a->errors, true};
-        if (const Rejected* rj = cp->get_if<Rejected>()) return TyRecovered{std::nullopt, rj->errors, false};
-        cp = cp->resume();
+        if (const Accepted* a = cp.get_if<Accepted>()) return TyOutcome{lost ? std::nullopt : std::optional<StackValue>(a->value), a->errors};
+        if (const Rejected* rj = cp.get_if<Rejected>()) {
+            full = rj->errors;
+            if (full.size() > max) full.erase(full.begin() + (ptrdiff_t)max, full.end());
+            return TyOutcome{std::nullopt, std::move(full)};
+        }
+        const Shifting* s = cp.get_if<Shifting>();
+        if (s && is_void) {
+            is_void = false;
+            Env e = s->after;
+            e.ty_top = ty_frame(e.ty_top->state, StackValue(), e.ty_top->loc, e.ty_top->below, true);
+            cp = ty_decide(std::move(e));
+            continue;
+        }
+        cp = cp.resume();
     }
 }
 
-/// Parse with error recovery.
+/// Parse, and go on after errors, up to `max` of them (0: the default).
 template <class Src>
-[[maybe_unused]] static TyRecovered ty_run_recover(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x) {
-    Value value;
+[[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max) {
+    StackValue value;
     std::optional<Checkpoint> cp;
     std::optional<Token> pending;
-    if (ty_fast(arena, t, state, tokens, x, value, cp, pending)) return TyRecovered{std::move(value), {}, true};
-    if (pending) cp = cp->offer(std::move(*pending));
-    return ty_go_on(t, std::move(cp), tokens);
+    if (ty_fast(arena, t, state, tokens, x, value, cp, pending)) return TyOutcome{std::move(value), {}};
+    if (pending) cp = ty_offer(cp->get_if<InputNeeded>()->env, std::move(*pending));
+    return ty_go_on(t, std::move(*cp), tokens, max ? max : TY_MAX_ERRORS);
 }
 
 // ---------------- GLR ----------------
@@ -1491,9 +1646,10 @@ template <class Src>
 // once ambiguities are resolved. See the Python runtime: every language runs the same algorithm.
 // Nodes, edges and derivations live in vectors and refer to each other by index.
 
-// The work of the parser is limited: it makes at most `Arena::glr_limit()` reductions for each token
+// The work of the parser is limited: it makes at most `ParseOptions::glr_limit` reductions for each token
 // it has read, and for TY_GLR_TOKENS more. (C++ takes about 10 per token.)
-static const uint64_t TY_GLR_TOKENS = 1000;
+static constexpr size_t TY_GLR_LIMIT = 200;
+static constexpr uint64_t TY_GLR_TOKENS = 1000;
 
 struct TyGNode {
     size_t state;
@@ -1516,7 +1672,7 @@ struct TyGEdge {
     long score;         // number of #[prefer] productions in the best reading (-1: not computed yet)
     size_t best, ties;  // the first of the best readings, and how many there are
     bool done;
-    Value value;
+    StackValue value;
     Loc loc;
 };
 
@@ -1608,7 +1764,7 @@ static bool ty_glr_takes(const TyParseTables* t, TyGss& g, const std::vector<siz
                                 [&](size_t n) { return g.nodes[n].state == state && g.edges[g.nodes[n].edges[0]].to == to; }))
                     continue;
                 if (todo.size() - from.size() == (size_t)TY_TRIAL_STEPS) return true;
-                g.edges.push_back(TyGEdge{g.nodes.size(), to, SIZE_MAX, nullptr, {}, 0, 0, 0, false, Value(), NO_LOC});
+                g.edges.push_back(TyGEdge{g.nodes.size(), to, SIZE_MAX, nullptr, {}, 0, 0, 0, false, StackValue(), NO_LOC});
                 g.nodes.push_back(TyGNode{state, NO_LOC.end, {g.edges.size() - 1}, SIZE_MAX});
                 todo.push_back(g.nodes.size() - 1);
             }
@@ -1702,7 +1858,7 @@ static bool ty_glr_choose(const TyParseTables* t, const TyGss& g, size_t e, size
     return false;
 }
 
-static Result<Value, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, const Externs* x) {
+static Result<StackValue, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, const Externs* x) {
     ty_glr_scores(t, g, root);
     std::vector<size_t> stack{root};
     TyCtx cx{&arena, x, {}, NO_LOC};
@@ -1732,14 +1888,14 @@ static Result<Value, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables*
         }
         if (waiting) continue;
         size_t n = d.kids.size();
-        std::vector<Value> vals(n);
+        std::vector<StackValue> vals(n);
         std::vector<Loc> locs(n);
         for (size_t k = 0; k < n; k++) {
             vals[k] = g.edges[d.kids[k]].value;
             locs[k] = g.edges[d.kids[k]].loc;
         }
         Loc loc = n == 0 ? Loc{d.end, d.end} : Loc{locs[0].start, locs[n - 1].end};
-        Value v;
+        StackValue v;
         if (!t->prods[d.prod].fn(cx, vals.data(), locs.data(), loc, v)) return Err<SyntaxError>{ty_action_error(cx)};
         g.edges[e].value = std::move(v);
         g.edges[e].loc = loc;
@@ -1749,7 +1905,7 @@ static Result<Value, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables*
     return std::move(g.edges[root].value);
 }
 
-static Result<Value, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables* t, size_t state, TySource& tokens, const Externs* x, size_t limit) {
+static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables* t, size_t state, TySource& tokens, const Externs* x, size_t limit) {
     TyGss g;
     g.nodes.push_back(TyGNode{state, NO_LOC.end, {}, SIZE_MAX});
     std::vector<size_t> frontier{0};
@@ -1757,7 +1913,7 @@ static Result<Value, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables
     std::vector<int32_t> acts;
     auto new_edge = [&](size_t above, size_t to, const Token* leaf, std::vector<TyGDeriv> derivs) {
         size_t e = g.edges.size();
-        g.edges.push_back(TyGEdge{above, to, g.nodes[to].up, leaf, std::move(derivs), -1, 0, 0, false, Value(), NO_LOC});
+        g.edges.push_back(TyGEdge{above, to, g.nodes[to].up, leaf, std::move(derivs), -1, 0, 0, false, StackValue(), NO_LOC});
         g.nodes[to].up = e;
         g.nodes[above].edges.push_back(e);
         return e;
@@ -1773,7 +1929,7 @@ static Result<Value, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables
         int kind = tok.kind;
         if (kind == 1) return Err<SyntaxError>{ty_token_error(tok)};
         const size_t live = frontier.size();
-        w.max = limit && limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
+        w.max = limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
         w.empty.clear();
         queue.clear();
         size_t old_nodes = frontier[0], old_edges = g.edges.size();  // what is older than this token
@@ -1861,58 +2017,54 @@ static Result<Value, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables
     }
 }
 
-/// Parse with the GLR parser: stop at the first error or unresolved ambiguity.
-[[maybe_unused]] static Result<Value, SyntaxError> ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& tokens, const Externs* x, size_t limit) {
-    return ty_glr_parse(arena, t, state, tokens, x, limit);
-}
-
-/// The GLR parser does not recover from errors: the result holds the first error.
-[[maybe_unused]] static TyRecovered ty_glr_run_recover(Arena& arena, const TyParseTables* t, size_t state, TySource&& tokens, const Externs* x, size_t limit) {
-    Result<Value, SyntaxError> r = ty_glr_parse(arena, t, state, tokens, x, limit);
-    if (r) return TyRecovered{std::move(*r), {}, true};
-    return TyRecovered{std::nullopt, {r.error()}, false};
+/// Parse with the GLR parser, which does not go on after an error. `limit`: reductions per token (0: the
+/// default).
+[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& tokens, const Externs* x, size_t limit) {
+    Result<StackValue, SyntaxError> r = ty_glr_parse(arena, t, state, tokens, x, limit ? limit : TY_GLR_LIMIT);
+    if (r) return TyOutcome{std::move(*r), {}};
+    return TyOutcome{std::nullopt, {r.error()}};
 }
 
 // ---------------- Actions for EBNF expansions ----------------
 
 /// A list under construction: a reversed linked list in the arena
 struct TyBuilder {
-    Value head;
+    StackValue head;
     TyBuilderPtr tail;
     size_t len;
 };
 
-[[maybe_unused]] static bool ty_m_unit(TyCtx&, Value*, const Loc*, Loc, Value& out) {
+[[maybe_unused]] static bool ty_m_unit(TyCtx&, StackValue*, const Loc*, Loc, StackValue& out) {
     out = Unit{};
     return true;
 }
 
 /// The value of a symbol, as it is
 template <int I>
-[[maybe_unused]] static bool ty_m_pick(TyCtx&, Value* v, const Loc*, Loc, Value& out) {
+[[maybe_unused]] static bool ty_m_pick(TyCtx&, StackValue* v, const Loc*, Loc, StackValue& out) {
     out = v[I];
     return true;
 }
 
-[[maybe_unused]] static bool ty_m_nil(TyCtx&, Value*, const Loc*, Loc, Value& out) {
+[[maybe_unused]] static bool ty_m_nil(TyCtx&, StackValue*, const Loc*, Loc, StackValue& out) {
     out = TyBuilderPtr();
     return true;
 }
 
-[[maybe_unused]] static bool ty_m_single(TyCtx& cx, Value* v, const Loc*, Loc, Value& out) {
+[[maybe_unused]] static bool ty_m_single(TyCtx& cx, StackValue* v, const Loc*, Loc, StackValue& out) {
     out = TyBuilderPtr(cx.a->make<TyBuilder>(v[0], nullptr, (size_t)1));
     return true;
 }
 
 template <int LI, int EI>
-[[maybe_unused]] static bool ty_m_cons(TyCtx& cx, Value* v, const Loc*, Loc, Value& out) {
+[[maybe_unused]] static bool ty_m_cons(TyCtx& cx, StackValue* v, const Loc*, Loc, StackValue& out) {
     TyBuilderPtr tail = ty_get<TyBuilderPtr>(v[LI]);
     out = TyBuilderPtr(cx.a->make<TyBuilder>(v[EI], tail, (tail ? tail->len : 0) + 1));
     return true;
 }
 
 template <class T>
-[[maybe_unused]] static bool ty_m_freeze(TyCtx& cx, Value* v, const Loc*, Loc, Value& out) {
+[[maybe_unused]] static bool ty_m_freeze(TyCtx& cx, StackValue* v, const Loc*, Loc, StackValue& out) {
     TyBuilderPtr b = ty_get<TyBuilderPtr>(v[0]);
     if (!b) {
         out = List<T>();

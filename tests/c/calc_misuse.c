@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
     const char *text = "def name(x) = x; name(1)";
     CalcArena *a = calc_arena_new();
     CalcProgram *p;
-    if (!calc_parse_program(a, text, strlen(text), &p, NULL)) return 2;
+    if (!calc_parse_program(a, text, strlen(text), NULL, &p, NULL)) return 2;
     if (strcmp(argv[1], "reset") == 0) {
         calc_arena_reset(a);
     } else {

@@ -4,16 +4,17 @@ import recover as r
 
 
 def run(src: str) -> tuple[str | None, list[tuple[str, str]]]:
-    res = r.try_parse_prog(src)
-    value = r.to_sexp(res.value) if res.accepted else None
-    return value, [(f"{e.loc.start}", e.message) for e in res.errors]
+    try:
+        return r.to_sexp(r.parse_prog(src)), []
+    except r.ParseError as err:
+        value = r.to_sexp(err.value) if err.has_value else None
+        return value, [(f"{e.loc.start}", e.message) for e in err.errors]
 
 
 # No errors
 v, errs = run("print 1; x = 2;")
 assert v == '[(Print (Num 1)) (Assign "x" (Num 2))]', v
 assert errs == []
-assert r.try_parse_prog("print 1;").ok
 
 # Statement-level recovery: `error ";"`
 v, errs = run("print 1 +; x = 2;")
@@ -57,11 +58,10 @@ assert errs[0] == ("1:1", "check failed"), errs
 assert v is not None and v.startswith('[(Bad :msg "check failed"'), v
 
 # Unrecoverable: end of input inside a statement, or nothing can shift error
-res = r.try_parse_prog("print 1")
-assert not res.accepted and res.value is None
-assert len(res.errors) == 1 and res.errors[0].found == "end of input", res.errors
+v, errs = run("print 1")
+assert v is None and len(errs) == 1 and errs[0][1].endswith("at end of input"), errs
 
-# Non-recovering entry point raises on the first error of any kind
+# The message is that of the first error of any kind
 for src, msg in [("print 1 $;", "1:9: unexpected character '$'"), ("check 0;", "1:1: check failed"), ("print ;", '1:7: expected an expr after `print`, found ";"')]:
     try:
         r.parse_prog(src)

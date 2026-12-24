@@ -26,7 +26,7 @@ impl Style for RustStyle {
             What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Module, "Levels".into()),
             What::LevelField { field: f, .. } => (Scope::LevelFields, field(f)),
-            What::Start(r) => (Scope::Free, module_name(r)),
+            What::Start(r) => (Scope::Free, snake_case(r)),
             What::StartPart { start, part } => (Scope::Free, match part.strip_suffix("_tokens") {
                 Some(p) => format!("{}_{}_tokens", p, start),
                 None => format!("{}_{}", part, start),
@@ -56,6 +56,6 @@ impl Style for RustStyle {
     }
 
     fn start_parts(&self) -> &'static [&'static str] {
-        &["parse", "try_parse", "parse_tokens", "try_parse_tokens", "start"]
+        &["parse", "parse_tokens", "start"]
     }
 }

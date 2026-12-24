@@ -64,26 +64,31 @@ function $syntaxError(loc: Loc, message: string, expected: readonly string[], fo
   return { tag: "SyntaxError", loc, message, expected, found };
 }
 
-/** Thrown by the non-recovering entry points at the first error. `message` is `"line:col: text"`; `info.message` is the text. */
+/**
+ * Thrown by the parse functions if the input has errors. A parser goes on after an error to find the
+ * others. `message` is the first error as `"line:col: text"`, and how many more there are.
+ */
 export class ParseError extends Error {
-  readonly info: SyntaxErrorInfo;
+  /** The syntax errors, in input order. */
+  readonly errors: readonly SyntaxErrorInfo[];
+  /** What the start rule's `#[check]` function reported, warnings too, in order. */
+  readonly diagnostics: readonly Report[];
+  /**
+   * The value beside the errors, undefined if there is none. There is one if only the `#[check]`
+   * function found errors, or if the grammar says how to go on with a value (`error` rules, `#[repair]`).
+   */
+  readonly value: unknown;
 
-  constructor(info: SyntaxErrorInfo) {
-    super(`${info.loc.start}: ${info.message}`);
+  constructor(errors: readonly SyntaxErrorInfo[], diagnostics: readonly Report[] = [], value: unknown = undefined) {
+    const reports = diagnostics.filter((r) => r.level === "error");
+    const first = errors[0] ?? reports[0];
+    const more = errors.length + reports.length - 1;
+    const rest = more <= 0 ? "" : more === 1 ? " (and 1 more error)" : ` (and ${more} more errors)`;
+    super(first === undefined ? "" : `${first.loc.start}: ${first.message}${rest}`);
     this.name = "ParseError";
-    this.info = info;
-  }
-
-  get loc(): Loc {
-    return this.info.loc;
-  }
-
-  get expected(): readonly string[] {
-    return this.info.expected;
-  }
-
-  get found(): string {
-    return this.info.found;
+    this.errors = errors;
+    this.diagnostics = diagnostics;
+    this.value = value;
   }
 }
 
@@ -159,22 +164,13 @@ class $Reporter {
   }
 }
 
-/** Result of a recovering parse. */
-export interface ParseResult<T, D = unknown> {
-  /** The value; null when recovery failed (`accepted` is then false). */
-  readonly value: T | null;
-  /** Every reported error, in input order. */
-  readonly errors: readonly SyntaxErrorInfo[];
-  readonly accepted: boolean;
-  /** What the start rule's `#[check]` function reported, in order (empty without one). */
-  readonly diagnostics: readonly Report<D>[];
-  /** Accepted without any error or error-level report. */
-  readonly ok: boolean;
-}
+/** In place of a value that is not there: the phrase has a token made up to find more errors, or its action failed. */
+const $VOID: unique symbol = Symbol("no value");
 
-function $result<T, D>(value: T | null, errors: readonly SyntaxErrorInfo[], accepted: boolean, diagnostics: readonly Report<D>[]): ParseResult<T, D> {
-  const ok = accepted && errors.length === 0 && diagnostics.every((r) => r.level !== "error");
-  return { value, errors, accepted, diagnostics, ok };
+/** What the parser gives: the value, or $VOID, and the syntax errors. */
+interface $Parsed {
+  readonly value: unknown;
+  readonly errors: readonly SyntaxErrorInfo[];
 }
 
 type $CheckFn<T> = (r: $Reporter, v: T) => void;
@@ -196,23 +192,17 @@ function $runCheck<T, D>(f: $CheckFn<T>, v: T, levelOf: ((d: unknown) => Level |
   return r.out as Report<D>[];
 }
 
-/** `#[check(f)]` on a non-recovering parse: the first error-level report fails it. */
-function $check<T>(f: $CheckFn<T>, v: T, levelOf: ((d: unknown) => Level | null) | null): T {
-  for (const r of $runCheck(f, v, levelOf)) {
-    if (r.level === "error") {
-      throw new ParseError($syntaxError(r.loc, r.message, [], ""));
-    }
+/** The value of a parse. Runs the check function on it, if there is one, and throws ParseError if there are errors. */
+function $value<T>(r: $Parsed, reports: Report[] | undefined, check: $CheckFn<T> | null, levelOf: ((d: unknown) => Level | null) | null): T {
+  const none = r.value === $VOID;
+  const found = check === null || none ? [] : $runCheck<T, unknown>(check, r.value as T, levelOf);
+  if (reports !== undefined) {
+    for (const x of found) reports.push(x);
   }
-  return v;
-}
-
-/** `#[check(f)]` on a recovering parse: its reports. */
-function $checkResult<T, D>(f: $CheckFn<T>, res: ParseResult<T, D>, levelOf: ((d: unknown) => Level | null) | null): ParseResult<T, D> {
-  // On an accepted parse, even when the value is null (an option start rule's None)
-  if (!res.accepted) {
-    return res;
+  if (r.errors.length > 0 || found.some((x) => x.level === "error")) {
+    throw new ParseError(r.errors, found, none ? undefined : r.value);
   }
-  return $result(res.value, res.errors, res.accepted, $runCheck<T, D>(f, res.value as T, levelOf));
+  return r.value as T;
 }
 
 // ---------------- Persistent maps ----------------
@@ -911,21 +901,25 @@ function $known(t: $Tables, tok: Token): Token {
   return { kind: 1, value: $syntaxError(tok.loc, `unknown token kind ${kind}`, [], $pyRepr(tok.text)), loc: tok.loc, text: tok.text };
 }
 
-/** A source of tokens: an iterator that must end with EOF (kind 0). */
-function $source(t: $Tables, tokens: Iterable<Token>): () => Token {
+/** What gives the next token. After the last one it gives EOF. */
+type $Source = () => Token;
+
+function $source(t: $Tables, tokens: Iterable<Token>): $Source {
+  const eof = (end: Pos): Token => ({ kind: 0, value: null, loc: new Loc(end, end), text: "" });
   if (Array.isArray(tokens)) {
     const a = tokens as readonly Token[];
     let i = 0;
     return () => {
       const tok = a[i++];
-      if (tok === undefined) throw new Error("polypact: the tokens must end with EOF (kind 0)");
-      return $known(t, tok);
+      return tok === undefined ? eof((a.at(-1)?.loc ?? NO_LOC).end) : $known(t, tok);
     };
   }
   const it = tokens[Symbol.iterator]();
+  let end = NO_LOC.end;
   return () => {
     const r = it.next();
-    if (r.done) throw new Error("polypact: the tokens must end with EOF (kind 0)");
+    if (r.done) return eof(end);
+    end = r.value.loc.end;
     return $known(t, r.value);
   };
 }
@@ -937,19 +931,29 @@ type $ActionFn = (v: readonly unknown[], l: readonly Loc[], loc: Loc, x: unknown
 /** A production: left-hand side, right-hand side length, action. */
 type $Prod = readonly [number, number, $ActionFn];
 
+/** What repairs and recovery need. */
+interface $Repairs {
+  // Empty with #[glr]: for each terminal, -1 if a repair never inserts it, -2 if it has no value, -3 if
+  // it has one, which a repair with a value cannot make up, else the production computing its value
+  // (#[missing]); and the nonterminals a repair may insert, with the production computing their value
+  readonly repairTerms: readonly number[];
+  readonly repairNts: readonly (readonly [number, number])[];
+  // #[repair]: whether to try a repair with a value
+  readonly repair: boolean;
+  // Whether a rule has the error symbol
+  readonly recovers: boolean;
+  // For each terminal: 1 an opening bracket, -1 a closing one, 0 none
+  readonly brackets: readonly number[];
+}
+
 /** Shared by every configuration: the productions and the names of the symbols. */
-interface $Shared {
+interface $Shared extends $Repairs {
   readonly prods: readonly $Prod[];
   readonly termNames: readonly string[];
   readonly ntNames: readonly string[];
   readonly prodLhs: readonly string[];
   readonly prodRhs: readonly (readonly string[])[];
   readonly prefer: readonly boolean[];
-  // #[repair] (empty unless declared): for each terminal, -1 if a repair never inserts it, -2 if it is
-  // inserted without a value, else the production computing its value (#[missing]); and the
-  // nonterminals a repair may insert, with the production computing their value
-  readonly repairTerms: readonly number[];
-  readonly repairNts: readonly (readonly [number, number])[];
   // The rows of the action and goto tables, packed by row displacement: the entry of column c in the
   // row at b is in codes[b + c] if cols[b + c] === c.
   // Actions: >= 0 shift target, -1 accept, <= -2 reduce (production = -code - 2); the production one
@@ -1013,7 +1017,7 @@ function $symbol(t: $Tables, s: number): string {
   return "";
 }
 
-function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionFn[], repairTerms: readonly number[], repairNts: readonly (readonly [number, number])[]): $Shared {
+function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionFn[], repairs: $Repairs): $Shared {
   const lhs = r.nums();
   const lens = r.nums();
   const prefer = Array.from(r.nums(), (b) => b !== 0);
@@ -1025,7 +1029,7 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
   let at = 0;
   const prodRhs = Array.from(lens, (n) => rhs.slice(at, (at += n)));
   return {
-    prods, termNames, ntNames, prodLhs, prodRhs, prefer, repairTerms, repairNts,
+    prods, termNames, ntNames, prodLhs, prodRhs, prefer, ...repairs,
     actCols: r.nums(), actCodes: r.nums(), gotoCols: r.nums(), gotoCodes: r.nums(),
     kernelPtr: r.nums(), items: r.nums(),
     errExpects: r.nums(), errCtx: r.strs(strs), errBracket: r.nums(), cats: r.nums(), catNames: r.strs(strs),
@@ -1047,6 +1051,7 @@ function $loadTables(r: $Reader, reducing: number, sh: $Shared): $Tables {
 
 class $Frame {
   readonly state: number;
+  // $VOID if there is none
   readonly value: unknown;
   readonly loc: Loc;
   readonly below: $Frame | null;
@@ -1062,8 +1067,19 @@ class $Frame {
 /** Number of tokens that must be shifted after an error before a new error is reported (as in yacc). */
 const $ERR_SHIFTS = 3;
 
-/** Recorded errors, newest first. */
-type $ErrList = { readonly head: SyntaxErrorInfo; readonly rest: $ErrList } | null;
+/** How many errors a parse finds before it stops, unless the caller says so. */
+const $MAX_ERRORS = 100;
+
+/** Recorded errors, newest first. `count`: how many there are. */
+type $ErrList = { readonly head: SyntaxErrorInfo; readonly count: number; readonly rest: $ErrList } | null;
+
+function $addErr(rest: $ErrList, head: SyntaxErrorInfo): $ErrList {
+  return { head, count: $errCount(rest) + 1, rest };
+}
+
+function $errCount(e: $ErrList): number {
+  return e === null ? 0 : e.count;
+}
 
 function $errsList(e: $ErrList): SyntaxErrorInfo[] {
   const out: SyntaxErrorInfo[] = [];
@@ -1072,7 +1088,7 @@ function $errsList(e: $ErrList): SyntaxErrorInfo[] {
 }
 
 /** One stack entry: the LR state, the grammar symbol it was entered on, its value and location. */
-export interface Element {
+export interface StackElement {
   readonly state: number;
   readonly symbol: string;
   readonly value: unknown;
@@ -1080,7 +1096,7 @@ export interface Element {
 }
 
 /** An LR(0) item: production number and dot position. `String(item)` prints `expr -> "(" . expr ")"`. */
-export class Item {
+export class LrItem {
   readonly production: number;
   readonly dot: number;
   readonly lhs: string;
@@ -1107,14 +1123,17 @@ export class Env {
   readonly $la: Token | null;
   readonly $x: unknown;
   readonly $errShifts: number;
+  /** The brackets opened in the tokens that recovery dropped since the error symbol was shifted */
+  readonly $nest: number;
   readonly $errors: $ErrList;
 
-  constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, errors: $ErrList) {
+  constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList) {
     this.$t = t;
     this.$top = top;
     this.$la = la;
     this.$x = x;
     this.$errShifts = errShifts;
+    this.$nest = nest;
     this.$errors = errors;
   }
 
@@ -1145,7 +1164,7 @@ export class Env {
   }
 
   /** Top of the stack, or null if the stack holds only the start state. */
-  top(): Element | null {
+  top(): StackElement | null {
     const f = this.$top;
     if (f.below === null) return null;
     return { state: f.state, symbol: $symbol(this.$t, f.state), value: f.value, loc: f.loc };
@@ -1155,12 +1174,12 @@ export class Env {
   pop(): Env | null {
     const below = this.$top.below;
     if (below === null) return null;
-    return new Env(this.$t, below, this.$la, this.$x, this.$errShifts, this.$errors);
+    return new Env(this.$t, below, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors);
   }
 
   /** Stack entries from bottom to top (the start state is not included). */
-  stack(): Element[] {
-    const out: Element[] = [];
+  stack(): StackElement[] {
+    const out: StackElement[] = [];
     for (let f = this.$top; f.below !== null; f = f.below) {
       out.push({ state: f.state, symbol: $symbol(this.$t, f.state), value: f.value, loc: f.loc });
     }
@@ -1168,22 +1187,22 @@ export class Env {
   }
 
   /** Kernel LR(0) items of a state (the current state by default). */
-  items(state?: number): Item[] {
+  items(state?: number): LrItem[] {
     const t = this.$t;
     const s = state ?? this.$top.state;
-    const out: Item[] = [];
+    const out: LrItem[] = [];
     const k = t.stateKernel[s]!;
     for (let i = t.kernelPtr[k]!; i < t.kernelPtr[k + 1]!; i++) {
       const p = t.items[2 * i]!;
-      out.push(new Item(p, t.items[2 * i + 1]!, t.prodLhs[p]!, t.prodRhs[p]!));
+      out.push(new LrItem(p, t.items[2 * i + 1]!, t.prodLhs[p]!, t.prodRhs[p]!));
     }
     return out;
   }
 
   /** A production as a completed item (the dot at the end), e.g. that of AboutToReduce. */
-  production(production: number): Item {
+  production(production: number): LrItem {
     const rhs = this.$t.prodRhs[production]!;
-    return new Item(production, rhs.length, this.$t.prodLhs[production]!, rhs);
+    return new LrItem(production, rhs.length, this.$t.prodLhs[production]!, rhs);
   }
 }
 
@@ -1207,9 +1226,9 @@ export class InputNeeded<T> {
     token = $known(e.$t, token);
     if (token.kind === 1) {
       // An error token from the lexer has already been diagnosed: record it as is
-      errs = { head: $tokenError(token), rest: errs };
+      errs = $addErr(errs, $tokenError(token));
     }
-    return $decide(new Env(e.$t, e.$top, token, e.$x, e.$errShifts, errs)) as Checkpoint<T>;
+    return $decide(new Env(e.$t, e.$top, token, e.$x, e.$errShifts, e.$nest, errs)) as Checkpoint<T>;
   }
 }
 
@@ -1249,7 +1268,7 @@ export class AboutToReduce<T> {
     } catch (e) {
       const ae = $asActionError(e, NO_LOC);
       const info = $syntaxError(ae.loc, ae.message, [], "");
-      return new HandlingError<T>(this.env, info, info, this.env.$t.prods[this.production]![1], false);
+      return new HandlingError<T>(this.env, info, info, this.production, false);
     }
   }
 }
@@ -1265,22 +1284,23 @@ export class HandlingError<T> {
   readonly error: SyntaxErrorInfo | null;
   /** Value of the error symbol to shift */
   readonly $info: SyntaxErrorInfo;
-  /** Number of stack entries to drop first (the right-hand side of a failed action) */
-  readonly $pop: number;
+  /** The production whose action failed, or -1 */
+  readonly $failed: number;
   /** The lookahead is a lexer error token: consume it rather than keep it */
   readonly $consume: boolean;
   declare readonly $value?: T;
 
-  constructor(env: Env, error: SyntaxErrorInfo | null, info: SyntaxErrorInfo, pop: number, consume: boolean) {
+  constructor(env: Env, error: SyntaxErrorInfo | null, info: SyntaxErrorInfo, failed: number, consume: boolean) {
     this.env = env;
     this.error = error;
     this.$info = info;
-    this.$pop = pop;
+    this.$failed = failed;
     this.$consume = consume;
   }
 
   resume(): Checkpoint<T> {
-    return $recover(this) as Checkpoint<T>;
+    const env = $close(this);
+    return (env !== null ? $decide(env) : $recover(this)) as Checkpoint<T>;
   }
 }
 
@@ -1327,7 +1347,7 @@ function $externAt<T>(loc: Loc, f: () => T): T {
 }
 
 function $start<T>(t: $Tables, state: number, x: unknown): InputNeeded<T> {
-  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, null));
+  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, 0, null));
 }
 
 function $tokenError(tok: Token): SyntaxErrorInfo {
@@ -1347,12 +1367,12 @@ function $decide(env: Env): $Cp {
   if (la === null) return new InputNeeded(env);
   const code = $act(t, env.$top.state, la.kind);
   if (code === $NONE) {
-    if (la.kind === 1) return new HandlingError(env, null, $tokenError(la), 0, true);
+    if (la.kind === 1) return new HandlingError(env, null, $tokenError(la), -1, true);
     const info = $syntaxErrorOf(env);
-    if (env.$errShifts === 0) return new HandlingError(env, info, info, 0, false);
+    if (env.$errShifts === 0) return new HandlingError(env, info, info, -1, false);
     // Suppressed: the error symbol keeps carrying the most recently reported error
     const last = env.$errors !== null ? env.$errors.head : info;
-    return new HandlingError(env, null, last, 0, false);
+    return new HandlingError(env, null, last, -1, false);
   }
   if (code >= 0) {
     let value: unknown;
@@ -1364,7 +1384,7 @@ function $decide(env: Env): $Cp {
       value = la.value;
       n = Math.max(env.$errShifts - 1, 0);
     }
-    return new Shifting(env, new Env(t, new $Frame(code, value, la.loc, env.$top), null, env.$x, n, env.$errors));
+    return new Shifting(env, new Env(t, new $Frame(code, value, la.loc, env.$top), null, env.$x, n, env.$nest, env.$errors));
   }
   if (code === -1) return new Accepted(env.$top.value, env.errors);
   return new AboutToReduce(env, -code - 2);
@@ -1383,39 +1403,60 @@ function $onlyReduction(t: $Tables, s: number): number {
 }
 
 /**
+ * Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
+ * token closes them, what has the error goes, and the parser continues inside the brackets without it.
+ * Null if this is not so.
+ */
+function $close(h: HandlingError<unknown>): Env | null {
+  const e = h.env;
+  const t = e.$t;
+  const la = e.$la;
+  if (la === null || h.$consume || h.error !== null || e.$errShifts !== $ERR_SHIFTS || e.$nest > 0 || t.brackets[la.kind] !== -1) return null;
+  const budget: $Budget = { left: $TRIAL_STEPS };
+  const closed: number[] = [];
+  for (let top = e.$top.below; top !== null && budget.left > 0; top = top.below) {
+    budget.left--;
+    if ($repairStep(t, top, la.kind, budget)[0] !== 2) return new Env(t, top, la, e.$x, e.$errShifts, e.$nest, e.$errors);
+    const b = t.errBracket[t.stateError[top.state]!]!;
+    if (b < 0) closed.push(-b);
+    else if (b > 0 && closed.pop() !== b) return null;
+  }
+  return null;
+}
+
+/**
  * yacc-style recovery: pop to a state that can shift error, then shift it. The location of the shifted
  * error symbol spans the popped entries and the lookahead. The lookahead is discarded when no token
  * has been shifted since the last recovery. Before anything is popped, states that can only reduce
- * are reduced (default reductions), so phrases completed just before the error are kept.
+ * are reduced (default reductions), so phrases completed just before the error are kept. If no state can
+ * shift error, the result is the errors so far.
  */
-function $recover(h: HandlingError<unknown>): $Cp {
+function $tryRecover(h: HandlingError<unknown>): Shifting<unknown> | { readonly kind: "failed"; readonly errors: $ErrList } {
   const e = h.env;
   const t = e.$t;
   let errors = e.$errors;
-  if (h.error !== null) errors = { head: h.error, rest: errors };
+  if (h.error !== null) errors = $addErr(errors, h.error);
   let lo: Pos | null = null;
   let hi: Pos | null = null;
   const cover = (loc: Loc): void => {
     if (lo === null || loc.start.offset < lo.offset) lo = loc.start;
     if (hi === null || loc.end.offset > hi.offset) hi = loc.end;
   };
-  const reject = (): Rejected => {
-    const errs = $errsList(errors);
-    return new Rejected(new ParseError(errs[0] ?? h.$info), errs);
-  };
   let top = e.$top;
-  for (let i = 0; i < h.$pop; i++) {
+  for (let i = h.$failed < 0 ? 0 : t.prods[h.$failed]![1]; i > 0; i--) {
     cover(top.loc);
     top = top.below!;
   }
   let la = e.$la;
+  let nest = 0;
   if (la !== null) {
     cover(la.loc);
     if (h.$consume) {
       la = null;
     } else if (e.$errShifts === $ERR_SHIFTS) {
       // Recovery just happened and this token still does not fit: discard it
-      if (la.kind === 0) return reject();
+      if (la.kind === 0) return { kind: "failed", errors };
+      nest = Math.max(e.$nest + t.brackets[la.kind]!, 0);
       la = null;
     }
   }
@@ -1431,7 +1472,7 @@ function $recover(h: HandlingError<unknown>): $Cp {
         top = $reduceFrame(t, top, red, e.$x);
       } catch (ex) {
         const ae = $asActionError(ex, NO_LOC);
-        errors = { head: $syntaxError(ae.loc, ae.message, [], ""), rest: errors };
+        errors = $addErr(errors, $syntaxError(ae.loc, ae.message, [], ""));
         for (let i = 0; i < t.prods[red]![1]; i++) {
           cover(top.loc);
           top = top.below!;
@@ -1440,17 +1481,24 @@ function $recover(h: HandlingError<unknown>): $Cp {
       }
       continue;
     }
-    if (top.below === null) return reject();
+    if (top.below === null) return { kind: "failed", errors };
     cover(top.loc);
     top = top.below;
     popped = true;
   }
   const loc = lo !== null && hi !== null ? new Loc(lo, hi) : new Loc(top.loc.end, top.loc.end);
-  return new Shifting(e, new Env(t, new $Frame(code, h.$info, loc, top), la, e.$x, $ERR_SHIFTS, errors));
+  return new Shifting(e, new Env(t, new $Frame(code, h.$info, loc, top), la, e.$x, $ERR_SHIFTS, nest, errors));
+}
+
+function $recover(h: HandlingError<unknown>): $Cp {
+  const r = $tryRecover(h);
+  if (r.kind !== "failed") return r;
+  const errs = $errsList(r.errors);
+  return new Rejected(new ParseError([errs[0] ?? h.$info]), errs);
 }
 
 function $reduce(env: Env, prod: number): Env {
-  return new Env(env.$t, $reduceFrame(env.$t, env.$top, prod, env.$x), env.$la, env.$x, env.$errShifts, env.$errors);
+  return new Env(env.$t, $reduceFrame(env.$t, env.$top, prod, env.$x), env.$la, env.$x, env.$errShifts, env.$nest, env.$errors);
 }
 
 function $reduceFrame(t: $Tables, f: $Frame, prod: number, x: unknown): $Frame {
@@ -1462,19 +1510,41 @@ function $reduceFrame(t: $Tables, f: $Frame, prod: number, x: unknown): $Frame {
   }
   const vals: unknown[] = new Array(n);
   const locs: Loc[] = new Array(n);
+  let none = false;
   for (let i = n - 1; i >= 0; i--) {
+    if (f.value === $VOID) none = true;
     vals[i] = f.value;
     locs[i] = f.loc;
     f = f.below!;
   }
   const loc = n > 0 ? new Loc(locs[0]!.start, locs[n - 1]!.end) : new Loc(f.loc.end, f.loc.end);
-  let value: unknown;
-  try {
-    value = fn(vals, locs, loc, x);
-  } catch (e) {
-    throw $asActionError(e, loc);
+  // The action does not run without the values
+  let value: unknown = $VOID;
+  if (!none) {
+    try {
+      value = fn(vals, locs, loc, x);
+    } catch (e) {
+      throw $asActionError(e, loc);
+    }
   }
   return new $Frame($goto(t, f.state, lhs), value, loc, f);
+}
+
+/** The parser after a reduction whose action failed: it goes on without the value. */
+function $reduceVoid(h: HandlingError<unknown>): Env {
+  const e = h.env;
+  const t = e.$t;
+  const [lhs, n] = t.prods[h.$failed]!;
+  let f = e.$top;
+  const end = f.loc.end;
+  let start = end;
+  for (let i = 0; i < n; i++) {
+    start = f.loc.start;
+    f = f.below!;
+  }
+  const top = new $Frame($goto(t, f.state, lhs), $VOID, new Loc(start, end), f);
+  const errors = h.error !== null ? $addErr(e.$errors, h.error) : e.$errors;
+  return new Env(t, top, e.$la, e.$x, e.$errShifts, e.$nest, errors);
 }
 
 /**
@@ -1668,7 +1738,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
       const ae = $asActionError(e, loc);
       const info = $syntaxError(ae.loc, ae.message, [], "");
       const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
-      return { ok: false, cp: new HandlingError(env, info, info, n, false), tok: null };
+      return { ok: false, cp: new HandlingError(env, info, info, p, false), tok: null };
     }
     state = gotoCodes[gotoBase[states[states.length - 1]!]! + lhs]!;
     states.push(state);
@@ -1681,17 +1751,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: unknown): $FastR
 function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[], locs: readonly Loc[], la: Token | null, x: unknown): Env {
   let f: $Frame | null = null;
   for (let i = 0; i < states.length; i++) f = new $Frame(states[i]!, values[i], locs[i]!, f);
-  return new Env(t, f!, la, x, 0, null);
-}
-
-/** Parse without recovery: throw ParseError at the first error. */
-function $run(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
-  const r = $fast(t, state, $source(t, tokens), x);
-  if (r.ok) return r.value;
-  if (r.tok !== null) throw new ParseError($tokenError(r.tok));
-  const cp = r.cp;
-  if (cp instanceof HandlingError) throw new ParseError(cp.error ?? cp.$info);
-  return $unreachable();
+  return new Env(t, f!, la, x, 0, 0, null);
 }
 
 /** A nonterminal a repair inserts: pushed onto the stack with its #[missing] value. */
@@ -1701,130 +1761,222 @@ interface $Insert {
   readonly loc: Loc;
 }
 
-/** Parse with error recovery; never throws ParseError. */
-function $runRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): ParseResult<T, D> {
-  const next = $source(t, tokens);
-  const r = $fast(t, state, next, x);
-  if (r.ok) return $result(r.value as T, [], true, []);
-  let cp = r.cp;
-  if (r.tok !== null) cp = (cp as InputNeeded<unknown>).offer(r.tok);
+/** The errors if there are max of them, else null. */
+function $full(cp: $Cp, max: number): SyntaxErrorInfo[] | null {
+  if (cp.kind === "Accepted" || cp.kind === "Rejected") return null;
+  const env = cp.kind === "Shifting" ? cp.after : cp.env;
+  const last = cp.kind === "HandlingError" ? cp.error : null;
+  if ($errCount(env.$errors) + (last !== null ? 1 : 0) < max) return null;
+  const out = $errsList(env.$errors);
+  if (last !== null) out.push(last);
+  return out.slice(0, max);
+}
+
+/** Parse, and go on after errors, up to max of them (0: the default). */
+function $run(t: $Tables, state: number, tokens: Iterable<Token>, max: number, x: unknown): $Parsed {
+  const src = $source(t, tokens);
+  const r = $fast(t, state, src, x);
+  if (r.ok) return { value: r.value, errors: [] };
+  const cp = r.tok !== null ? (r.cp as InputNeeded<unknown>).offer(r.tok) : r.cp;
+  return $goOn(t, cp, src, max > 0 ? max : $MAX_ERRORS);
+}
+
+/**
+ * The rest of a parse, from the first error on.
+ *
+ * With #[repair], a repair is tried first, then the error symbol. Without it the error symbol is tried
+ * first. If neither helps, the parser still goes on to find more errors, but there is no value then: it
+ * leaves out a token of a lexical error, does without the value of an action that failed, and makes up
+ * tokens where one is missing. Actions run only where all their values are there.
+ */
+function $goOn(t: $Tables, cp: $Cp, next: $Source, max: number): $Parsed {
   // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
   const pending: (Token | $Insert)[] = [];
   const buf: Token[] = [];
   // The token after a repair is not repaired again: an action may fail there, and the parser would
   // find the same repair for ever. So this counts the tokens offered since the last repair.
   let since = 2;
+  // The token being shifted is made up
+  let made = false;
+  // There is no value at the end
+  let lost = false;
   for (;;) {
+    const full = $full(cp, max);
+    if (full !== null) return { value: $VOID, errors: full };
     switch (cp.kind) {
       case "InputNeeded": {
-        if (pending.length === 0) since++;
-        const nxt = pending.shift() ?? buf.shift() ?? next();
-        if ("nt" in nxt) {
-          const e = cp.env;
-          const fr = new $Frame($goto(t, e.$top.state, nxt.nt), nxt.value, nxt.loc, e.$top);
-          cp = $decide(new Env(e.$t, fr, e.$la, e.$x, e.$errShifts, e.$errors));
+        const e = cp.env;
+        const sym = pending.shift();
+        if (sym === undefined) {
+          since++;
+          cp = cp.offer(buf.shift() ?? next());
+        } else if ("nt" in sym) {
+          const fr = new $Frame($goto(t, e.$top.state, sym.nt), sym.value, sym.loc, e.$top);
+          cp = $decide(new Env(t, fr, e.$la, e.$x, e.$errShifts, e.$nest, e.$errors));
         } else {
-          cp = cp.offer(nxt);
+          made = lost;
+          cp = cp.offer(sym);
         }
         break;
       }
-      case "HandlingError":
-        if (t.repairTerms.length > 0 && !cp.$consume && since >= 2 && pending.length === 0 && $unfit(cp.env)) {
-          const rep: $Cp | null = $tryRepair(cp, pending, buf, next);
-          if (rep !== null) since = 0;
-          cp = rep ?? cp.resume();
+      case "Shifting":
+        if (made) {
+          made = false;
+          const e: Env = cp.after;
+          const fr = new $Frame(e.$top.state, $VOID, e.$top.loc, e.$top.below);
+          cp = $decide(new Env(t, fr, e.$la, e.$x, e.$errShifts, e.$nest, e.$errors));
         } else {
           cp = cp.resume();
         }
         break;
-      case "Shifting":
       case "AboutToReduce":
         cp = cp.resume();
         break;
+      case "HandlingError": {
+        const h: HandlingError<unknown> = cp;
+        const may = !h.$consume && since >= 2 && pending.length === 0 && $unfit(h.env);
+        const repaired = may && t.repair ? $tryRepair(h, true, pending, buf, next) : null;
+        if (repaired !== null) {
+          since = 0;
+          cp = new InputNeeded(repaired);
+          break;
+        }
+        const closed = $close(h);
+        if (closed !== null) {
+          cp = $decide(closed);
+          break;
+        }
+        if (t.recovers) {
+          const r = $tryRecover(h);
+          if (r.kind !== "failed") {
+            cp = r;
+            break;
+          }
+        }
+        lost = true;
+        if (h.$consume) {
+          // Without the token. What follows from that is not reported for some tokens
+          const e = h.env;
+          cp = new InputNeeded(new Env(t, e.$top, null, e.$x, $ERR_SHIFTS, e.$nest, e.$errors));
+        } else if (h.$failed >= 0) {
+          cp = $decide($reduceVoid(h));
+        } else {
+          const env = may ? $tryRepair(h, false, pending, buf, next) : null;
+          if (env !== null) {
+            since = 0;
+            cp = new InputNeeded(env);
+          } else {
+            cp = $recover(h);
+          }
+        }
+        break;
+      }
       case "Accepted":
-        return $result(cp.value as T, cp.errors, true, []);
+        return { value: lost ? $VOID : cp.value, errors: cp.errors.slice(0, max) };
       case "Rejected":
-        return $result<T, D>(null, cp.errors, false, []);
+        return { value: $VOID, errors: cp.errors.slice(0, max) };
     }
   }
 }
 
-// ---------------- Repairs (#[repair]) ----------------
+// ---------------- Repairs ----------------
 //
-// At a syntax error, before yacc-style recovery, look for the cheapest edit at the error point: delete
-// some of the next tokens, then insert symbols, so that the next $REPAIR_CHECK tokens are shifted (or the
-// input is accepted). Costs 1 to $REPAIR_COST are tried in turn, and for each the number of deletions from
-// 0 up; insertions are enumerated depth-first in symbol order (nonterminals with #[missing] first, then
-// terminals, each by number). Each simulated step costs one unit of $REPAIR_BUDGET, so every language
-// stops at the same point and finds the same repair.
+// At a syntax error, look for the cheapest edit at the error point: delete some of the next tokens, then
+// insert symbols, so that the parser takes the next $REPAIR_CHECK tokens (or accepts the input). Costs 1 to
+// $REPAIR_COST are tried in turn, and for each the number of deletions from 0 up; insertions are enumerated
+// depth-first in symbol order (nonterminals with #[missing] first, then terminals, each by number). Of the
+// repairs of the smallest cost, the one with which the parser gets furthest in the next $REPAIR_TOKENS
+// tokens is taken, or else the first. A repair whose value is kept (#[repair]) inserts only what has no
+// value or a #[missing] one. The search stops after $REPAIR_BUDGET shifts and reductions, which are only
+// simulated, so every language stops at the same point and finds the same repair.
 
 const $REPAIR_COST = 3;
 const $REPAIR_CHECK = 3;
+const $REPAIR_TOKENS = 12;
 const $REPAIR_BUDGET = 4000;
 
-/** Feed a terminal on states only: [0, frame] after a shift, [1, frame] on accept, [2, frame] on an error. */
-function $repairStep(t: $Tables, top: $Frame, kind: number): [number, $Frame] {
+interface $Budget {
+  left: number;
+}
+
+/** Feed a terminal on states only: [0, frame] after a shift, [1, frame] on accept, [2, frame] on an error or without a budget. */
+function $repairStep(t: $Tables, top: $Frame, kind: number, budget: $Budget): [number, $Frame] {
   for (;;) {
+    budget.left--;
     const code = $act(t, top.state, kind);
-    if (code === $NONE) return [2, top];
+    if (code === $NONE || budget.left < 0) return [2, top];
     if (code === -1) return [1, top];
-    if (code >= 0) return [0, new $Frame(code, null, top.loc, top)];
+    if (code >= 0) return [0, new $Frame(code, null, NO_LOC, top)];
     const [lhs, n] = t.prods[-code - 2]!;
     let f = top;
     for (let i = 0; i < n; i++) f = f.below!;
-    top = new $Frame($goto(t, f.state, lhs), null, f.loc, f);
+    top = new $Frame($goto(t, f.state, lhs), null, NO_LOC, f);
   }
 }
 
-/**
- * The repair at the error: [number of tokens deleted, symbols inserted: a terminal k as k, a
- * nonterminal n as -n - 1], or null. toks are the erroneous token and the ones after it.
- */
-function $repairSearch(t: $Tables, top: $Frame, toks: readonly Token[]): [number, number[]] | null {
-  const cands: number[] = t.repairNts.map(([n]) => -n - 1);
+/** What a repair may insert: a terminal k as k, a nonterminal n as -n - 1. keep: its value is kept. */
+function $repairCands(t: $Tables, keep: boolean): number[] {
+  const cands: number[] = keep ? t.repairNts.map(([n]) => -n - 1) : [];
   for (let k = 2; k < t.repairTerms.length; k++) {
-    if (t.repairTerms[k] !== -1) cands.push(k);
+    if (t.repairTerms[k] !== -1 && !(keep && t.repairTerms[k] === -3)) cands.push(k);
   }
-  let budget = $REPAIR_BUDGET;
-  const check = (fr: $Frame, d: number): boolean => {
-    for (const tok of toks.slice(d, d + $REPAIR_CHECK)) {
-      budget--;
-      const [st, nf] = $repairStep(t, fr, tok.kind);
-      if (st === 2) return false;
-      if (st === 1) return true;
+  return cands;
+}
+
+/**
+ * The repair at the error: [number of tokens deleted, symbols inserted, as in $repairCands], or null.
+ * toks are the erroneous token and the ones after it.
+ */
+function $repairSearch(t: $Tables, keep: boolean, top: $Frame, toks: readonly Token[]): [number, number[]] | null {
+  const cands = $repairCands(t, keep);
+  const budget: $Budget = { left: $REPAIR_BUDGET };
+  // The best repair so far, and the token that it gets to
+  let best: [number, number[]] | null = null;
+  let far = -1;
+  // Look at a repair. True if none can be better
+  const check = (fr: $Frame, d: number, seq: readonly number[]): boolean => {
+    let i = d;
+    while (i < toks.length) {
+      const [st, nf] = $repairStep(t, fr, toks[i]!.kind, budget);
+      if (st === 2) break;
       fr = nf;
+      i = st === 1 ? toks.length : i + 1;
     }
-    return true;
+    if (i >= Math.min(toks.length, d + $REPAIR_CHECK) && i > far) {
+      best = [d, [...seq]];
+      far = i;
+    }
+    return i === toks.length;
   };
-  const dfs = (fr: $Frame, n: number, seq: number[], d: number): number[] | null => {
-    if (n === 0) return check(fr, d) ? seq : null;
+  // True if the search is over
+  const dfs = (fr: $Frame, n: number, seq: number[], d: number): boolean => {
+    if (n === 0) return check(fr, d, seq);
     for (const c of cands) {
-      if (budget <= 0) return null;
-      budget--;
+      if (budget.left <= 0) return true;
       let nf: $Frame;
       if (c >= 0) {
-        const [st, f2] = $repairStep(t, fr, c);
+        const [st, f2] = $repairStep(t, fr, c, budget);
         if (st !== 0) continue;
         nf = f2;
       } else {
+        budget.left--;
         const to = $goto(t, fr.state, -c - 1);
         if (to < 0) continue;
-        nf = new $Frame(to, null, fr.loc, fr);
+        nf = new $Frame(to, null, NO_LOC, fr);
       }
-      const r = dfs(nf, n - 1, [...seq, c], d);
-      if (r !== null) return r;
+      seq.push(c);
+      if (dfs(nf, n - 1, seq, d)) return true;
+      seq.pop();
     }
-    return null;
+    return false;
   };
-  for (let cost = 1; cost <= $REPAIR_COST; cost++) {
+  for (let cost = 1; cost <= $REPAIR_COST && best === null; cost++) {
     for (let d = 0; d <= cost; d++) {
       if (d > 0 && (d >= toks.length || toks[d - 1]!.kind === 0)) break;
-      const r = dfs(top, cost - d, [], d);
-      if (r !== null) return [d, r];
-      if (budget <= 0) return null;
+      if (dfs(top, cost - d, [], d)) return best;
     }
   }
-  return null;
+  return best;
 }
 
 /**
@@ -1838,22 +1990,22 @@ function $unfit(env: Env): boolean {
 
 /**
  * Repair the error of h if possible: record it, drop the deleted tokens (the lookahead and the first
- * ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending. Null if there
- * is no repair (then yacc-style recovery takes over). The tokens looked at end at the end of input or
- * before a lexer error token.
+ * ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending. The parser then
+ * needs input. Null if there is no repair. The tokens looked at end at the end of input or before a lexer
+ * error token. keep: the value is kept; if not, the inserted symbols have none.
  */
-function $tryRepair(h: HandlingError<unknown>, pending: (Token | $Insert)[], buf: Token[], next: () => Token): $Cp | null {
+function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | $Insert)[], buf: Token[], next: () => Token): Env | null {
   const e = h.env;
   const t = e.$t;
   const la = e.$la!;
   const toks: Token[] = [la];
-  while (toks.length < $REPAIR_COST + $REPAIR_CHECK && toks[toks.length - 1]!.kind !== 0) {
+  while (toks.length < $REPAIR_TOKENS && toks[toks.length - 1]!.kind !== 0) {
     const k = toks.length - 1;
     if (k === buf.length) buf.push(next());
     if (buf[k]!.kind === 1) break;
     toks.push(buf[k]!);
   }
-  const found = $repairSearch(t, e.$top, toks);
+  const found = $repairSearch(t, keep, e.$top, toks);
   if (found === null) return null;
   const [d, seq] = found;
   const at = toks[d]!.loc.start;
@@ -1863,7 +2015,7 @@ function $tryRepair(h: HandlingError<unknown>, pending: (Token | $Insert)[], buf
     for (const c of seq) {
       if (c >= 0) {
         const code = t.repairTerms[c]!;
-        const v = code === -2 ? null : t.prods[code]![2]([], [], loc, e.$x);
+        const v = code < 0 || !keep ? null : t.prods[code]![2]([], [], loc, e.$x);
         inserted.push({ kind: c, value: v, loc, text: "" });
       } else {
         const p = t.repairNts.find(([n]) => n === -c - 1)![1];
@@ -1887,7 +2039,7 @@ function $tryRepair(h: HandlingError<unknown>, pending: (Token | $Insert)[], buf
   let errors = e.$errors;
   if (h.error !== null) {
     const er = h.error;
-    errors = { head: $syntaxError(er.loc, `${er.message} (repaired by ${how})`, er.expected, er.found), rest: errors };
+    errors = $addErr(errors, keep ? $syntaxError(er.loc, `${er.message} (repaired by ${how})`, er.expected, er.found) : er);
   }
   // The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
   if (d > 0) {
@@ -1896,7 +2048,7 @@ function $tryRepair(h: HandlingError<unknown>, pending: (Token | $Insert)[], buf
     buf.unshift(la);
   }
   pending.push(...inserted);
-  return new InputNeeded(new Env(t, e.$top, null, e.$x, e.$errShifts, errors));
+  return new Env(t, e.$top, null, e.$x, e.$errShifts, e.$nest, errors);
 }
 
 // ---------------- GLR ----------------
@@ -2071,7 +2223,7 @@ function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: nu
     const live = [...frontier];
     const queue: [$GNode, number, $GEdge | null, number][] = [];
     const empty: $GEdge[] = [];
-    work.max = limit > 0 ? limit * (at + 1 + $GLR_TOKENS) : Infinity;
+    work.max = limit * (at + 1 + $GLR_TOKENS);
     for (const n of frontier) {
       for (const code of $glrActions(t, n.state, kind)) {
         if (code <= -2) queue.push([n, -code - 2, null, num]);
@@ -2287,25 +2439,12 @@ function $glrEval(t: $Tables, root: $GEdge, x: unknown): unknown {
   return root.value;
 }
 
-/**
- * Parse with the GLR parser: throw ParseError on a syntax error or an unresolved ambiguity.
- * limit: reductions per token (0: no limit).
- */
-function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): unknown {
+/** Parse with the GLR parser, which does not go on after an error. limit: reductions per token (0: the default). */
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): $Parsed {
   try {
-    return $glrParse(t, state, tokens, limit, x);
+    return { value: $glrParse(t, state, tokens, limit > 0 ? limit : $GLR_LIMIT, x), errors: [] };
   } catch (e) {
-    if (e instanceof $GlrFail) throw new ParseError(e.info);
-    throw e;
-  }
-}
-
-/** The GLR parser does not recover from errors: the result holds the first error. */
-function $glrRunRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): ParseResult<T, D> {
-  try {
-    return $result($glrParse(t, state, tokens, limit, x) as T, [], true, []);
-  } catch (e) {
-    if (e instanceof $GlrFail) return $result<T, D>(null, [e.info], false, []);
+    if (e instanceof $GlrFail) return { value: $VOID, errors: [e.info] };
     throw e;
   }
 }

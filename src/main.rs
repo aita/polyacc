@@ -20,7 +20,7 @@ usage:
                                            start rule as an S-expression and the errors
                  [--start <rule>]          Start rule (default: the first)
                  [-F <feature>[=<value>]]  Set a feature (repeatable); others take their default
-                 [--strict]                Stop at the first error instead of recovering
+                 [--max-errors <n>]        Stop at the n-th syntax error (default 100)
                  [--tokens]                Print the tokens instead of parsing, and exit with 1 on
                                            a lexical error: a list of
                                            {Token :kind :text :value :loc} (with --json, an array
@@ -53,7 +53,7 @@ usage:
                                            expression, instead of its declared one (repeatable)
                  [--glr-limit <n>]         With `#[glr]`: how many reductions the parser may make
                                            for each token, and for 1000 more, before it gives up
-                                           on ambiguous input (default 200; 0: no limit)
+                                           on ambiguous input (default 200)
   polypact generate <spec>                 Print random valid inputs, one per line: test data, or
                                            examples of what the grammar takes. They parse, but an
                                            action may still reject one (`fail`)
@@ -151,7 +151,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--import-root"];
+        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--max-errors", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -180,8 +180,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         }
     };
     let short = flag("--short");
-    let run_flags = RunFlags {
-        strict: flag("--strict"),
+    let mut run_flags = RunFlags {
         tokens: flag("--tokens"),
         trace: flag("--trace"),
         trace_items: flag("--trace-items"),
@@ -194,6 +193,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         werror: flag("--werror"),
         table: flag("--table"),
         lex: false,
+        max_errors: 0,
     };
     let code = flag("--code");
     let cython = flag("--cython");
@@ -234,9 +234,16 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     let features = all_of(&["-F"]);
     let levels = all_of(&["-W"]);
     let inits = all_of(&["--init"]);
+    let max_errors = match opt("--max-errors").map(|n| n.parse::<usize>()) {
+        Some(Err(_) | Ok(0)) => {
+            polypact::report!("error: --max-errors takes a positive number");
+            return ExitCode::from(2);
+        }
+        n => n.map_or(0, |n| n.unwrap()),
+    };
     let glr_limit = match opt("--glr-limit").map(|n| n.parse::<usize>()) {
-        Some(Err(_)) => {
-            polypact::report!("error: --glr-limit takes a number");
+        Some(Err(_) | Ok(0)) => {
+            polypact::report!("error: --glr-limit takes a positive number");
             return ExitCode::from(2);
         }
         n => n.map(|n| n.unwrap()),
@@ -462,6 +469,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                     return ExitCode::from(2);
                 }
             }
+            run_flags.max_errors = max_errors;
             if run_flags.werror {
                 it.promote_warnings();
             }
@@ -832,7 +840,6 @@ fn dump(c: &Checked) {
 }
 
 struct RunFlags {
-    strict: bool,
     tokens: bool,
     trace: bool,
     trace_items: bool,
@@ -848,6 +855,7 @@ struct RunFlags {
     table: bool,
     /// `polypact lex`: report lexical errors
     lex: bool,
+    max_errors: usize,
 }
 
 /// `polypact run`
@@ -892,7 +900,6 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
         let code = it.code(r).map(|c| format!("[{}]", c)).unwrap_or_default();
         polypact::report!("{}:{}:{}: {}{}: {}", name, r.loc.start.line, r.loc.start.col, r.level, code, r.message);
     };
-    let is_error = |r: &polypact::interp::Report| r.level == polypact::interp::Level::Error;
     let fail = |e: String| {
         polypact::report!("error: {}", e);
         ExitCode::from(2)
@@ -939,29 +946,7 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
             Err(e) => fail(e),
         };
     }
-    if f.strict {
-        return match it.parse_unchecked(config, &start, text) {
-            Ok(Ok(v)) => {
-                // As `parse_*`, stop at the first error the check reports
-                let rs = it.check(&start, &v);
-                let n = rs.iter().position(is_error).map_or(rs.len(), |k| k + 1);
-                for r in &rs[..n] {
-                    print_report(r);
-                }
-                if rs[..n].iter().any(is_error) {
-                    return ExitCode::from(1);
-                }
-                println!("{}", show(&v));
-                ExitCode::SUCCESS
-            }
-            Ok(Err(e)) => {
-                report(&e);
-                ExitCode::from(1)
-            }
-            Err(e) => fail(e),
-        };
-    }
-    match it.try_parse(config, &start, text) {
+    match it.parse(config, &start, text, f.max_errors) {
         Ok(r) => {
             for e in &r.errors {
                 report(e);
@@ -972,7 +957,7 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
             if let Some(v) = &r.value {
                 println!("{}", show(v));
             }
-            if r.accepted && r.errors.is_empty() && !r.diagnostics.iter().any(is_error) {
+            if r.ok() {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)

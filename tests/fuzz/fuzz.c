@@ -1,11 +1,11 @@
 /* The harness for a generated C parser. tests/fuzz.rs writes config.h, which includes the parser and defines
  *   P(x), T(x), K(x)  the names with the parser's prefixes: calc_x, CalcX, CALC_x
- *   STARTS(F)         F(rule, Rule) for each start rule
- *   PARSE_ARGS, CHECKPOINT_ARGS, TOKEN_ARGS  the externs, features and levels of the calls, with commas
- *   CONFIG            sets the features from `selector`
+ *   STARTS(F)         F(rule, Value) for each start rule, with the type of its values
+ *   PARSE_ARGS, CHECKPOINT_ARGS, TOKEN_ARGS  the externs and features of the calls, with commas
+ *   CONFIG            sets the features from `selector`, also in `options`
  *   CHECKPOINTS       1 if there is a checkpoint API (not for GLR)
  *   REPAIRS           1 with #[repair], which checkpoints do not do
- *   CHECKED           1 if the start rules have a #[check], whose errors only the strict parse returns */
+ *   CHECKED           1 if the start rules have a #[check], which may fail a parse without syntax errors */
 #include "engine.h"
 
 #include <stdlib.h>
@@ -87,14 +87,14 @@ static void look(T(Arena) *a, const T(Env) *env, T(Tokens) ts, Rnd *r) {
     if (errors.len) see(P(error_string)(a, errors.items[rnd_below(r, errors.len)]));
     const T(Token) *t = P(env_lookahead)(env);
     if (t) see_str(t->text);
-    T(Items) items = P(env_items)(env, rnd_below(r, 2) ? P(env_state)(env) : -1);
+    T(LrItems) items = P(env_items)(env, rnd_below(r, 2) ? P(env_state)(env) : -1);
     for (size_t i = 0; i < items.len; i++) {
         see(P(item_string)(a, items.items[i]));
         see(P(item_string)(a, P(env_production)(env, items.items[i].production)));
     }
-    T(Elements) stack = P(env_stack)(env);
+    T(StackElements) stack = P(env_stack)(env);
     size_t depth = 0;
-    T(Element) top;
+    T(StackElement) top;
     for (const T(Env) *e = env; P(env_top)(e, &top); e = P(env_pop)(e)) {
         depth++;
         CHECK(depth <= stack.len && stack.items[stack.len - depth].state == top.state);
@@ -134,57 +134,80 @@ static T(Checkpoint) finish(T(Arena) *a, Saved s, T(Tokens) ts, Rnd *r, Saved *k
 }
 #endif
 
-#define START(rule, Rule)                                                                                             \
+#define START(rule, Value)                                                                                            \
     static void fuzz_##rule(T(Arena) *a, const char *text, size_t len, uint8_t selector, Rnd *r) {                    \
+        T(ParseOptions) options = {0};                                                                                \
         CONFIG                                                                                                        \
-        T(Rule##Result) want = P(try_parse_##rule)(a, text, len PARSE_ARGS);                                          \
+        Value v;                                                                                                      \
+        Value w;                                                                                                      \
+        T(ParseError) want, some;                                                                                     \
+        const bool ok = P(parse_##rule)(a, text, len PARSE_ARGS, &options, &v, &want);                                \
         const char *errors = errors_string(a, want.errors);                                                           \
-        const char *value = want.accepted ? P(sexp_start_##rule)(a, want.value) : "";                                 \
+        const char *value = want.has_value ? P(sexp_start_##rule)(a, v) : "";                                         \
         for (size_t i = 0; i < want.diagnostics.len; i++) see_str(want.diagnostics.items[i].message);                 \
-        /* The strict parse stops at the first of the same errors */                                                  \
-        T(Rule##Result) strict;                                                                                       \
-        T(SyntaxError) *e = NULL;                                                                                     \
-        if (P(parse_##rule)(a, text, len PARSE_ARGS, &strict.value, &e)) {                                            \
-            CHECK(want.accepted && want.errors.len == 0 && equal("results", P(sexp_start_##rule)(a, strict.value), value));       \
-        } else {                                                                                                      \
-            /* (A repair is told in the message) */                                                                       \
-            CHECK(want.errors.len > 0 ? REPAIRS || equal("results", P(sexp_syntax_error)(a, e), P(sexp_syntax_error)(a, want.errors.items[0])) \
-                                      : CHECKED);                                                                     \
-        }                                                                                                             \
+        see(P(parse_error_string)(a, &want));                                                                         \
+        CHECK(ok ? want.has_value && want.errors.len == 0 : want.errors.len > 0 || CHECKED);                          \
+        /* A parse that stops sooner finds the first of the same errors */                                            \
+        const size_t max = 1 + rnd_below(r, 5);                                                                       \
+        options.max_errors = max;                                                                                     \
+        CHECK(P(parse_##rule)(a, text, len PARSE_ARGS, &options, &w, &some) == ok);                                   \
+        CHECK(some.errors.len == (want.errors.len < max ? want.errors.len : max));                                    \
+        CHECK(some.has_value == (want.has_value && want.errors.len < max));                                           \
+        CHECK(!some.has_value || equal("results", P(sexp_start_##rule)(a, w), value));                                \
+        /* (A repair is told in the message, but not if the parse stops there) */                                     \
+        for (size_t i = 0; i + REPAIRS < some.errors.len; i++)                                                        \
+            CHECK(equal("results", P(sexp_syntax_error)(a, some.errors.items[i]), P(sexp_syntax_error)(a, want.errors.items[i]))); \
         T(Tokens) ts = P(tokenize)(a, text, len TOKEN_ARGS);                                                          \
         check_tokens(a, ts, len);                                                                                     \
         for (int round = 0; round < 2; round++) {                                                                     \
-            T(Rule##Result) got = P(try_parse_##rule##_tokens)(a, ts PARSE_ARGS);                                     \
+            T(ParseError) got;                                                                                        \
+            options.max_errors = 0;                                                                                   \
+            P(parse_##rule##_tokens)(a, ts PARSE_ARGS, &options, &w, &got);                                           \
             const char *got_errors = errors_string(a, got.errors);                                                    \
-            const char *got_value = got.accepted ? P(sexp_start_##rule)(a, got.value) : "";                           \
+            const char *got_value = got.has_value ? P(sexp_start_##rule)(a, w) : "";                                  \
             /* (The second round has other tokens) */                                                                 \
-            if (round == 0) CHECK(got.accepted == want.accepted && equal("results", got_errors, errors) && equal("results", got_value, value)); \
-            else P(parse_##rule##_tokens)(a, ts PARSE_ARGS, &strict.value, &e);                                       \
-            WITH_CHECKPOINTS(rule, ts, got.accepted, got_errors, got_value)                                           \
+            if (round == 0) CHECK(got.has_value == want.has_value && equal("results", got_errors, errors) && equal("results", got_value, value)); \
+            WITH_CHECKPOINTS(rule, Value, ts, got, got_errors, got_value)                                             \
+            /* Without EOF at the end, a parse with errors goes on as if it were there */                             \
+            if (ts.len > 1) {                                                                                         \
+                T(Tokens) open = {ts.len - 1, P(arena_alloc)(a, (ts.len - 1) * sizeof *ts.items)};                    \
+                memcpy(open.items, ts.items, open.len * sizeof *open.items);                                          \
+                open.items[0].kind = 1;                                                                               \
+                open.items[0].value = NULL;                                                                           \
+                options.max_errors = 1 + rnd_below(r, 100);                                                           \
+                P(parse_##rule##_tokens)(a, open PARSE_ARGS, &options, &w, &some);                                    \
+                CHECK(some.errors.len > 0 && some.errors.len <= options.max_errors);                                  \
+            }                                                                                                         \
             ts = shuffle(a, ts, r);                                                                                   \
         }                                                                                                             \
     }
 
 #if CHECKPOINTS
-/* The same with checkpoints, and again from some that were kept: a checkpoint does not change */
-/* (What a #[check] rejects is accepted there) */
-#define SAME_END(rule, end_, accepted_, errors_, value_)                                                            \
-    CHECK((((end_).kind == K(ACCEPTED)) == (accepted_) || CHECKED) && equal("results", errors_string(a, (end_).errors), errors_) &&          \
-          (!(accepted_) || equal("results", P(sexp_start_##rule)(a, *(__typeof__(&want.value))(end_).value), value_)))
-#define WITH_CHECKPOINTS(rule, ts, accepted_, errors_, value_)                                                      \
+/* The same with checkpoints, which end at the first error that no `error` rule takes, and again from some
+ * that were kept: a checkpoint does not change. (More than 100 errors end the parse alone) */
+#define SAME_END(rule, Value, end_, got_, errors_, value_)                                                          \
+    if ((end_).kind == K(ACCEPTED) && (end_).errors.len < 100) {                                                    \
+        CHECK((got_).has_value && equal("results", errors_string(a, (end_).errors), errors_) &&                     \
+              equal("results", P(sexp_start_##rule)(a, *(Value *)(end_).value), value_));                           \
+    } else {                                                                                                        \
+        CHECK(!(got_).has_value && (got_).errors.len > 0 &&                                                         \
+              equal("results", P(sexp_syntax_error)(a, (end_).errors.items[0]), P(sexp_syntax_error)(a, (got_).errors.items[0]))); \
+    }
+#define WITH_CHECKPOINTS(rule, Value, ts, got_, errors_, value_)                                                    \
     {                                                                                                               \
         Saved kept[8], first = {P(start_##rule)(a CHECKPOINT_ARGS), 0};                                             \
         size_t n = 0;                                                                                               \
         T(Checkpoint) end = finish(a, first, ts, r, kept, &n);                                                      \
-        if (!REPAIRS) SAME_END(rule, end, accepted_, errors_, value_);                                              \
+        if (!REPAIRS) {                                                                                             \
+            SAME_END(rule, Value, end, got_, errors_, value_)                                                       \
+        }                                                                                                           \
         if (n) {                                                                                                    \
             T(Checkpoint) again = finish(a, kept[rnd_below(r, n)], ts, r, NULL, NULL);                              \
             CHECK(again.kind == end.kind && equal("results", errors_string(a, again.errors), errors_string(a, end.errors)));    \
-            if (!REPAIRS) SAME_END(rule, again, accepted_, errors_, value_);                                        \
         }                                                                                                           \
     }
 #else
-#define WITH_CHECKPOINTS(rule, ts, accepted_, errors_, value_)
+#define WITH_CHECKPOINTS(rule, Value, ts, got_, errors_, value_)
 #endif
 
 STARTS(START)
@@ -193,7 +216,7 @@ void fuzz_one(const uint8_t *data, size_t size) {
     static const struct {
         void (*run)(T(Arena) *, const char *, size_t, uint8_t, Rnd *);
     } starts[] = {
-#define ENTRY(rule, Rule) {fuzz_##rule},
+#define ENTRY(rule, Value) {fuzz_##rule},
         STARTS(ENTRY)};
     enum { N = sizeof starts / sizeof *starts };
     static T(Arena) *arena;

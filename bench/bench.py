@@ -95,7 +95,7 @@ func main() {
 	src := string(data)
 	if len(os.Args) > 2 {
 		if os.Args[2] == "once" {
-			if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}, nil); err != nil {
+			if _, err := c.ParseTranslationUnit(src, &c.ParseOptions{Features: c.Features{Std: c.StdC11}}); err != nil {
 				panic(err)
 			}
 		}
@@ -103,7 +103,7 @@ func main() {
 	}
 	lex := best(func() { c.Tokenize(src, c.Features{Std: c.StdC11}) })
 	parse := best(func() {
-		if _, err := c.ParseTranslationUnit(src, c.Features{Std: c.StdC11}, nil); err != nil {
+		if _, err := c.ParseTranslationUnit(src, &c.ParseOptions{Features: c.Features{Std: c.StdC11}}); err != nil {
 			panic(err)
 		}
 	})
@@ -129,7 +129,7 @@ fn main() {
     let f = c::Features { std: c::Std::C11, gnu: false };
     let parse = || {
         let a = c::Arena::new();
-        std::hint::black_box(c::parse_translation_unit(&a, &src, f, &c::Levels::default()).unwrap());
+        std::hint::black_box(c::ParseOptions { features: f, ..Default::default() }.parse_translation_unit(&a, &src).value.unwrap());
     };
     if let Some(mode) = std::env::args().nth(2) {
         if mode == "once" {
@@ -166,10 +166,11 @@ int main(int argc, char **argv) {
     if (fread(src, 1, (size_t)n, f) != (size_t)n) return 1;
     src[n] = 0;
     CFeatures F = {.std = C_STD_C11};
+    CParseOptions options = {.features = F};
     if (argc > 2) {
         CArena *a = c_arena_new();
         CTranslationUnit *out;
-        bool ok = argv[2][0] == 'n' || c_parse_translation_unit(a, src, (size_t)n, F, NULL, &out, NULL);
+        bool ok = argv[2][0] == 'n' || c_parse_translation_unit(a, src, (size_t)n, &options, &out, NULL);
         c_arena_free(a);
         return ok ? 0 : 2;
     }
@@ -185,9 +186,8 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 3; i++) {
         CArena *a = c_arena_new();
         CTranslationUnit *out;
-        CSyntaxError *err = NULL;
         double t = now();
-        if (!c_parse_translation_unit(a, src, (size_t)n, F, NULL, &out, &err)) return 2;
+        if (!c_parse_translation_unit(a, src, (size_t)n, &options, &out, NULL)) return 2;
         double d = now() - t;
         if (d < parse) parse = d;
         c_arena_free(a);
@@ -212,9 +212,11 @@ int main(int argc, char** argv) {
     std::ifstream f(argv[1], std::ios::binary);
     std::string src((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     c::Features F = c::Features().with_std_(c::Std::C11);
+    c::ParseOptions options;
+    options.features = F;
     if (argc > 2) {
         c::Arena arena;
-        return argv[2][0] == 'n' || c::parse_translation_unit(arena, src, F).ok() ? 0 : 2;
+        return argv[2][0] == 'n' || c::parse_translation_unit(arena, src, options).ok() ? 0 : 2;
     }
     double lex = 1e9, parse = 1e9;
     for (int i = 0; i < 3; i++) {
@@ -229,7 +231,7 @@ int main(int argc, char** argv) {
         bool ok;
         {
             c::Arena arena;
-            ok = c::parse_translation_unit(arena, src, F).ok();
+            ok = c::parse_translation_unit(arena, src, options).ok();
         }
         double d = now() - t;
         if (!ok) return 2;
@@ -246,6 +248,7 @@ import java.nio.file.Path;
 
 public class Bench {
     static final C.Features F = new C.Features().withStd(C.Std.C11);
+    static final C.ParseOptions O = new C.ParseOptions().features(F);
 
     static volatile Object sink; // so that the JIT cannot drop the work
 
@@ -269,12 +272,12 @@ public class Bench {
     public static void main(String[] args) throws Exception {
         String src = Files.readString(Path.of(args[0]));
         if (args.length > 1) {
-            if (args[1].equals("once")) sink = C.parseTranslationUnit(src, F, null);
+            if (args[1].equals("once")) sink = C.parseTranslationUnit(src, O);
             return;
         }
-        double cold = time(() -> C.parseTranslationUnit(src, F, null));
+        double cold = time(() -> C.parseTranslationUnit(src, O));
         double lex = best(() -> C.tokenize(src, F));
-        double parse = best(() -> C.parseTranslationUnit(src, F, null));
+        double parse = best(() -> C.parseTranslationUnit(src, O));
         System.out.printf("%.4f %.4f %.4f%n", lex, parse, cold);
     }
 }

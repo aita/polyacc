@@ -15,9 +15,10 @@ fn cost(f: &[&str], n: usize) -> f64 {
     let t = unsafe { clock() };
     {
         let a = growth::Arena::new();
+        let all = growth::ParseOptions { max_errors: usize::MAX, ..Default::default() };
         match f[1] {
             "items" => {
-                let r = growth::try_parse_items(&a, &s);
+                let r = all.parse_items(&a, &s);
                 if f[2] == "1" {
                     let len: usize = r.errors.iter().map(|e| e.to_string().len()).sum();
                     std::hint::black_box(len);
@@ -26,10 +27,10 @@ fn cost(f: &[&str], n: usize) -> f64 {
                     }
                 }
             }
-            "names" => drop(growth::try_parse_names(&a, &s)),
-            "ints" => drop(growth::try_parse_ints(&a, &s)),
-            "turned" => drop(growth::try_parse_turned(&a, &s)),
-            _ => drop(growth::try_parse_letters(&a, &s)),
+            "names" => drop(all.parse_names(&a, &s)),
+            "ints" => drop(all.parse_ints(&a, &s)),
+            "turned" => drop(all.parse_turned(&a, &s)),
+            _ => drop(all.parse_letters(&a, &s)),
         }
     }
     (unsafe { clock() } - t) as f64 / 1e6

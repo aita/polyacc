@@ -9,7 +9,7 @@
 int main(int argc, char** argv) {
     (void)argc;
     std::optional<calc::Arena> arena(std::in_place);
-    calc::Program p = *calc::parse_program(*arena, "def name(x) = x; name(1)");
+    calc::Program p = *calc::parse_program(*arena, "def name(x) = x; name(1)").value;
     if (std::strcmp(argv[1], "reset") == 0) {
         arena->reset();
     } else {

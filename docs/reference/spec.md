@@ -512,7 +512,10 @@ class Externs:
 
 
 print(versions.parse_version("v1.12", Externs()))
-print(versions.try_parse_version("v10.0", Externs()).errors[0])
+try:
+    versions.parse_version("v10.0", Externs())
+except versions.ParseError as error:
+    print(error)
 ```
 
 ```console

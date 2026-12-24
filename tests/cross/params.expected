@@ -96,6 +96,7 @@ tokens 5:1:1-1:2 7:1:3-1:4 6:1:5-1:6 10:1:7-1:8 7:1:9-1:10 10:1:11-1:12 15:1:13-
 # 19
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"}\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\"}\""}
+error {SyntaxError :loc @1:11-1:12 :message "expected \"}\" or \",\", found \"]\"" :expected ["\"}\"" "\",\""] :found "\"]\""}
 strict error 1:1: expected a main or end of input, found "}"
 tokens 9:1:1-1:2 3:1:3-1:4 3:1:5-1:6 12:1:7-1:8 3:1:9-1:10 7:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 20
@@ -326,6 +327,7 @@ tokens 0:1:1-1:1
 # 65
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "WORD"}
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \",\"" :expected ["NUM" "WORD" "\"(\""] :found "\",\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 3:1:1-1:2 12:1:3-1:4 4:1:5-1:6 10:1:7-1:8 6:1:9-1:10 6:1:11-1:12 2:1:13-1:14 3:1:15-1:16 10:1:17-1:18 2:1:19-1:20 9:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 66
@@ -596,6 +598,7 @@ tokens 12:1:1-1:2 6:1:3-1:4 8:1:5-1:6 6:1:7-1:8 6:1:9-1:10 10:1:11-1:12 3:1:13-1
 # 119
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\"(\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"]\" or \";\", found \":\"" :expected ["\"]\"" "\";\""] :found "\":\""}
 strict error 1:1: expected a main or end of input, found "("
 tokens 4:1:1-1:2 3:1:3-1:4 5:1:5-1:6 12:1:7-1:8 9:1:9-1:10 3:1:11-1:12 4:1:13-1:14 2:1:15-1:16 15:1:17-1:20 10:1:21-1:22 0:1:22-1:22
 # 120
@@ -726,6 +729,7 @@ tokens 11:1:1-1:2 14:1:3-1:7 8:1:8-1:9 5:1:10-1:11 9:1:12-1:13 14:1:14-1:18 0:1:
 # 145
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \";\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\" after `(...`, found \"}\"" :expected ["\")\""] :found "\"}\""}
 strict error 1:1: expected a main or end of input, found ";"
 tokens 11:1:1-1:2 4:1:3-1:4 3:1:5-1:6 9:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 146
@@ -811,6 +815,7 @@ tokens 4:1:1-1:2 13:1:3-1:4 10:1:5-1:6 10:1:7-1:8 6:1:9-1:10 3:1:11-1:12 6:1:13-
 # 162
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \":\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\":\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected WORD after `,`, found \"{\"" :expected ["WORD"] :found "\"{\""}
 strict error 1:1: expected a main or end of input, found ":"
 tokens 12:1:1-1:2 3:1:3-1:4 10:1:5-1:6 8:1:7-1:8 9:1:9-1:10 8:1:11-1:12 4:1:13-1:14 14:1:15-1:19 10:1:20-1:21 9:1:22-1:23 3:1:24-1:25 13:1:26-1:27 5:1:28-1:29 0:1:29-1:29
 # 163
@@ -856,6 +861,7 @@ tokens 6:1:1-1:2 7:1:3-1:4 9:1:5-1:6 4:1:7-1:8 3:1:9-1:10 13:1:11-1:12 12:1:13-1
 # 171
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected a sequence after `[`, found \"=\"" :expected ["NUM" "WORD" "\"(\""] :found "\"=\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \"]\" or \";\", found \",\"" :expected ["\"]\"" "\";\""] :found "\",\""}
 strict error 1:3: expected a sequence after `[`, found "="
 tokens 6:1:1-1:2 13:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:9-1:10 3:1:11-1:12 5:1:13-1:14 10:1:15-1:16 0:1:16-1:16
 # 172
@@ -866,6 +872,7 @@ tokens 8:1:1-1:2 14:1:3-1:7 6:1:8-1:9 3:1:10-1:11 4:1:12-1:13 5:1:14-1:15 13:1:1
 # 173
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \";\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\" after `(...`, found \"}\"" :expected ["\")\""] :found "\"}\""}
 strict error 1:1: expected a main or end of input, found ";"
 tokens 11:1:1-1:2 4:1:3-1:4 3:1:5-1:6 9:1:7-1:8 5:1:9-1:10 14:1:11-1:15 9:1:16-1:17 0:1:17-1:17
 # 174
@@ -971,6 +978,7 @@ tokens 7:1:1-1:2 11:1:3-1:4 2:1:5-1:6 12:1:7-1:8 2:1:9-1:10 3:1:11-1:12 7:1:13-1
 # 194
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \":\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\":\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected a sequence after `[`, found \":\"" :expected ["NUM" "WORD" "\"(\""] :found "\":\""}
 strict error 1:1: expected a main or end of input, found ":"
 tokens 12:1:1-1:2 3:1:3-1:4 11:1:5-1:6 6:1:7-1:8 12:1:9-1:10 6:1:11-1:12 12:1:13-1:14 0:1:14-1:14
 # 195
@@ -1151,6 +1159,7 @@ tokens 11:1:1-1:2 8:1:3-1:4 0:1:4-1:4
 # 230
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"[\" before NUM" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "NUM"}
+error {SyntaxError :loc @1:7-1:10 :message "expected an expr after `,`, found \"tag\"" :expected ["NUM" "WORD" "\"(\""] :found "\"tag\""}
 strict error 1:1: expected "[" before NUM
 tokens 2:1:1-1:2 5:1:3-1:4 10:1:5-1:6 15:1:7-1:10 12:1:11-1:12 9:1:13-1:14 14:1:15-1:19 3:1:20-1:21 7:1:22-1:23 2:1:24-1:25 6:1:26-1:27 3:1:28-1:29 13:1:30-1:31 0:1:31-1:31
 # 231
@@ -1431,6 +1440,7 @@ tokens 15:1:1-1:4 9:1:5-1:6 3:1:7-1:8 14:1:9-1:13 0:1:13-1:13
 # 286
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \",\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\",\""}
+error {SyntaxError :loc @1:18-1:22 :message "expected a sequence after `;`, found \"pair\"" :expected ["NUM" "WORD" "\"(\""] :found "\"pair\""}
 strict error 1:1: expected a main or end of input, found ","
 tokens 10:1:1-1:2 14:1:3-1:7 15:1:8-1:11 6:1:12-1:13 3:1:14-1:15 11:1:16-1:17 14:1:18-1:22 15:1:23-1:26 3:1:27-1:28 2:1:29-1:30 4:1:31-1:32 6:1:33-1:34 13:1:35-1:36 10:1:37-1:38 6:1:39-1:40 0:1:40-1:40
 # 287
@@ -1461,6 +1471,7 @@ tokens 3:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 # 292
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"(\"" :expected ["\"]\"" "\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an expr after `(`, found \";\"" :expected ["NUM" "WORD" "\"(\""] :found "\";\""}
 strict error 1:5: expected ";" before "("
 tokens 6:1:1-1:2 3:1:3-1:4 4:1:5-1:6 3:1:7-1:8 10:1:9-1:10 4:1:11-1:12 11:1:13-1:14 2:1:15-1:16 7:1:17-1:18 8:1:19-1:20 5:1:21-1:22 10:1:23-1:24 0:1:24-1:24
 # 293
@@ -1631,6 +1642,7 @@ tokens 12:1:1-1:2 10:1:3-1:4 8:1:5-1:6 11:1:7-1:8 11:1:9-1:10 2:1:11-1:12 4:1:13
 # 326
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"[\" before NUM" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "NUM"}
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"[\"" :expected ["\";\""] :found "\"[\""}
 strict error 1:1: expected "[" before NUM
 tokens 2:1:1-1:2 15:1:3-1:6 6:1:7-1:8 3:1:9-1:10 7:1:11-1:12 6:1:13-1:14 14:1:15-1:19 11:1:20-1:21 15:1:22-1:25 10:1:26-1:27 0:1:27-1:27
 # 327
@@ -1681,6 +1693,7 @@ tokens 15:1:1-1:4 8:1:5-1:6 6:1:7-1:8 0:1:8-1:8
 # 336
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found WORD" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "WORD"}
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \"]\"" :expected ["NUM" "WORD" "\"(\""] :found "\"]\""}
 strict error 1:1: expected a main or end of input, found WORD
 tokens 3:1:1-1:2 10:1:3-1:4 4:1:5-1:6 7:1:7-1:8 13:1:9-1:10 0:1:10-1:10
 # 337
@@ -1726,6 +1739,7 @@ tokens 5:1:1-1:2 3:1:3-1:4 2:1:5-1:6 9:1:7-1:8 12:1:9-1:10 3:1:11-1:12 13:1:13-1
 # 345
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\"(\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"]\" or \";\", found \"=\"" :expected ["\"]\"" "\";\""] :found "\"=\""}
 strict error 1:1: expected a main or end of input, found "("
 tokens 4:1:1-1:2 3:1:3-1:4 5:1:5-1:6 13:1:7-1:8 4:1:9-1:10 10:1:11-1:12 12:1:13-1:14 15:1:15-1:18 13:1:19-1:20 15:1:21-1:24 10:1:25-1:26 11:1:27-1:28 0:1:28-1:28
 # 346
@@ -1736,6 +1750,7 @@ tokens 11:1:1-1:2 6:1:3-1:4 7:1:5-1:6 10:1:7-1:8 9:1:9-1:10 7:1:11-1:12 14:1:13-
 # 347
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \";\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\" before \"]\"; \"(\" at 1:3 has no matching \")\"" :expected ["\")\""] :found "\"]\""}
 strict error 1:1: expected a main or end of input, found ";"
 tokens 11:1:1-1:2 4:1:3-1:4 3:1:5-1:6 7:1:7-1:8 8:1:9-1:10 5:1:11-1:12 4:1:13-1:14 10:1:15-1:16 7:1:17-1:18 6:1:19-1:20 0:1:20-1:20
 # 348
@@ -1761,6 +1776,7 @@ tokens 9:1:1-1:2 2:1:3-1:4 14:1:5-1:9 3:1:10-1:11 11:1:12-1:13 6:1:14-1:15 12:1:
 # 352
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a main or end of input, found \"(\"" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "\"(\""}
+error {SyntaxError :loc @1:7-1:11 :message "expected an expr after `,`, found \"pair\"" :expected ["NUM" "WORD" "\"(\""] :found "\"pair\""}
 strict error 1:1: expected a main or end of input, found "("
 tokens 4:1:1-1:2 2:1:3-1:4 10:1:5-1:6 14:1:7-1:11 11:1:12-1:13 13:1:14-1:15 2:1:16-1:17 0:1:17-1:17
 # 353
@@ -1786,6 +1802,7 @@ tokens 7:1:1-1:2 5:1:3-1:4 0:1:4-1:4
 # 357
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"[\" before NUM" :expected ["end of input" "\"[\"" "\"{\"" "\"pair\"" "\"tag\""] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"(\"" :expected ["\"]\"" "\";\""] :found "\"(\""}
 strict error 1:1: expected "[" before NUM
 tokens 2:1:1-1:2 11:1:3-1:4 3:1:5-1:6 4:1:7-1:8 4:1:9-1:10 5:1:11-1:12 0:1:12-1:12
 # 358

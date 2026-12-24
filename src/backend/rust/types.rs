@@ -267,7 +267,7 @@ impl Emitter<'_> {
             let ctors = || names.ctors.iter().zip(x.types().ctors(i));
             match x.kind(i) {
                 Kind::Enum => {
-                    line(format!("impl Sexp for {} {{", name));
+                    line(format!("impl ToSexp for {} {{", name));
                     line("    fn sexp(&self) -> String {".into());
                     line("        match self {".into());
                     for (n, ct) in ctors() {
@@ -278,7 +278,7 @@ impl Emitter<'_> {
                     line("}".into());
                 }
                 Kind::Variant => {
-                    line(format!("impl Sexp for {}<'_> {{", name));
+                    line(format!("impl ToSexp for {}<'_> {{", name));
                     line("    fn sexp(&self) -> String {".into());
                     line("        match &self.kind {".into());
                     for (n, ct) in ctors() {
@@ -300,7 +300,7 @@ impl Emitter<'_> {
                         .zip(x.types().fields(i))
                         .map(|(f, fd)| format!("format!(\":{} {{}}\", self.{}.sexp())", fd.name.as_deref().expect("a name"), f))
                         .collect();
-                    line(format!("impl Sexp for {}<'_> {{", name));
+                    line(format!("impl ToSexp for {}<'_> {{", name));
                     line("    fn sexp(&self) -> String {".into());
                     line(format!("        ty_sexp_record({}, &[{}])", rs_str(&d.name), parts.join(", ")));
                     line("    }".into());

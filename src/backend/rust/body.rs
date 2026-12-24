@@ -152,7 +152,7 @@ impl Visit for Reads {
 pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
     let mut names = vec![String::new(); x.p.code.funs.len()];
     let mut function = |name: &str, what: &str, lines: Vec<String>| {
-        *out += &format!("// {}\nfn {}<'a>(v_: &[Value<'a>], l_: &[Loc], loc_: Loc, cx_: TyCx<'a>) -> TyResult<Value<'a>> {{\n{}\n}}\n\n", what, name, indent(lines).join("\n"));
+        *out += &format!("// {}\nfn {}<'a>(v_: &[StackValue<'a>], l_: &[Loc], loc_: Loc, cx_: TyCx<'a>) -> TyResult<StackValue<'a>> {{\n{}\n}}\n\n", what, name, indent(lines).join("\n"));
     };
     let mut action = |(p, a): (usize, &ProdAction)| match a {
         ProdAction::Accept => "ty_m_unit".into(),
@@ -233,7 +233,7 @@ enum How {
     Plain,
     /// In `Ok`
     Ok,
-    /// An action: in `Ok`, as a `Value`
+    /// An action: in `Ok`, as a `StackValue`
     Boxed,
 }
 
@@ -396,8 +396,8 @@ impl<'a> Body<'a> {
                             Some(s) => s,
                             None => format!("Ok({})", self.atom(&xs[0], true).s),
                         },
-                        How::Boxed if unit => "Ok(Value::unit())".into(),
-                        How::Boxed => format!("Ok(Value::new(cx_.a, {}))", self.atom(&xs[0], false).s),
+                        How::Boxed if unit => "Ok(StackValue::unit())".into(),
+                        How::Boxed => format!("Ok(StackValue::new(cx_.a, {}))", self.atom(&xs[0], false).s),
                     };
                     match (word, value.is_empty()) {
                         (false, true) => vec![],
@@ -437,7 +437,7 @@ impl<'a> Body<'a> {
                         let s = match how {
                             How::Plain => s,
                             How::Ok => format!("Ok({})", s),
-                            How::Boxed => format!("Ok(Value::new(cx_.a, {}))", s),
+                            How::Boxed => format!("Ok(StackValue::new(cx_.a, {}))", s),
                         };
                         vec![if word { format!("return {}", s) } else { s }]
                     }

@@ -7,7 +7,7 @@ use calc::*;
 #[test]
 fn typed_result() {
     let arena = Arena::new();
-    let p = parse_program(&arena, &String::from("def f(x, y) = x * 2; f(1 + 2, abc)")).unwrap();
+    let p = parse_program(&arena, &String::from("def f(x, y) = x * 2; f(1 + 2, abc)")).into_result().unwrap();
     assert_eq!(p.defs.len(), 1);
     assert_eq!(p.defs[0].name, "f");
     assert_eq!(p.defs[0].params, &["x", "y"]);
@@ -19,7 +19,7 @@ fn typed_result() {
     assert!(matches!(lhs.kind, ExprKind::Num(1)));
     assert_eq!(args[0].loc.to_string(), "1:24-1:29");
     // Handles are `Copy`; equality ignores locations
-    let q = parse_program(&arena, "def f(x,y)=x*2;f(1+2,abc)").unwrap();
+    let q = parse_program(&arena, "def f(x,y)=x*2;f(1+2,abc)").into_result().unwrap();
     assert_eq!(p.main, q.main);
     assert!(arena.allocated_bytes() > 0);
 }
@@ -27,15 +27,22 @@ fn typed_result() {
 #[test]
 fn errors() {
     let arena = Arena::new();
-    let e = parse_program(&arena, "1 + * 2").unwrap_err();
-    let r = try_parse_program(&arena, "1 + * 2");
-    assert!(!r.accepted && !r.ok() && r.value.is_none() && r.errors.len() == 1);
-    let ok = try_parse_program(&arena, "1 + 2");
+    let r = parse_program(&arena, "1 + * 2");
+    assert!(!r.ok() && r.value.is_none() && r.errors.len() == 1);
+    // A parser goes on to find more errors, unless it is told not to
+    let many = "def f(= 1; 2 + $ )";
+    let all = parse_program(&arena, many).into_result().unwrap_err();
+    let one = ParseOptions { max_errors: 1, ..Default::default() }.parse_program(&arena, many).into_result().unwrap_err();
+    assert_eq!((all.errors.len(), one.errors.len(), &all.errors[0]), (2, 1, &one.errors[0]));
+    assert!(all.to_string().ends_with(" (and 1 more error)") && one.to_string() == one.errors[0].to_string());
+    let e = r.into_result().unwrap_err();
+    let ok = parse_program(&arena, "1 + 2");
     assert!(ok.ok());
     assert_eq!(to_sexp(&ok.value.unwrap()), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
     // Errors own their strings: they outlive the arena, as `?` with a boxed error needs
     drop(arena);
-    assert_eq!((&*e.found, e.expected.len() > 1), ("\"*\"", true));
+    let first = &e.errors[0];
+    assert_eq!((&*first.found, first.expected.len() > 1), ("\"*\"", true));
     let e: Box<dyn std::error::Error + Send + Sync> = Box::new(e);
     assert_eq!(e.to_string(), "1:5: expected an expression after `+`, found \"*\"");
 }
@@ -46,17 +53,19 @@ fn external_tokens() {
     let arena = Arena::new();
     let tok = |kind, value, text| Token { kind, value, loc: NO_LOC, text };
     let toks = vec![
-        tok(TOK_IDENT, Value::new(&arena, "x"), "x"),
-        tok(TOK_PLUS, Value::unit(), "+"),
-        tok(TOK_NUM, Value::new(&arena, 7i64), "7"),
-        tok(TOK_EOF, Value::unit(), ""),
+        tok(TOK_IDENT, StackValue::new(&arena, "x"), "x"),
+        tok(TOK_PLUS, StackValue::unit(), "+"),
+        tok(TOK_NUM, StackValue::new(&arena, 7i64), "7"),
+        tok(TOK_EOF, StackValue::unit(), ""),
     ];
-    let p = parse_program_tokens(&arena, toks.clone()).unwrap();
-    assert_eq!(p.main, parse_program(&arena, "x + 7").unwrap().main);
-    assert!(try_parse_program_tokens(&arena, toks).ok());
+    let p = parse_program_tokens(&arena, toks.clone()).into_result().unwrap();
+    assert_eq!(p.main, parse_program(&arena, "x + 7").into_result().unwrap().main);
+    // EOF at the end may be left out
+    assert_eq!(parse_program_tokens(&arena, toks[..3].to_vec()).into_result().unwrap().main, p.main);
+    assert_eq!(parse_program_tokens(&arena, vec![]).errors[0].found, "end of input");
     let toks = tokenize(&arena, "1 $");
     assert_eq!(toks.iter().map(|t| t.kind).collect::<Vec<_>>(), [TOK_NUM, 1, TOK_EOF]);
-    assert_eq!(toks[1].value.get::<ErrorValue>().unwrap().to_error(), parse_program_tokens(&arena, toks).unwrap_err());
+    assert_eq!(toks[1].value.get::<ErrorValue>().unwrap().to_error(), parse_program_tokens(&arena, toks).errors[0]);
 }
 
 fn drive<'a>(arena: &'a Arena, mut cp: Checkpoint<'a>, src: &str) -> Checkpoint<'a> {
@@ -112,12 +121,12 @@ fn checkpoint_checks_token_values() {
     let arena = Arena::new();
     let cp = start_program(&arena);
     // NUM carries an int, not a string
-    let tok = Token { kind: TOK_NUM, value: Value::new(&arena, "1"), loc: NO_LOC, text: "1" };
+    let tok = Token { kind: TOK_NUM, value: StackValue::new(&arena, "1"), loc: NO_LOC, text: "1" };
     let _ = cp.offer(tok);
 }
 
-fn parse_owned(text: &str) -> Result<Owned<Program<'static>>, SyntaxError> {
-    Owned::try_new(|a| parse_program(a, text))
+fn parse_owned(text: &str) -> Result<Owned<Program<'static>>, ParseError> {
+    Owned::try_new(|a| parse_program(a, text).into_result())
 }
 
 const CALL: &str = "(Call :fn \"f\" :args [(Binop :op Add :lhs (Num 1) :rhs (Num 2)) (Var \"abc\")])";
@@ -130,7 +139,7 @@ fn owned() {
     let direct = parse_owned(&String::from(SRC)).unwrap();
     let (kept, def, defs, name, first, none) = {
         let arena = Arena::new();
-        let p = parse_program(&arena, &String::from(SRC)).unwrap();
+        let p = parse_program(&arena, &String::from(SRC)).into_result().unwrap();
         (to_owned(p), to_owned(p.defs[1]), to_owned(p.defs), to_owned(p.defs[0].name), to_owned(p.defs.first().copied()), to_owned(None::<Def>))
     };
     assert_eq!(kept, direct);
@@ -140,7 +149,7 @@ fn owned() {
     assert_eq!((def.get().name, def.get().loc.to_string()), ("g", "1:22-1:34".to_string()));
     assert_eq!((defs.get().len(), name.get(), first.get().unwrap().params.len(), none.get()), (2, "f", 2, None));
     assert_ne!(kept, parse_owned("1").unwrap());
-    assert_eq!(parse_owned("1 + * 2").unwrap_err().found, "\"*\"");
+    assert_eq!(parse_owned("1 + * 2").unwrap_err().errors[0].found, "\"*\"");
     // From an `Owned` as well
     let again = to_owned(kept.get().main);
     drop(kept);
@@ -168,14 +177,14 @@ fn owned_parts() {
     assert_eq!(to_sexp(&pair), "#(\"f\" 3 (Some (Binop :op Mul :lhs (Var \"x\") :rhs (Num 2))))");
 }
 
-/// The result of a parse with error recovery, without a lifetime.
+/// All that a parse gives, without a lifetime.
 #[test]
 fn owned_result() {
-    let r = Owned::<Program>::new_result(|a| try_parse_program(a, &String::from("def g() = 7; 1")));
+    let r = Owned::<Program>::new_parsed(|a| parse_program(a, &String::from("def g() = 7; 1")));
     assert!(r.ok());
     assert_eq!(r.value.unwrap().get().defs[0].name, "g");
-    let r = Owned::<Program>::new_result(|a| try_parse_program(a, "1 + * 2"));
-    assert!(!r.accepted && r.value.is_none() && r.errors.len() == 1);
+    let r = Owned::<Program>::new_parsed(|a| parse_program(a, "1 + * 2"));
+    assert!(r.value.is_none() && r.errors.len() == 1);
 }
 
 /// An `Owned` can be shared between threads, sent to them and freed there.
@@ -208,7 +217,7 @@ fn owned_threads() {
 fn owned_panic() {
     let r = std::panic::catch_unwind(|| {
         Owned::<Program>::new(|a| {
-            parse_program(a, "1").unwrap();
+            parse_program(a, "1").value.unwrap();
             panic!("stop")
         })
     });
@@ -219,14 +228,14 @@ fn owned_panic() {
 #[test]
 fn arena_reset() {
     let mut arena = Arena::new();
-    let a = parse_program(&arena, "1 + 2").unwrap();
-    let b = parse_program(&arena, "3 * 4").unwrap();
+    let a = parse_program(&arena, "1 + 2").value.unwrap();
+    let b = parse_program(&arena, "3 * 4").value.unwrap();
     assert_eq!(to_sexp(&a.main), "(Binop :op Add :lhs (Num 1) :rhs (Num 2))");
     assert_eq!(to_sexp(&b.main), "(Binop :op Mul :lhs (Num 3) :rhs (Num 4))");
     let kept = to_owned(b);
     arena.reset();
     assert_eq!(arena.allocated_bytes(), 0);
-    let c = parse_program(&arena, "5").unwrap();
+    let c = parse_program(&arena, "5").value.unwrap();
     assert_eq!(to_sexp(&c), "{Program :defs [] :main (Num 5)}");
     assert_eq!(to_sexp(&kept.get().main), "(Binop :op Mul :lhs (Num 3) :rhs (Num 4))");
 }

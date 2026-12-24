@@ -129,6 +129,7 @@ tokens 5:1:1-1:2 0:1:2-1:2
 # 20
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
 strict error 1:3: unexpected character '$'
 tokens 3:1:1-1:2 1:1:3-1:4 0:1:4-1:4
 # 21
@@ -893,6 +894,7 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before \"b\" (repaired by inserting \"a\")" :expected ["\"a\""] :found "\"b\""}
 error {SyntaxError :loc @1:1-1:1 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "a" before "b"
 tokens 4:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 9:1:11-1:12 4:1:13-1:14 9:1:15-1:16 1:1:17-1:18 11:1:19-1:20 4:1:21-1:22 10:1:23-1:24 6:1:25-1:26 0:1:26-1:26
 # 148
@@ -1130,6 +1132,7 @@ tokens 7:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 188
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 0:1:2-1:2
 # 189
@@ -1182,6 +1185,7 @@ tokens 7:1:1-1:2 4:1:3-1:4 2:1:5-1:6 1:1:7-1:8 11:1:9-1:10 2:1:11-1:12 3:1:13-1:
 # 197
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 7:1:5-1:6 4:1:7-1:8 9:1:9-1:10 6:1:11-1:12 11:1:13-1:14 6:1:15-1:16 7:1:17-1:18 8:1:19-1:20 0:1:20-1:20
 # 198
@@ -1282,6 +1286,7 @@ tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 214
 rejected
 error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"a\"" :expected ["end of input"] :found "\"a\""}
 strict error 1:2: no
 tokens 3:1:1-1:2 4:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 2:1:11-1:12 6:1:13-1:14 4:1:15-1:16 11:1:17-1:18 5:1:19-1:20 10:1:21-1:22 10:1:23-1:24 11:1:25-1:26 6:1:27-1:28 0:1:28-1:28
 # 215
@@ -1349,6 +1354,7 @@ tokens 3:1:1-1:2 0:1:2-1:2
 # 225
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 7:1:7-1:8 1:1:9-1:10 2:1:11-1:12 9:1:13-1:14 0:1:14-1:14
 # 226
@@ -1929,6 +1935,9 @@ tokens 9:1:1-1:2 10:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 3:1:11-1:12 10:1:13-1
 # 324
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:5 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 1:1:3-1:4 4:1:5-1:6 1:1:7-1:8 10:1:9-1:10 10:1:11-1:12 9:1:13-1:14 1:1:15-1:16 10:1:17-1:18 6:1:19-1:20 11:1:21-1:22 6:1:23-1:24 7:1:25-1:26 0:1:26-1:26
 # 325
@@ -2193,6 +2202,7 @@ tokens 2:1:1-1:2 11:1:3-1:4 11:1:5-1:6 7:1:7-1:8 1:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before \"b\" (repaired by inserting \"a\")" :expected ["\"a\""] :found "\"b\""}
 error {SyntaxError :loc @1:1-1:1 :message "no" :expected [] :found ""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "a" before "b"
 tokens 4:1:1-1:2 1:1:3-1:4 0:1:4-1:4
 # 368
@@ -2214,6 +2224,7 @@ tokens 10:1:1-1:2 11:1:3-1:4 0:1:4-1:4
 # 371
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:2-1:2 :message "no" :expected [] :found ""}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 0:1:2-1:2
 # 372
@@ -2377,6 +2388,7 @@ tokens 1:1:1-1:2 6:1:3-1:4 3:1:5-1:6 1:1:7-1:8 8:1:9-1:10 1:1:11-1:12 10:1:13-1:
 # 396
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:4-1:4 :message "no" :expected [] :found ""}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 9:1:3-1:4 0:1:4-1:4
 # 397

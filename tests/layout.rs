@@ -192,9 +192,9 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         WideArena *a = wide_arena_new();
         int64_t v;
-        WideSyntaxError *e = NULL;
-        if (wide_parse_s(a, argv[i], strlen(argv[i]), &v, &e)) printf("%" PRId64 "\n", v);
-        else printf("%s\n", wide_error_string(a, e));
+        WideParseError e;
+        if (wide_parse_s(a, argv[i], strlen(argv[i]), NULL, &v, &e)) printf("%" PRId64 "\n", v);
+        else printf("%s\n", wide_parse_error_string(a, &e));
         wide_arena_free(a);
     }
     return 0;
@@ -207,8 +207,8 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         wide::Arena arena;
         auto r = wide::parse_s(arena, argv[i]);
-        if (r.ok()) std::printf("%lld\n", (long long)*r);
-        else std::printf("%s\n", r.error().to_string().c_str());
+        if (r.ok()) std::printf("%lld\n", (long long)*r.value);
+        else std::printf("%s\n", r.into_result().error().what());
     }
     return 0;
 }
@@ -218,7 +218,7 @@ const WIDE_RS: &str = r#"mod wide;
 fn main() {
     let arena = wide::Arena::new();
     for a in std::env::args().skip(1) {
-        match wide::parse_s(&arena, &a) {
+        match wide::parse_s(&arena, &a).into_result() {
             Ok(v) => println!("{}", v),
             Err(e) => println!("{}", e),
         }
@@ -236,7 +236,7 @@ import (
 
 func main() {
 	for _, a := range os.Args[1:] {
-		if v, err := wide.ParseS(a); err == nil {
+		if v, err := wide.ParseS(a, nil); err == nil {
 			fmt.Println(v)
 		} else {
 			fmt.Println(err)
@@ -273,7 +273,7 @@ const WIDE_ML: &str = r#"let () =
   for i = 1 to Array.length Sys.argv - 1 do
     match Wide.parse_s Sys.argv.(i) with
     | v -> print_endline (string_of_int v)
-    | exception Wide.Parse_error e -> print_endline (Wide.string_of_syntax_error e)
+    | exception Wide.Parse_error e -> print_endline (Wide.string_of_parse_error e)
   done
 "#;
 

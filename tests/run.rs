@@ -46,7 +46,7 @@ fn reports_errors_and_recovers() {
 
 #[test]
 fn strict_mode_and_stdin() {
-    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "--strict"], Some("1 +\n"));
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "--max-errors", "1"], Some("1 +\n"));
     assert_eq!((code, out.as_str()), (1, ""));
     assert_eq!(err, "<stdin>:2:1: error: expected an expression after `+`, found end of input\n");
 }
@@ -230,7 +230,7 @@ fn features_and_start_rules() {
 
 #[test]
 fn externs_are_unavailable() {
-    let (code, _, err) = polypact(&["run", "tests/cross/strs.polypact", "-e", "\"a\";", "--strict"], None);
+    let (code, _, err) = polypact(&["run", "tests/cross/strs.polypact", "-e", "\"a\";", "--max-errors", "1"], None);
     assert_eq!(code, 1);
     assert_eq!(err, "<-e>:1:1: error: extern `unescape` is not available in `polypact run`\n");
 }
@@ -351,7 +351,7 @@ fn json_output() {
     assert_eq!(code, 0);
     assert_eq!(out, "{\"ctor\":\"N\",\"args\":[1],\"loc\":{\"start\":{\"line\":1,\"col\":1,\"offset\":0},\"end\":{\"line\":1,\"col\":2,\"offset\":1}}}\n");
     // Errors go to stderr as without --json
-    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 +", "--json", "--strict"], None);
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "-e", "1 +", "--json", "--max-errors", "1"], None);
     assert_eq!(code, 1);
     assert_eq!(out, "");
     assert!(err.contains("error: expected an expression after `+`, found end of input"), "{}", err);
@@ -406,9 +406,9 @@ fn reports_and_levels() {
     assert_eq!((code, err.as_str()), (1, "<-e>:1:9: error: lucky leaf 7\n<-e>:1:29: error: five\n"));
     let (code, _, err) = polypact(&[&args[..], &["-W", "FN02=warning", "-W", "lucky=none"]].concat(), None);
     assert_eq!((code, err.as_str()), (0, "<-e>:1:11: warning[FN02]: zero leaf\n<-e>:1:29: warning: five\n"));
-    // Strict: stop at the first error
-    let (code, out, err) = polypact(&[&args[..], &["--strict", "-W", "zero=error"]].concat(), None);
-    assert_eq!((code, out.as_str(), err.as_str()), (1, "", "<-e>:1:11: error[FN02]: zero leaf\n"));
+    // The limit is on the syntax errors: all reports are given
+    let (code, out, err) = polypact(&[&args[..], &["--max-errors", "1", "-W", "zero=error"]].concat(), None);
+    assert_eq!((code, out.as_str(), err.as_str()), (1, "[(Tr (Node (Leaf 0) (Leaf 7))) (Text \"a\") (Tr (Leaf 5))]\n", "<-e>:1:11: error[FN02]: zero leaf\n<-e>:1:9: warning: lucky leaf 7\n<-e>:1:29: warning: five\n"));
     let (code, _, err) = polypact(&[&args[..], &["-W", "FN09=none"]].concat(), None);
     assert_eq!(code, 2);
     assert!(err.contains("unknown diagnostic `FN09`"), "{}", err);

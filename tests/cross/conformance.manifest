@@ -301,8 +301,8 @@ configs = []
 path = tests/cross/reserved.polypact
 inputs = tests/cross/reserved.inputs
 expected = tests/cross/reserved.expected
-starts = ["items", "main", "class", "constructor", "delete", "import"]
-vocab = ["class", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"]
+starts = ["items", "main", "class", "constructor", "delete", "import", "type"]
+vocab = ["class", "type", "constructor", "__proto__", "delete", "toString", "import", "7", "x", ";", ";", "@f", "@c", "@y", "NULL!", "$"]
 configs = []
 
 [strs]

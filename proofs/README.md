@@ -88,7 +88,7 @@ What it does not compare: programs that polypact rejects for their types (they h
 known), the output of `trace`, the states after an error, floats that are not numbers, and the generated parsers, which the
 conformance tests compare with the interpreter.
 
-`Link/Read.lean` is the only file that knows the form of the IR (version 7, the typed expressions; the action IR is not read).
+`Link/Read.lean` is the only file that knows the form of the IR (version 8, the typed expressions; the action IR is not read).
 
 ## Not proved
 

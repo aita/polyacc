@@ -49,19 +49,36 @@ public class CalcApi {
         }
     }
 
-    static void errors() {
+    /** The error of a parse that fails. */
+    static ParseError error(java.util.function.Supplier<Program> parse) {
         try {
-            Calc.parseProgram("1 + * 2");
-            throw new AssertionError("accepted");
+            parse.get();
         } catch (ParseError e) {
-            eq(e.info().found(), "\"*\"");
-            eq(e.getMessage(), "1:5: expected an expression after `+`, found \"*\"");
+            return e;
         }
-        ParseResult<Program> r = Calc.tryParseProgram("1 + * 2");
-        check(!r.accepted() && !r.ok() && r.value().isEmpty() && r.errors().size() == 1, "tryParse");
-        ParseResult<Program> ok = Calc.tryParseProgram("1 + 2");
-        check(ok.ok(), "ok");
-        eq(Calc.toSexp(ok.value().get()), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+        throw new AssertionError("no error");
+    }
+
+    static void errors() {
+        ParseError e = error(() -> Calc.parseProgram("1 + * 2"));
+        check(e.errors().size() == 1 && e.diagnostics().isEmpty() && !e.hasValue() && e.value() == null, "one error");
+        eq(e.errors().get(0).found(), "\"*\"");
+        eq(e.getMessage(), "1:5: expected an expression after `+`, found \"*\"");
+        eq(Calc.toSexp(Calc.parseProgram("1 + 2", new ParseOptions())), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
+        // A parser goes on to find more errors, unless it is told not to
+        String many = "def f(= 1; 2 + $ )";
+        ParseError all = error(() -> Calc.parseProgram(many));
+        ParseError one = error(() -> Calc.parseProgram(many, new ParseOptions().maxErrors(1)));
+        eq(all.errors().size(), 2);
+        eq(one.errors(), all.errors().subList(0, 1));
+        eq(one.getMessage(), one.errors().get(0).toString());
+        eq(all.getMessage(), one.getMessage() + " (and 1 more error)");
+        // EOF at the end may be left out
+        List<Token> sum = Calc.tokenize("1 + 2");
+        eq(Calc.parseProgramTokens(sum.subList(0, 3)), Calc.parseProgramTokens(sum));
+        eq(error(() -> Calc.parseProgramTokens(List.of())).errors().get(0).found(), "end of input");
+        List<Token> toks = Calc.tokenize("1 + * 2");
+        eq(error(() -> Calc.parseProgramTokens(toks.subList(0, 4))).getMessage(), e.getMessage());
     }
 
     /** Feeds the tokens of src to cp until the parse ends. */
@@ -104,7 +121,7 @@ public class CalcApi {
         Env env = saved.env();
         eq(env.expectedTokens().get(0), "end of input");
         check(env.acceptable(Calc.TOK_PLUS) && !env.acceptable(Calc.TOK_NUM), "acceptable");
-        Element top = env.top().get();
+        StackElement top = env.top().get();
         // The action that makes an expr of the number has run: it needs no next token
         eq(top.symbol(), "expr");
         eq(Calc.toSexp(top.value()), "(Num 1)");

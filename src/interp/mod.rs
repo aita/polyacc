@@ -618,13 +618,31 @@ pub struct Evaluation {
 
 /// The result of a parse with error recovery
 pub struct Outcome {
+    /// Beside errors only if the grammar has `error` rules or `#[repair]`, and they led to one
     pub value: Option<Val>,
     pub errors: Vec<SyntaxError>,
-    pub accepted: bool,
     /// What the start rule's `#[check]` function reports, in the order it reports it
     pub diagnostics: Vec<Report>,
-    /// The handlers' states at the end of an accepted parse, in the order of their declarations
+    /// The handlers' states at the end of a parse with a value, in the order of their declarations
     pub states: Vec<Val>,
+}
+
+impl Outcome {
+    /// Whether there are neither syntax errors nor error-level reports
+    pub fn ok(&self) -> bool {
+        self.errors.is_empty() && !self.diagnostics.iter().any(|r| r.level == Level::Error)
+    }
+
+    /// The value, or the first syntax error or error-level report (an error with its message)
+    pub fn into_result(self) -> Result<Val, SyntaxError> {
+        if let Some(e) = self.errors.into_iter().next() {
+            return Err(e);
+        }
+        match self.diagnostics.into_iter().find(|r| r.level == Level::Error) {
+            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: vec![], found: String::new() }),
+            None => Ok(self.value.expect("no error, so a value")),
+        }
+    }
 }
 
 /// The configuration number of feature settings `name` / `name=value`; unset features take
@@ -869,33 +887,6 @@ impl Interp {
         Some(self.m.tree_json(self.m.tree.borrow().as_ref()?, text, locs))
     }
 
-    /// Parse, stopping at the first error, without the `#[check]` function.
-    pub fn parse_unchecked(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
-        let (t, state, i) = self.start(config, start)?;
-        let toks = self.tokenize(config, text)?;
-        if let Some(fx) = &self.fx {
-            let m = match self.initial_states() {
-                Ok(s) => rt::fx::Machine::new(fx, i, t, state, rt::value(s)),
-                Err(e) => return Ok(Err(e)),
-            };
-            return Ok(rt::fx::run(m, toks).map(|v| self.result(&v)));
-        }
-        Ok(rt::run(t, self.glr_limit(), state, toks).map(|v| self.result(&v)))
-    }
-
-    /// Parse, stopping at the first error or error-level report of the `#[check]` function
-    /// (an error with the report's message).
-    pub fn parse(&self, config: usize, start: &str, text: &str) -> Result<Result<Val, SyntaxError>, String> {
-        let v = match self.parse_unchecked(config, start, text)? {
-            Ok(v) => v,
-            Err(e) => return Ok(Err(e)),
-        };
-        Ok(match self.check(start, &v).into_iter().find(|r| r.level == Level::Error) {
-            Some(r) => Err(SyntaxError { loc: r.loc, message: r.message, expected: vec![], found: String::new() }),
-            None => Ok(v),
-        })
-    }
-
     /// A report as the cross tests print it: `error 1:2 (DuplicateCase 3) message`, `-` for no
     /// diagnostic.
     pub fn report_line(&self, r: &Report) -> String {
@@ -973,21 +964,22 @@ impl Interp {
         Evaluation { value, reports: std::mem::take(&mut *m.reports.borrow_mut()), states: m.states() }
     }
 
-    /// Parse with error recovery (and repairs, with `#[repair]`).
-    pub fn try_parse(&self, config: usize, start: &str, text: &str) -> Result<Outcome, String> {
+    /// Parse, going on after errors, up to `max_errors` of them (0: the default, 100), as the
+    /// generated parsers do.
+    pub fn parse(&self, config: usize, start: &str, text: &str, max_errors: usize) -> Result<Outcome, String> {
         let (t, state, i) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
-        let (v, errors, accepted) = match &self.fx {
+        let (v, errors) = match &self.fx {
             Some(fx) => match self.initial_states() {
-                Ok(s) => rt::fx::run_recover(rt::fx::Machine::new(fx, i, t, state, rt::value(s)), toks),
-                Err(e) => (None, vec![e], false),
+                Ok(s) => rt::fx::run(rt::fx::Machine::new(fx, i, t, state, rt::value(s)), toks, max_errors),
+                Err(e) => (None, vec![e]),
             },
-            None => rt::run_recover(t, self.glr_limit(), state, toks),
+            None => rt::run(t, self.glr_limit(), state, toks, max_errors),
         };
-        let states = if accepted { self.m.states() } else { vec![] };
+        let states = if v.is_some() { self.m.states() } else { vec![] };
         let value = v.map(|v| self.result(&v));
         let diagnostics = value.as_ref().map_or(vec![], |v| self.check(start, v));
-        Ok(Outcome { value, errors, accepted, diagnostics, states })
+        Ok(Outcome { value, errors, diagnostics, states })
     }
 
     /// A value in the canonical S-expression form of the generated parsers' `to_sexp`
@@ -1189,7 +1181,7 @@ impl Interp {
                 Checkpoint::Accepted { value, errors } => {
                     let v = self.m.val(&value.0);
                     let _ = writeln!(out, "accept  {}", self.to_sexp(&v));
-                    // `#[check(f)]` runs on the value, as after `try_parse`
+                    // `#[check(f)]` runs on the value, as in the parse functions
                     let checked = self.check(start, &v);
                     for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
                         let _ = writeln!(out, "trace   {}", line);
@@ -1218,7 +1210,7 @@ impl Interp {
         let config = t.config.iter().zip(&strides).map(|(v, s)| v * s).sum();
         let start = &self.m.c.rules[t.rule].name;
         self.m.missing_extern.borrow_mut().take();
-        let got = self.parse(config, start, &t.input)?;
+        let got = self.parse(config, start, &t.input, 1)?.into_result();
         // An extern without an implementation is not the error a `fails` test expects
         if let Some(x) = self.m.missing_extern.borrow_mut().take() {
             return Err(format!("cannot run: the actions call extern `{}`, which is not available in `polypact test`", x));
@@ -1245,8 +1237,8 @@ impl Interp {
 }
 
 /// Run every case of a cross-language test (`tests/cross`) and print what the generated
-/// parsers' test drivers print: for each (start, input), the recovering parse, its errors,
-/// the strict parse and the tokens.
+/// parsers' test drivers print: for each (start, input), the parse and its errors, the parse that
+/// stops at the first one ("strict") and the tokens.
 pub fn cross_output(it: &Interp, config_of: &dyn Fn(&str) -> (String, usize), cases: &[(String, String)]) -> String {
     let mut out = String::new();
     for (i, (start, text)) in cases.iter().enumerate() {
@@ -1259,9 +1251,9 @@ pub fn cross_output(it: &Interp, config_of: &dyn Fn(&str) -> (String, usize), ca
 /// One case of `cross_output`
 pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str, out: &mut String) {
     let _ = writeln!(out, "# {}", i);
-    let r = it.try_parse(config, start, text).expect("cross case");
-    if r.accepted {
-        let _ = writeln!(out, "accepted\nvalue {}", it.to_sexp(r.value.as_ref().unwrap()));
+    let r = it.parse(config, start, text, 0).expect("cross case");
+    if let Some(v) = &r.value {
+        let _ = writeln!(out, "accepted\nvalue {}", it.to_sexp(v));
         for (h, s) in it.checked().handlers.iter().zip(&r.states) {
             let _ = writeln!(out, "state {} {}", h.name, it.to_sexp(s));
         }
@@ -1274,12 +1266,17 @@ pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str,
     for d in &r.diagnostics {
         let _ = writeln!(out, "report {}", it.report_line(d));
     }
-    match it.parse(config, start, text).expect("cross case") {
+    let r = it.parse(config, start, text, 1).expect("cross case");
+    let reports = r.diagnostics.iter().filter(|r| r.level == Level::Error).count();
+    match r.into_result() {
         Ok(v) => {
             let _ = writeln!(out, "strict ok {}", it.to_sexp(&v));
         }
         Err(e) => {
-            let _ = writeln!(out, "strict error {}", e);
+            // As the languages show an error with several reports
+            let more = reports.saturating_sub(1);
+            let more = if more == 0 { String::new() } else { format!(" (and {} more error{})", more, if more == 1 { "" } else { "s" }) };
+            let _ = writeln!(out, "strict error {}{}", e, more);
         }
     }
     let toks: Vec<String> = it.tokenize(config, text).expect("cross case").iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();

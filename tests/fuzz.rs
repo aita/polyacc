@@ -25,8 +25,8 @@ struct Target {
     spec: &'static str,
     /// What the configurations are, as settings (`name=value`): `selector` counts through them
     configs: &'static [&'static [&'static str]],
-    /// In C and in C++: definitions, the statement that sets `F` from `selector`, and the extra
-    /// arguments of the parse functions, `start_...` and `tokenize`
+    /// In C and in C++: definitions, the statements that set `F` and `options` from `selector`, and the
+    /// extra arguments of the parse functions, `start_...` and `tokenize`
     c: [&'static str; 5],
     cpp: [&'static str; 5],
     /// Inputs of the default run, in C and C++, and the length of the longest (10 times that in a longer
@@ -91,10 +91,10 @@ static const Ext X;
         configs: &[&["ext=false", "level=basic"], &["ext=true", "level=basic"], &["ext=false", "level=middle"], &["ext=true", "level=middle"], &["ext=false", "level=full"], &["ext=true", "level=full"]],
         runs: [4000, 2000],
         max_len: 400,
-        c: ["", "DialectsFeatures F = {selector % 2, (DialectsLevel_)(selector / 2 % 3)};", ", F", ", F", ""],
-        cpp: ["", "m::Features F; F.set(\"ext\", selector % 2 ? \"true\" : \"false\"); F.set(\"level\", std::array{\"basic\", \"middle\", \"full\"}[selector / 2 % 3]);", ", F", ", F", ""],
+        c: ["", "DialectsFeatures F = {selector % 2, (DialectsLevel_)(selector / 2 % 3)}; options.features = F;", "", ", F", ""],
+        cpp: ["", "m::Features F; F.set(\"ext\", selector % 2 ? \"true\" : \"false\"); F.set(\"level\", std::array{\"basic\", \"middle\", \"full\"}[selector / 2 % 3]); options.features = F;", "", ", F", ""],
     },
-    Target { spec: "tests/cross/pact.polypact", runs: [1500, 600], max_len: 400, c: ["", "(void)selector;", ", NULL", "", ""], cpp: NONE, configs: &[] },
+    Target { spec: "tests/cross/pact.polypact", runs: [1500, 600], max_len: 400, c: ["", "(void)selector;", "", "", ""], cpp: NONE, configs: &[] },
 ];
 
 /// Only in a longer run, for its size
@@ -103,8 +103,8 @@ const LONG: &[Target] = &[Target {
     configs: &[&["std=c89", "gnu=true"], &["std=c99", "gnu=true"], &["std=c11", "gnu=true"], &["std=c17", "gnu=true"], &["std=c23", "gnu=true"]],
     runs: [2000, 2000],
     max_len: 4000,
-    c: ["", "CFeatures F = {(CStd)(selector % 5), true};", ", F, NULL", ", F", ", F"],
-    cpp: ["", "m::Features F; F.set(\"std\", std::array{\"c89\", \"c99\", \"c11\", \"c17\", \"c23\"}[selector % 5]); F.set(\"gnu\", \"true\");", ", F", ", F", ", F"],
+    c: ["", "CFeatures F = {(CStd)(selector % 5), true}; options.features = F;", "", ", F", ", F"],
+    cpp: ["", "m::Features F; F.set(\"std\", std::array{\"c89\", \"c99\", \"c11\", \"c17\", \"c23\"}[selector % 5]); F.set(\"gnu\", \"true\"); options.features = F;", "", ", F", ", F"],
 }];
 
 const NONE: [&str; 5] = ["", "(void)selector;", "", "", ""];
@@ -177,7 +177,7 @@ fn fuzz(t: &Target, cpp: bool) {
         "#include <array>\n#include \"{}\"\n{names}{defs}\n#define STARTS(F) {}\n#define PARSE_ARGS {parse}\n#define CHECKPOINT_ARGS {checkpoint}\n#define TOKEN_ARGS {tokens}\n\
          #define CONFIG {config}\n#define CHECKPOINTS {}\n#define REPAIRS {}\n#define CHECKED {}\n",
         header.path,
-        starts.iter().map(|s| format!("F({}, {})", s, camel(s))).collect::<Vec<_>>().join(" "),
+        starts.iter().map(|s| format!("F({}, {})", s, if cpp { camel(s) } else { common::c_value_type(&header.contents, &format!("bool {module}_parse_{s}(")) })).collect::<Vec<_>>().join(" "),
         !src.contains("#[glr]") as u8,
         src.contains("#[repair]") as u8,
         src.contains("#[check") as u8,

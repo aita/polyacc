@@ -71,10 +71,10 @@ static void test_text_and_tokens(void) {
         memcpy(text, texts[i], n);
         CalcTokens toks = calc_tokenize(a, text, n);
         CalcProgram *p = NULL, *q = NULL;
-        CalcSyntaxError *e = NULL, *f = NULL;
-        bool ok = calc_parse_program(a, text, n, &p, &e);
-        CHECK(calc_parse_program_tokens(a, toks, &q, &f) == ok);
-        CalcProgramResult r = calc_try_parse_program(a, text, n), s = calc_try_parse_program_tokens(a, toks);
+        CalcParseError r, s;
+        bool ok = calc_parse_program(a, text, n, NULL, &p, &r);
+        CHECK(calc_parse_program_tokens(a, toks, NULL, &q, &s) == ok);
+        CHECK(r.has_value == ok && s.has_value == ok && ok == (r.errors.len == 0));
         /* Nothing points into the text, and the tokens' texts are strings */
         memset(text, '?', n);
         free(text);
@@ -85,11 +85,9 @@ static void test_text_and_tokens(void) {
             CHECK(memcmp(t->text.ptr, texts[i] + t->loc.start.offset, t->text.len) == 0);
         }
         if (ok) CHECK(STREQ(calc_sexp_start_program(a, p), calc_sexp_start_program(a, q)));
-        else CHECK(STREQ(calc_sexp_syntax_error(a, e), calc_sexp_syntax_error(a, f)));
-        CHECK(r.accepted == s.accepted && r.errors.len == s.errors.len);
+        CHECK(r.errors.len == s.errors.len);
         for (size_t k = 0; k < r.errors.len && k < s.errors.len; k++)
             CHECK(STREQ(calc_sexp_syntax_error(a, r.errors.items[k]), calc_sexp_syntax_error(a, s.errors.items[k])));
-        if (r.accepted && s.accepted) CHECK(STREQ(calc_sexp_start_program(a, r.value), calc_sexp_start_program(a, s.value)));
         calc_arena_free(a);
     }
 }
@@ -115,9 +113,9 @@ static void test_typed_result(void) {
     CalcArena *a = calc_arena_new();
     const char *src = "def f(x) = x * 2; f(1 + 2)";
     CalcProgram *p = NULL;
-    CalcSyntaxError *err = NULL;
-    CHECK(calc_parse_program(a, src, strlen(src), &p, &err));
-    CHECK(err == NULL);
+    CalcParseError err;
+    CHECK(calc_parse_program(a, src, strlen(src), NULL, &p, &err));
+    CHECK(err.errors.len == 0 && err.diagnostics.len == 0 && err.has_value && STREQ(calc_parse_error_string(a, &err), ""));
     CHECK(p->defs.len == 1 && VALUE_IS(p->defs.items[0]->name, "f"));
     CHECK(p->defs.items[0]->params.len == 1 && VALUE_IS(p->defs.items[0]->params.items[0], "x"));
     CHECK(STREQ(calc_loc_string(a, p->defs.items[0]->loc), "1:1-1:18"));
@@ -134,16 +132,36 @@ static void test_errors(void) {
     CalcArena *a = calc_arena_new();
     const char *src = "1 + * 2";
     CalcProgram *p = NULL;
-    CalcSyntaxError *err = NULL;
-    CHECK(!calc_parse_program(a, src, strlen(src), &p, &err));
-    CHECK(p == NULL && err != NULL);
-    CHECK(VALUE_IS(err->found, "\"*\""));
-    CHECK(STREQ(calc_error_string(a, err), "1:5: expected an expression after `+`, found \"*\""));
-    CalcProgramResult r = calc_try_parse_program(a, src, strlen(src));
-    CHECK(!r.accepted && r.errors.len == 1 && r.value == NULL);
-    r = calc_try_parse_program(a, "1 + 2", 5);
-    CHECK(r.accepted && r.errors.len == 0);
-    CHECK(STREQ(calc_sexp_start_program(a, r.value), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"));
+    CalcParseError err;
+    CHECK(!calc_parse_program(a, src, strlen(src), NULL, &p, &err));
+    CHECK(p == NULL && !err.has_value && err.errors.len == 1);
+    CHECK(VALUE_IS(err.errors.items[0]->found, "\"*\""));
+    CHECK(STREQ(calc_error_string(a, err.errors.items[0]), "1:5: expected an expression after `+`, found \"*\""));
+    CHECK(STREQ(calc_parse_error_string(a, &err), "1:5: expected an expression after `+`, found \"*\""));
+    /* A parser goes on to find more errors, unless it is told not to */
+    src = "def f(= 1; 2 + $ )";
+    CalcParseOptions options = {0};
+    CHECK(!calc_parse_program(a, src, strlen(src), &options, NULL, &err) && err.errors.len == 2);
+    const char *first = calc_error_string(a, err.errors.items[0]), *all = calc_parse_error_string(a, &err);
+    CHECK(strncmp(all, first, strlen(first)) == 0 && STREQ(all + strlen(first), " (and 1 more error)"));
+    options.max_errors = 1;
+    CHECK(!calc_parse_program(a, src, strlen(src), &options, NULL, &err) && err.errors.len == 1);
+    CHECK(STREQ(calc_parse_error_string(a, &err), first));
+    CHECK(!calc_parse_program(a, "$ $ $ 1", 7, NULL, NULL, &err) && err.errors.len == 3);
+    all = calc_parse_error_string(a, &err);
+    CHECK(STREQ(all, "1:1: unexpected character '$' (and 2 more errors)"));
+    /* 100 errors, unless there is another limit */
+    char many[301];
+    memset(many, '$', 300);
+    many[300] = 0;
+    CHECK(!calc_parse_program(a, many, 300, NULL, NULL, &err) && err.errors.len == 100);
+    options.max_errors = 200;
+    CHECK(!calc_parse_program(a, many, 300, &options, NULL, &err) && err.errors.len == 200);
+    options.max_errors = SIZE_MAX;
+    CHECK(!calc_parse_program(a, many, 300, &options, NULL, &err) && err.errors.len == 300);
+    CHECK(!calc_parse_program(a, many, 300, NULL, NULL, NULL));
+    CHECK(calc_parse_program(a, "1 + 2", 5, NULL, &p, &err) && err.errors.len == 0);
+    CHECK(STREQ(calc_sexp_start_program(a, p), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}"));
     calc_arena_free(a);
 }
 
@@ -200,10 +218,10 @@ static void test_checkpoints_are_persistent(void) {
     CalcList_str exp = calc_env_expected_tokens(env);
     CHECK(exp.len > 0 && VALUE_IS(exp.items[0], "end of input"));
     CHECK(calc_env_acceptable(env, CALC_TOK_PLUS) && !calc_env_acceptable(env, CALC_TOK_NUM));
-    CalcElement top;
+    CalcStackElement top;
     /* The action that makes an expr of the number has run: it needs no next token */
     CHECK(calc_env_top(env, &top) && STREQ(top.symbol, "expr") && STREQ(calc_sexp_expr(a, *(CalcExpr **)top.value), "(Num 1)"));
-    CalcItems items = calc_env_items(env, -1);
+    CalcLrItems items = calc_env_items(env, -1);
     CHECK(items.len == 5 && STREQ(calc_item_string(a, items.items[0]), "program -> list(def) expr ."));
     const CalcEnv *popped = calc_env_pop(env);
     CHECK(popped && calc_env_top(popped, &top) && STREQ(top.symbol, "list(def)"));
@@ -220,14 +238,14 @@ static void test_reset(void) {
     for (size_t i = 0; i < 200000; i += 2) memcpy(text + i, i ? "+1" : " 1", 2);
     text[200000] = 0;
     CalcProgram *p;
-    CHECK(calc_parse_program(a, text, 200000, &p, NULL));
+    CHECK(calc_parse_program(a, text, 200000, NULL, &p, NULL));
     calc_arena_reset(a);
     /* What fits in the memory it kept is made there */
     char *first = calc_arena_alloc(a, 16);
     for (int i = 0; i < 200; i++) {
         calc_arena_reset(a);
         CHECK(calc_arena_alloc(a, 16) == first);
-        CHECK(calc_parse_program(a, "1 + 2", 5, &p, NULL));
+        CHECK(calc_parse_program(a, "1 + 2", 5, NULL, &p, NULL));
         CHECK(strcmp(calc_sexp_program(a, p), "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}") == 0);
         unsigned char *z = calc_arena_alloc(a, 1000);
         for (int k = 0; k < 1000; k++) CHECK(z[k] == 0);
@@ -241,14 +259,38 @@ static void test_reset(void) {
         calc_arena_reset(b);
         calc_arena_strdup(b, "x");
         memset(calc_arena_alloc(b, 10), 1, 10);
-        CHECK(calc_parse_program(b, text, 200000, &p, NULL));
+        CHECK(calc_parse_program(b, text, 200000, NULL, &p, NULL));
         calc_arena_free(b);
     }
     free(text);
     calc_arena_free(a);
 }
 
+/* Tokens may leave out EOF at the end */
+static void test_tokens_without_end(void) {
+    CalcArena *a = calc_arena_new();
+    CalcParseError err;
+    CalcTokens toks = calc_tokenize(a, "1 + )", 5);
+    toks.len--;
+    CHECK(!calc_parse_program_tokens(a, toks, NULL, NULL, &err) && err.errors.len > 0);
+    CHECK(err.errors.items[0]->loc.start.offset == 4);
+    toks = calc_tokenize(a, "1 $", 3);
+    toks.len--;
+    CHECK(!calc_parse_program_tokens(a, toks, NULL, NULL, &err) && err.errors.len == 1);
+    CalcProgram *p = NULL;
+    toks = calc_tokenize(a, "1 + 2", 5);
+    toks.len--;
+    CHECK(calc_parse_program_tokens(a, toks, NULL, &p, &err) && p && err.errors.len == 0);
+    toks.len--;
+    CHECK(!calc_parse_program_tokens(a, toks, NULL, NULL, &err));
+    CHECK(STREQ(calc_parse_error_string(a, &err), "1:4: expected an expression after `+`, found end of input"));
+    CHECK(!calc_parse_program_tokens(a, (CalcTokens){0}, NULL, NULL, &err));
+    CHECK(STREQ(calc_parse_error_string(a, &err), "1:1: expected a program, found end of input"));
+    calc_arena_free(a);
+}
+
 int main(void) {
+    test_tokens_without_end();
     test_arena();
     test_reset();
     test_huge_sizes();

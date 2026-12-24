@@ -42,7 +42,7 @@ const input = `note "milk" ! due 12/24 "whole" link "https://example.org" as "sh
 note "rest" line;`
 
 func main() {
-	all, err := notes.ParseNotes(input, externs{})
+	all, err := notes.ParseNotes(input, externs{}, nil)
 	if err != nil {
 		panic(err)
 	}
@@ -67,7 +67,7 @@ func main() {
 		}
 	}
 
-	_, err = notes.ParseNotes(`note "";`, externs{})
+	_, err = notes.ParseNotes(`note "";`, externs{}, nil)
 	fmt.Println(err)
 }
 ```
@@ -88,13 +88,12 @@ $ go run main.go
 ## Functions
 
 For a start rule `notes`. The arguments in brackets are there only if the spec has
-[externs](#externs), or [features or diagnostics](api.md#features-and-levels), in this order.
+[externs](#externs) or [features or diagnostics](api.md#features-and-levels).
 
 | Function | Result |
 |---|---|
-| `ParseNotes(text[, externs][, features][, levels])` | The value and an `error`, which is a `*SyntaxError` |
-| `TryParseNotes(text[, ...])` | A `ParseResult[T]` |
-| `ParseNotesTokens(tokens[, ...])`, `TryParseNotesTokens(tokens[, ...])` | The same from a `[]Token` |
+| `ParseNotes(text[, externs], options)` | The value and an `error`, which is a `*ParseError` |
+| `ParseNotesTokens(tokens[, externs], options)` | The same from a `[]Token` |
 | `CheckNotes([externs, ]value[, levels])` | A `[]Report`. Only with `#[check]` |
 | `StartNotes([externs][, features])` | An `*InputNeeded` |
 | `Tokenize(text[, externs][, features])` | A `[]Token` |
@@ -102,12 +101,17 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 
 - `SyntaxError` has the fields `Loc`, `Message`, `Expected` and `Found`. `Error()` gives
   `1:5: message`.
-- `ParseResult` has the fields `Value`, `Errors`, `Accepted` and `Diagnostics`, and the method
-  `OK()`.
+- `ParseError` has the fields `Errors` (the syntax errors), `Diagnostics` (the reports) and
+  `HasValue`: whether the value was returned beside it. `Error()` gives the first error, and how many
+  more there are. `errors.As` finds the first `*SyntaxError` in it.
+- The options are a `*ParseOptions`, or `nil` for the defaults. A field that is not set has its
+  default. `MaxErrors` is how many errors to find before the parser stops (100). `Features` and
+  `Levels` are there only if the spec has features or diagnostics, and `GlrLimit` only with `#[glr]`.
+  `Reports`, a pointer to a `[]Report`, gets the reports, also if the parse succeeds.
 - `Report` has the fields `Level` (`LevelWarning` or `LevelError`), `Diagnostic` (or `nil`),
   `Message` and `Loc`.
-- `Features{Gnu: true, Std: StdC17}` has a field for each feature. `*Levels` has one for each
-  diagnostic, and `Set(nameOrCode, level)`. `nil` keeps the levels of the check. `Diagnostics` lists
+- `Features{Gnu: true, Std: StdC17}` has a field for each feature. `Levels` has one for each
+  diagnostic, and `Set(nameOrCode, level)`. A field that is not set keeps the level of the check. `Diagnostics` lists
   the diagnostics, and `DiagnosticInfoOf(d)` gives the code and name of one.
 - `Token` has the fields `Kind`, `Value`, `Loc` and `Text`. The kinds are `TokEOF`, `TokSTRING` and
   so on. A token of another kind is an error in the input.

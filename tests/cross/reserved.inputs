@@ -105,7 +105,7 @@ zip 400; @f _a 1; @f all 1; @f async 1; @f byte 1; @f checkpoint 1; @f compare 1
 @y 175; @y 176; @y 177; @y 178; @y 179; @y 180; @y 181; @y 182;
 @y 183; @y 184; @y 185; @y 186; @y 187; @y 188; @y 189; @y 190;
 @y 191; @y 192; @y 193; @y 194; @y 195; @y 196; @y 197; @y 198;
-@y 199; @y 200; @y 201; @y 202; @y 203; @y 204; @y 205; @y 206; @y 207; @y 208; @y 209; EOF!
+@y 199; @y 200; @y 201; @y 202; @y 203; @y 204; @y 205; @y 206; @y 207; @y 208; @y 209; @y 210; @y 211; @y 212; EOF!
 ERROR! NULL! INT_MAX! EPERM! NAN! INFINITY! TRUE! FALSE!
 BUFSIZ! EDOM! I! DOMAIN! OVERFLOW! None_! CLASS! MIN_VALUE!
 MAX_VALUE! TOK_NUM! class; class class @f class
@@ -114,8 +114,11 @@ class	class 7
 constructor	constructor 7
 delete	delete 7
 import	import 7
+extern 1; feature 2; grammar 3; rule 4; skip 5; start 6; token 7; type 8; @f type 9;
 main	main x
 class	class x
 constructor	constructor x
 delete	delete x
 import	import x
+type	type 1
+type	type x

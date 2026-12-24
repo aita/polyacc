@@ -1751,7 +1751,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                     info = SyntaxErrorInfo(ex.loc if isinstance(ex, ActionError_) else rloc, ex.message, FrozenList(), "")
                     if held and lx is not None:
                         tok = lx.token()
-                    return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, False), None
+                    return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, p, False), None
                 except:
                     Py_XDECREF(a.loc)
                     raise

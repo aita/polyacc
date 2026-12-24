@@ -63,11 +63,11 @@ int main(void) {
     const char *text = "1 + 2 * (3 - -4)";
     CalcArena *arena = calc_arena_new();
     int64_t value;
-    CalcSyntaxError *error;
-    if (calc_parse_program(arena, text, strlen(text), &value, &error)) {
+    CalcParseError error;
+    if (calc_parse_program(arena, text, strlen(text), NULL, &value, &error)) {
         printf("%lld\n", (long long)value);
     } else {
-        printf("%s\n", calc_error_string(arena, error));
+        printf("%s\n", calc_parse_error_string(arena, &error));
     }
     calc_arena_free(arena);
     return 0;
@@ -83,7 +83,7 @@ $ ./calculate
 15
 ```
 
-`int` is `int64_t` in C.
+`int` is `int64_t` in C. The `NULL` stands for the options of the parse, which are the defaults then.
 
 ## Step 3
 
@@ -121,12 +121,12 @@ int main(void) {
     const char *text = "1 + 2 * 3";
     CalcArena *arena = calc_arena_new();
     CalcExpr *tree;
-    CalcSyntaxError *error;
-    if (calc_parse_program(arena, text, strlen(text), &tree, &error)) {
+    CalcParseError error;
+    if (calc_parse_program(arena, text, strlen(text), NULL, &tree, &error)) {
         printf("%s\n", calc_sexp_expr(arena, tree));
         printf("%lld\n", (long long)evaluate(tree));
     } else {
-        printf("%s\n", calc_error_string(arena, error));
+        printf("%s\n", calc_parse_error_string(arena, &error));
     }
     calc_arena_free(arena);
     return 0;
@@ -201,9 +201,9 @@ int main(int argc, char **argv) {
     fclose(f);
     CalcArena *arena = calc_arena_new();
     CalcList_stmt program;
-    CalcSyntaxError *error;
-    if (!calc_parse_program(arena, text, len, &program, &error)) {
-        printf("%s\n", calc_error_string(arena, error));
+    CalcParseError error;
+    if (!calc_parse_program(arena, text, len, NULL, &program, &error)) {
+        printf("%s\n", calc_parse_error_string(arena, &error));
         return 1;
     }
     for (size_t i = 0; i < program.len; i++) {
@@ -257,8 +257,9 @@ int main(void) {
     const char *text = "let x = ;";
     CalcArena *arena = calc_arena_new();
     CalcList_stmt program;
-    CalcSyntaxError *e;
-    if (!calc_parse_program(arena, text, strlen(text), &program, &e)) {
+    CalcParseError error;
+    if (!calc_parse_program(arena, text, strlen(text), NULL, &program, &error)) {
+        const CalcSyntaxError *e = error.errors.items[0];
         printf("%s\n", calc_error_string(arena, e));
         printf("%zu %zu\n", e->loc.start.line, e->loc.start.col);
         printf("%s\n", e->message.ptr);
@@ -302,9 +303,11 @@ int main(int argc, char **argv) {
     size_t len = fread(text, 1, sizeof text, f);
     fclose(f);
     CalcArena *arena = calc_arena_new();
-    CalcProgramResult result = calc_try_parse_program(arena, text, len);
-    for (size_t i = 0; i < result.errors.len; i++) printf("%s:%s\n", name, calc_error_string(arena, result.errors.items[i]));
-    if (result.accepted) printf("%zu statements\n", result.value.len);
+    CalcList_stmt program;
+    CalcParseError error;
+    calc_parse_program(arena, text, len, NULL, &program, &error);
+    for (size_t i = 0; i < error.errors.len; i++) printf("%s:%s\n", name, calc_error_string(arena, error.errors.items[i]));
+    if (error.has_value) printf("%zu statements\n", program.len);
     calc_arena_free(arena);
     return 0;
 }
@@ -335,7 +338,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions take the levels. `NULL` keeps those of the check.
+In a spec with diagnostics, the options have the levels. What is zero keeps the level of the check.
 
 ```c file=diagnose.c
 #include <stdio.h>
@@ -347,17 +350,19 @@ static const char *source = "let a = 2; print a + b; print a / 0;";
 
 int main(void) {
     CalcArena *arena = calc_arena_new();
-    CalcProgramResult result = calc_try_parse_program(arena, source, strlen(source), NULL);
-    for (size_t i = 0; i < result.diagnostics.len; i++) {
-        CalcReport r = result.diagnostics.items[i];
+    CalcList_stmt program;
+    CalcParseError error;
+    calc_parse_program(arena, source, strlen(source), NULL, &program, &error);
+    for (size_t i = 0; i < error.diagnostics.len; i++) {
+        CalcReport r = error.diagnostics.items[i];
         printf("%zu:%zu: %s: %s\n", r.loc.start.line, r.loc.start.col, calc_level_name(r.level), r.message.ptr);
         const CalcDiagnostic *d = r.diagnostic;
         if (d && d->tag == CALC_DIAGNOSTIC_UNDEFINEDNAME) printf("  the name is %s\n", d->u.undefined_name.f0.ptr);
     }
 
-    CalcLevels levels = {.undefined_name = CALC_LEVEL_WARNING, .division_by_zero = CALC_LEVEL_NONE};
-    result = calc_try_parse_program(arena, source, strlen(source), &levels);
-    printf("%zu\n", result.diagnostics.len);
+    CalcParseOptions options = {.levels = {.undefined_name = CALC_LEVEL_WARNING, .division_by_zero = CALC_LEVEL_NONE}};
+    bool ok = calc_parse_program(arena, source, strlen(source), &options, &program, &error);
+    printf("%zu %s\n", error.diagnostics.len, ok ? "true" : "false");
     calc_arena_free(arena);
     return 0;
 }
@@ -372,14 +377,14 @@ $ ./diagnose
 1:22: error: `b` is not defined
   the name is b
 1:31: warning: division by zero
-1
+1 true
 ```
 
 ## Step 9
 
 <!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
-The features come before the levels.
+The options have the features too.
 
 ```c file=features.c
 #include <stdio.h>
@@ -389,14 +394,14 @@ The features come before the levels.
 
 int main(void) {
     const char *text = "print 2 ** 10;  // 1024";
-    CalcFeatures features = {.power = true, .comments = CALC_COMMENTS_SLASHES};
+    CalcParseOptions options = {.features = {.power = true, .comments = CALC_COMMENTS_SLASHES}};
     CalcArena *arena = calc_arena_new();
     CalcList_stmt program;
-    CalcSyntaxError *error;
-    if (calc_parse_program(arena, text, strlen(text), features, NULL, &program, &error))
+    CalcParseError error;
+    if (calc_parse_program(arena, text, strlen(text), &options, &program, &error))
         printf("%s\n", calc_sexp_start_program(arena, program));
     else
-        printf("%s\n", calc_error_string(arena, error));
+        printf("%s\n", calc_parse_error_string(arena, &error));
     calc_arena_free(arena);
     return 0;
 }

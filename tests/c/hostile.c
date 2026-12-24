@@ -28,8 +28,9 @@ static void test_errors_in_depth(void) {
     for (size_t i = 0; i < N; i++) memcpy(text + N + 8 * i, "+;a;a; \n", 8);
     asked = 0;
     HostileArena *a = hostile_arena_new();
-    HostileItemsResult r = hostile_try_parse_items(a, text, 9 * N - 1);
-    CHECK(!r.accepted && r.errors.len == N + 1);
+    HostileParseOptions all = {.max_errors = SIZE_MAX};
+    HostileParseError r;
+    CHECK(!hostile_parse_items(a, text, 9 * N - 1, &all, NULL, &r) && !r.has_value && r.errors.len == N + 1);
     CHECK(asked > 0 && asked < 5000 * (size_t)N);
     hostile_arena_free(a);
     free(text);
@@ -42,8 +43,7 @@ static void test_nul(void) {
     static const char text[] = "\"a\0b\" \"a\0c\" \"a\" \"a\0b\" # b\0\n \"\0\"";
     HostileArena *a = hostile_arena_new();
     HostileMap *m = NULL;
-    HostileSyntaxError *e = NULL;
-    CHECK(hostile_parse_names(a, text, sizeof text - 1, &m, &e) && hostile_map_len(m) == 4);
+    CHECK(hostile_parse_names(a, text, sizeof text - 1, NULL, &m, NULL) && hostile_map_len(m) == 4);
     HostileTokens ts = hostile_tokenize(a, "\0a", 2);
     CHECK(ts.items[0].kind == HOSTILE_TOK_ERROR && hostile_str_eq(ts.items[0].text, TEXT("\0")));
     CHECK(strcmp(hostile_error_string(a, ts.items[0].value), "1:1: unexpected character '\\x00'") == 0);
@@ -122,8 +122,7 @@ static void test_colliding_keys(void) {
     for (uint64_t i = 0; i < N; i++) p += sprintf(p, "%" PRId64 "\n", (int64_t)unsplitmix(i << 32));
     HostileArena *a = hostile_arena_new();
     HostileMap *m = NULL;
-    HostileSyntaxError *e = NULL;
-    CHECK(hostile_parse_ints(a, text, (size_t)(p - text), &m, &e) && hostile_map_len(m) == N);
+    CHECK(hostile_parse_ints(a, text, (size_t)(p - text), NULL, &m, NULL) && hostile_map_len(m) == N);
     hostile_arena_free(a);
     free(text);
 }

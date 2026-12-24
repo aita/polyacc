@@ -215,20 +215,23 @@ fn context(g: &Grammar, kernel: &[(usize, usize)], marker: &[bool], literals: &[
 /// Bracket pairs (open, close) inferred from the grammar: terminals that nest like brackets
 /// in every production containing either of them (as many closes as opens, and no close
 /// before its open). Each terminal takes one role at most, and wider pairs win, so in
-/// `( a , b )` the pair is `(` `)` and in `if ... then ... else` it is `if` `else`.
+/// `( a , b )` the pair is `(` `)` and in `if ... then ... else` it is `if` `else`. A token with a
+/// value is no bracket, and a word opens only around a phrase: not in `let NAME = e`.
 pub fn bracket_pairs(g: &Grammar) -> Vec<(usize, usize)> {
     let n = g.terminals.len();
     let mut cands: Vec<(usize, usize, usize)> = Vec::new(); // (distance, open, close)
-    for a in 2..n {
+    for a in (2..n).filter(|&a| !g.terminals[a].has_value) {
+        let word = g.terminals[a].name.trim_matches('"').starts_with(|c: char| c.is_alphanumeric() || c == '_');
         let with_a: Vec<&Vec<GSym>> = g.prods.iter().map(|p| &p.rhs).filter(|r| r.contains(&GSym::T(a))).collect();
         if with_a.is_empty() {
             continue;
         }
         'close: for b in 2..n {
-            if b == a {
+            if b == a || g.terminals[b].has_value {
                 continue;
             }
             let mut dist = usize::MAX;
+            let mut phrase = !word;
             for p in &g.prods {
                 let (mut depth, mut seen) = (0i64, false);
                 let mut last_open = 0;
@@ -244,13 +247,14 @@ pub fn bracket_pairs(g: &Grammar) -> Vec<(usize, usize)> {
                             continue 'close;
                         }
                         dist = dist.min(i - last_open);
+                        phrase |= p.rhs[last_open..i].iter().any(|x| matches!(x, GSym::N(_)));
                     }
                 }
                 if seen && depth != 0 {
                     continue 'close;
                 }
             }
-            if dist != usize::MAX {
+            if dist != usize::MAX && phrase {
                 cands.push((dist, a, b));
             }
         }

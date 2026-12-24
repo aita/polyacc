@@ -3,34 +3,32 @@
 // keeps on its stack, and lists, strings and maps in the arena. Generated code; do not edit.
 // ---------------------------------------------------------------------------
 
-use std::any::TypeId;
-use std::cell::Cell;
-use std::marker::PhantomData;
-use std::mem::{align_of, size_of, MaybeUninit};
-use std::sync::Arc;
+use std::any::TypeId as TyTypeId;
+use std::cell::Cell as TyCell;
+use std::marker::PhantomData as TyPhantomData;
+use std::mem::{align_of, size_of, MaybeUninit as TyMaybeUninit};
+use std::sync::Arc as TyArc;
 
 /// A bump allocator. Everything a parse builds (and the text it was built from) lives in it
 /// and is freed at once when it is dropped or `reset`. It may hold the results of several parses; nothing
 /// in it needs `Drop` (only `Copy` values are stored).
 pub struct Arena {
-    ptr: Cell<*mut u8>,
-    end: Cell<*mut u8>,
+    ptr: TyCell<*mut u8>,
+    end: TyCell<*mut u8>,
     /// Every chunk: start and size (all aligned to TY_ARENA_ALIGN); the current one is last
     chunks: std::cell::RefCell<Vec<(*mut u8, usize)>>,
     /// Bytes handed out, for `allocated_bytes`
-    used: Cell<usize>,
+    used: TyCell<usize>,
     /// The least size of the first chunk
     first: usize,
     /// The last lists made by `prepend`, which finds them by their start, and the one to
     /// forget next
-    stacks: [Cell<TyStack>; 8],
-    next_stack: Cell<usize>,
+    stacks: [TyCell<TyStack>; 8],
+    next_stack: TyCell<usize>,
     /// Whether the arena was `reset`, so that it is used for several parses
     reused: bool,
     /// The memory for the values of `#[check]` functions, kept for the next parse if so
-    scratch: Cell<Option<Box<Arena>>>,
-    /// For GLR parsers: see TY_GLR_LIMIT
-    glr_limit: Cell<usize>,
+    scratch: TyCell<Option<Box<Arena>>>,
 }
 
 /// A list made by `Arena::prepend`: where it starts (a pointer into its chunk, for all of it),
@@ -64,16 +62,15 @@ impl Arena {
 
     fn starting_at(first: usize) -> Self {
         Arena {
-            ptr: Cell::new(std::ptr::null_mut()),
-            end: Cell::new(std::ptr::null_mut()),
+            ptr: TyCell::new(std::ptr::null_mut()),
+            end: TyCell::new(std::ptr::null_mut()),
             chunks: Default::default(),
-            used: Cell::new(0),
+            used: TyCell::new(0),
             first,
-            stacks: [const { Cell::new(TY_NO_STACK) }; 8],
-            next_stack: Cell::new(0),
+            stacks: [const { TyCell::new(TY_NO_STACK) }; 8],
+            next_stack: TyCell::new(0),
             reused: false,
-            scratch: Cell::new(None),
-            glr_limit: Cell::new(TY_GLR_LIMIT),
+            scratch: TyCell::new(None),
         }
     }
 
@@ -292,14 +289,14 @@ pub unsafe trait Family: 'static {
     fn shorten<'s, 'l: 's>(v: Self::At<'l>) -> Self::At<'s>;
 }
 
-/// The values that can be kept in the arena and on the parser's stack (`Value`): every type of
+/// The values that can be kept in the arena and on the parser's stack (`StackValue`): every type of
 /// the spec (they are all `Copy` and need no `Drop`). `Static` is the same type with `'static`
-/// for `'a`; it identifies the type in `Value::get`.
+/// for `'a`; it identifies the type in `StackValue::get`.
 ///
 /// # Safety
 ///
 /// `Static` must be `Self` with `'static` for `'a`, and no other implementing type may have
-/// the same `Static` (`Value::get` reads a value as any type with its `Static`).
+/// the same `Static` (`StackValue::get` reads a value as any type with its `Static`).
 pub unsafe trait ArenaValue<'a>: Copy + 'a {
     type Static: Family;
     /// A deep copy in another arena, strings included.
@@ -392,6 +389,10 @@ ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4);
 ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
 ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
 ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8);
+ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
+ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
+ty_arena_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 
 // ---------------- Values that own their arena ----------------
 
@@ -409,12 +410,12 @@ unsafe impl Sync for TyShared {}
 /// It can be sent to and shared between threads.
 ///
 /// `to_owned` copies a value out of an arena, and `new` or `try_new` make one without a copy:
-/// `Owned::try_new(|arena| parse_program(arena, text))`.
+/// `Owned::try_new(|arena| parse_program(arena, text).into_result())`.
 pub struct Owned<T: Family> {
     // Not a plain `T::At<'static>`: a function that takes an `Owned` and drops it frees the arena
     // while the references inside its argument count as in use.
-    value: MaybeUninit<T::At<'static>>,
-    shared: Arc<TyShared>,
+    value: TyMaybeUninit<T::At<'static>>,
+    shared: TyArc<TyShared>,
 }
 
 impl<T: Family> Owned<T> {
@@ -427,11 +428,11 @@ impl<T: Family> Owned<T> {
     }
 
     /// The value that `f` makes in a new arena, or its error:
-    /// `Owned::try_new(|arena| parse_program(arena, text))`.
+    /// `Owned::try_new(|arena| parse_program(arena, text).into_result())`.
     pub fn try_new<E>(f: impl for<'a> FnOnce(&'a Arena) -> Result<T::At<'a>, E>) -> Result<Self, E> {
-        let shared = Arc::new(TyShared(Arena::new()));
+        let shared = TyArc::new(TyShared(Arena::new()));
         let value = f(ty_shared_arena(&shared))?;
-        Ok(Owned { value: MaybeUninit::new(value), shared })
+        Ok(Owned { value: TyMaybeUninit::new(value), shared })
     }
 
     /// The value, for as long as `self` is borrowed.
@@ -445,30 +446,36 @@ impl<T: Family> Owned<T> {
         // Safety: as in `get`; the value may have the lifetime of the arena, as `f` does not know it
         // and the result shares the arena
         let value = f(Borrowed(unsafe { self.value.assume_init() }));
-        Owned { value: MaybeUninit::new(value), shared: self.shared.clone() }
+        Owned { value: TyMaybeUninit::new(value), shared: self.shared.clone() }
     }
 
-    /// The result of a parse with error recovery that `f` runs in a new arena:
-    /// `Owned::new_result(|arena| try_parse_program(arena, text))`. The value and the diagnostics
+    /// All that a parse gives which `f` runs in a new arena:
+    /// `Owned::new_parsed(|arena| parse_program(arena, text))`. The value and the diagnostics
     /// share the arena.
-    pub fn new_result(f: impl for<'a> FnOnce(&'a Arena) -> ParseResult<T::At<'a>, TyDiag<'a>>) -> ParseResult<Owned<T>, Owned<TyDiag<'static>>> {
-        let shared = Arc::new(TyShared(Arena::new()));
+    pub fn new_parsed(f: impl for<'a> FnOnce(&'a Arena) -> Parsed<T::At<'a>, TyDiag<'a>>) -> Parsed<Owned<T>, Owned<TyDiag<'static>>> {
+        let shared = TyArc::new(TyShared(Arena::new()));
         let r = f(ty_shared_arena(&shared));
         let diagnostics = r.diagnostics.into_iter().map(|d| Report {
             level: d.level,
-            diagnostic: d.diagnostic.map(|v| Owned { value: MaybeUninit::new(v), shared: shared.clone() }),
+            diagnostic: d.diagnostic.map(|v| Owned { value: TyMaybeUninit::new(v), shared: shared.clone() }),
             message: d.message,
             loc: d.loc,
         });
         let diagnostics = diagnostics.collect();
-        ParseResult { value: r.value.map(|v| Owned { value: MaybeUninit::new(v), shared }), errors: r.errors, accepted: r.accepted, diagnostics }
+        Parsed { value: r.value.map(|v| Owned { value: TyMaybeUninit::new(v), shared }), errors: r.errors, diagnostics }
+    }
+}
+
+impl TyInfo for Owned<TyDiag<'static>> {
+    fn ty_info(&self) -> Option<DiagnosticInfo> {
+        self.get().ty_info()
     }
 }
 
 /// The arena of an `Owned` that is being made
-fn ty_shared_arena(s: &Arc<TyShared>) -> &'static Arena {
-    // Safety: the arena does not move (it is in the `Arc`). The functions that get it work for any
-    // lifetime, so they cannot keep it, and their results stay with a clone of the `Arc`.
+fn ty_shared_arena(s: &TyArc<TyShared>) -> &'static Arena {
+    // Safety: the arena does not move (it is in the `TyArc`). The functions that get it work for any
+    // lifetime, so they cannot keep it, and their results stay with a clone of the `TyArc`.
     unsafe { &*(&s.0 as *const Arena) }
 }
 
@@ -513,9 +520,9 @@ where
     }
 }
 
-impl<T: Family> Sexp for Owned<T>
+impl<T: Family> ToSexp for Owned<T>
 where
-    for<'a> T::At<'a>: Sexp,
+    for<'a> T::At<'a>: ToSexp,
 {
     fn sexp(&self) -> String {
         self.get().sexp()
@@ -527,28 +534,28 @@ where
 
 /// A deep copy of a value, strings included, in an arena of its own: `to_owned(program.main)`.
 pub fn to_owned<'a, V: ArenaValue<'a>>(v: V) -> Owned<V::Static> {
-    let shared = Arc::new(TyShared(Arena::starting_at(TY_ARENA_FIRST_COPY)));
+    let shared = TyArc::new(TyShared(Arena::starting_at(TY_ARENA_FIRST_COPY)));
     let value = v.copy_into(ty_shared_arena(&shared));
-    Owned { value: MaybeUninit::new(value), shared }
+    Owned { value: TyMaybeUninit::new(value), shared }
 }
 
 // ---------------- Values on the parser's stack ----------------
 
-fn ty_type_id<T: 'static>() -> TypeId {
-    TypeId::of::<T>()
+fn ty_type_id<T: 'static>() -> TyTypeId {
+    TyTypeId::of::<T>()
 }
 
-/// A value on the parser's stack (`Element::value`, `Checkpoint::Accepted`): a value of any
+/// A value on the parser's stack (`StackElement::value`, `Checkpoint::Accepted`): a value of any
 /// arena type, kept inline when it fits in two words and in the arena otherwise. `get` reads
 /// it back as the type it was made with.
 #[derive(Clone, Copy)]
-pub struct Value<'a> {
-    w: MaybeUninit<[usize; 2]>,
-    id: fn() -> TypeId,
-    _p: PhantomData<&'a ()>,
+pub struct StackValue<'a> {
+    w: TyMaybeUninit<[usize; 2]>,
+    id: fn() -> TyTypeId,
+    _p: TyPhantomData<&'a ()>,
 }
 
-impl<'a> Value<'a> {
+impl<'a> StackValue<'a> {
     #[inline(always)]
     fn inline<T>() -> bool {
         size_of::<T>() <= size_of::<[usize; 2]>() && align_of::<T>() <= align_of::<usize>()
@@ -557,7 +564,7 @@ impl<'a> Value<'a> {
     /// `v` as a value on the stack (in `a` if it does not fit inline).
     #[inline]
     pub fn new<T: ArenaValue<'a>>(a: &'a Arena, v: T) -> Self {
-        let mut w = MaybeUninit::<[usize; 2]>::uninit();
+        let mut w = TyMaybeUninit::<[usize; 2]>::uninit();
         unsafe {
             if Self::inline::<T>() {
                 (w.as_mut_ptr() as *mut T).write(v);
@@ -565,17 +572,17 @@ impl<'a> Value<'a> {
                 (w.as_mut_ptr() as *mut *const T).write(a.alloc(v) as *const T);
             }
         }
-        Value { w, id: ty_type_id::<T::Static>, _p: PhantomData }
+        StackValue { w, id: ty_type_id::<T::Static>, _p: TyPhantomData }
     }
 
     /// The unit value `()`.
     pub fn unit() -> Self {
-        Value { w: MaybeUninit::uninit(), id: ty_type_id::<()>, _p: PhantomData }
+        StackValue { w: TyMaybeUninit::uninit(), id: ty_type_id::<()>, _p: TyPhantomData }
     }
 
     /// Whether the value has type `T`.
     pub fn is<T: ArenaValue<'a>>(&self) -> bool {
-        (self.id)() == TypeId::of::<T::Static>()
+        (self.id)() == TyTypeId::of::<T::Static>()
     }
 
     /// The value, if it has type `T`.
@@ -598,16 +605,16 @@ impl<'a> Value<'a> {
     }
 }
 
-impl fmt::Debug for Value<'_> {
+impl fmt::Debug for StackValue<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Value(..)")
+        f.write_str("StackValue(..)")
     }
 }
 
 /// The value of a stack entry. The generated actions read their right-hand sides with the
 /// types the grammar gives them, so the type is right (checked with debug assertions).
 #[inline(always)]
-fn ty_get<'a, T: ArenaValue<'a>>(v: &Value<'a>) -> T {
+fn ty_get<'a, T: ArenaValue<'a>>(v: &StackValue<'a>) -> T {
     debug_assert!(v.is::<T>(), "polypact: unexpected value type on the stack: expected {}", std::any::type_name::<T>());
     unsafe { v.get_unchecked() }
 }
@@ -669,7 +676,7 @@ impl fmt::Display for ErrorValue<'_> {
     }
 }
 
-impl Sexp for ErrorValue<'_> {
+impl ToSexp for ErrorValue<'_> {
     fn sexp(&self) -> String {
         ty_sexp_record(
             "SyntaxError",
@@ -929,7 +936,7 @@ impl<'a, K: Copy + Ord + fmt::Debug + 'a, V: Copy + fmt::Debug + 'a> fmt::Debug 
     }
 }
 
-impl<'a, K: Copy + Ord + Sexp + 'a, V: Copy + Sexp + 'a> Sexp for Map<'a, K, V> {
+impl<'a, K: Copy + Ord + ToSexp + 'a, V: Copy + ToSexp + 'a> ToSexp for Map<'a, K, V> {
     fn sexp(&self) -> String {
         let mut s = String::from("(Map");
         for (k, v) in self.entries() {
@@ -1007,7 +1014,7 @@ fn ty_char_of(a: &Arena, n: i64) -> &str {
 /// A list under construction: a reversed linked list in the arena
 #[derive(Clone, Copy)]
 struct TyBuilder<'a> {
-    head: Value<'a>,
+    head: StackValue<'a>,
     tail: Option<&'a TyBuilder<'a>>,
     len: usize,
 }
@@ -1026,33 +1033,33 @@ unsafe impl Family for &'static TyBuilder<'static> {
     }
 }
 
-fn ty_m_unit<'a>(_v: &[Value<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<Value<'a>> {
-    Ok(Value::unit())
+fn ty_m_unit<'a>(_v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
+    Ok(StackValue::unit())
 }
 
 /// The value of a symbol, as it is
-fn ty_m_pick<'a, const I: usize>(v: &[Value<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<Value<'a>> {
+fn ty_m_pick<'a, const I: usize>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
     Ok(v[I])
 }
 
-fn ty_m_nil<'a>(_v: &[Value<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<Value<'a>> {
-    Ok(Value::new(cx.a, None::<&'a TyBuilder<'a>>))
+fn ty_m_nil<'a>(_v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
+    Ok(StackValue::new(cx.a, None::<&'a TyBuilder<'a>>))
 }
 
-fn ty_m_single<'a>(v: &[Value<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<Value<'a>> {
+fn ty_m_single<'a>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
     let b: &'a TyBuilder<'a> = cx.a.alloc(TyBuilder { head: v[0], tail: None, len: 1 });
-    Ok(Value::new(cx.a, Some(b)))
+    Ok(StackValue::new(cx.a, Some(b)))
 }
 
-fn ty_m_cons<'a, const LI: usize, const EI: usize>(v: &[Value<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<Value<'a>> {
+fn ty_m_cons<'a, const LI: usize, const EI: usize>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
     let tail = ty_get::<Option<&'a TyBuilder<'a>>>(&v[LI]);
     let b: &'a TyBuilder<'a> = cx.a.alloc(TyBuilder { head: v[EI], tail, len: tail.map_or(0, |t| t.len) + 1 });
-    Ok(Value::new(cx.a, Some(b)))
+    Ok(StackValue::new(cx.a, Some(b)))
 }
 
 /// The list a builder holds, in order
 #[inline]
-fn ty_m_freeze<'a, T: ArenaValue<'a>>(v: &[Value<'a>], cx: TyCx<'a>) -> TyResult<Value<'a>> {
+fn ty_m_freeze<'a, T: ArenaValue<'a>>(v: &[StackValue<'a>], cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
     let b = ty_get::<Option<&'a TyBuilder<'a>>>(&v[0]);
     let n = b.map_or(0, |b| b.len);
     let l: &'a [T] = if n == 0 {
@@ -1069,5 +1076,5 @@ fn ty_m_freeze<'a, T: ArenaValue<'a>>(v: &[Value<'a>], cx: TyCx<'a>) -> TyResult
         }
         unsafe { std::slice::from_raw_parts(p, n) }
     };
-    Ok(Value::new(cx.a, l))
+    Ok(StackValue::new(cx.a, l))
 }

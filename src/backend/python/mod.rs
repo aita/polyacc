@@ -38,7 +38,7 @@ const RESERVED: &[&str] = &[
     "print", "isinstance", "range", "iter", "next", "repr", "hash", "id", "super", "reversed", "sorted", "map", "filter", "zip", "any",
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
-    "ParseResult", "Element", "Item", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "Map",
+    "StackElement", "LrItem", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "Map",
     "tokenize", "to_sexp", "diagnostic_info",
 ];
 
@@ -407,17 +407,18 @@ impl<'a> Emitter<'a> {
         let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { py_str("end of input") } else { py_str(&g.terminals[i].name) }).collect();
         self.line(format!("_TERM_NAMES: tuple[str, ...] = ({},)", names.join(", ")));
         self.line("");
-        let prefer: Vec<String> = g.prods.iter().map(|p| if p.prefer { "True".to_string() } else { "False".to_string() }).collect();
+        let prefer: Vec<String> = g.prods.iter().map(|p| py_bool(p.prefer).to_string()).collect();
         self.line(format!("_PREFER: tuple[bool, ...] = ({})", tuple_body(&prefer)));
         self.line("");
         let ntn: Vec<String> = crate::backend::nonterm_names(self.c, g).iter().map(|x| py_str(x)).collect();
         self.line(format!("_NT_NAMES: tuple[str, ...] = ({})", tuple_body(&ntn)));
         self.line("");
-        let (terms, nts) = crate::backend::repair_tables(self.c, g);
-        let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
+        let r = crate::backend::repair_tables(self.c, g);
+        let terms: Vec<String> = r.terms.iter().map(|x| x.to_string()).collect();
         self.line(format!("_REPAIR_TERMS: tuple[int, ...] = ({})", tuple_body(&terms)));
-        let nts: Vec<String> = nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
+        let nts: Vec<String> = r.nts.iter().map(|(n, p)| format!("({}, {})", n, p)).collect();
         self.line(format!("_REPAIR_NTS: tuple[tuple[int, int], ...] = ({})", tuple_body(&nts)));
+        self.line(format!("_REPAIR: tuple[bool, bool, tuple[int, ...]] = ({}, {}, ({}))", py_bool(r.keep), py_bool(r.recovers), tuple_body(&r.brackets.iter().map(|x| x.to_string()).collect::<Vec<_>>())));
         self.line("");
         let mut data = Sections::default();
         data.nums(&Nums::of(g.prods.iter().map(|p| p.rhs.len())));
@@ -450,7 +451,7 @@ impl<'a> Emitter<'a> {
             data.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
             configs.push(data);
         }
-        let load = |data: &str, reducing: &str, shared: &str| format!("_load_tables({}, {}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS)", data, reducing, shared);
+        let load = |data: &str, reducing: &str, shared: &str| format!("_load_tables({}, {}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS, *_REPAIR)", data, reducing, shared);
         if self.c.features.is_empty() {
             self.line(format!("_SHARED = _load_shared({})", Self::data(&shared, "")));
             self.line(format!("_TABLES = {}", load(&Self::data(&configs[0], ""), &l.configs[0].reducing.to_string(), "_SHARED")));
@@ -537,8 +538,8 @@ impl<'a> Emitter<'a> {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
         let mut all: Vec<String> = vec![
-            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "Map", "SyntaxErrorInfo", "ParseError", "ActionError", "ParseResult", "Token", "TokenKind",
-            "Env", "Element", "Item", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted",
+            "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "Map", "SyntaxErrorInfo", "ParseError", "ActionError", "Token", "TokenKind",
+            "Env", "StackElement", "LrItem", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted",
             "Rejected", "to_sexp",
         ]
         .into_iter()
@@ -548,10 +549,10 @@ impl<'a> Emitter<'a> {
         let ext_arg = if has_ext { "externs" } else { "None" };
         let multi = !c.features.is_empty();
         let tables = if multi { "_tables(features)" } else { "_TABLES" };
-        let (run, run_recover) = if c.glr { ("_glr_run", "_glr_run_recover") } else { ("_run", "_run_recover") };
+        let run = if c.glr { "_glr_run" } else { "_run" };
         if c.glr {
             // The checkpoint API steps through one LR stack; a GLR parser has many
-            all.retain(|n| !matches!(n.as_str(), "Env" | "Element" | "Item" | "Checkpoint" | "InputNeeded" | "Shifting" | "AboutToReduce" | "HandlingError" | "Accepted" | "Rejected"));
+            all.retain(|n| !matches!(n.as_str(), "Env" | "StackElement" | "LrItem" | "Checkpoint" | "InputNeeded" | "Shifting" | "AboutToReduce" | "HandlingError" | "Accepted" | "Rejected"));
         }
         if multi {
             ext_param.push_str(&format!(", *, features: {} = {}()", self.n.features, self.n.features));
@@ -577,12 +578,18 @@ impl<'a> Emitter<'a> {
         if self.n.levels.is_empty() && c.rules.iter().any(|r| r.check.is_some()) {
             all.extend(["Level", "Report"].map(String::from));
         }
-        // The limit of a GLR parser, last: an argument of the parse functions, and of the runtime's
-        let mut limit = "";
-        if c.glr {
+        let checks = c.rules.iter().any(|r| r.check.is_some());
+        if checks {
             ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
-            ext_param.push_str("glr_limit: int = _GLR_LIMIT");
-            limit = "glr_limit, ";
+            ext_param.push_str("reports: list[Report] | None = None");
+        }
+        // The limits, last: arguments of the parse functions, and of the runtime's
+        ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
+        ext_param.push_str("max_errors: int = _MAX_ERRORS");
+        let mut limit = "max_errors";
+        if c.glr {
+            ext_param.push_str(", glr_limit: int = _GLR_LIMIT");
+            limit = "glr_limit";
         }
         let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
         if !c.lexers.is_empty() {
@@ -602,53 +609,28 @@ impl<'a> Emitter<'a> {
             let ret = self.x.ann(self.x.p.rules[rule]);
             let state = self.v.tables[0].1.start_states[k];
             let base = &self.n.starts[k].base;
-            // `#[check(f)]`: run `f` on the value; `wrap` / `wrap_result` apply it
+            // `#[check(f)]`: run `f` on the value
             let check = r.check.map(|f| self.n.funs[f].clone());
-            let wrap = |e: String| match &check {
-                Some(f) => format!("_check({}, {}, {}, {})", f, ext_arg, e, level_of),
-                None => e,
-            };
-            let wrap_result = |e: String| match &check {
-                Some(f) => format!("_check_result({}, {}, {}, {})", f, ext_arg, e, level_of),
-                None => e,
+            let call = |tokens: &str| {
+                let check = match &check {
+                    Some(f) => format!(", {}, {}, {}, reports", f, ext_arg, level_of),
+                    None => String::new(),
+                };
+                format!("    return _t.cast({}, _result({}({}, {}, {}, {}, {}){}))", py_str(&ret), run, tables, state, tokens, limit, ext_arg, check)
             };
             if !c.lexers.is_empty() {
                 self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
-                self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError on failure.\"\"\"", r.name));
-                self.line(format!(
-                    "    return _t.cast({}, {})",
-                    py_str(&ret),
-                    wrap(format!("{}({}, {}, _lex({}, text, {}), {}{})", run, tables, state, lex, ext_arg, limit, ext_arg))
-                ));
-                self.line("");
-                self.line("");
-                self.line(format!("def try_parse_{}(text: str{}) -> ParseResult[{}]:", base, ext_param, ret));
-                self.line(format!("    \"\"\"Parse the whole input as `{}` with error recovery. Never raises ParseError.\"\"\"", r.name));
-                self.line(format!(
-                    "    return _t.cast({}, {})",
-                    py_str(&format!("ParseResult[{}]", ret)),
-                    wrap_result(format!("{}({}, {}, _lex({}, text, {}), {}{})", run_recover, tables, state, lex, ext_arg, limit, ext_arg))
-                ));
+                self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError if it has errors.\"\"\"", r.name));
+                self.line(call(&format!("_lex({}, text, {})", lex, ext_arg)));
                 self.line("");
                 self.line("");
                 all.push(format!("parse_{}", base));
-                all.push(format!("try_parse_{}", base));
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
-            self.line("    \"\"\"Parse a token sequence produced by an external lexer. It must end with EOF (kind 0).\"\"\"");
-            self.line(format!("    return _t.cast({}, {})", py_str(&ret), wrap(format!("{}({}, {}, tokens, {}{})", run, tables, state, limit, ext_arg))));
+            self.line("    \"\"\"Parse a token sequence produced by an external lexer. It may leave out EOF (kind 0) at the end.\"\"\"");
+            self.line(call("_ended(tokens)"));
             self.line("");
             self.line("");
-            self.line(format!("def try_parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> ParseResult[{}]:", base, ext_param, ret));
-            self.line("    \"\"\"Parse a token sequence with error recovery. Tokens of kind ERROR are reported as errors.\"\"\"");
-            self.line(format!(
-                "    return _t.cast({}, {})",
-                py_str(&format!("ParseResult[{}]", ret)),
-                wrap_result(format!("{}({}, {}, tokens, {}{})", run_recover, tables, state, limit, ext_arg))
-            ));
-            self.line("");
-            self.line("");
-            all.push(format!("try_parse_{}_tokens", base));
             all.push(format!("parse_{}_tokens", base));
             // `check_<rule>`: the check function on a value of the rule
             if let Some(f) = &check {
@@ -703,6 +685,10 @@ fn runtime_globals() -> Vec<String> {
         }
     }
     out
+}
+
+fn py_bool(b: bool) -> &'static str {
+    if b { "True" } else { "False" }
 }
 
 fn tuple_body(parts: &[String]) -> String {

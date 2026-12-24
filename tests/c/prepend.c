@@ -72,8 +72,7 @@ static void test_parser(unsigned nops) {
         }
     }
     PreState *r = NULL;
-    PreSyntaxError *err = NULL;
-    CHECK(pre_parse_main(a, text, len, &r, &err));
+    CHECK(pre_parse_main(a, text, len, NULL, &r, NULL));
     check_items(r->top, st);
     CHECK(r->saved.len == nsaved);
     for (size_t i = 0; i < nsaved; i++) check_items(r->saved.items[i], saved[nsaved - 1 - i]);

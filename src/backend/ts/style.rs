@@ -63,6 +63,6 @@ impl Style for TsStyle {
     }
 
     fn start_parts(&self) -> &'static [&'static str] {
-        &["parse", "tryParse", "parseTokens", "tryParseTokens", "start", "check", "toSexp"]
+        &["parse", "parseTokens", "start", "check", "toSexp"]
     }
 }

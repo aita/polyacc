@@ -19,21 +19,36 @@ public class Main {
         return b.toString();
     }
 
+    static final Growth.ParseOptions ALL = new Growth.ParseOptions().maxErrors(Integer.MAX_VALUE);
+
+    static void parse(String kind, String s, boolean all) {
+        switch (kind) {
+            case "items" -> {
+                var v = Growth.parseItems(s, ALL);
+                if (all) {
+                    Growth.toSexp(v);
+                }
+            }
+            case "names" -> Growth.parseNames(s, ALL);
+            case "ints" -> Growth.parseInts(s, ALL);
+            case "turned" -> Growth.parseTurned(s, ALL);
+            default -> Growth.parseLetters(s, ALL);
+        }
+    }
+
     static double cost(String[] f, int n) {
         String s = text(f, n);
         double t = clock();
-        switch (f[1]) {
-            case "items" -> {
-                var r = Growth.tryParseItems(s);
-                if (f[2].equals("1")) {
-                    r.errors().forEach(Object::toString);
-                    r.value().ifPresent(Growth::toSexp);
+        boolean all = f[2].equals("1");
+        try {
+            parse(f[1], s, all);
+        } catch (Growth.ParseError e) {
+            if (all) {
+                e.errors().forEach(Object::toString);
+                if (e.hasValue()) {
+                    Growth.toSexp(e.value());
                 }
             }
-            case "names" -> Growth.tryParseNames(s);
-            case "ints" -> Growth.tryParseInts(s);
-            case "turned" -> Growth.tryParseTurned(s);
-            default -> Growth.tryParseLetters(s);
         }
         return clock() - t;
     }

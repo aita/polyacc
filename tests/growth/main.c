@@ -25,18 +25,21 @@ static double cost(const char *start, int show, char **f, size_t n) {
     size_t len = strlen(s);
     clock_t t = clock();
     GrowthArena *a = growth_arena_new();
+    GrowthParseOptions all = {.max_errors = SIZE_MAX};
     if (strcmp(start, "items") == 0) {
-        GrowthItemsResult r = growth_try_parse_items(a, s, len);
+        ITEMS v;
+        GrowthParseError r;
+        growth_parse_items(a, s, len, &all, &v, &r);
         for (size_t i = 0; show && i < r.errors.len; i++) growth_error_string(a, r.errors.items[i]);
-        if (show && r.accepted) growth_sexp_start_items(a, r.value);
+        if (show && r.has_value) growth_sexp_start_items(a, v);
     } else if (strcmp(start, "names") == 0) {
-        growth_try_parse_names(a, s, len);
+        growth_parse_names(a, s, len, &all, NULL, NULL);
     } else if (strcmp(start, "ints") == 0) {
-        growth_try_parse_ints(a, s, len);
+        growth_parse_ints(a, s, len, &all, NULL, NULL);
     } else if (strcmp(start, "turned") == 0) {
-        growth_try_parse_turned(a, s, len);
+        growth_parse_turned(a, s, len, &all, NULL, NULL);
     } else {
-        growth_try_parse_letters(a, s, len);
+        growth_parse_letters(a, s, len, &all, NULL, NULL);
     }
     growth_arena_free(a);
     double d = (double)(clock() - t) / CLOCKS_PER_SEC;

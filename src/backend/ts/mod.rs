@@ -2,7 +2,7 @@
 //!
 //! Emits a single `.ts` module (ES module, no dependencies) with the runtime (`runtime.ts`, embedded
 //! verbatim), the types, the compressed tables, the semantic actions and the public API
-//! (`parse<Start>`, `tryParse<Start>`, `start<Start>`, `tokenize`, `toSexp`, ...). It type-checks
+//! (`parse<Start>`, `ParseOptions`, `start<Start>`, `tokenize`, `toSexp`, ...). It type-checks
 //! with `tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly` against the ES2022 library
 //! alone, so it also runs with `node --experimental-strip-types`.
 //!
@@ -43,7 +43,7 @@ const KEYWORDS: &[&str] = &[
 const RESERVED: &[&str] = &[
     "Boolean", "Date", "Function", "Promise", "RegExp", "Record", "Partial", "Readonly", "ReadonlyArray", "Iterable", "Uint8Array",
     "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array", "PersistentMap", "Pos", "Loc", "START_POS", "NO_LOC", "Unit", "Some", "SyntaxErrorInfo", "ParseError", "ActionError", "Level",
-    "DiagnosticInfo", "Report", "ParseResult", "Token", "TokenKind", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting",
+    "DiagnosticInfo", "Report", "Token", "TokenKind", "StackElement", "LrItem", "Env", "Checkpoint", "InputNeeded", "Shifting",
     "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "ParseOptions", "DIAGNOSTICS", "SyntaxError",
 ];
 
@@ -321,13 +321,18 @@ impl<'a> Emitter<'a> {
         data.nums(&l.goto.columns(g.nonterms.len()));
         data.signed(l.goto.codes(0));
         l.record_sections(&mut data, |x| self.str_id(x));
-        let (terms, nts) = crate::backend::repair_tables(self.c, g);
-        let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
-        let nts: Vec<String> = nts.iter().map(|(n, p)| format!("[{}, {}]", n, p)).collect();
+        let r = crate::backend::repair_tables(self.c, g);
+        let ints = |xs: &[i64]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ");
+        let nts: Vec<String> = r.nts.iter().map(|(n, p)| format!("[{}, {}]", n, p)).collect();
         self.out.push_str(&self.strs_definition());
         self.line("let $shared: $Shared | null = null;");
         self.line("function $sh(): $Shared {");
-        self.line(format!("  return ($shared ??= $loadShared({}, $S, $FNS, [{}], [{}]));", Self::reader(&data), terms.join(", "), nts.join(", ")));
+        self.line(format!("  return ($shared ??= $loadShared({}, $S, $FNS, {{", Self::reader(&data)));
+        self.line(format!("    repairTerms: [{}],", ints(&r.terms)));
+        self.line(format!("    repairNts: [{}],", nts.join(", ")));
+        self.line(format!("    repair: {}, recovers: {},", r.keep, r.recovers));
+        self.line(format!("    brackets: [{}],", ints(&r.brackets)));
+        self.line("  }));");
         self.line("}");
         self.line("");
         // The states of each configuration, loaded when first used
@@ -399,34 +404,37 @@ impl<'a> Emitter<'a> {
         let multi = !c.features.is_empty();
         let (x, names) = (self.x, &self.x.p.names);
         let diags = !names.levels.is_empty();
-        let has_opts = multi || diags || c.glr;
-        if has_opts {
-            self.line("/** Options of the parse functions (`tokenize` and `start*` read only the features). */");
-            self.line("export interface ParseOptions {");
-            if multi {
-                self.line(format!("  readonly features?: {};", names.features));
-            }
-            if diags {
-                self.line(format!("  readonly levels?: {};", names.levels));
-            }
-            if c.glr {
-                self.line("  /** How much work a parse may take if the input is ambiguous: this many reductions for each token read, and for 1000 more (0: no limit; default 200). An input that takes more is an error. */");
-                self.line("  readonly glrLimit?: number;");
-            }
-            self.line("}");
-            self.line("");
-        }
-        let ext_param = if has_ext { ", externs: Externs" } else { "" };
-        let opt_param = if has_opts { ", options: ParseOptions = {}" } else { "" };
-        let ext_arg = if has_ext { "externs" } else { "null" };
-        let tables = if multi { "$tables($BY_CONFIG[$config(options.features)]!)" } else { "$tables(0)" };
-        let lex = if c.tokens_vary { "$lexer($LEX_BY_CONFIG[$config(options.features)]!)" } else { "$lexer(0)" };
-        let limit = if c.glr { "options.glrLimit ?? $GLR_LIMIT, " } else { "" };
-        let level_of = if diags { "$levelOf(options.levels)" } else { "null" };
         let dty = match c.diagnostic_type {
             Some(dt) => x.name(dt.0 as usize),
             None => "unknown",
         };
+        self.line("/** Options of the parse functions (`tokenize` and `start*` read only the features). */");
+        self.line("export interface ParseOptions {");
+        self.line("  /** Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error. */");
+        self.line("  readonly maxErrors?: number;");
+        if multi {
+            self.line("  /** Which grammar the parser accepts */");
+            self.line(format!("  readonly features?: {};", names.features));
+        }
+        if diags {
+            self.line("  /** The level each diagnostic is reported at */");
+            self.line(format!("  readonly levels?: {};", names.levels));
+        }
+        if c.glr {
+            self.line("  /** How much work a parse may take if the input is ambiguous: this many reductions for each token read, and for 1000 more (0: the default, 200). An input that takes more is an error. */");
+            self.line("  readonly glrLimit?: number;");
+        }
+        self.line("  /** What the start rule's `#[check]` function reports is added to this array, also if the parse succeeds. */");
+        self.line(format!("  readonly reports?: Report<{}>[];", dty));
+        self.line("}");
+        self.line("");
+        let ext_param = if has_ext { ", externs: Externs" } else { "" };
+        let opt_param = ", options: ParseOptions = {}";
+        let ext_arg = if has_ext { "externs" } else { "null" };
+        let tables = if multi { "$tables($BY_CONFIG[$config(options.features)]!)" } else { "$tables(0)" };
+        let lex = if c.tokens_vary { "$lexer($LEX_BY_CONFIG[$config(options.features)]!)" } else { "$lexer(0)" };
+        let (run, max) = if c.glr { ("$glrRun", "options.glrLimit ?? 0") } else { ("$run", "options.maxErrors ?? 0") };
+        let level_of = if diags { "$levelOf(options.levels)" } else { "null" };
         if !c.lexers.is_empty() {
             let params = format!("text: string{}{}", ext_param, if c.tokens_vary { opt_param } else { "" });
             self.line("/** Split the input into tokens with the generated lexer. The last token is EOF; lexical errors are ERROR tokens. */");
@@ -442,43 +450,20 @@ impl<'a> Emitter<'a> {
             let state = self.v.tables[0].1.start_states[k];
             let base = &names.starts[k].base;
             let check = r.check.map(|f| format!("($r, v) => {}", body::call(x, FunId(f as u32), ext_arg, &["v".into()], "NO_LOC")));
-            let (run, run_recover) = if c.glr { ("$glrRun", "$glrRunRecover") } else { ("$run", "$runRecover") };
-            let result = format!("ParseResult<{}, {}>", ret, dty);
-            let strict = |toks: &str| {
-                let e = format!("{}({}, {}, {}, {}{}) as {}", run, tables, state, toks, limit, ext_arg, ret);
-                match &check {
-                    Some(f) => format!("$check<{}>({}, {}, {})", ret, f, e, level_of),
-                    None => e,
-                }
-            };
-            let recover = |toks: &str| {
-                let e = format!("{}<{}, {}>({}, {}, {}, {}{})", run_recover, ret, dty, tables, state, toks, limit, ext_arg);
-                match &check {
-                    Some(f) => format!("$checkResult<{}, {}>({}, {}, {})", ret, dty, f, e, level_of),
-                    None => e,
-                }
+            let parse = |toks: &str| {
+                let f = check.as_deref().unwrap_or("null");
+                format!("$value<{}>({}({}, {}, {}, {}, {}), options.reports, {}, {})", ret, run, tables, state, toks, max, ext_arg, f, level_of)
             };
             if !c.lexers.is_empty() {
-                let lexed = format!("$lex({}, text, {})", lex, ext_arg);
-                self.line(format!("/** Parse the whole input as `{}`. Throws ParseError at the first error. */", r.name));
+                self.line(format!("/** Parse the whole input as `{}`. Throws ParseError if it has errors. */", r.name));
                 self.line(format!("export function parse{}(text: string{}{}): {} {{", base, ext_param, opt_param, ret));
-                self.line(format!("  return {};", strict(&lexed)));
-                self.line("}");
-                self.line("");
-                self.line(format!("/** Parse the whole input as `{}` with error recovery. Never throws ParseError. */", r.name));
-                self.line(format!("export function tryParse{}(text: string{}{}): {} {{", base, ext_param, opt_param, result));
-                self.line(format!("  return {};", recover(&lexed)));
+                self.line(format!("  return {};", parse(&format!("$lex({}, text, {})", lex, ext_arg))));
                 self.line("}");
                 self.line("");
             }
-            self.line("/** Parse a token sequence produced by an external lexer. It must end with EOF (kind 0). */");
+            self.line("/** Parse a token sequence produced by an external lexer. It may leave out EOF (kind 0) at the end. Tokens of kind ERROR are reported as errors. */");
             self.line(format!("export function parse{}Tokens(tokens: Iterable<Token>{}{}): {} {{", base, ext_param, opt_param, ret));
-            self.line(format!("  return {};", strict("tokens")));
-            self.line("}");
-            self.line("");
-            self.line("/** Parse a token sequence with error recovery. Tokens of kind ERROR are reported as errors. */");
-            self.line(format!("export function tryParse{}Tokens(tokens: Iterable<Token>{}{}): {} {{", base, ext_param, opt_param, result));
-            self.line(format!("  return {};", recover("tokens")));
+            self.line(format!("  return {};", parse("tokens")));
             self.line("}");
             self.line("");
             if let Some(f) = &check {

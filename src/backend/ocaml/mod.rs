@@ -1,5 +1,5 @@
 //! OCaml backend: generates a single OCaml module (`calc.ml`, module `Calc`) with the types, lexer,
-//! parser tables, runtime and the public API (`parse_<start>`, `try_parse_<start>`,
+//! parser tables, runtime and the public API (`parse_<start>`,
 //! `start_<start>`, `tokenize`, `sexp_<type>`). Standard library only (OCaml 4.14+).
 //!
 //! Types map to OCaml's own: variants (with a location: `'k node = { kind; loc }`), records,
@@ -61,7 +61,7 @@ const KEYWORDS: &[&str] = &[
 const RESERVED_TYPES: &[&str] = &[
     "int", "float", "bool", "char", "string", "bytes", "unit", "exn", "array", "list", "option", "result", "int32", "int64",
     "nativeint", "format", "format4", "format6", "lazy_t", "ref", "seq", "extension_constructor", "floatarray", "pos", "loc", "node",
-    "syntax_error", "diagnostic_info", "report", "parse_result", "token", "env", "element", "item", "handling_error", "checkpoint",
+    "syntax_error", "diagnostic_info", "report", "parse_error", "token", "env", "stack_element", "lr_item", "handling_error", "checkpoint",
     "externs", "features", "levels", "t",
 ];
 
@@ -69,7 +69,7 @@ const RESERVED_TYPES: &[&str] = &[
 const RESERVED_CTORS: &[&str] = &[
     "Some", "None", "Ok", "Error", "true", "false", "Not_found", "Failure", "Exit", "Invalid_argument", "End_of_file",
     "Division_by_zero", "Match_failure", "Assert_failure", "Stack_overflow", "Out_of_memory", "Sys_error", "Sys_blocked_io",
-    "Undefined_recursive_module", "Parse_error", "Action_error", "Ty_error", "InputNeeded", "Shifting", "AboutToReduce",
+    "Undefined_recursive_module", "Parse_error", "Action_error", "Ty_error", "Ty_syntax_error", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Fast_accepted", "Fast_stopped", "Level",
 ];
 
@@ -136,6 +136,11 @@ fn field(name: &str) -> String {
     } else {
         f
     }
+}
+
+/// The tag of a start rule's value in `Parse_error`: `` `Program ``
+fn partial(base: &str) -> String {
+    format!("`{}{}", base[..1].to_ascii_uppercase(), &base[1..])
 }
 
 /// An OCaml string literal (UTF-8 is kept as is)
@@ -579,10 +584,13 @@ impl<'a> Emitter<'a> {
             }
         }
         self.line(format!("let ty_prod_rhs_names = Array.map (Array.map (fun i -> ty_pool.(i))) (ty_groups {})", pack(rhs)));
-        let (terms, nts) = crate::backend::repair_tables(self.c, self.g);
-        self.line(format!("let ty_repair_terms = ty_unpack {}", pack(terms)));
-        let flat: Vec<i64> = nts.iter().flat_map(|&(n, p)| [n as i64, p as i64]).collect();
+        let r = crate::backend::repair_tables(self.c, self.g);
+        self.line(format!("let ty_repair_terms = ty_unpack {}", pack(r.terms)));
+        let flat: Vec<i64> = r.nts.iter().flat_map(|&(n, p)| [n as i64, p as i64]).collect();
         self.line(format!("let ty_repair_nts = (let a = ty_unpack {} in Array.init (Array.length a / 2) (fun i -> (a.(2 * i), a.(2 * i + 1))))", pack(flat)));
+        self.line(format!("let ty_repair = {}", r.keep));
+        self.line(format!("let ty_recovers = {}", r.recovers));
+        self.line(format!("let ty_brackets = ty_unpack {}", pack(r.brackets)));
         self.line("");
         let l = &self.tables;
         let err_strings = |strings: Vec<&String>| {
@@ -619,6 +627,7 @@ impl<'a> Emitter<'a> {
             for f in [
                 "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_expects", "err_ctx", "err_bracket", "cats", "cat_names",
                 "prod_lhs", "prod_len", "prod_fn", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
+                "repair", "recovers", "brackets",
             ] {
                 let _ = writeln!(configs, "  {} = {}{};", f, if shared.iter().any(|x| x.0 == f) { "ty_shared_" } else { "ty_" }, f);
             }
@@ -736,15 +745,37 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The exception of the parse functions. The value beside the errors has the type of one of the start
+    /// rules: a polymorphic variant tells which
+    fn parse_error(&mut self, d: &str) {
+        let names = &self.x.p.names;
+        let values: Vec<String> = self
+            .g
+            .starts
+            .iter()
+            .enumerate()
+            .map(|(k, &(rule, _))| format!("{} of {}", partial(&names.starts[k].base), self.x.ml(self.x.p.rules[rule])))
+            .collect();
+        self.line("(** Raised by the parse functions if the input has errors. The tag of [value] is the start rule. *)");
+        self.line(format!("exception Parse_error of ({}, [ {} ]) parse_error", d, values.join(" | ")));
+        self.line("");
+        self.line("let () =");
+        self.line("  Printexc.register_printer (function");
+        self.line("    | Parse_error e -> Some (\"Parse_error(\" ^ string_of_parse_error e ^ \")\")");
+        self.line("    | _ -> None)");
+        self.line("");
+    }
+
     fn api(&mut self) {
         let c = self.c;
         let x = self.x;
         let has_ext = !c.externs.is_empty();
         let multi = !c.features.is_empty();
         let diags = c.diagnostic_type.is_some();
+        let d = x.diag();
         // Optional and labeled parameters, as declared and as passed on
-        let mut params = String::new();
-        let mut pass = String::new();
+        let mut params = String::from(" ?(max_errors = ty_max_errors)");
+        let mut pass = String::from(" ~max_errors");
         if multi {
             params.push_str(" ?(features = default_features)");
             pass.push_str(" ~features");
@@ -753,12 +784,12 @@ impl<'a> Emitter<'a> {
             params.push_str(" ?(levels = default_levels)");
             pass.push_str(" ~levels");
         }
-        let mut limit = "";
         if c.glr {
             params.push_str(" ?(glr_limit = ty_glr_limit)");
             pass.push_str(" ~glr_limit");
-            limit = "glr_limit ";
         }
+        let _ = write!(params, " ?(reports : {} report list ref option)", d);
+        pass.push_str(" ?reports");
         let (xparam, xpass, xval) = if has_ext { (" ~(externs : externs)", " ~externs", "externs") } else { ("", "", "()") };
         let tables = if multi { "(ty_tables_of features)" } else { "ty_tables_0" };
         let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "ty_all_lexers.(0)" };
@@ -769,7 +800,7 @@ impl<'a> Emitter<'a> {
             true => format!("(ty_replay (ty_tokens {}))", source),
             false => source,
         };
-        let d = x.diag();
+        self.parse_error(d);
         if !c.lexers.is_empty() {
             let fp = if c.tokens_vary { " ?(features = default_features)" } else { "" };
             self.line("(** Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens. *)");
@@ -783,48 +814,34 @@ impl<'a> Emitter<'a> {
             let ret = x.ml(ty);
             let state = self.v.tables[0].1.start_states[k];
             let base = &x.p.names.starts[k].base;
-            let (run, run_recover) = if c.glr { ("ty_glr_run", "ty_glr_run_recover") } else { ("ty_run", "ty_run_recover") };
+            let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
             self.line(format!("let ty_parse_{}{}{} (src : ty_source) : {} =", base, params, xparam, ret));
             self.out.push_str(ext_let);
-            self.line(format!("  let v : {} = Obj.obj ({} {} {} src {}{}) in", ret, run, tables, state, limit, xval));
-            if let Some(f) = r.check {
-                // `#[check(f)]`: the first error-level report fails the parse
-                self.line(format!("  (match List.find_opt (fun (r : {} report) -> r.level = Level.Error) ({}) with", d, self.run_check(f, "v")));
-                self.line("   | Some r -> raise (Parse_error (ty_error_of r.message r.loc))");
-                self.line("   | None -> ());");
-            }
-            self.line("  v");
-            self.line("");
-            self.line(format!("let ty_try_parse_{}{}{} (src : ty_source) : ({}, {}) parse_result =", base, params, xparam, ret, d));
-            self.out.push_str(ext_let);
-            self.line(format!("  let v, errors, accepted = {} {} {} src {}{} in", run_recover, tables, state, limit, xval));
+            self.line(format!("  let v, errors = {} {} {} src {} {} in", run, tables, state, max, xval));
             self.line(format!("  let value : {} option = Option.map Obj.obj v in", ret));
             match r.check {
-                Some(f) => self.line(format!("  let diagnostics = match value with Some v -> {} | None -> [] in", self.run_check(f, "v"))),
+                Some(f) => {
+                    self.line(format!("  let diagnostics = match value with Some v -> {} | None -> [] in", self.run_check(f, "v")));
+                    self.line("  Option.iter (fun r -> r := !r @ diagnostics) reports;");
+                }
                 None => self.line("  let diagnostics = [] in"),
             }
-            self.line("  { value; errors; accepted; diagnostics }");
+            self.line("  match value with");
+            self.line("  | Some v when ty_fine errors diagnostics -> v");
+            self.line(format!("  | _ -> raise (Parse_error {{ errors; diagnostics; value = Option.map (fun v -> {} v) value }})", partial(base)));
             self.line("");
             if !c.lexers.is_empty() {
-                self.line(format!("(** Parse the whole input as [{}]. Raises [Parse_error] at the first error. *)", r.name));
+                self.line(format!("(** Parse the whole input as [{}]. Raises [Parse_error] if it has errors. *)", r.name));
                 self.line(format!("let parse_{}{}{} (text : string) : {} =", base, params, xparam, ret));
                 self.line(format!("  ty_parse_{}{}{} {}", base, pass, xpass, source));
                 self.line("");
-                self.line(format!("(** Parse the whole input as [{}] with error recovery. *)", r.name));
-                self.line(format!("let try_parse_{}{}{} (text : string) : ({}, {}) parse_result =", base, params, xparam, ret, d));
-                self.line(format!("  ty_try_parse_{}{}{} {}", base, pass, xpass, source));
-                self.line("");
             }
-            self.line("(** Parse a token sequence produced by an external lexer; it must end with EOF (kind 0).");
-            self.line("    Raises [Parse_error] at the first error. *)");
+            self.line("(** Parse a token sequence produced by an external lexer; it may leave out EOF (kind 0) at the end.");
+            self.line("    ERROR tokens are reported as errors. *)");
             self.line(format!("let parse_{}_tokens{}{} (tokens : token list) : {} =", base, params, xparam, ret));
             self.line(format!("  ty_parse_{}{}{} (ty_source {} tokens)", base, pass, xpass, tables));
-            self.line("");
-            self.line("(** Parse a token sequence with error recovery. ERROR tokens are reported as errors. *)");
-            self.line(format!("let try_parse_{}_tokens{}{} (tokens : token list) : ({}, {}) parse_result =", base, params, xparam, ret, d));
-            self.line(format!("  ty_try_parse_{}{}{} (ty_source {} tokens)", base, pass, xpass, tables));
             self.line("");
             if let Some(f) = r.check {
                 let lp = if diags { " ?(levels = default_levels)" } else { "" };

@@ -27,27 +27,58 @@ Python):
 
 | Function | |
 |---|---|
-| `parse_program(text)` | Parses the text, up to the first error. Gives the value, or fails with the error |
-| `try_parse_program(text)` | Parses the text and goes on after errors, if the spec has [recovery](rules.md#recovery) or [repair](rules.md#repair). Gives a result with the value, if there is one, all errors, and the reports of the [check](expressions.md#checks). Does not fail |
-| `parse_program_tokens(tokens)`, `try_parse_program_tokens(tokens)` | The same from tokens instead of text |
+| `parse_program(text)` | Parses the text, all of it, also after errors. Gives the value, or the errors |
+| `parse_program_tokens(tokens)` | The same from tokens instead of text |
 | `check_program(value)` | Runs the check on a value. Only if the rule has a [`#[check]`](expressions.md#checks) |
 | `start_program()` | Starts the [checkpoint API](#the-checkpoint-api) |
 
 and one for all of them, `tokenize(text)`, which gives the tokens with an end-of-input token at the
 end.
 
-The **result** of `try_parse_program` has
+The parse functions report errors in the way of each language: with an exception in Python, Java,
+TypeScript and OCaml, a second result in Go, `false` in C, and a `Parsed` with the value and the
+errors in Rust and C++. In all of them you get
 
-- `value`, which is missing if the parser could not recover,
-- `errors`, the list of syntax errors,
-- `accepted`: whether there is a value,
-- `diagnostics`, the reports of the check, each with a level, a message, a location, and the
-  diagnostic if there is one,
-- `ok`: whether there is a value and no error, neither among `errors` nor among `diagnostics`. (Not
-  in C.)
+- `errors`, the list of [syntax errors](#errors),
+- `diagnostics`, the reports of the [check](expressions.md#checks), if the rule has one. Each has a
+  level, a message, a location, and the diagnostic if there is one,
+- `value`, what was parsed all the same. Beside syntax errors there is one only if the spec says how
+  to go on with one: with [`error`](rules.md#recovery) in a rule or with
+  [`#[repair]`](rules.md#repair). Beside reports of the check there always is one.
 
-`parse_program` also runs the check. A report at the level of an error makes it fail like a syntax
-error, and warnings are lost.
+A parse fails if there is a syntax error, or a report at the level of an error. With warnings alone it
+does not.
+
+The message of all this in one line is that of the first error, and how many more there are:
+`1:5: expected NUM before ";" (and 2 more errors)`.
+
+### Options
+
+The parse functions take options. What you do not give has its default.
+
+| Option | |
+|---|---|
+| `max_errors` | Stop at the n-th syntax error. The default is 100. With 1, the parser stops at the first one and does nothing to go on |
+| `features`, `levels` | See [below](#features-and-levels) |
+| `glr_limit` | See [below](#the-limit-for-ambiguous-input) |
+| `reports` | A list that gets the reports of the check. A parse that succeeds may have warnings, and where it gives the value alone, this is the way to see them. Not in Rust, C++ and C, where they are in the result |
+
+In Python and OCaml they are named arguments. The other languages have a type `ParseOptions`:
+
+| | |
+|---|---|
+| Python | `parse_program(text, max_errors=1)` |
+| TypeScript | `parseProgram(text, { maxErrors: 1 })` |
+| Go | `ParseProgram(text, &ParseOptions{MaxErrors: 1})`, or `nil` for the defaults |
+| Java | `parseProgram(text, new ParseOptions().maxErrors(1))` |
+| OCaml | `parse_program ~max_errors:1 text` |
+| Rust | `ParseOptions { max_errors: 1, ..Default::default() }.parse_program(&arena, text)` |
+| C++ | `ParseOptions options; options.max_errors = 1;`, then `parse_program(arena, text, options)` |
+| C | `x_parse_program(arena, text, len, &(XParseOptions){.max_errors = 1}, &value, &error)`, or `NULL` for the defaults |
+| `polypact run` | `--max-errors 1` |
+
+In C, C++, Go, Java and Rust, 0 for `max_errors` or `glr_limit` is the default. For no limit, give the
+largest number.
 
 There is a function that turns a value into an [S-expression](cli.md#polypact-run), as `polypact run`
 prints it: `to_sexp` or the like.
@@ -66,12 +97,12 @@ Errors of the lexer, of actions and of externs have the same form.
 
 ## Features and levels
 
-If a spec has [features](spec.md#feature), the parse functions and `start_program` take a value of
-the type `Features`, which has a field for each. So does `tokenize`, if tokens depend on them. What
+If a spec has [features](spec.md#feature), the parse functions take a value of the type
+`Features` in their options, and `start_program` as an argument, which has a field for each. So does `tokenize`, if tokens depend on them. What
 you do not set has its default: off, or the first value.
 
-If a spec has [diagnostics](expressions.md#checks), the parse functions and `check_program` take a value of
-the type `Levels`. It has a field for each diagnostic, for the level to report it at. What you do
+If a spec has [diagnostics](expressions.md#checks), the parse functions take a value of the type
+`Levels` in their options, and `check_program` as an argument. It has a field for each diagnostic, for the level to report it at. What you do
 not set keeps the level that the check gives. `Levels` also has a method, or a function, to set a
 level by the name or code of the diagnostic, for options on a command line. A table lists the names
 and codes.
@@ -85,25 +116,14 @@ them that this takes very long. So it counts the reductions it makes (the altern
 in all readings), and gives up when there are more than 200 for each token it has read, and for 1000
 more: the parse fails with a syntax error, `too ambiguous: gave up after 245600 reductions`, at the
 token it had come to. C++17 with `examples/cpp17/cpp17.polypact` takes about 10 per token. The parse
-functions of a GLR parser take another limit than 200, or 0 for none:
-
-| | |
-|---|---|
-| Python | `parse_program(text, glr_limit=1000)` |
-| TypeScript | `parseProgram(text, { glrLimit: 1000 })` |
-| Go | `ParseProgram(text, 1000)`: a last argument, which may be left out |
-| Java | `parseProgram(text, 1000)`: the same. With it, features and levels cannot be left out |
-| OCaml | `parse_program ~glr_limit:1000 text` |
-| Rust | `arena.set_glr_limit(1000)`, for all parses into this arena |
-| C++ | `arena.set_glr_limit(1000)`, the same |
-| C | `x_arena_set_glr_limit(arena, 1000)`, the same, where `x` is the prefix of the parser |
-| `polypact run` | `--glr-limit 1000` |
+functions of a GLR parser have an [option](#options) `glr_limit` for another limit than 200, and
+`polypact run` has `--glr-limit`.
 
 ## Your own lexer
 
 The `..._tokens` functions parse a list of tokens that you make yourself. A token has a kind (one of
 the constants of the module), a value of the type that the spec gives the token, a location, and a
-text for error messages. The last one has the kind end of input.
+text for error messages. The last one has the kind end of input, or you leave it out.
 
 A token without a pattern, `token TYPE_NAME(string)`, is one that only your own lexer makes. You can
 also take what `tokenize` gives and change it. This example, in Python, tells names of types from
@@ -170,7 +190,7 @@ editor, for input that comes in pieces, or for tokens that depend on what has be
 | `InputNeeded` | needs the next token | `offer(token)` |
 | `Shifting` | takes a token | `resume()` |
 | `AboutToReduce` | completes an alternative and runs its action: before it reads the next token, if that makes no difference | `resume()` |
-| `HandlingError` | has found an error | `resume()`, which [recovers](rules.md#recovery) |
+| `HandlingError` | has found an error | `resume()`, which [recovers](rules.md#recovery), or gives a `Rejected` |
 | `Accepted` | is done, with a value and a list of errors | |
 | `Rejected` | could not recover, with an error and a list of errors | |
 

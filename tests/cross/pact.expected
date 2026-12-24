@@ -223,7 +223,7 @@ value (C (A 13) (C (B "chk") (A 13)))
 report error 1:2 (Unlucky 13) unlucky
 report warning 1:1 - chk chk
 report error 1:12 (Unlucky 13) unlucky
-strict error 1:2: unlucky
+strict error 1:2: unlucky (and 1 more error)
 tokens 8:1:1-1:2 2:1:2-1:4 10:1:4-1:5 8:1:6-1:7 3:1:7-1:10 10:1:10-1:11 2:1:12-1:14 9:1:14-1:15 9:1:15-1:16 0:1:16-1:16
 # 43
 accepted
@@ -744,9 +744,8 @@ strict error 1:1: expected "f" before NUM
 tokens 2:1:1-1:3 4:1:4-1:5 4:1:6-1:7 3:1:8-1:9 5:1:10-1:11 4:1:12-1:13 3:1:14-1:15 12:1:16-1:17 3:1:18-1:19 2:1:20-1:21 12:1:22-1:23 6:1:24-1:25 0:1:25-1:25
 # 131
 accepted
-value [Bad (Lc [@1:5-1:7 @1:8-1:13 @1:5-1:13])]
+value [Bad]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \")\"" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "\")\""}
-error {SyntaxError :loc @1:13-1:13 :message "expected \")\" at end of input; \"(\" at 1:8 has no matching \")\" (repaired by inserting \")\")" :expected ["\")\""] :found "end of input"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected ")"
 tokens 9:1:1-1:2 3:1:3-1:4 2:1:5-1:7 8:1:8-1:9 3:1:10-1:13 0:1:13-1:13
@@ -1413,10 +1412,9 @@ strict error 1:1: expected "f" before WORD
 tokens 3:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 # 250
 accepted
-value [Bad (L [1 0 1])]
+value [Bad]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by replacing NUM with \"l\" \"(\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
 error {SyntaxError :loc @1:9-1:10 :message "expected \")\" after `(..., ...`, found \"g\"" :expected ["\")\""] :found "\"g\""}
-error {SyntaxError :loc @1:16-1:16 :message "expected \")\" at end of input; \"(\" at 1:11 has no matching \")\" (repaired by inserting \")\")" :expected ["\")\""] :found "end of input"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 3:1:3-1:4 10:1:5-1:6 3:1:7-1:8 5:1:9-1:10 2:1:11-1:12 2:1:13-1:14 3:1:15-1:16 0:1:16-1:16

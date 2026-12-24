@@ -13,13 +13,14 @@ for kind in (-(2**80), -65535, -5, -1, len(m.TokenKind), len(m.TokenKind) + 1, 0
             m.parse_main_tokens(tokens)
             raise AssertionError(f"{kind} at {at} is accepted")
         except m.ParseError as e:
-            assert str(e) == want, (str(e), want)
-        r = m.try_parse_main_tokens(tokens)
-        assert not r.accepted and [f"{e.loc.start}: {e.message}" for e in r.errors] == [want], r
+            assert not e.has_value and str(e) == want and len(e.errors) == 1, (str(e), want)
     if not GLR:
         # Read ahead for a repair
-        r = m.try_parse_main_tokens([*m.tokenize(", 1")][:2] + [tokens[3]._replace(kind=kind)])
-        assert r.errors[-1].message == f"unknown token kind {kind}", r
+        try:
+            m.parse_main_tokens([*m.tokenize(", 1")][:2] + [tokens[3]._replace(kind=kind)])
+            raise AssertionError(kind)
+        except m.ParseError as e:
+            assert e.errors[-1].message == f"unknown token kind {kind}", e
         start = m.start_main()
         assert isinstance(start, m.InputNeeded) and not start.env.acceptable(kind)
         for watch in (None, ()):

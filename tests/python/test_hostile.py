@@ -40,8 +40,8 @@ def each(f: Callable[[], object]) -> None:
 
 
 def parse_tokens(ts: Any) -> None:
-    for f in (m.parse_program_tokens, m.try_parse_program_tokens):
-        each(lambda: f(ts() if callable(ts) else ts))
+    for n in (1, 100):
+        each(lambda: m.parse_program_tokens(ts() if callable(ts) else ts, max_errors=n))
 
 
 WRONG: list[Any] = [None, -1, HUGE, -HUGE, 3.5, float("nan"), "x", b"x", "\ud800", [], [1], {}, object(), int, NotImplemented]
@@ -76,7 +76,7 @@ def iterators() -> None:
 
     def nested() -> Iterator[Any]:
         for t in ts:
-            m.try_parse_program(TEXT)
+            m.parse_program(TEXT)
             yield t
 
     class Odd:
@@ -95,10 +95,10 @@ def iterators() -> None:
 
 def texts() -> None:
     for t in ("\0" * 1000, "\ud800" * 1000, "1" * 5000, "1 + " * 3000 + "1", "(" * 100_000, "\U0010ffff", "", "\r\n" * 99):
-        for f in (m.parse_program, m.try_parse_program, m.tokenize):
+        for f in (m.parse_program, m.tokenize):
             each(lambda: f(t))
     for w in WRONG:
-        for f in (m.parse_program, m.try_parse_program, m.tokenize, m.to_sexp):
+        for f in (m.parse_program, m.tokenize, m.to_sexp):
             each(lambda: f(w))
         each(lambda: list(m.tokenize(w)))
 

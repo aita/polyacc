@@ -12,17 +12,27 @@ let text f n =
 let cost f n =
   let s = text f n in
   let t = Sys.time () in
+  (* All errors, however many *)
+  let max_errors = max_int in
   (match f.(1) with
   | "items" ->
-      let r = Growth.try_parse_items s in
+      let value, errors =
+        match Growth.parse_items ~max_errors s with
+        | v -> (Some v, [])
+        | exception Growth.Parse_error e -> ((match e.value with Some (`Items v) -> Some v | _ -> None), e.errors)
+      in
       if f.(2) = "1" then begin
-        List.iter (fun e -> ignore (Growth.string_of_syntax_error e)) r.errors;
-        match r.value with Some v -> ignore (Growth.to_sexp_items v) | None -> ()
+        List.iter (fun e -> ignore (Growth.string_of_syntax_error e)) errors;
+        match value with Some v -> ignore (Growth.to_sexp_items v) | None -> ()
       end
-  | "names" -> ignore (Growth.try_parse_names s)
-  | "ints" -> ignore (Growth.try_parse_ints s)
-  | "turned" -> ignore (Growth.try_parse_turned s)
-  | _ -> ignore (Growth.try_parse_letters s));
+  | start -> (
+      try
+        match start with
+        | "names" -> ignore (Growth.parse_names ~max_errors s)
+        | "ints" -> ignore (Growth.parse_ints ~max_errors s)
+        | "turned" -> ignore (Growth.parse_turned ~max_errors s)
+        | _ -> ignore (Growth.parse_letters ~max_errors s)
+      with Growth.Parse_error _ -> ()));
   Sys.time () -. t
 
 let () =

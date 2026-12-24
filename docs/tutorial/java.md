@@ -203,7 +203,7 @@ public class Errors {
         try {
             Calc.parseProgram("let x = ;");
         } catch (ParseError error) {
-            SyntaxError e = error.info();
+            SyntaxError e = error.errors().get(0);
             System.out.println(error.getMessage());
             System.out.println(e.loc().start().line() + " " + e.loc().start().col());
             System.out.println(e.message());
@@ -241,11 +241,20 @@ import java.util.List;
 
 public class Recover {
     public static void main(String[] args) throws IOException {
-        ParseResult<List<Stmt>> result = Calc.tryParseProgram(Files.readString(Path.of(args[0])));
-        for (SyntaxError e : result.errors()) {
-            System.out.println(args[0] + ":" + e.loc().start() + ": " + e.message());
+        String text = Files.readString(Path.of(args[0]));
+        List<?> program;
+        try {
+            program = Calc.parseProgram(text);
+        } catch (ParseError error) {
+            for (SyntaxError e : error.errors()) {
+                System.out.println(args[0] + ":" + e.loc().start() + ": " + e.message());
+            }
+            if (!error.hasValue()) {
+                return;
+            }
+            program = (List<?>) error.value();
         }
-        result.value().ifPresent(program -> System.out.println(program.size() + " statements"));
+        System.out.println(program.size() + " statements");
     }
 }
 ```
@@ -274,32 +283,38 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions take the levels.
+In a spec with diagnostics, the options have the levels. The reports are added to the list that
+`reports` sets, also if the parse succeeds.
 
 ```java file=Diagnose.java
 import calc.Calc;
 import calc.Calc.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class Diagnose {
     static final String SOURCE = "let a = 2; print a + b; print a / 0;";
 
     public static void main(String[] args) {
-        ParseResult<List<Stmt>> result = Calc.tryParseProgram(SOURCE);
-        for (Report r : result.diagnostics()) {
-            System.out.println(r.loc().start() + ": " + r.level() + ": " + r.message());
-            if (r.diagnostic().orElse(null) instanceof Diagnostic.UndefinedName d) {
-                System.out.println("  the name is " + d.f0());
+        try {
+            Calc.parseProgram(SOURCE);
+        } catch (ParseError error) {
+            for (Report r : error.diagnostics()) {
+                System.out.println(r.loc().start() + ": " + r.level() + ": " + r.message());
+                if (r.diagnostic().orElse(null) instanceof Diagnostic.UndefinedName d) {
+                    System.out.println("  the name is " + d.f0());
+                }
             }
+            System.out.println(error.getMessage());
         }
-        System.out.println(result.ok());
 
         Levels levels = new Levels();
         levels.undefinedName = Level.WARNING;
         levels.divisionByZero = Level.NONE;
-        result = Calc.tryParseProgram(SOURCE, levels);
-        System.out.println(result.diagnostics().size() + " " + result.ok());
+        List<Report> reports = new ArrayList<>();
+        Calc.parseProgram(SOURCE, new ParseOptions().levels(levels).reports(reports));
+        System.out.println(reports.size() + " report");
     }
 }
 ```
@@ -312,15 +327,15 @@ $ java -cp classes Diagnose
 1:22: error: `b` is not defined
   the name is b
 1:31: warning: division by zero
-false
-1 true
+1:22: `b` is not defined
+1 report
 ```
 
 ## Step 9
 
 <!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
-The features come before the levels. `null` keeps the levels of the check.
+The options have the features too.
 
 ```java file=FeaturesExample.java
 import calc.Calc;
@@ -331,7 +346,7 @@ import java.util.List;
 public class FeaturesExample {
     public static void main(String[] args) {
         Features features = new Features().withPower(true).withComments(Comments.SLASHES);
-        List<Stmt> program = Calc.parseProgram("print 2 ** 10;  // 1024", features, null);
+        List<Stmt> program = Calc.parseProgram("print 2 ** 10;  // 1024", new ParseOptions().features(features));
         System.out.println(Calc.toSexp(program));
     }
 }

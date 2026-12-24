@@ -2543,7 +2543,7 @@ class Preprocessor:
             parts.append(text)
         source = " ".join(parts)
         try:
-            e = c_pp.parse_if_expression(source)
+            e = c_pp.parse_if_expression(source, max_errors=1)
         except c_pp.ParseError as err:
             self._error(f"#{at.text}: {err.message} in `{_clip(' '.join(shown))}`", at)
             return 0, False

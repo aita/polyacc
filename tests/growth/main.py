@@ -15,12 +15,16 @@ def text(f: list[str], n: int) -> str:
 def cost(f: list[str], n: int) -> float:
     s = text(f, n)
     t = time.process_time()
-    r = getattr(growth, "try_parse_" + f[1])(s)
+    errors, value = (), None
+    try:
+        value = getattr(growth, "parse_" + f[1])(s, max_errors=sys.maxsize)
+    except growth.ParseError as e:
+        errors, value = e.errors, e.value
     if f[1] == "items" and f[2] == "1":
-        for e in r.errors:
+        for e in errors:
             str(e)
-        if r.accepted:
-            growth.to_sexp(r.value)
+        if value is not None:
+            growth.to_sexp(value)
     return time.process_time() - t
 
 

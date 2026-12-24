@@ -106,14 +106,18 @@ and use it:
 ```python file=main.py
 import config
 
-result = config.try_parse_config("port = 80; hosts = [alpha, beta]; debug 1;")
-for entry in result.value or []:
+errors = []
+try:
+    entries = config.parse_config("port = 80; hosts = [alpha, beta]; debug 1;")
+except config.ParseError as e:
+    entries, errors = e.value or [], e.errors
+for entry in entries:
     match entry:
         case config.Set(name, config.Num(n)):
             print(name, "is the number", n)
         case config.Set(name, value):
             print(name, "is", config.to_sexp(value))
-for error in result.errors:
+for error in errors:
     print("error at", error)
 ```
 
@@ -142,13 +146,13 @@ import (
 )
 
 func main() {
-	result := config.TryParseConfig("port = 80; hosts = [alpha, beta]; debug 1;")
-	for _, entry := range result.Value {
+	entries, err := config.ParseConfig("port = 80; hosts = [alpha, beta]; debug 1;", nil)
+	for _, entry := range entries {
 		if set, ok := entry.(*config.Set); ok {
 			fmt.Println(set.Name, "is", config.ToSexp(set.Value))
 		}
 	}
-	for _, err := range result.Errors {
+	if err != nil {
 		fmt.Println("error at", err)
 	}
 }

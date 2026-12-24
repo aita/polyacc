@@ -24,10 +24,8 @@ impl Parser {
     fn error(&self, kinds: &[usize]) -> Option<(usize, SyntaxError)> {
         let end = (kinds.last() != Some(&EOF)).then_some(EOF);
         let tokens = kinds.iter().copied().chain(end).enumerate().map(|(i, k)| token(k, i)).collect();
-        match run(self.t, self.glr.then_some(0), self.state, tokens) {
-            Err(e) if !e.message.starts_with("ambiguous input") => Some((e.loc.start.offset, e)),
-            _ => None,
-        }
+        let (_, errors) = run(self.t, self.glr.then_some(usize::MAX), self.state, tokens, 1);
+        errors.into_iter().find(|e| !e.message.starts_with("ambiguous input")).map(|e| (e.loc.start.offset, e))
     }
 
     /// The terminals that can follow what has been read

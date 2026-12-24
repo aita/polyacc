@@ -24,7 +24,7 @@ static int failures = 0;
 
 static void test_typed_result() {
     calc::Arena arena;
-    auto r = calc::parse_program(arena, "def f(x) = x * 2; f(1 + 2)");
+    auto r = calc::parse_program(arena, "def f(x) = x * 2; f(1 + 2)").into_result();
     CHECK(r.ok());
     const calc::Program& p = *r;
     CHECK(p.defs.size() == 1 && p.defs[0].name == "f");
@@ -54,26 +54,59 @@ static void test_typed_result() {
 
 static void test_errors() {
     calc::Arena arena;
-    auto r = calc::parse_program(arena, "1 + * 2");
+    auto t = calc::parse_program(arena, "1 + * 2");
+    CHECK(t.errors.size() == 1 && t.diagnostics.empty() && !t.value && !t.ok());
+    auto r = t.into_result();
     CHECK(!r.ok());
-    CHECK(r.error().found == "\"*\"");
+    CHECK(r.error().errors[0].found == "\"*\"");
     CHECK(r.error().to_string() == "1:5: expected an expression after `+`, found \"*\"");
-    auto t = calc::try_parse_program(arena, "1 + * 2");
-    CHECK(!t.accepted && t.errors.size() == 1 && !t.value && !t.ok());
-    t = calc::try_parse_program(arena, "1 + 2");
-    CHECK(t.accepted && t.errors.empty() && t.ok());
+    t = calc::parse_program(arena, "1 + 2");
+    CHECK(t.value && t.errors.empty() && t.ok() && t.into_result().ok());
     CHECK(calc::to_sexp(*t.value) == "{Program :defs [] :main (Binop :op Add :lhs (Num 1) :rhs (Num 2))}");
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
     bool thrown = false;
     try {
-        calc::parse_program_or_throw(arena, "1 +");
-    } catch (const calc::ParseError& e) {
+        calc::parse_program(arena, "1 +").value_or_throw();
+    } catch (const std::exception& e) {
         thrown = true;
-        CHECK(std::string(e.what()) == e.error().to_string());
+        CHECK(std::string(e.what()) == "1:4: expected an expression after `+`, found end of input");
     }
     CHECK(thrown);
-    CHECK(calc::to_sexp(calc::parse_program_or_throw(arena, "7").main_) == "(Num 7)");
+    CHECK(calc::to_sexp(calc::parse_program(arena, "7").value_or_throw().main_) == "(Num 7)");
 #endif
+    // A parser goes on to find more errors, unless it is told not to
+    const char* many = "def f(= 1; 2 + $ )";
+    calc::ParseOptions options;
+    auto all = calc::parse_program(arena, many, options);
+    options.max_errors = 1;
+    auto one = calc::parse_program(arena, many, options);
+    CHECK(all.errors.size() == 2 && one.errors.size() == 1 && all.errors[0] == one.errors[0] && !all.value && !one.value);
+    CHECK(one.into_result().error().to_string() == one.errors[0].to_string());
+    CHECK(all.into_result().error().to_string() == one.errors[0].to_string() + " (and 1 more error)");
+    CHECK(calc::parse_program(arena, "$ $ $ 1").into_result().error().to_string() == "1:1: unexpected character '$' (and 2 more errors)");
+    // 100 errors, unless there is another limit
+    const std::string bad(300, '$');
+    CHECK(calc::parse_program(arena, bad).errors.size() == 100);
+    options.max_errors = 200;
+    CHECK(calc::parse_program(arena, bad, options).errors.size() == 200);
+    options.max_errors = SIZE_MAX;
+    CHECK(calc::parse_program(arena, bad, options).errors.size() == 300);
+    // Tokens may leave out EOF at the end
+    auto open = calc::tokenize(arena, "1 + )");
+    open.pop_back();
+    t = calc::parse_program_tokens(arena, open);
+    CHECK(!t.value && !t.errors.empty() && t.errors[0].loc.start.offset == 4);
+    open = calc::tokenize(arena, "1 $");
+    open.pop_back();
+    CHECK(calc::parse_program_tokens(arena, open).errors.size() == 1);
+    open = calc::tokenize(arena, "1 + 2");
+    open.pop_back();
+    CHECK(calc::parse_program_tokens(arena, open).ok());
+    open.pop_back();
+    t = calc::parse_program_tokens(arena, open);
+    CHECK(t.errors.size() == 1 && t.errors[0].to_string() == "1:4: expected an expression after `+`, found end of input");
+    t = calc::parse_program_tokens(arena, {});
+    CHECK(t.errors.size() == 1 && t.errors[0].to_string() == "1:1: expected a program, found end of input");
     // A lexical error
     auto lx = calc::tokenize(arena, "1 & 2");
     CHECK(lx.size() == 4 && lx[1].kind == calc::TOK_ERROR && lx[3].kind == calc::TOK_EOF);
@@ -82,18 +115,18 @@ static void test_errors() {
     calc::SyntaxError kept;
     {
         calc::Arena inner;
-        kept = calc::try_parse_program(inner, "1 + & 2").errors[0];
+        kept = calc::parse_program(inner, "1 + & 2").errors[0];
         CHECK(kept == calc::value_as<calc::ErrorValue>(calc::tokenize(inner, "1 + & 2")[2].value)->to_error());
-        r = calc::parse_program(inner, "1 + * 2");
+        r = calc::parse_program(inner, "1 + * 2").into_result();
     }
     CHECK(kept.message == "unexpected character '&'" && kept.found == "'&'");
-    CHECK(r.error().found == "\"*\"" && r.error().expected.size() > 1 && r.error().expected[0] == "NUM");
+    CHECK(r.error().errors[0].found == "\"*\"" && r.error().errors[0].expected.size() > 1 && r.error().errors[0].expected[0] == "NUM");
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS)
     try {
         calc::Arena inner;
-        calc::parse_program_or_throw(inner, "1 + * 2");
+        calc::parse_program(inner, "1 + * 2").value_or_throw();
     } catch (const calc::ParseError& e) {
-        CHECK(e.error().found == "\"*\"" && e.error().to_string() == e.what());
+        CHECK(e.errors[0].found == "\"*\"" && e.errors[0].to_string() == e.what() && e.to_string() == e.what());
     }
 #endif
 }
@@ -157,7 +190,7 @@ static void test_checkpoints_are_persistent() {
     auto top = env.top();
     // The action that makes an expr of the number has run: it needs no next token
     CHECK(top && std::string(top->symbol) == "expr" && calc::to_sexp(*calc::value_as<calc::Expr>(top->value)) == "(Num 1)");
-    std::vector<calc::Item> items = env.items();
+    std::vector<calc::LrItem> items = env.items();
     CHECK(items.size() == 5 && items[0].to_string() == "program -> list(def) expr .");
     auto popped = env.pop();
     CHECK(popped && std::string(popped->top()->symbol) == "list(def)");
@@ -170,8 +203,8 @@ static void test_checkpoints_are_persistent() {
 static void test_arena() {
     // One arena holds several parses; values stay valid until it is reset or destroyed
     calc::Arena arena;
-    auto a = calc::parse_program(arena, "1 + 2");
-    auto b = calc::parse_program(arena, "def g(y) = y; g(3)");
+    auto a = calc::parse_program(arena, "1 + 2").into_result();
+    auto b = calc::parse_program(arena, "def g(y) = y; g(3)").into_result();
     CHECK(a.ok() && b.ok());
     CHECK(calc::to_sexp(a->main_) == "(Binop :op Add :lhs (Num 1) :rhs (Num 2))");
     CHECK(b->defs[0].name == "g");
@@ -179,7 +212,7 @@ static void test_arena() {
     calc::Program p;
     {
         std::string src = "def hello(x) = x; hello(1)";
-        p = *calc::parse_program(arena, src);
+        p = *calc::parse_program(arena, src).value;
         src.assign(src.size(), '#');
     }
     CHECK(p.defs[0].name == "hello");
@@ -261,7 +294,7 @@ static void test_owned() {
     std::string expect;
     {
         calc::Arena arena;
-        auto r = calc::parse_program(arena, "def f(x) = x * 2; f(1 + 2)");
+        auto r = calc::parse_program(arena, "def f(x) = x * 2; f(1 + 2)").into_result();
         expect = calc::to_sexp(*r);
         keep = calc::to_owned(*r);
         // The copy is equal (locations included) but separate
@@ -324,8 +357,8 @@ static bool aborts(F f) {
 static void test_owned_asserts() {
     static calc::Arena arena, other;
     static calc::Program p, q;
-    p = *calc::parse_program(arena, "def f(x) = x; f(1)");
-    q = *calc::parse_program(other, "2");
+    p = *calc::parse_program(arena, "def f(x) = x; f(1)").value;
+    q = *calc::parse_program(other, "2").value;
     CHECK(arena.contains(p.defs.begin()) && !other.contains(p.defs.begin()) && !arena.contains(nullptr));
     CHECK(aborts([] { calc::Owned<calc::Program>::adopt(std::move(other), p); }));
     CHECK(aborts([] { OwnedExpr::adopt(std::move(other), p.main_); }));

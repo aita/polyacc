@@ -1,5 +1,5 @@
 //! Go backend: generates a single Go file (one package) with the types, lexer, parser tables,
-//! runtime and the public API (`Parse<Start>`, `TryParse<Start>`, `Start<Start>`, `Tokenize`, `ToSexp`).
+//! runtime and the public API (`Parse<Start>`, `ParseOptions`, `Start<Start>`, `Tokenize`, `ToSexp`).
 
 use super::layout::{self, LexLayout, Nums, ParseLayout};
 use super::{camel_case, terminal_idents, OutputFile};
@@ -30,7 +30,7 @@ const RESERVED: &[&str] = &[
     "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "true", "false", "iota", "nil", "append",
     "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make", "max", "min", "new", "panic", "print", "println",
     "real", "recover", "math", "sort", "strconv", "strings", "sync", "utf8", "Pos", "Loc", "StartPos", "NoLoc", "SyntaxError",
-    "ParseResult", "Token", "ActionError", "Element", "Item", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
+    "ParseError", "ParseOptions", "Token", "ActionError", "StackElement", "LrItem", "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Externs", "Tokenize", "ToSexp", "v_", "l_", "loc_", "x_", "r_", "Level", "LevelDefault",
     "LevelNone", "LevelWarning", "LevelError", "DiagnosticInfo", "Report", "Diagnostics", "DiagnosticInfoOf", "Map",
 ];
@@ -398,13 +398,14 @@ impl<'a> Emitter<'a> {
         self.line(format!("\textra: map[[2]int][]int{{{}}},", extra.join(", ")));
         self.line("\tprefer: tyPrefer,");
         self.line("\tntNames: tyNtNames,");
-        let (terms, nts) = crate::backend::repair_tables(self.c, self.g);
-        if !terms.is_empty() {
-            let terms: Vec<String> = terms.iter().map(|x| x.to_string()).collect();
-            self.line(format!("\trepairTerms: []int{{{}}},", terms.join(", ")));
-            let nts: Vec<String> = nts.iter().map(|(n, p)| format!("{{{}, {}}}", n, p)).collect();
-            self.line(format!("\trepairNts: [][2]int{{{}}},", nts.join(", ")));
-        }
+        let r = crate::backend::repair_tables(self.c, self.g);
+        let ints = |xs: &[i64]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ");
+        self.line(format!("\trepairTerms: []int{{{}}},", ints(&r.terms)));
+        let nts: Vec<String> = r.nts.iter().map(|(n, p)| format!("{{{}, {}}}", n, p)).collect();
+        self.line(format!("\trepairNts: [][2]int{{{}}},", nts.join(", ")));
+        self.line(format!("\trepair: {},", r.keep));
+        self.line(format!("\trecovers: {},", r.recovers));
+        self.line(format!("\tbrackets: []int8{{{}}},", ints(&r.brackets)));
         self.line("}");
         self.line("");
     }
@@ -464,6 +465,38 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// `ParseOptions`: what a parse can be told, with the features and levels if the spec has some
+    fn parse_options(&mut self, features: bool, levels: bool) {
+        self.line("// ParseOptions tells how to parse. The zero value of each field is its default.");
+        self.line("type ParseOptions struct {");
+        self.line("\t// Stop at this many syntax errors (0: 100). With 1, nothing is done to go on after an error.");
+        self.line("\tMaxErrors int");
+        if features {
+            self.line("\t// Which grammar the parser accepts");
+            self.line(format!("\tFeatures {}", self.x.p.names.features));
+        }
+        if levels {
+            self.line("\t// The level each diagnostic is reported at");
+            self.line(format!("\tLevels {}", self.x.p.names.levels));
+        }
+        if self.c.glr {
+            self.line("\t// How much work the parse may take, if the input is ambiguous: this many reductions for each");
+            self.line("\t// token read, and for 1000 more (0: 200). An input that takes more is an error.");
+            self.line("\tGlrLimit int");
+        }
+        self.line("\t// If set, it is where the reports of the `#[check]` function go, also those of a parse that succeeds");
+        self.line("\tReports *[]Report");
+        self.line("}");
+        self.line("");
+        self.line("func tyOptions(o *ParseOptions) *ParseOptions {");
+        self.line("\tif o == nil {");
+        self.line("\t\treturn &ParseOptions{}");
+        self.line("\t}");
+        self.line("\treturn o");
+        self.line("}");
+        self.line("");
+    }
+
     fn api(&mut self) {
         let c = self.c;
         let has_ext = !c.externs.is_empty();
@@ -479,96 +512,59 @@ impl<'a> Emitter<'a> {
             self.line("");
         }
         let multi = !c.features.is_empty();
-        let mut ext_param = if has_ext { ", x Externs".to_string() } else { String::new() };
-        let mut ext_pass = if has_ext { ", x".to_string() } else { String::new() };
-        let tables = if multi { "tyTablesFor(features)" } else { "tyTables" };
-        if multi {
-            ext_param.push_str(&format!(", features {}", self.x.p.names.features));
-            ext_pass.push_str(", features");
-        }
-        // The levels of the diagnostics, after the features (the checkpoint API runs no checks)
-        let start_param = ext_param.clone();
-        let level_of = if self.x.p.names.levels.is_empty() {
-            "nil"
-        } else {
-            ext_param.push_str(&format!(", levels *{}", self.x.p.names.levels));
-            ext_pass.push_str(", levels");
-            "tyLevelOf(levels)"
-        };
-        // The limit of a GLR parser, which may be left out
-        let mut limit = "";
-        if c.glr {
-            ext_param.push_str(", glrLimit ...int");
-            ext_pass.push_str(", glrLimit...");
-            limit = "tyGlrLimitOf(glrLimit), ";
-        }
+        let ext_param = if has_ext { ", x Externs" } else { "" };
+        let ext_pass = if has_ext { ", x" } else { "" };
+        let has_levels = !self.x.p.names.levels.is_empty();
+        self.parse_options(multi, has_levels);
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let ret = self.x.go(self.x.p.rules[rule]);
             let state = self.v.tables[0].1.start_states[k];
             let base = &self.x.p.names.starts[k].base;
             if !c.lexers.is_empty() {
-                self.line(format!("// Parse{} parses the whole input as `{}`. It stops at the first error (a *SyntaxError).", base, r.name));
-                self.line(format!("func Parse{}(text string{}) ({}, error) {{", base, ext_param, ret));
-                self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}){})", base, lex, ext_arg, ext_pass));
-                self.line("}");
-                self.line("");
-                self.line(format!("// TryParse{} parses the whole input as `{}` with error recovery.", base, r.name));
-                self.line(format!("func TryParse{}(text string{}) ParseResult[{}] {{", base, ext_param, ret));
-                self.line(format!(
-                    "\treturn TryParse{}Tokens(tyLex({}, text, {}){})",
-                    base,
-                    lex,
-                    ext_arg,
-                    ext_pass
-                ));
+                self.line(format!("// Parse{} parses the whole input as `{}`. opts may be nil, for the defaults. The error is a", base, r.name));
+                self.line("// *ParseError: syntax errors, or reports of the `#[check]` function of which one at least is an");
+                self.line("// error. If its HasValue is set, the value is returned beside it.");
+                self.line(format!("func Parse{}(text string{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
+                let olex = if c.tokens_vary { "tyLexerFor(tyOptions(opts).Features)" } else { "tyLexer" };
+                self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}){}, opts)", base, olex, ext_arg, ext_pass));
                 self.line("}");
                 self.line("");
             }
-            self.line(format!("// Parse{}Tokens parses a token sequence produced by an external lexer. It must end with EOF (kind 0).", base));
-            self.line(format!("func Parse{}Tokens(tokens []Token{}) ({}, error) {{", base, ext_param, ret));
-            self.line(format!("\tv, err := {}({}, {}, tokens, {}{})", if c.glr { "tyGlrRun" } else { "tyRun" }, tables, state, limit, ext_arg));
-            self.line("\tif err != nil {");
-            self.line(format!("\t\tvar z {}", ret));
-            self.line("\t\treturn z, err");
-            self.line("\t}");
+            self.line(format!("// Parse{}Tokens parses a token sequence produced by an external lexer as `{}`. It may leave", base, r.name));
+            self.line("// out EOF (kind 0) at the end. ERROR tokens are reported as errors.");
+            self.line(format!("func Parse{}Tokens(tokens []Token{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
+            self.line("\to := tyOptions(opts)");
+            let otables = if multi { "tyTablesFor(o.Features)" } else { "tyTables" };
+            let (run, max) = if c.glr { ("tyGlrRun", "o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
+            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, {})", run, otables, state, max, ext_arg));
             // `#[check(f)]`: its reports
             let check = self.x.p.code.checks[k];
-            let run_check = |f, v: &str| format!("tyRunCheck({}, func(r_ *tyReporter) {{ {} }})", level_of, body::call(self.x, f, ext_arg, &[v.to_string()], "NoLoc"));
-            if let Some(f) = check {
-                // The first error-level report fails the parse
-                self.line(format!("\tif err := tyFirstError({}); err != nil {{", run_check(f, &format!("tyAs[{}](v)", ret))));
-                self.line(format!("\t\tvar z {}", ret));
-                self.line("\t\treturn z, err");
-                self.line("\t}");
-            }
-            self.line(format!("\treturn tyAs[{}](v), nil", ret));
-            self.line("}");
-            self.line("");
-            self.line(format!("// TryParse{}Tokens parses a token sequence with error recovery. ERROR tokens are reported as errors.", base));
-            self.line(format!("func TryParse{}Tokens(tokens []Token{}) ParseResult[{}] {{", base, ext_param, ret));
-            self.line(format!("\tv, errs, ok := {}({}, {}, tokens, {}{})", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, limit, ext_arg));
-            self.line("\tvar reports []Report");
-            if let Some(f) = check {
-                self.line("\tif ok {");
-                self.line(format!("\t\treports = {}", run_check(f, &format!("tyAs[{}](v)", ret))));
-                self.line("\t}");
-            }
-            self.line(format!("\treturn ParseResult[{}]{{tyAs[{}](v), errs, ok, reports}}", ret, ret));
+            let run_check = |f, levels: &str| {
+                let level_of = if has_levels { format!("tyLevelOf({})", levels) } else { "nil".to_string() };
+                format!("tyRunCheck({}, func(r_ *tyReporter) {{ {} }})", level_of, body::call(self.x, f, ext_arg, &["value".to_string()], "NoLoc"))
+            };
+            let checked = match check {
+                Some(f) => format!("func(value {}) []Report {{ return {} }}", ret, run_check(f, "&o.Levels")),
+                None => "nil".into(),
+            };
+            self.line(format!("\treturn tyResult[{}](v, ok, errs, {}, o.Reports)", ret, checked));
             self.line("}");
             self.line("");
             // `Check<Rule>`: the check function on a value of the rule
             if let Some(f) = check {
                 let xp = if has_ext { "x Externs, " } else { "" };
-                let lp = if self.x.p.names.levels.is_empty() { String::new() } else { format!(", levels *{}", self.x.p.names.levels) };
+                let lp = if !has_levels { String::new() } else { format!(", levels *{}", self.x.p.names.levels) };
                 self.line(format!("// Check{} returns what `#[check]` reports on a value of `{}`, in the order it reports it.", base, r.name));
                 self.line("// An error raised in the check function (`fail`) is the last report, an error.");
                 self.line(format!("func Check{}({}value {}{}) []Report {{", base, xp, ret, lp));
-                self.line(format!("\treturn {}", run_check(f, "value")));
+                self.line(format!("\treturn {}", run_check(f, "levels")));
                 self.line("}");
                 self.line("");
             }
             if !c.glr {
+                let start_param = if multi { format!("{}, features {}", ext_param, self.x.p.names.features) } else { ext_param.to_string() };
+                let tables = if multi { "tyTablesFor(features)" } else { "tyTables" };
                 self.line(format!("// Start{} is the entry point of the checkpoint API.", base));
                 self.line(format!("func Start{}({}) *InputNeeded {{ return tyStart({}, {}, {}) }}", base, start_param.trim_start_matches(", "), tables, state, ext_arg));
                 self.line("");

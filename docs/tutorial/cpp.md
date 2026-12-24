@@ -46,7 +46,7 @@ $ ./tokens
 
 <!-- copy docs/tutorial/step2.polypact calc.polypact -->
 
-`parse_program` returns a value or an error. (`parse_program_or_throw` throws the error.)
+`parse_program` returns a value, or errors. (Its method `value_or_throw()` throws the errors.)
 
 ```cpp file=calculate.cpp
 #include <iostream>
@@ -55,7 +55,7 @@ $ ./tokens
 
 int main() {
     calc::Arena arena;
-    auto value = calc::parse_program(arena, "1 + 2 * (3 - -4)");
+    auto value = calc::parse_program(arena, "1 + 2 * (3 - -4)").into_result();
     if (value) {
         std::cout << *value << "\n";
     } else {
@@ -105,7 +105,7 @@ int64_t evaluate(const Expr& e) {
 
 int main() {
     calc::Arena arena;
-    auto tree = calc::parse_program(arena, "1 + 2 * 3");
+    auto tree = calc::parse_program(arena, "1 + 2 * 3").into_result();
     if (!tree) {
         std::cout << tree.error() << "\n";
         return 1;
@@ -176,7 +176,7 @@ int main(int, char** argv) {
     std::ifstream file(argv[1]);
     std::string text(std::istreambuf_iterator<char>(file), {});
     calc::Arena arena;
-    auto program = calc::parse_program(arena, text);
+    auto program = calc::parse_program(arena, text).into_result();
     if (!program) {
         std::cout << program.error() << "\n";
         return 1;
@@ -224,8 +224,8 @@ $ ./interpret area.calc
 int main() {
     calc::Arena arena;
     auto program = calc::parse_program(arena, "let x = ;");
-    if (!program) {
-        const calc::SyntaxError& e = program.error();
+    if (!program.ok()) {
+        const calc::SyntaxError& e = program.errors[0];
         std::cout << e << "\n";
         std::cout << e.loc.start.line << " " << e.loc.start.col << "\n";
         std::cout << e.message << "\n";
@@ -265,7 +265,7 @@ int main(int, char** argv) {
     std::ifstream file(argv[1]);
     std::string text(std::istreambuf_iterator<char>(file), {});
     calc::Arena arena;
-    auto result = calc::try_parse_program(arena, text);
+    auto result = calc::parse_program(arena, text);
     for (const calc::SyntaxError& e : result.errors) std::cout << argv[1] << ":" << e.loc.start << ": " << e.message << "\n";
     if (result.value) std::cout << result.value->size() << " statements\n";
 }
@@ -296,7 +296,7 @@ wrong.calc:3:13: expected ")" before ";"; "(" at 3:7 has no matching ")" (repair
 
 <!-- copy docs/tutorial/step8.polypact calc.polypact -->
 
-In a spec with diagnostics, the parse functions take the levels.
+In a spec with diagnostics, the options of a parse have the levels.
 
 ```cpp file=diagnose.cpp
 #include <iostream>
@@ -308,7 +308,7 @@ using calc::Diagnostic, calc::Level;
 int main() {
     const char* source = "let a = 2; print a + b; print a / 0;";
     calc::Arena arena;
-    auto result = calc::try_parse_program(arena, source);
+    auto result = calc::parse_program(arena, source);
     for (const auto& r : result.diagnostics) {
         std::cout << r.loc.start << ": " << r.level << ": " << r.message << "\n";
         if (!r.diagnostic) continue;
@@ -316,10 +316,10 @@ int main() {
     }
     std::cout << std::boolalpha << result.ok() << "\n";
 
-    calc::Levels levels;
-    levels.undefined_name = Level::Warning;
-    levels.division_by_zero = Level::None;
-    result = calc::try_parse_program(arena, source, levels);
+    calc::ParseOptions options;
+    options.levels.undefined_name = Level::Warning;
+    options.levels.division_by_zero = Level::None;
+    result = calc::parse_program(arena, source, options);
     std::cout << result.diagnostics.size() << " " << result.ok() << "\n";
 }
 ```
@@ -341,7 +341,7 @@ false
 
 <!-- copy docs/tutorial/step9.polypact calc.polypact -->
 
-The features come before the levels.
+The options have the features too.
 
 ```cpp file=features.cpp
 #include <iostream>
@@ -349,9 +349,10 @@ The features come before the levels.
 #include "calc.hpp"
 
 int main() {
-    auto features = calc::Features().with_power().with_comments(calc::Comments::Slashes);
+    calc::ParseOptions options;
+    options.features = calc::Features().with_power().with_comments(calc::Comments::Slashes);
     calc::Arena arena;
-    auto program = calc::parse_program(arena, "print 2 ** 10;  // 1024", features);
+    auto program = calc::parse_program(arena, "print 2 ** 10;  // 1024", options).into_result();
     if (program) {
         std::cout << calc::to_sexp(*program) << "\n";
     } else {

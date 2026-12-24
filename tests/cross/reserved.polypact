@@ -500,6 +500,16 @@ type Item =
       _dc: int,
       _0: int,
     }
+  | F36 {
+      extern: int,
+      feature: int,
+      grammar: int,
+      rule: int,
+      skip: int,
+      start: int,
+      token: int,
+      type: int,
+    }
 
 type Ctors0 =
   | AboutToReduce
@@ -947,6 +957,9 @@ type TyStack = Tc206(int)
 type TyLex = Tc207(int)
 type TyTab0 = Tc208(int)
 type TyNode = Tc209(int)
+type LrItem = Tc210(int)
+type StackElement = Tc211(int)
+type StackValue = Tc212(int)
 type Types0 =
   | Ty0(AboutToReduce)
   | Ty1(Accepted)
@@ -1166,6 +1179,9 @@ type Types8 =
   | Ty207(TyLex)
   | Ty208(TyTab0)
   | Ty209(TyNode)
+  | Ty210(LrItem)
+  | Ty211(StackElement)
+  | Ty212(StackValue)
 type Types =
   | Tg0(Types0)
   | Tg1(Types1)
@@ -1235,7 +1251,8 @@ token "__proto__" "_a" "_asdict" "_fields" "_replace" "a1" "a__b" "abort" "abs" 
       "uint32_t" "uint64" "uint64_t" "uint8" "uint8_t" "uintptr" "undefined" "union" "unit" "unix"
       "unsafe" "unsigned" "unsized" "use" "uses" "using" "utf8" "v" "val" "value" "valueOf" "var"
       "vector" "virtual" "void" "volatile" "wait" "wchar_t" "when" "where" "while" "window"
-      "withLoc" "x" "xor" "xor_eq" "xs" "yield" "zip" "int" "_ctor_"
+      "withLoc" "x" "xor" "xor_eq" "xs" "yield" "zip" "int" "_ctor_" "extern" "feature" "grammar"
+      "rule" "skip" "start" "token" "type"
 token "@f" "@c" "@y" ";"
 skip /[ \n]+/
 
@@ -1245,6 +1262,7 @@ start class
 start constructor
 start delete
 start import
+start type
 
 rule items = | xs=list(item) -> xs
 
@@ -2177,6 +2195,25 @@ rule item =
         _dc: n + 10,
         _0: n + 11,
       }
+  | extern=extern ";"                   -> Pair("extern", extern)
+  | "feature" n=NUM ";"                 -> Pair("feature", feature(n))
+  | "grammar" n=NUM ";"                 -> Pair("grammar", grammar(n))
+  | "rule" n=NUM ";"                    -> Pair("rule", rule(n))
+  | "skip" n=NUM ";"                    -> Pair("skip", skip(n))
+  | "start" n=NUM ";"                   -> Pair("start", start(n))
+  | token=token ";"                     -> Pair("token", token)
+  | type=type ";"                       -> Pair("type", type)
+  | "@f" "type" n=NUM ";" ->
+      F36 {
+        extern: n + 0,
+        feature: n + 1,
+        grammar: n + 2,
+        rule: n + 3,
+        skip: n + 4,
+        start: n + 5,
+        token: n + 6,
+        type: n + 7,
+      }
   | "@c" n=NUM m=NUM ";"                -> OfCtor(ctor(n, m))
   | "@y" n=NUM ";"                      -> OfType(types(n))
   | EOF                                 -> Pair("EOF", 0)
@@ -2206,6 +2243,9 @@ rule arena = | "arena" n=NUM -> arena(n)
 rule await = | "await" n=NUM -> await(n)
 rule break = | "break" n=NUM -> break(n)
 rule char = | "char" n=NUM -> char(n)
+rule extern = | "extern" n=NUM -> extern(n)
+rule type = | "type" n=NUM -> type(n)
+rule token = | "token" n=NUM -> token(n)
 rule class = | "class" n=NUM -> class(n)
 rule clone = | "clone" n=NUM -> clone(n)
 rule complex = | "complex" n=NUM -> complex(n)
@@ -2304,6 +2344,14 @@ fn char32_t(syntax_error: int) -> int =
 fn char8_t(throw: int) -> int = let fmt = throw + 1 in fmt * 2 - throw
 fn checkpoint(tokens: int) -> int = let func = tokens + 1 in func * 2 - tokens
 fn cimport(tyX: int) -> int = let go = tyX + 1 in go * 2 - tyX
+fn extern(feature: int) -> int = let grammar = feature + 1 in grammar * 2 - feature
+fn feature(grammar: int) -> int = let rule = grammar + 1 in rule * 2 - grammar
+fn grammar(rule: int) -> int = let skip = rule + 1 in skip * 2 - rule
+fn rule(skip: int) -> int = let start = skip + 1 in start * 2 - skip
+fn skip(start: int) -> int = let token = start + 1 in token * 2 - start
+fn start(token: int) -> int = let type = token + 1 in type * 2 - token
+fn token(type: int) -> int = let extern = type + 1 in extern * 2 - type
+fn type(extern: int) -> int = let feature = extern + 1 in feature * 2 - extern
 fn class(uint16_t: int) -> int = let impl = uint16_t + 1 in impl * 2 - uint16_t
 fn clear(uintptr: int) -> int = let int32 = uintptr + 1 in int32 * 2 - uintptr
 fn clippy(unsized: int) -> int = let iter = unsized + 1 in iter * 2 - unsized
@@ -3421,4 +3469,7 @@ fn types8(n: int) -> Types8 =
   | 206 -> Ty206(Tc206(n))
   | 207 -> Ty207(Tc207(n))
   | 208 -> Ty208(Tc208(n))
-  | _ -> Ty209(Tc209(n))
+  | 209 -> Ty209(Tc209(n))
+  | 210 -> Ty210(Tc210(n))
+  | 211 -> Ty211(Tc211(n))
+  | _ -> Ty212(Tc212(n))
