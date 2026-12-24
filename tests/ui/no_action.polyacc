@@ -1,0 +1,27 @@
+// Alternatives without an action: which value is meant must be clear
+grammar NoAction
+
+token NUM(int) = /[0-9]+/
+token NAME(string) = /[a-z]+/
+token "-" "," "(" ")"
+skip /[ ]+/
+
+start main
+rule main =
+  | one
+  | two
+  | "-" pair(NUM, ",") "-"
+  | "-" ("(" NUM ")" | "," NUM NUM { 0 })
+
+rule one = | "(" main ")" | NUM
+
+rule two =
+  | NUM NUM
+  | "," ","
+  | NAME
+
+rule pair(x, y) = | x y x
+
+// A declaration ends an alternative
+rule three = | "(" one
+fn four(n: int) -> int = n

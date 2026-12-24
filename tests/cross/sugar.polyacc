@@ -71,11 +71,12 @@ rule expr =
   | l=expr op=("+" { Add } | "-" { Sub } | "*" { Mul }) r=expr
                                                 { Bin { op: op, l: l, r: r, loc: $loc } }
   | n=("-" { 1 } | "-" "!" { 2 }) e=atom        { Neg(n, e) }
-  | e=delimited("(", expr, ")")                 { e }
+  // Without an action: the value of the only symbol, or of the only one that has one
+  | delimited("(", expr, ")")
   | "fn" "(" ps=separated_list(",", param) ")" b=("{" e=expr "}" { e } | "=" e=atom { e })
                                                 { Fn { params: ps, body: b } }
 
-rule atom = | n=NUM { Num(n) } | "[" e=expr "]" { e }
+rule atom = | n=NUM { Num(n) } | "[" expr "]"
 
 // Its own `pair`
 rule pair(A, B) = | a=A "=" b=B { (a, b) }

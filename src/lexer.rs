@@ -168,6 +168,8 @@ fn punct_str(t: &Tok) -> &'static str {
 pub struct Token {
     pub tok: Tok,
     pub span: Span,
+    /// Whether it is the first of its line
+    pub first: bool,
 }
 
 pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
@@ -234,7 +236,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             }
             continue;
         }
-        let push = |out: &mut Vec<Token>, tok: Tok, end: usize| out.push(Token { tok, span: Span::new(start, end) });
+        let push = |out: &mut Vec<Token>, tok: Tok, end: usize| out.push(Token { tok, span: Span::new(start, end), first: false });
 
         if c.is_ascii_alphabetic() || c == b'_' {
             while i < b.len() && is_ident(b[i]) {
@@ -333,7 +335,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             && (src[i + 1..].starts_with("prec") || src[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()));
         if (c == b'/' || c == b'%') && after_operand(&out) && !directive {
             let tok = if c == b'/' { Tok::Slash } else { Tok::Percent };
-            out.push(Token { tok, span: Span::new(start, start + 1) });
+            out.push(Token { tok, span: Span::new(start, start + 1), first: false });
             i += 1;
             continue;
         }
@@ -443,7 +445,12 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
         i += len;
         push(&mut out, tok, i);
     }
-    out.push(Token { tok: Tok::Eof, span: Span::new(b.len(), b.len()) });
+    out.push(Token { tok: Tok::Eof, span: Span::new(b.len(), b.len()), first: false });
+    let mut end = 0;
+    for (i, t) in out.iter_mut().enumerate() {
+        t.first = i == 0 || b[end..t.span.lo as usize].contains(&b'\n');
+        end = t.span.hi as usize;
+    }
     out
 }
 

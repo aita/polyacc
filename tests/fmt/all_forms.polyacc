@@ -144,3 +144,13 @@ rule sugar =
   | #[when(not(gnu))]
     xs=delimited("(", trailing_list(",", separated_pair(item, ("#" | "//"), pair(sign, W))), ")")+
                                                { L([I(len(xs))]) }
+
+// Without actions
+rule plain = | item | "(" plain ")"
+rule passed =
+  | guarded  // the value of `guarded`
+  | #[prec("!")] "?" sugar
+  /* before */
+  | n=N if n > 1 "!"
+  | x=W { S(x) }
+fn after_plain(n: int) -> int = n

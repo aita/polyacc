@@ -66,8 +66,8 @@ pub fn is_standard(name: &str) -> bool {
 }
 
 /// `impure`: the functions that do more than compute a value (`impure`)
-pub fn expand(spec: &Spec, decls: &[&RuleDecl], impure: HashSet<String>, diags: &mut Diagnostics) -> Expanded {
-    let mut templates: HashMap<String, &RuleDecl> = HashMap::new();
+pub fn expand<'a>(spec: &'a Spec, decls: &[&'a RuleDecl], impure: HashSet<String>, diags: &mut Diagnostics) -> Expanded {
+    let mut templates: HashMap<String, &'a RuleDecl> = HashMap::new();
     for r in decls {
         if r.params.is_empty() {
             continue;
@@ -96,7 +96,9 @@ pub fn expand(spec: &Spec, decls: &[&RuleDecl], impure: HashSet<String>, diags: 
         }
     }
     let plain = decls.iter().filter(|r| r.params.is_empty()).map(|r| r.name.node.as_str()).collect();
-    let mut x = Expander { templates, plain, impure, groups: HashMap::new(), group_names: HashMap::new(), site: None, made: HashSet::new(), used: HashSet::new(), out: Vec::new(), pending: Vec::new(), runaway: false, diags };
+    let tokens = spec.decls.iter().filter_map(|d| if let crate::ast::Decl::Tokens(ts) = d { Some(ts) } else { None }).flatten();
+    let no_value = tokens.filter(|t| t.ty.is_none()).flat_map(|t| t.name.iter().chain(&t.literal)).map(|n| n.node.as_str()).collect();
+    let mut x = Expander { templates, plain, impure, groups: HashMap::new(), group_names: HashMap::new(), site: None, made: HashSet::new(), used: HashSet::new(), out: Vec::new(), pending: Vec::new(), runaway: false, no_value, no_action: HashSet::new(), diags };
     let mut rules: Vec<RuleDecl> = Vec::new();
     for r in decls {
         if x.templates.contains_key(&r.name.node) {
@@ -145,6 +147,10 @@ struct Expander<'a, 'd> {
     /// parameterized rule
     pending: Vec<(usize, HashMap<String, Symbol>, &'a RuleDecl)>,
     runaway: bool,
+    /// The tokens without a type, by name and by literal
+    no_value: HashSet<&'a str>,
+    /// Alternatives reported to need an action
+    no_action: HashSet<Span>,
     diags: &'d mut Diagnostics,
 }
 
@@ -237,17 +243,12 @@ impl<'a> Expander<'a, '_> {
 
     fn group(&mut self, alts: &[Alt], span: Span, subst: &HashMap<String, Symbol>) -> Symbol {
         let span = self.site.unwrap_or(span);
-        let mut alts: Vec<Alt> = alts.iter().map(|a| self.alt(a, subst)).collect();
+        let alts: Vec<Alt> = alts.iter().map(|a| self.alt(a, subst)).collect();
         // A symbol in parentheses is that symbol
         if let [Alt { annotations, items, prec: None, implied: true, .. }] = &alts[..] {
             if let ([], [Item { sym, guard: None, .. }]) = (&annotations[..], &items[..]) {
                 return Symbol { kind: sym.kind.clone(), span };
             }
-        }
-        for a in alts.iter_mut().filter(|a| a.implied) {
-            let it = &mut a.items[0];
-            let b = it.binder.get_or_insert_with(|| Spanned::new("x".into(), it.span));
-            a.action.kind = ExprKind::Var(b.node.clone());
         }
         let key = without_spans(&format!("{:?}", alts));
         let name = match self.groups.get(&key) {
@@ -275,7 +276,48 @@ impl<'a> Expander<'a, '_> {
         let mut a = a.clone();
         a.span = self.site.unwrap_or(a.span);
         a.items = a.items.iter().map(|it| Item { binder: it.binder.clone(), sym: self.sym(&it.sym, subst), guard: it.guard.clone(), span: it.span }).collect();
+        if a.implied {
+            self.imply(&mut a);
+        }
         a
+    }
+
+    /// The action of an alternative without one: the value of its only symbol, or of the only one
+    /// that has a value.
+    fn imply(&mut self, a: &mut Alt) {
+        let valued: Vec<usize> = (0..a.items.len()).filter(|&i| a.items.len() == 1 || self.has_value(&a.items[i].sym)).collect();
+        // (The first one if there are several, so that the error is the only one)
+        if let Some(&i) = valued.first() {
+            let taken: Vec<String> = a.items.iter().filter_map(|it| Some(it.binder.as_ref()?.node.clone())).collect();
+            let it = &mut a.items[i];
+            let b = it.binder.get_or_insert_with(|| {
+                let mut name = "x".to_string();
+                while taken.contains(&name) {
+                    name.push('_');
+                }
+                Spanned::new(name, it.span)
+            });
+            a.action = Expr { kind: ExprKind::Var(b.node.clone()), span: it.span };
+        }
+        if valued.len() == 1 {
+            return;
+        }
+        // Once, not for each copy of a parameterized rule
+        if self.no_action.insert(a.span) {
+            let d = Diagnostic::error(a.span, "this alternative needs an action `{ ... }`");
+            self.diags.push(match valued.last() {
+                None => d.note("none of its symbols has a value to pass on; write `{ () }` for no value"),
+                Some(_) => valued.iter().fold(d, |d, &i| d.label(a.items[i].span, "this has a value")).note("only the value of a single symbol is passed on without one"),
+            });
+        }
+    }
+
+    /// Whether a symbol has a value: every one but a token without a type
+    fn has_value(&self, s: &Symbol) -> bool {
+        match &s.kind {
+            SymbolKind::Terminal(n) | SymbolKind::Literal(n) => !self.no_value.contains(n.as_str()),
+            _ => true,
+        }
     }
 
     fn sym(&mut self, s: &Symbol, subst: &HashMap<String, Symbol>) -> Symbol {

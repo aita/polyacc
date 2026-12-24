@@ -1161,6 +1161,10 @@ impl<'d> Parser<'d> {
         }
         let mut items = Vec::new();
         while let Tok::LIdent(_) | Tok::UIdent(_) | Tok::Str(_) | Tok::LParen | Tok::Kw(Kw::Error) = self.peek() {
+            // After an alternative without an action
+            if !self.in_group && !items.is_empty() && self.toks[self.pos].first && self.at_decl_start() {
+                break;
+            }
             items.push(self.item()?);
         }
         if let Tok::Directive(d) = self.peek() {
@@ -1173,14 +1177,13 @@ impl<'d> Parser<'d> {
                 return Err(Reported);
             }
         }
-        if self.in_group && !items.is_empty() && matches!(self.peek(), Tok::Bar | Tok::RParen) {
+        let ends = match self.peek() {
+            Tok::Bar => true,
+            Tok::RParen => self.in_group,
+            _ => !self.in_group && self.at_decl_start(),
+        };
+        if ends && !items.is_empty() {
             let span = lo.to(self.prev_span());
-            if items.len() > 1 {
-                self.diags.push(
-                    crate::diag::Diagnostic::error(span, "an alternative of several symbols needs an action `{ ... }`")
-                        .note("only a single symbol in parentheses has a value without one: `(\"a\" | \"b\")`, but `(\",\" x=item { x })`"),
-                );
-            }
             return Ok(Alt { annotations, items, prec, action: Expr { kind: ExprKind::Unit, span: Span { lo: span.hi, hi: span.hi } }, implied: true, span });
         }
         if !self.at(&Tok::LBrace) {

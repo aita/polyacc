@@ -179,7 +179,8 @@ rule expr =
   | a=expr op=("+" { Add } | "-" { Sub }) b=expr       { Binary(op, a, b) }
 ```
 
-- An alternative of one symbol may leave its action out: the value is the symbol's, so `(IDENT | "*" { "all" })` is a `string` and `("a" | "b")` is `()`. An alternative of several symbols needs an action, like every alternative of a rule: which of the values is meant is not guessed. (To drop them, write `{ () }`.) `(x)` is `x`.
+- An alternative of a group or a rule may leave its action out: the value is that of its only symbol, or of the only one that has a value, so `(IDENT | "*" { "all" })` is a `string`, `("a" | "b")` is `()` and `"(" expr ")"` is what `expr` is. Tokens without a type have no value; everything else counts, also a rule whose value is `()`, so that the types of rules, which are inferred, do not decide it. Otherwise an action is needed: which value is meant is not guessed. (To drop them, write `{ () }`.) `(x)` is `x`.
+- Without an action, an alternative ends at the next declaration. A word that is a keyword only there (`fn`, `test`, `import`, ...) starts one if it is the first of its line.
 - The actions see the names of their own alternative only, not those bound outside the group. `$loc` is the location of what the group read. Attributes (`#[when]`, `#[prec]`, `#[prefer]`) and guards work as in a rule.
 - A group is expanded in place, like an `#[inline]` rule: it brings no conflicts of its own, and the precedence of the operators above applies. Its actions then run when the alternative around it is reduced. If they do more than compute a value (`fail`, `error(...)`, operations of effects, externs, and functions that do), a group is an ordinary rule instead, reduced where it ends, so that they run in the order of the input. As the argument of `list` and the like it is always one.
 - Two groups with the same text are one rule, so `(":" t=ty { t })?` at the start of two alternatives is no conflict.

@@ -49,11 +49,46 @@ A rule has one or more alternatives. Each starts with `|` (the first may do with
 2. the symbols it consists of, in order: tokens (`NUM`, `"("`), rules (`value`), [lists and the
    like](#lists-and-options), [groups](#groups), and [`error`](#recovery). There may be none; then
    the alternative matches nothing,
-3. an action in braces, which is always there: one [expression](pact.md), whose value is the value
-   of the rule.
+3. an action in braces: one [expression](pact.md), whose value is the value of the rule. It can be
+   [left out](#without-an-action) where it would only pass on a value.
 
 `name=symbol` gives the value of a symbol a name for the action. Names that the action does not use
 get a warning, unless they start with `_`. Tokens without a value need no name.
+
+### Without an action
+
+The value of an alternative without an action is that of its only symbol, or of the only one that has
+a value. Tokens without a type have none; everything else has one.
+
+```pact file=sums.polyacc
+grammar Sums
+
+type Expr = Num(int) | Add(Expr, Expr)
+
+token NUM(int) = /[0-9]+/
+token "+" "(" ")"
+skip / /
+
+start expr
+
+rule expr =
+  | term  // as | t=term { t }
+  | a=expr "+" b=term { Add(a, b) }
+
+rule term =
+  | n=NUM { Num(n) }
+  | "(" expr ")"  // as | "(" e=expr ")" { e }
+```
+
+```console
+$ polyacc run sums.polyacc -e '1 + (2 + 3)' --compact
+(Add (Num 1) (Add (Num 2) (Num 3)))
+```
+
+If two symbols have a value, or if there are several symbols and none has one, the alternative needs
+an action.
+
+### Types
 
 Rules may use themselves and each other in any order. The type of a rule is not written down:
 polyacc infers it from the actions, which must all have the same type. `polyacc dump` shows the
@@ -160,8 +195,8 @@ $ polyacc run groups.polyacc -e 'let x : int = 1 - 2'
 {Let :name "x" :ty (Some "int") :value (Bin Sub (Num 1) (Num 2))}
 ```
 
-- An alternative that is a single symbol needs no action. Its value is that of the symbol:
-  `(NAME | "*" { "all" })` is a `string`.
+- An action can be [left out](#without-an-action) as in a rule: `(NAME | "*" { "all" })` is a
+  `string`, and so is `(":" NAME)`.
 - An action in a group sees only the names in its own alternative, and `$loc` is the location of
   what the group matches.
 - A group behaves like an [inline](#inline) rule. If one of its actions can fail or has

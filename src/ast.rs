@@ -324,8 +324,8 @@ pub struct Alt {
     pub items: Vec<Item>,
     pub prec: Option<SymRef>,
     pub action: Expr,
-    /// The action is left out, in a group's alternative that is only a symbol (`("a" | "b")`): it
-    /// is the symbol's value. `params` fills `action` in.
+    /// The action is left out: it is the value of the only symbol, or of the only one that has a
+    /// value (`"(" expr ")"`). `params` fills `action` in.
     pub implied: bool,
     pub span: Span,
 }

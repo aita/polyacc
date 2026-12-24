@@ -1252,6 +1252,7 @@ impl<'a> Printer<'a> {
                         s.push_str(&" ".repeat(aw[j] - width(act) + 1));
                     }
                 }
+                s.truncate(s.trim_end().len());
                 texts.push(s);
             }
             if texts.iter().all(|t| width(t) <= self.width) {
@@ -1267,7 +1268,7 @@ impl<'a> Printer<'a> {
     /// alternatives on rows of their own that end by `cap` and fit with their action; None if
     /// no alternative qualifies
     fn rule_column(&self, alts: &[AltInfo], rows: &[(Vec<usize>, Option<String>)]) -> Option<usize> {
-        let singles: Vec<usize> = rows.iter().filter(|r| r.1.is_none()).map(|r| r.0[0]).collect();
+        let singles: Vec<usize> = rows.iter().filter(|r| r.1.is_none()).map(|r| r.0[0]).filter(|&i| !alts[i].implied).collect();
         // An action that does not fit on the line takes part if it may break there: if that
         // takes at most one line more than starting it on the next line at the fixed column
         let fits_after = |a: &AltInfo| {
@@ -1358,6 +1359,10 @@ impl<'a> Printer<'a> {
                 }
                 out.push(text(l.clone()));
             }
+            if a.implied {
+                out.push(std::mem::replace(&mut a.trailing, Doc::Nil));
+                continue;
+            }
             out.push(std::mem::replace(&mut a.rhs_trailing, Doc::Nil));
             let l = a.last_width();
             let wrapped = a.rhs.len() > 1 || !matches!(out.last(), Some(Doc::Nil));
@@ -1430,12 +1435,13 @@ impl<'a> Printer<'a> {
         }
         // A comment after the symbols stays at the end of their line (the action goes on the
         // next); other comments inside the right-hand side go before the alternative
-        let brace = self.toks[self.tok_idx(a.action.span.lo as usize) - 1].span.lo as usize;
+        let brace = if a.implied { a.span.hi } else { self.toks[self.tok_idx(a.action.span.lo as usize) - 1].span.lo } as usize;
         let rhs_end = match (a.items.last(), after_attrs) {
             (Some(it), _) => Some(it.span.hi as usize),
             (None, Some(t)) => Some(self.toks[t - 1].span.hi as usize),
             (None, None) => None,
         };
+        let rhs_end = rhs_end.filter(|_| !a.implied);
         let rhs_trailing = rhs_end.map_or(Doc::Nil, |e| self.trailing(e, block));
         leading.extend(self.leading_inner(brace));
         let leading = indent_comments(leading, 2);
@@ -1453,6 +1459,25 @@ impl<'a> Printer<'a> {
                 cur.push_str(&w);
             }
         }
+        if a.implied {
+            let trailing = self.trailing(a.span.hi as usize, block);
+            return AltInfo {
+                start,
+                end: a.span.hi as usize,
+                leading,
+                blank,
+                head,
+                head_trailing,
+                rhs,
+                rhs_trailing,
+                implied: true,
+                action: Doc::Nil,
+                action_broken: Doc::Nil,
+                action_flat: Some(String::new()),
+                action_width: Some(0),
+                trailing,
+            };
+        }
         // The action with every `match` broken, to choose the column: whether a `match` is
         // broken depends on the source, and the output of a first formatting must choose the
         // same column as its source did
@@ -1467,7 +1492,7 @@ impl<'a> Printer<'a> {
         let action_flat = action.flat_text();
         let action_width = action_flat.as_ref().map(|s| width(s));
         let trailing = self.trailing(a.span.hi as usize, block);
-        AltInfo { start, end: a.span.hi as usize, leading, blank, head, head_trailing, rhs, rhs_trailing, action, action_broken, action_flat, action_width, trailing }
+        AltInfo { start, end: a.span.hi as usize, leading, blank, head, head_trailing, rhs, rhs_trailing, implied: false, action, action_broken, action_flat, action_width, trailing }
     }
 
     // ---------- Expressions ----------
@@ -1855,6 +1880,8 @@ struct AltInfo {
     rhs: Vec<String>,
     /// A comment at the end of the right-hand side's line
     rhs_trailing: Doc,
+    /// There is no action
+    implied: bool,
     action: Doc,
     action_flat: Option<String>,
     action_width: Option<usize>,
@@ -1873,6 +1900,6 @@ impl AltInfo {
         if self.head.is_some() || self.rhs.len() > 1 || !matches!(self.rhs_trailing, Doc::Nil) {
             return None;
         }
-        Some(format!("{} {}", self.rhs[0].trim_start(), self.action_flat.as_ref()?))
+        Some(format!("{} {}", self.rhs[0].trim_start(), self.action_flat.as_ref()?).trim_end().to_string())
     }
 }
