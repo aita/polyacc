@@ -84,7 +84,8 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   none.
 - `SyntaxError` is a record of `loc`, `message`, `expected` and `found`.
 - `ParseOptions` is immutable: `new ParseOptions().maxErrors(1).reports(list)`. `maxErrors` is how many
-  errors to find before the parser stops (100). `features` and `levels` are there only if the spec has
+  errors to find before the parser stops (100), and `maxDepth` how deep values may be
+  [nested](api.md#the-limit-of-nesting) (1000). `features` and `levels` are there only if the spec has
   features or diagnostics, and `glrLimit` only with `#[glr]`. The reports are added to the list
   `reports`, also if the parse succeeds.
 - `Report` is a record of `level` (`Level.WARNING` or `Level.ERROR`), `diagnostic` (an `Optional`),

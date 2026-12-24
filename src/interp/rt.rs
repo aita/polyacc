@@ -14,6 +14,7 @@ use crate::backend::layout::ParseLayout;
 use crate::elab::Checked;
 use crate::grammar::lalr::Tables;
 use crate::grammar::{Grammar, Variants};
+use crate::ir::Nesting;
 
 pub trait Externs {}
 pub struct NoExterns;
@@ -196,7 +197,7 @@ pub struct Shared {
     errors: &'static [TyErrInfo],
     cats: &'static [u8],
     cat_names: &'static [&'static str],
-    prods: &'static [(usize, usize, TyActionFn)],
+    prods: &'static [(usize, usize, TyActionFn, &'static [u16])],
     term_names: &'static [&'static str],
     prod_lhs: &'static [&'static str],
     prod_rhs: &'static [&'static [&'static str]],
@@ -218,17 +219,19 @@ fn hr_guard<F: for<'a> Fn(usize, &TyV<'a>, Loc, TyCx<'a>) -> TyResult<bool>>(f: 
     f
 }
 
-pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, guard: GuardImpl, host: Host) -> Shared {
+pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, nesting: &[Option<Nesting>], guard: GuardImpl, host: Host) -> Shared {
     let prods = g
         .prods
         .iter()
         .zip(actions)
-        .map(|(p, a)| {
+        .zip(nesting)
+        .map(|((p, a), nesting)| {
             let f: TyActionFn = Box::leak(Box::new(hr_action(move |v, l, loc, _x| {
                 let v: Vec<Value> = v.iter().map(|x| x.0.clone()).collect();
                 a(&v, l, loc).map(TyV::new)
             })));
-            (p.lhs, p.rhs.len(), f)
+            let nesting = nesting.iter().flat_map(|n| std::iter::once(u16::from(n.adds)).chain(n.of.iter().map(|&j| j as u16)));
+            (p.lhs, p.rhs.len(), f, leak(nesting.collect()))
         })
         .collect();
     let term_names = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { lstr(g.terminals[i].shown()) }).collect();
@@ -351,11 +354,11 @@ pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
 ///
 /// This is the loop that goes on after errors from the start, without the fast one: externs and `trace`
 /// are seen here, so nothing runs twice.
-pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize, states: Value) -> (Option<Value>, Vec<SyntaxError>) {
+pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize, max_depth: usize, states: Value) -> (Option<Value>, Vec<SyntaxError>) {
     let cx = TyCx { x: &NO_EXTERNS, s: t.1 };
     let (v, errors) = match glr_limit {
-        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), limit, cx),
-        None => ty_go_on(t.0, ty_start(t.0, state, cx, states), &mut tokens.into_iter(), None, max_errors),
+        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), limit, max_depth, cx),
+        None => ty_go_on(t.0, ty_start(t.0, state, cx, states).with_max_depth(max_depth), &mut tokens.into_iter(), None, max_errors),
     };
     (v.map(|v| v.0), errors)
 }

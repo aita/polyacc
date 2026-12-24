@@ -25,7 +25,7 @@ static double cost(const char *start, int show, char **f, size_t n) {
     size_t len = strlen(s);
     clock_t t = clock();
     GrowthArena *a = growth_arena_new();
-    GrowthParseOptions all = {.max_errors = SIZE_MAX};
+    GrowthParseOptions all = {.max_errors = SIZE_MAX, .max_depth = SIZE_MAX};
     if (strcmp(start, "items") == 0) {
         ITEMS v;
         GrowthParseError r;

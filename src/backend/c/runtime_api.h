@@ -35,6 +35,9 @@ typedef struct {
 
 /* Feed the next token (only on INPUT_NEEDED). */
 TyPCheckpoint tyP_offer(TyPCheckpoint cp, TyPToken tok);
+/* This parser (only on INPUT_NEEDED) with another limit of how deep values may be nested: max_depth, as in the
+ * options of the parse functions. */
+TyPCheckpoint tyP_with_max_depth(TyPCheckpoint cp, size_t max_depth);
 /* Continue (on SHIFTING, ABOUT_TO_REDUCE and HANDLING_ERROR). */
 TyPCheckpoint tyP_resume(TyPCheckpoint cp);
 

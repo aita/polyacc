@@ -28,6 +28,7 @@ static double cost(const std::vector<std::string>& f, size_t n) {
     {
         growth::Arena a;
         growth::ParseOptions all;
+        all.max_depth = SIZE_MAX;
         all.max_errors = SIZE_MAX;
         if (start == "items") {
             auto r = growth::parse_items(a, s, all);

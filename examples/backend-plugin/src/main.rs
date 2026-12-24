@@ -15,7 +15,7 @@ use polypact::ir::{Callee, Expr, ExprKind, Ir};
 use polypact::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
 
 /// The IR version this backend reads (`polypact::ir::IR_VERSION` when it was written)
-const IR_VERSION: u32 = 10;
+const IR_VERSION: u32 = 11;
 
 const RUNTIME: &str = include_str!("runtime.py");
 const DRIVER: &str = include_str!("driver.py");

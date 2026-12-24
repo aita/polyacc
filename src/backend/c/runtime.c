@@ -1659,6 +1659,10 @@ typedef struct {
     int n;
     /* the symbol of the right-hand side whose value is the result (then fn is NULL), or -1 */
     int pick;
+    /* For the limit of the depth of the values: 1 if the production adds a level, or 0, then how many symbols
+     * follow, of whose values it is the largest depth. NULL: it is that of the symbol if there is only one, else
+     * it cannot grow with the input and counts as 0 */
+    const unsigned short *nesting;
     TyActionFn fn;
 } TyProd;
 
@@ -1811,6 +1815,7 @@ static int ty_reading(const TyParseTables *t, int kind, size_t *i) {
 //@end
 typedef struct TyFrame {
     int state;
+    uint32_t depth; /* how deep the value is nested, if that is known to matter */
     void *value; /* TY_VOID if there is none */
     TyPLoc loc;
     const struct TyFrame *below;
@@ -1831,6 +1836,17 @@ static char ty_void;
 /* How many errors a parse finds before it stops, unless the caller says so. */
 #define TY_MAX_ERRORS 100
 
+/* How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each
+ * level, and stacks are small in some threads. */
+#define TY_MAX_DEPTH 1000
+
+/* The limit as the parsers compare it, which leaves room for one level more. 0: the default */
+static uint32_t ty_max_depth(size_t max) { return max == 0 ? TY_MAX_DEPTH : max < UINT32_MAX ? (uint32_t)max : UINT32_MAX - 1; }
+
+static bool ty_nested_too_deep(TyCtx *cx, uint32_t max, TyPLoc loc) {
+    return ty_fail(cx, ty_msg(cx->arena, "nested too deeply: more than {0} levels", TY_ARGS(ty_fmt_size(cx->arena, max))), loc);
+}
+
 typedef struct TyErrList {
     TyPSyntaxError *info;
     size_t count; /* how many there are, with this one */
@@ -1843,6 +1859,7 @@ struct TyPEnv {
     const TyPExterns *x;
     const TyFrame *top;
     const TyPToken *lookahead;
+    uint32_t max_depth;
     int err_shifts;
     /* The brackets opened in the tokens that recovery dropped since the error symbol was shifted */
     size_t nest;
@@ -1863,10 +1880,11 @@ static TyPEnv *ty_env_copy(const TyPEnv *e) {
     return c;
 }
 
-/* Put a frame on below, a part of the stack of e */
-static void ty_push(TyPEnv *e, int state, void *value, TyPLoc loc, const TyFrame *below) {
+/* Put a frame on below, a part of the stack of e. depth: of the value */
+static void ty_push_deep(TyPEnv *e, int state, uint32_t depth, void *value, TyPLoc loc, const TyFrame *below) {
     TyFrame *f = ty_alloc(e->arena, sizeof *f);
     f->state = state;
+    f->depth = depth;
     f->value = value;
     f->loc = loc;
     f->below = below;
@@ -1875,6 +1893,8 @@ static void ty_push(TyPEnv *e, int state, void *value, TyPLoc loc, const TyFrame
     //@end
     e->top = f;
 }
+
+static void ty_push(TyPEnv *e, int state, void *value, TyPLoc loc, const TyFrame *below) { ty_push_deep(e, state, 0, value, loc, below); }
 
 /* Make top the stack. (What has been dropped from it has no effects, and nothing is decided about the
  * lookahead) */
@@ -2125,6 +2145,7 @@ static TyPCheckpoint ty_start(const TyParseTables *t, int state, TyPArena *a, co
     e->tables = t;
     e->arena = a;
     e->x = x;
+    e->max_depth = TY_MAX_DEPTH;
     //@fx
     e->states = states;
     //@end
@@ -2407,8 +2428,11 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
     TyPLoc *l = p->n <= 64 ? locs : ty_alloc_n(env->arena, (size_t)p->n, sizeof *l);
     const TyFrame *f = env->top;
     bool is_void = false;
+    uint32_t depths[64];
+    uint32_t *d = p->n <= 64 ? depths : ty_alloc_n(env->arena, (size_t)p->n, sizeof *d);
     for (int i = p->n - 1; i >= 0; i--) {
         v[i] = f->value;
+        d[i] = f->depth;
         is_void = is_void || f->value == TY_VOID;
         l[i] = f->loc;
         f = f->below;
@@ -2419,7 +2443,16 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
     cx.s = env->states;
     //@end
     void *value = is_void ? TY_VOID : NULL;
-    if (!is_void && !ty_call(p, &cx, v, l, &loc, &value)) {
+    uint32_t depth = 0;
+    if (!is_void && !p->nesting) {
+        depth = p->n == 1 ? d[0] : 0;
+    } else if (!is_void) {
+        for (int i = 0; i < p->nesting[1]; i++)
+            if (d[p->nesting[2 + i]] > depth) depth = d[p->nesting[2 + i]];
+        depth += p->nesting[0];
+    }
+    if (depth > env->max_depth) ty_nested_too_deep(&cx, env->max_depth, loc);
+    if (!is_void && (depth > env->max_depth || !ty_call(p, &cx, v, l, &loc, &value))) {
         *err = ty_failure(env->arena, cx.err_loc, cx.err_msg, TY_STR(""));
         return NULL;
     }
@@ -2427,7 +2460,7 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
     //@fx
     c->states = cx.s;
     //@end
-    ty_push(c, ty_goto(t, f->state, p->lhs), value, loc, f);
+    ty_push_deep(c, ty_goto(t, f->state, p->lhs), depth, value, loc, f);
     return c;
 }
 
@@ -2646,6 +2679,14 @@ TyPCheckpoint tyP_offer(TyPCheckpoint cp, TyPToken tok) {
     return ty_offer(cp.env, tok);
 }
 
+TyPCheckpoint tyP_with_max_depth(TyPCheckpoint cp, size_t max_depth) {
+    if (cp.kind != TYP_INPUT_NEEDED) abort();
+    TyPEnv *e = ty_env_copy(cp.env);
+    e->max_depth = ty_max_depth(max_depth);
+    cp.env = e;
+    return cp;
+}
+
 TyPCheckpoint tyP_resume(TyPCheckpoint cp) {
     switch (cp.kind) {
     case TYP_SHIFTING:
@@ -2665,31 +2706,37 @@ TyPCheckpoint tyP_resume(TyPCheckpoint cp) {
     }
 }
 
+/* A state on the stack of the loop, and how deep the value there is nested */
+typedef struct {
+    int state;
+    uint32_t depth;
+} TySlot;
+
 /* The stack of the parsing loop without checkpoints, in arrays that grow */
 typedef struct {
     size_t n, cap;
-    int *states;
+    TySlot *slots;
     void **vals;
     TyPLoc *locs;
 } TyStack;
 
 static void ty_stack_grow(TyStack *s) {
     s->cap = s->cap ? 2 * s->cap : 256;
-    s->states = ty_realloc(s->states, s->cap, sizeof *s->states);
+    s->slots = ty_realloc(s->slots, s->cap, sizeof *s->slots);
     s->vals = ty_realloc(s->vals, s->cap, sizeof *s->vals);
     s->locs = ty_realloc(s->locs, s->cap, sizeof *s->locs);
 }
 
 //@fx
 /* Whether the parser can shift a terminal after the reductions that it causes, on the n states of the stack */
-static bool ty_shiftable(const TyParseTables *t, const int *states, size_t n, int kind) {
+static bool ty_shiftable(const TyParseTables *t, const TySlot *states, size_t n, int kind) {
     /* The stack is the first n of states, then more */
     TyTrial more;
     ty_trial_init(&more, NULL);
     bool ok = false;
     for (;;) {
         int32_t code;
-        if (!ty_action(t, more.n ? more.st[more.n - 1] : states[n - 1], kind, &code)) break;
+        if (!ty_action(t, more.n ? more.st[more.n - 1] : states[n - 1].state, kind, &code)) break;
         if (code >= -1) {
             ok = true;
             break;
@@ -2698,7 +2745,7 @@ static bool ty_shiftable(const TyParseTables *t, const int *states, size_t n, in
         size_t above = (size_t)p->n < more.n ? (size_t)p->n : more.n;
         more.n -= above;
         n -= (size_t)p->n - above;
-        ty_trial_push(&more, ty_goto(t, more.n ? more.st[more.n - 1] : states[n - 1], p->lhs));
+        ty_trial_push(&more, ty_goto(t, more.n ? more.st[more.n - 1] : states[n - 1].state, p->lhs));
     }
     ty_trial_free(&more);
     return ok;
@@ -2706,18 +2753,18 @@ static bool ty_shiftable(const TyParseTables *t, const int *states, size_t n, in
 
 /* The parsing loop without checkpoints: no intermediate states are built. Returns true on acceptance (*value
  * set), and false at the first error. */
-static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, void **value, TyStates states) {
+static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, uint32_t max_depth, void **value, TyStates states) {
 //@plain
-//- static const TyPEnv *ty_env_of(const TyParseTables *t, TyPArena *a, const TyPExterns *x, const TyStack *s, const TyPToken *tok) {
+//- static const TyPEnv *ty_env_of(const TyParseTables *t, TyPArena *a, const TyPExterns *x, const TyStack *s, const TyPToken *tok, uint32_t max_depth) {
 //-     const TyFrame *top = NULL;
 //-     for (size_t k = 0; k < s->n; k++) {
 //-         TyFrame *f = ty_alloc(a, sizeof *f);
-//-         *f = (TyFrame){s->states[k], s->vals[k], s->locs[k], top};
+//-         *f = (TyFrame){s->slots[k].state, s->slots[k].depth, s->vals[k], s->locs[k], top};
 //-         top = f;
 //-     }
 //-     TyPToken *la = tok ? ty_box(a, tok, sizeof *tok) : NULL;
 //-     TyPEnv *e = ty_alloc(a, sizeof *e);
-//-     *e = (TyPEnv){t, a, x, top, la, 0, 0, NULL};
+//-     *e = (TyPEnv){t, a, x, top, la, max_depth, 0, 0, NULL};
 //-     return e;
 //- }
 //-
@@ -2725,12 +2772,12 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
 //-  * (*value set). At the first error it returns false with *cp the checkpoint the checkpoint API would have
 //-  * reached there; *pending is then a lexer error token still to be offered to it (and *cp is
 //-  * TYP_INPUT_NEEDED), or NULL. */
-//- static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, void **value, TyPCheckpoint *cp,
+//- static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, uint32_t max_depth, void **value, TyPCheckpoint *cp,
 //-                     const TyPToken **pending) {
 //@end
     TyStack s = {0, 0, NULL, NULL, NULL};
     ty_stack_grow(&s);
-    s.states[0] = state;
+    s.slots[0] = (TySlot){state, 0};
     s.vals[0] = NULL;
     s.locs[0] = (TyPLoc){{0, 1, 1}, {0, 1, 1}};
     s.n = 1;
@@ -2764,7 +2811,7 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
                 decided = false;
                 //@plain
                 //- if (tok->kind == 1) {
-                //-     *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, &s, NULL));
+                //-     *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, &s, NULL, max_depth));
                 //-     *pending = tok;
                 //-     goto done;
                 //- }
@@ -2775,7 +2822,7 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
             if (!decided && (at = ty_read_step(t, state, kind))) {
                 for (size_t i = 1; i <= t->steps[at]; i++) {
                     int k = (int)(t->steps[at + i] / 2);
-                    if (t->steps[at + i] % 2 && !ty_shiftable(t, s.states, s.n, k)) continue;
+                    if (t->steps[at + i] % 2 && !ty_shiftable(t, s.slots, s.n, k)) continue;
                     void *v = tok->value;
                     bool holds = false;
                     if (!t->guard(&cx, k, &v, &tok->loc, &holds)) goto done;
@@ -2794,14 +2841,14 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
             }
             //@plain
             //- if (!ty_action(t, state, tok->kind, &code)) {
-            //-     *cp = ty_decide(ty_env_of(t, a, x, &s, tok));
+            //-     *cp = ty_decide(ty_env_of(t, a, x, &s, tok, max_depth));
             //-     goto done;
             //- }
             //@end
             if (code >= 0) {
                 if (s.n == s.cap) ty_stack_grow(&s);
                 state = code;
-                s.states[s.n] = code;
+                s.slots[s.n] = (TySlot){code, 0};
                 s.vals[s.n] = tok->value;
                 s.locs[s.n++] = tok->loc;
                 tok = NULL;
@@ -2822,28 +2869,39 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
         if (p->pick >= 0) {
             /* The value of one symbol: the location is all that may change */
             if (p->n > 1) {
+                s.slots[base].depth = s.slots[base + (size_t)p->pick].depth;
                 s.vals[base] = s.vals[base + (size_t)p->pick];
                 l->end = l[p->n - 1].end;
             }
         } else {
             TyPLoc loc = p->n > 0 ? (TyPLoc){l->start, l[p->n - 1].end} : (TyPLoc){l[-1].end, l[-1].end};
             void *out = NULL;
-            if (!p->fn(&cx, s.vals + base, l, &loc, &out)) {
+            const unsigned short *nesting = p->nesting;
+            uint32_t depth = 0;
+            if (!nesting) {
+                if (p->n == 1) depth = s.slots[base].depth;
+            } else {
+                for (const unsigned short *k = nesting + 2, *end = k + nesting[1]; k < end; k++)
+                    if (s.slots[base + *k].depth > depth) depth = s.slots[base + *k].depth;
+                depth += nesting[0];
+            }
+            if (depth > max_depth ? !ty_nested_too_deep(&cx, max_depth, loc) : !p->fn(&cx, s.vals + base, l, &loc, &out)) {
                 //@plain
                 //- TyPSyntaxError *e = ty_failure(a, cx.err_loc, cx.err_msg, TY_STR(""));
-                //- *cp = ty_handling(ty_env_of(t, a, x, &s, tok), e, e, prod, false);
+                //- *cp = ty_handling(ty_env_of(t, a, x, &s, tok, max_depth), e, e, prod, false);
                 //@end
                 goto done;
             }
+            s.slots[base].depth = depth;
             s.vals[base] = out;
             *l = loc;
         }
-        state = ty_goto(t, s.states[base - 1], p->lhs);
-        s.states[base] = state;
+        state = ty_goto(t, s.slots[base - 1].state, p->lhs);
+        s.slots[base].state = state;
         s.n = base + 1;
     }
 done:
-    free(s.states);
+    free(s.slots);
     free(s.vals);
     free(s.locs);
     return ok;
@@ -3174,6 +3232,7 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
                 is_void = false;
                 TyFrame *nf = ty_box(a, cp.after->top, sizeof *nf);
                 nf->value = TY_VOID;
+                nf->depth = 0;
                 TyPEnv *e = ty_env_copy(cp.after);
                 e->top = nf;
                 cp = ty_decide(e);
@@ -3192,20 +3251,20 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
  * In the fast loop there is one version of the states of the handlers, the current one. To go on after an
  * error takes those there were at every frame of the stack, so the parse starts again, with the loop that
  * keeps them. (Actions and conversions are pure.) */
-static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, void **value, TyPErrors *errors, TyStates states) {
+static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, size_t max_depth, void **value, TyPErrors *errors, TyStates states) {
     TySource again = *src;
-    if (ty_fast(t, state, a, src, x, value, states)) return true;
+    if (ty_fast(t, state, a, src, x, ty_max_depth(max_depth), value, states)) return true;
     //@if kept
     if (again.lexing && again.lexer.skipped) memset(again.lexer.skipped, 0, sizeof *again.lexer.skipped);
     //@end
-    return ty_go_on(ty_start(t, state, a, x, states), &again, max ? max : TY_MAX_ERRORS, value, errors);
+    return ty_go_on(tyP_with_max_depth(ty_start(t, state, a, x, states), max_depth), &again, max ? max : TY_MAX_ERRORS, value, errors);
 }
 //@plain
 //- /* Parse, and go on after errors, up to max of them (0: the default). Returns whether there is a value. */
-//- static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, void **value, TyPErrors *errors) {
+//- static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, size_t max_depth, void **value, TyPErrors *errors) {
 //-     TyPCheckpoint cp;
 //-     const TyPToken *pending;
-//-     if (ty_fast(t, state, a, src, x, value, &cp, &pending)) return true;
+//-     if (ty_fast(t, state, a, src, x, ty_max_depth(max_depth), value, &cp, &pending)) return true;
 //-     if (pending) cp = ty_offer(cp.env, *pending);
 //-     return ty_go_on(cp, src, max ? max : TY_MAX_ERRORS, value, errors);
 //- }
@@ -3250,6 +3309,7 @@ struct TyGEdge {
     TyGDeriv *best; /* the first of the best readings, and how many there are */
     size_t ties;
     bool done;
+    uint32_t depth; /* of the value */
     void *value;
     TyPLoc loc;
     TyGEdge *next;
@@ -3507,7 +3567,7 @@ static TyGDeriv *ty_glr_choose(const TyParseTables *t, TyPArena *a, TyGEdge *e, 
     return NULL;
 }
 
-static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x, TyGEdge *root, TyPSyntaxError **err) {
+static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x, TyGEdge *root, uint32_t max_depth, TyPSyntaxError **err) {
     ty_glr_scores(t, root);
     TyVec stack = {0};
     ty_vec_push(&stack, root);
@@ -3547,7 +3607,15 @@ static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *
         TyPLoc loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
         TyCtx cx = TY_CTX(a, x, loc, NULL);
         void *out = NULL;
-        if (!ty_call(&t->prods[d->prod], &cx, v, l, &loc, &out)) {
+        const TyProd *p = &t->prods[d->prod];
+        if (!p->nesting) {
+            e->depth = d->nkids == 1 ? d->kids[0]->depth : 0;
+        } else {
+            for (int k = 0; k < p->nesting[1]; k++)
+                if (d->kids[p->nesting[2 + k]]->depth > e->depth) e->depth = d->kids[p->nesting[2 + k]]->depth;
+            e->depth += p->nesting[0];
+        }
+        if (e->depth > max_depth ? !ty_nested_too_deep(&cx, max_depth, loc) : !ty_call(p, &cx, v, l, &loc, &out)) {
             *err = ty_failure(a, cx.err_loc, cx.err_msg, TY_STR(""));
             free(stack.p);
             return NULL;
@@ -3562,7 +3630,7 @@ static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *
 }
 
 /* Parse with the GLR parser. On an error or unresolved ambiguity returns NULL with *err set. */
-static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, size_t limit, TyPSyntaxError **err) {
+static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, size_t limit, uint32_t max_depth, TyPSyntaxError **err) {
     int32_t acts[64], acts2[64];
     TyVec frontier = {0}, next = {0};
     TyPPos end = {0, 1, 1};
@@ -3664,7 +3732,7 @@ static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTok
                 int na = ty_glr_actions(t, n->state, 0, acts);
                 for (int k = 0; k < na; k++)
                     if (acts[k] == -1) {
-                        result = ty_glr_eval(t, a, x, n->edges, err);
+                        result = ty_glr_eval(t, a, x, n->edges, max_depth, err);
                         goto done;
                     }
             }
@@ -3708,10 +3776,10 @@ done:
 
 /* Parse with the GLR parser, which does not go on after an error. limit: reductions per token (0: the
  * default). Returns whether there is a value. */
-static bool ty_glr_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t limit, void **value,
+static bool ty_glr_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t limit, size_t max_depth, void **value,
                        TyPErrors *errors) {
     TyPSyntaxError *err = NULL;
-    *value = ty_glr_parse(t, state, a, ty_all_tokens(src), x, limit ? limit : TY_GLR_LIMIT, &err);
+    *value = ty_glr_parse(t, state, a, ty_all_tokens(src), x, limit ? limit : TY_GLR_LIMIT, ty_max_depth(max_depth), &err);
     if (err) *errors = (TyPErrors){1, ty_box(a, &err, sizeof err)};
     return !err;
 }

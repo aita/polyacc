@@ -1225,7 +1225,10 @@ type $GuardFn = (kind: number, v: unknown, loc: Loc, x: $Cx) => boolean;
 type $ActionFn = (v: readonly unknown[], l: readonly Loc[], loc: Loc, x: $Cx) => unknown;
 
 /** A production: left-hand side, right-hand side length, action. */
-type $Prod = readonly [number, number, $ActionFn];
+// The left-hand side, the length of the right-hand side, the action, and for the limit of the depth of the values: 1 if
+// the production adds a level, or 0, then the symbols of whose values it is the largest depth. null: it is that of
+// the symbol if there is only one, else it cannot grow with the input and counts as 0
+type $Prod = readonly [number, number, $ActionFn, readonly number[] | null];
 
 /** What repairs and recovery need. */
 interface $Repairs {
@@ -1361,13 +1364,18 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
   const lhs = r.nums();
   const lens = r.nums();
   const prefer = Array.from(r.nums(), (b) => b !== 0);
-  const prods = fns.map((f, p): $Prod => [lhs[p]!, lens[p]!, f]);
+  // Where the entry of each production is in the pool, plus 1 (0: it has none): whether it adds a level, the number
+  // of symbols and the symbols
+  const at = r.nums();
+  const pool = r.nums();
+  const nestings = Array.from(at, (k) => (k === 0 ? null : [pool[k - 1]!, ...pool.subarray(k + 1, k + 1 + pool[k]!)]));
+  const prods = fns.map((f, p): $Prod => [lhs[p]!, lens[p]!, f, nestings[p]!]);
   const termNames = r.strs(strs);
   const ntNames = r.strs(strs);
   const prodLhs = r.strs(strs);
   const rhs = r.strs(strs);
-  let at = 0;
-  const prodRhs = Array.from(lens, (n) => rhs.slice(at, (at += n)));
+  let end = 0;
+  const prodRhs = Array.from(lens, (n) => rhs.slice(end, (end += n)));
   return {
     prods, termNames, ntNames, prodLhs, prodRhs, prefer, ...repairs,
     actCols: r.nums(), actCodes: r.nums(), gotoCols: r.nums(), gotoCodes: r.nums(),
@@ -1394,22 +1402,35 @@ function $loadTables(r: $Reader, reducing: number, sh: $Shared): $Tables {
   return { ...sh, ...states, reducing, nTerms, extra };
 }
 
+/**
+ * How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each level,
+ * and stacks are small in some threads.
+ */
+const $MAX_DEPTH = 1000;
+
+function $nestedTooDeep(max: number, loc: Loc): $ActionError {
+  return new $ActionError($msg("nested too deeply: more than {0} levels", String(max)), loc);
+}
+
 class $Frame {
   readonly state: number;
   // $VOID if there is none
   readonly value: unknown;
   readonly loc: Loc;
   readonly below: $Frame | null;
+  /** How deep the value is nested, if that is known to matter */
+  readonly depth: number;
   //@fx
   // The states of the handlers after the step that made the frame (null in a trial)
   readonly states: $States | null;
 
-  constructor(state: number, value: unknown, loc: Loc, below: $Frame | null, states: $States | null = null) {
+  constructor(state: number, value: unknown, loc: Loc, below: $Frame | null, depth = 0, states: $States | null = null) {
     this.states = states;
   //@plain
   //-
-  //- constructor(state: number, value: unknown, loc: Loc, below: $Frame | null) {
+  //- constructor(state: number, value: unknown, loc: Loc, below: $Frame | null, depth = 0) {
   //@end
+    this.depth = depth;
     this.state = state;
     this.value = value;
     this.loc = loc;
@@ -1479,6 +1500,7 @@ export class Env {
   /** The brackets opened in the tokens that recovery dropped since the error symbol was shifted */
   readonly $nest: number;
   readonly $errors: $ErrList;
+  readonly $maxDepth: number;
   //@fx
   /** The states of the handlers. */
   readonly states: Readonly<$States>;
@@ -1491,7 +1513,7 @@ export class Env {
   readonly $before: Env | null;
 
   constructor(
-    t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList,
+    t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList, maxDepth: number,
     states: Readonly<$States>, read: number, before: Env | null,
   ) {
     this.states = states;
@@ -1499,8 +1521,9 @@ export class Env {
     this.$before = before;
   //@plain
   //-
-  //- constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList) {
+  //- constructor(t: $Tables, top: $Frame, la: Token | null, x: unknown, errShifts: number, nest: number, errors: $ErrList, maxDepth: number) {
   //@end
+    this.$maxDepth = maxDepth;
     this.$t = t;
     this.$top = top;
     this.$la = la;
@@ -1512,18 +1535,18 @@ export class Env {
 
   $with(top: $Frame, la: Token | null, errShifts: number, nest: number, errors: $ErrList): Env {
     //@fx
-    return new Env(this.$t, top, la, this.$x, errShifts, nest, errors, this.states, this.$read, this.$before);
+    return new Env(this.$t, top, la, this.$x, errShifts, nest, errors, this.$maxDepth, this.states, this.$read, this.$before);
     //@plain
-    //- return new Env(this.$t, top, la, this.$x, errShifts, nest, errors);
+    //- return new Env(this.$t, top, la, this.$x, errShifts, nest, errors, this.$maxDepth);
     //@end
   }
 
   /** With one more frame, on below, which is a part of the stack */
-  $push(state: number, value: unknown, loc: Loc, below: $Frame | null): Env {
+  $push(state: number, value: unknown, loc: Loc, below: $Frame | null, depth = 0): Env {
     //@fx
-    const top = new $Frame(state, value, loc, below, this.states);
+    const top = new $Frame(state, value, loc, below, depth, this.states);
     //@plain
-    //- const top = new $Frame(state, value, loc, below);
+    //- const top = new $Frame(state, value, loc, below, depth);
     //@end
     return this.$with(top, this.$la, this.$errShifts, this.$nest, this.$errors);
   }
@@ -1533,7 +1556,7 @@ export class Env {
     //@fx
     // It has the states of that frame, and nothing is decided about the lookahead: what has been dropped
     // from the stack has no effects
-    return new Env(this.$t, top, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors, top.states!, -1, null);
+    return new Env(this.$t, top, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors, this.$maxDepth, top.states!, -1, null);
     //@plain
     //- return this.$with(top, this.$la, this.$errShifts, this.$nest, this.$errors);
     //@end
@@ -1541,7 +1564,7 @@ export class Env {
   //@fx
 
   $reading(states: Readonly<$States>, read: number, before: Env | null): Env {
-    return new Env(this.$t, this.$top, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors, states, read, before);
+    return new Env(this.$t, this.$top, this.$la, this.$x, this.$errShifts, this.$nest, this.$errors, this.$maxDepth, states, read, before);
   }
 
   /** What a step's actions and guards get */
@@ -1641,6 +1664,17 @@ export class InputNeeded<T> {
 
   constructor(env: Env) {
     this.env = env;
+  }
+
+  /** This parser with another limit of how deep values may be nested, as the option `maxDepth`. */
+  withMaxDepth(maxDepth: number): InputNeeded<T> {
+    const e = this.env;
+    const max = maxDepth > 0 ? maxDepth : $MAX_DEPTH;
+    //@fx
+    return new InputNeeded(new Env(e.$t, e.$top, e.$la, e.$x, e.$errShifts, e.$nest, e.$errors, max, e.states, e.$read, e.$before));
+    //@plain
+    //- return new InputNeeded(new Env(e.$t, e.$top, e.$la, e.$x, e.$errShifts, e.$nest, e.$errors, max));
+    //@end
   }
 
   /** Feed the next token. */
@@ -1786,9 +1820,9 @@ function $externAt<T>(loc: Loc, f: () => T): T {
 function $start<T>(t: $Tables, state: number, x: $Cx): InputNeeded<T> {
   //@fx
   const s = { ...x.s };
-  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null, s), null, x.x, 0, 0, null, s, -1, null));
+  return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null, 0, s), null, x.x, 0, 0, null, $MAX_DEPTH, s, -1, null));
   //@plain
-  //- return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, 0, null));
+  //- return new InputNeeded<T>(new Env(t, new $Frame(state, null, NO_LOC, null), null, x, 0, 0, null, $MAX_DEPTH));
   //@end
 }
 
@@ -1990,28 +2024,44 @@ function $recover(h: HandlingError<unknown>): $Cp {
   return new Rejected(new ParseError([errs[0] ?? h.$info]), errs);
 }
 
+/** The depth of the value that a production makes, of those of its symbols, which begin at base. */
+function $depth(nesting: readonly number[] | null, n: number, depths: readonly number[], base: number): number {
+  if (nesting === null) return n === 1 ? depths[base]! : 0;
+  let depth = 0;
+  for (let i = 1; i < nesting.length; i++) {
+    const d = depths[base + nesting[i]!]!;
+    if (d > depth) depth = d;
+  }
+  return depth + nesting[0]!;
+}
+
 function $reduce(env: Env, prod: number): Env {
   const t = env.$t;
   let f = env.$top;
-  const [lhs, n, fn] = t.prods[prod]!;
+  const [lhs, n, fn, nesting] = t.prods[prod]!;
   if (fn === $mFirst && n === 1) {
     // The production renames its one symbol: the value and location stay
     const below = f.below!;
-    return env.$push($goto(t, below.state, lhs), f.value, f.loc, below);
+    return env.$push($goto(t, below.state, lhs), f.value, f.loc, below, f.depth);
   }
   const vals: unknown[] = new Array(n);
   const locs: Loc[] = new Array(n);
+  const depths: number[] = new Array(n);
   let none = false;
   for (let i = n - 1; i >= 0; i--) {
     if (f.value === $VOID) none = true;
     vals[i] = f.value;
     locs[i] = f.loc;
+    depths[i] = f.depth;
     f = f.below!;
   }
   const loc = n > 0 ? new Loc(locs[0]!.start, locs[n - 1]!.end) : new Loc(f.loc.end, f.loc.end);
   // The action does not run without the values
   let value: unknown = $VOID;
+  let depth = 0;
   if (!none) {
+    depth = $depth(nesting, n, depths, 0);
+    if (depth > env.$maxDepth) throw $nestedTooDeep(env.$maxDepth, loc);
     //@fx
     const x = env.$host();
     //@plain
@@ -2026,7 +2076,7 @@ function $reduce(env: Env, prod: number): Env {
     env = env.$reading(x.s, env.$read, env.$before);
     //@end
   }
-  return env.$push($goto(t, f.state, lhs), value, loc, f);
+  return env.$push($goto(t, f.state, lhs), value, loc, f, depth);
 }
 
 /** The parser after a reduction whose action failed: it goes on without the value. */
@@ -2207,7 +2257,7 @@ function $shiftable(t: $Tables, states: readonly number[], kind: number): boolea
 //-  * unchanged. For an error token from the lexer the checkpoint is InputNeeded and the token is returned.
 //-  */
 //@end
-function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResult {
+function $fast(t: $Tables, state: number, next: () => Token, maxDepth: number, x: $Cx): $FastResult {
   const actBase = t.actBase;
   const actCols = t.actCols;
   const actCodes = t.actCodes;
@@ -2217,6 +2267,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
   const nProds = prods.length;
   const states: number[] = [state];
   const values: unknown[] = [null];
+  const depths: number[] = [0];
   const locs: Loc[] = [NO_LOC];
   const reducing = t.reducing;
   // The next token, once it is read
@@ -2237,7 +2288,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
           //@fx
           return { ok: false };
           //@plain
-          //- return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, x)), tok };
+          //- return { ok: false, cp: new InputNeeded($envOf(t, states, values, locs, null, depths, maxDepth, x)), tok };
           //@end
         }
         //@fx
@@ -2281,7 +2332,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
       //- const kind = tok.kind;
       //- const ai = actBase[state]! + kind;
       //- if (actCols[ai] !== kind) {
-      //-   return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, x)), tok: null };
+      //-   return { ok: false, cp: $decide($envOf(t, states, values, locs, tok, depths, maxDepth, x)), tok: null };
       //- }
       //- const code = actCodes[ai]!;
       //@end
@@ -2290,6 +2341,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
         states.push(code);
         values.push(tok.value);
         locs.push(tok.loc);
+        depths.push(0);
         tok = null;
         continue;
       }
@@ -2299,13 +2351,14 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
       p = -code - 2;
       if (p === nProds) p = t.actDefault[state]!;
     }
-    const [lhs, n, fn] = prods[p]!;
+    const [lhs, n, fn, nesting] = prods[p]!;
     if (fn === $mFirst && n === 1) {
       // The production renames its one symbol: the value and location stay
       state = gotoCodes[gotoBase[states[states.length - 2]!]! + lhs]!;
       states[states.length - 1] = state;
       continue;
     }
+    const depth = $depth(nesting, n, depths, states.length - n);
     //@plain
     //- let sts: number[];
     //@end
@@ -2333,6 +2386,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
     }
     let value: unknown;
     try {
+      if (depth > maxDepth) throw $nestedTooDeep(maxDepth, loc);
       value = fn(vals, ls, loc, x);
     } catch (e) {
       const ae = $asActionError(e, loc);
@@ -2341,7 +2395,7 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
       return { ok: false };
       //@plain
       //- const info = $syntaxError(ae.loc, ae.message, [], "");
-      //- const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, x);
+      //- const env = $envOf(t, states.concat(sts), values.concat(vals), locs.concat(ls), tok, depths, maxDepth, x);
       //- return { ok: false, cp: new HandlingError(env, info, info, p, false), tok: null };
       //@end
     }
@@ -2349,15 +2403,17 @@ function $fast(t: $Tables, state: number, next: () => Token, x: $Cx): $FastResul
     states.push(state);
     values.push(value);
     locs.push(loc);
+    if (n !== 1) depths.length = states.length;
+    depths[states.length - 1] = depth;
   }
 }
 
 //@plain
 //- /** The persistent Env of a mutable stack. */
-//- function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[], locs: readonly Loc[], la: Token | null, x: $Cx): Env {
+//- function $envOf(t: $Tables, states: readonly number[], values: readonly unknown[], locs: readonly Loc[], la: Token | null, depths: readonly number[], maxDepth: number, x: $Cx): Env {
 //-   let f: $Frame | null = null;
-//-   for (let i = 0; i < states.length; i++) f = new $Frame(states[i]!, values[i], locs[i]!, f);
-//-   return new Env(t, f!, la, x, 0, 0, null);
+//-   for (let i = 0; i < states.length; i++) f = new $Frame(states[i]!, values[i], locs[i]!, f, depths[i]);
+//-   return new Env(t, f!, la, x, 0, 0, null, maxDepth);
 //- }
 //-
 //@end
@@ -2380,19 +2436,19 @@ function $full(cp: $Cp, max: number): SyntaxErrorInfo[] | null {
 }
 
 /** Parse, and go on after errors, up to max of them (0: the default). */
-function $run(t: $Tables, state: number, tokens: Iterable<Token>, max: number, x: $Cx): $Parsed {
+function $run(t: $Tables, state: number, tokens: Iterable<Token>, max: number, maxDepth: number, x: $Cx): $Parsed {
   //@fx
   // In the fast loop there is one version of the states of the handlers, the current one. To go on after an
   // error takes those there were at every frame of the stack, so the parse starts again, with the loop that
   // keeps them. (Actions are pure.)
   const all = Array.isArray(tokens) ? tokens : [...tokens];
-  const start = $start<unknown>(t, state, x);
-  const r = $fast(t, state, $source(t, all), x);
+  const start = $start<unknown>(t, state, x).withMaxDepth(maxDepth);
+  const r = $fast(t, state, $source(t, all), maxDepth > 0 ? maxDepth : $MAX_DEPTH, x);
   if (r.ok) return { value: r.value, errors: [] };
   return $goOn(t, start, $source(t, all), max > 0 ? max : $MAX_ERRORS);
   //@plain
   //- const src = $source(t, tokens);
-  //- const r = $fast(t, state, src, x);
+  //- const r = $fast(t, state, src, maxDepth > 0 ? maxDepth : $MAX_DEPTH, x);
   //- if (r.ok) return { value: r.value, errors: [] };
   //- const cp = r.tok !== null ? (r.cp as InputNeeded<unknown>).offer(r.tok) : r.cp;
   //- return $goOn(t, cp, src, max > 0 ? max : $MAX_ERRORS);
@@ -2762,6 +2818,8 @@ class $GEdge {
   ties: number = 0;
   done: boolean = false;
   value: unknown = null;
+  /** Of the value */
+  depth: number = 0;
   loc: Loc = NO_LOC;
 
   constructor(num: number, state: number, to: $GNode, leaf: Token | null, derivs: $GDeriv[]) {
@@ -2855,7 +2913,7 @@ function $glrPaths(n: $GNode, k: number, via: $GEdge | null, bound: number, empt
 }
 
 /** Parse with a GSS; throws $GlrFail on a syntax error, an ambiguity or an action error. */
-function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: $Cx): unknown {
+function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, maxDepth: number, x: $Cx): unknown {
   const next = $source(t, tokens);
   let frontier: $GNode[] = [new $GNode(state, NO_LOC.end, 0)];
   let end = NO_LOC.end;
@@ -2915,7 +2973,7 @@ function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: nu
     }
     if (kind === 0) {
       for (const n of frontier) {
-        if ($glrActions(t, n.state, 0).includes(-1)) return $glrEval(t, n.edges[0]!, x);
+        if ($glrActions(t, n.state, 0).includes(-1)) return $glrEval(t, n.edges[0]!, maxDepth, x);
       }
     }
     // Shift
@@ -3041,7 +3099,7 @@ function $glrChoose(t: $Tables, e: $GEdge): $GDeriv {
 }
 
 /** Run the actions of the chosen readings, children first and left to right (as an LR parser would). */
-function $glrEval(t: $Tables, root: $GEdge, x: $Cx): unknown {
+function $glrEval(t: $Tables, root: $GEdge, maxDepth: number, x: $Cx): unknown {
   $glrScores(t, root);
   const stack: $GEdge[] = [root];
   while (stack.length > 0) {
@@ -3067,7 +3125,10 @@ function $glrEval(t: $Tables, root: $GEdge, x: $Cx): unknown {
     const locs = d.kids.map((k) => k.loc);
     const loc = locs.length > 0 ? new Loc(locs[0]!.start, locs[locs.length - 1]!.end) : new Loc(d.end, d.end);
     try {
-      e.value = t.prods[d.prod]![2](vals, locs, loc, x);
+      const [, , fn, nesting] = t.prods[d.prod]!;
+      e.depth = $depth(nesting, d.kids.length, d.kids.map((k) => k.depth), 0);
+      if (e.depth > maxDepth) throw $nestedTooDeep(maxDepth, loc);
+      e.value = fn(vals, locs, loc, x);
     } catch (ex) {
       const ae = $asActionError(ex, loc);
       throw new $GlrFail($syntaxError(ae.loc, ae.message, [], ""));
@@ -3080,9 +3141,9 @@ function $glrEval(t: $Tables, root: $GEdge, x: $Cx): unknown {
 }
 
 /** Parse with the GLR parser, which does not go on after an error. limit: reductions per token (0: the default). */
-function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: $Cx): $Parsed {
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, maxDepth: number, x: $Cx): $Parsed {
   try {
-    return { value: $glrParse(t, state, tokens, limit > 0 ? limit : $GLR_LIMIT, x), errors: [] };
+    return { value: $glrParse(t, state, tokens, limit > 0 ? limit : $GLR_LIMIT, maxDepth > 0 ? maxDepth : $MAX_DEPTH, x), errors: [] };
   } catch (e) {
     if (e instanceof $GlrFail) return { value: $VOID, errors: [e.info] };
     throw e;

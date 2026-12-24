@@ -79,6 +79,7 @@ public:
     std::optional<Token> ty_lookahead;
     const Externs* ty_externs = nullptr;
     Arena* ty_arena = nullptr;
+    uint32_t ty_max_depth = 1000;
     size_t ty_err_shifts = 0;
     size_t ty_nest = 0;
     std::shared_ptr<const TyErrList> ty_errors;
@@ -155,6 +156,9 @@ public:
 
     /// Feed the next token (only on `InputNeeded`).
     Checkpoint offer(Token tok) const;
+    /// This parser (only on `InputNeeded`) with another limit of how deep values may be nested, as
+    /// `ParseOptions::max_depth`.
+    Checkpoint with_max_depth(size_t max_depth) const;
     /// Continue (only on `Shifting`, `AboutToReduce` and `HandlingError`).
     Checkpoint resume() const;
 

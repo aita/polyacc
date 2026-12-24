@@ -418,6 +418,9 @@ impl<'a> Emitter<'a> {
         data.nums(&Nums::of(g.prods.iter().map(|p| p.lhs)));
         data.nums(&Nums::of(g.prods.iter().map(|p| p.rhs.len())));
         data.nums(&Nums::of(g.prods.iter().map(|p| p.prefer as usize)));
+        let (pool, nesting) = self.x.p.nesting_pool();
+        data.nums(&Nums::of(nesting.iter().map(|k| k.map_or(0, |k| k + 1))));
+        data.nums(&Nums::of(pool));
         let terms = (0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { g.terminals[i].shown() });
         data.nums(&Nums::of(terms.map(|x| self.str_id(x))));
         data.nums(&Nums::of(crate::backend::nonterm_names(self.c, g).iter().map(|x| self.str_id(x))));
@@ -545,6 +548,8 @@ impl<'a> Emitter<'a> {
         self.line("export interface ParseOptions {");
         self.line("  /** Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error. */");
         self.line("  readonly maxErrors?: number;");
+        self.line("  /** How deep values may be nested (0: the default, 1000; Infinity: no limit). Input that is nested deeper is an error, since code that follows a value may take stack for each level. */");
+        self.line("  readonly maxDepth?: number;");
         if multi {
             self.line("  /** Which grammar the parser accepts */");
             self.line(format!("  readonly features?: {};", names.features));
@@ -599,7 +604,7 @@ impl<'a> Emitter<'a> {
             let check = r.check.map(|f| format!("($r, v) => {}", body::call(x, FunId(f as u32), ext_arg, &["v".into()], "NO_LOC")));
             let parse = |toks: &str| {
                 let f = check.as_deref().unwrap_or("null");
-                format!("$value<{}>({}({}, {}, {}, {}, {}), options.reports, {}, {})", ret, run, tables, state, toks, max, host, f, level_of)
+                format!("$value<{}>({}({}, {}, {}, {}, options.maxDepth ?? 0, {}), options.reports, {}, {})", ret, run, tables, state, toks, max, host, f, level_of)
             };
             if !c.lexers.is_empty() {
                 self.line(format!("/** Parse the whole input as `{}`. Throws ParseError if it has errors. */", r.name));

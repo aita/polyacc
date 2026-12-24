@@ -537,6 +537,9 @@ impl Emitter<'_> {
         self.hl("typedef struct {");
         self.hl("    /* Stop at this many syntax errors (0: 100). With 1, nothing is done to go on after an error. */");
         self.hl("    size_t max_errors;");
+        self.hl("    /* How deep values may be nested (0: 1000; SIZE_MAX: no limit). Input that is nested deeper is an error,");
+        self.hl("     * since code that follows a value may take stack for each level. */");
+        self.hl("    size_t max_depth;");
         if !self.c.features.is_empty() {
             self.hl("    /* Which grammar the parser accepts */");
             self.hl(format!("    {} features;", names.features));
@@ -600,10 +603,16 @@ impl Emitter<'_> {
         }
         let g = self.g;
         // Shared by every configuration
+        let (pool, nesting) = self.x.p.nesting_pool();
+        if !pool.is_empty() {
+            let pool: Vec<String> = pool.iter().map(|x| x.to_string()).collect();
+            self.table("unsigned short", "ty_nesting", &pool);
+        }
         self.line("static const TyProd ty_prods[] = {");
         for (p, pr) in g.prods.iter().enumerate() {
             let (pick, f) = body::action(self.x, p, &names);
-            self.line(format!("    {{{}, {}, {}, {}}}, /* {} */", pr.lhs, pr.rhs.len(), pick, f, comment(&g.show_prod(p, None))));
+            let nest = nesting[p].map_or("NULL".to_string(), |k| format!("ty_nesting + {}", k));
+            self.line(format!("    {{{}, {}, {}, {}, {}}}, /* {} */", pr.lhs, pr.rhs.len(), pick, nest, f, comment(&g.show_prod(p, None))));
         }
         self.line("};");
         let names: Vec<String> =
@@ -945,7 +954,7 @@ impl Emitter<'_> {
             } else if !names.states.is_empty() {
                 self.line(format!("    states = opts->states ? *opts->states : {}initial_states({});", lo, init_args));
             }
-            self.line(format!("{}e.has_value = {}({}, {}, a, src, {}, opts->{}, &v, &e.errors{});", indent, run, otables, state, ext_arg, max, states));
+            self.line(format!("{}e.has_value = {}({}, {}, a, src, {}, opts->{}, opts->max_depth, &v, &e.errors{});", indent, run, otables, state, ext_arg, max, states));
             if let Some(f) = check {
                 self.line("    if (e.has_value) {");
                 if !names.levels.is_empty() {

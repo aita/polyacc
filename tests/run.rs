@@ -398,7 +398,7 @@ fn json_output() {
 fn deep_recursion_in_functions() {
     // A function walking a tree nested 8000 deep recurses past the 8 MiB stack of a main thread
     let input = format!("e {}1{}", "(1, ".repeat(8000), ")".repeat(8000));
-    let (code, out, err) = polypact(&["run", "tests/cross/pact.polypact", "--compact"], Some(&input));
+    let (code, out, err) = polypact(&["run", "tests/cross/pact.polypact", "--compact", "--max-depth", "1000000"], Some(&input));
     assert_eq!((code, err.as_str(), out.as_str()), (0, "", "[(I 8001)]\n"));
 }
 
@@ -459,10 +459,10 @@ fn deeply_nested_values() {
     // main thread's stack
     let n = 200_000;
     let input = format!("{}1", "-".repeat(n));
-    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "--compact"], Some(&input));
+    let (code, out, err) = polypact(&["run", "examples/calc/calc.polypact", "--compact", "--max-depth", "1000000"], Some(&input));
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(out.len(), "{Program :defs [] :main }\n".len() + n * "(Neg )".len() + "(Num 1)".len());
-    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--compact", "--json", "--no-locs"], Some(&input));
+    let (code, out, _) = polypact(&["run", "examples/calc/calc.polypact", "--compact", "--json", "--no-locs", "--max-depth", "1000000"], Some(&input));
     assert_eq!(code, 0);
     assert!(out.ends_with(&format!("{{\"ctor\":\"Num\",\"args\":[1]}}{}}}\n", "]}".repeat(n))), "{}", &out[out.len() - 100..]);
 }

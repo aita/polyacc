@@ -358,6 +358,10 @@ pub fn generate(x: &Cx) -> (String, String) {
     tables.push_str(&table("const int", "ty_prod_arg", &args));
     tables.push_str(&table("const int", "ty_prod_arg2", &args2));
     tables.push_str(&table("const int", "ty_prod_settle", &settle));
+    let (pool, nesting) = x.p.nesting_pool();
+    tables.push_str("    /* For the limit of the depth of the values, where the entry of a production is, plus 1, and the\n       entries. An entry is 1 if the production adds a level, or 0, then how many symbols follow, of whose values\n       it is the largest depth. Without one (0) it is that of the symbol if there is only one, else 0 */\n");
+    tables.push_str(&table("const int", "ty_prod_nesting", &nesting.iter().map(|k| k.map_or(0, |k| k + 1).to_string()).collect::<Vec<_>>()));
+    tables.push_str(&table("const int", "ty_nesting", &pool.iter().map(|x| x.to_string()).collect::<Vec<_>>()));
     tables.push_str("    /* The actions that ty_run runs */\n    static const int ty_code[] = {\n");
     for x in &code {
         let _ = writeln!(tables, "        {},", x);

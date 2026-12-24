@@ -19,7 +19,7 @@ public class Main {
         return b.toString();
     }
 
-    static final Growth.ParseOptions ALL = new Growth.ParseOptions().maxErrors(Integer.MAX_VALUE);
+    static final Growth.ParseOptions ALL = new Growth.ParseOptions().maxErrors(Integer.MAX_VALUE).maxDepth(Integer.MAX_VALUE);
 
     static void parse(String kind, String s, boolean all) {
         switch (kind) {

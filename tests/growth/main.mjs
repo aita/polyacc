@@ -25,7 +25,7 @@ const parse = {
 /** The value (undefined if there is none) and the errors, all of them */
 function run(start, s) {
   try {
-    return { value: parse[start](s, { maxErrors: Infinity }), errors: [] };
+    return { value: parse[start](s, { maxErrors: Infinity, maxDepth: Infinity }), errors: [] };
   } catch (e) {
     if (!(e instanceof growth.ParseError)) throw e;
     return e;

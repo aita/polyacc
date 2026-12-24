@@ -22,6 +22,7 @@ usage:
                  [--start <rule>]          Start rule (default: the first)
                  [-F <feature>[=<value>]]  Set a feature (repeatable); others take their default
                  [--max-errors <n>]        Stop at the n-th syntax error (default 100)
+                 [--max-depth <n>]         How deep the values may be nested (default 1000)
                  [--tokens]                Print the tokens instead of parsing, and exit with 1 on
                                            a lexical error: a list of
                                            {Token :kind :text :value :loc} (with --json, an array
@@ -158,7 +159,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--locale", "--max-errors", "--import-root"];
+        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--locale", "--max-errors", "--max-depth", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -246,6 +247,13 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     let max_errors = match opt("--max-errors").map(|n| n.parse::<usize>()) {
         Some(Err(_) | Ok(0)) => {
             polypact::report!("error: --max-errors takes a positive number");
+            return ExitCode::from(2);
+        }
+        n => n.map_or(0, |n| n.unwrap()),
+    };
+    let max_depth = match opt("--max-depth").map(|n| n.parse::<usize>()) {
+        Some(Err(_) | Ok(0)) => {
+            polypact::report!("error: --max-depth takes a positive number");
             return ExitCode::from(2);
         }
         n => n.map_or(0, |n| n.unwrap()),
@@ -483,6 +491,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
             if let Some(n) = glr_limit {
                 it.set_glr_limit(n);
             }
+            it.set_max_depth(max_depth);
             for s in &inits {
                 if let Err(e) = it.init(s) {
                     polypact::report!("error: {}", e);

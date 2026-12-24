@@ -701,6 +701,7 @@ pub struct Interp {
     /// The initial states that replace the declared ones (`set_state`)
     initial: RefCell<HashMap<usize, Val>>,
     glr_limit: Cell<usize>,
+    max_depth: Cell<usize>,
 }
 
 impl Interp {
@@ -712,7 +713,8 @@ impl Interp {
             TypeKind::Variant(cs) => cs.len(),
             _ => 0,
         });
-        let code = crate::lower::lower(&c, &g, true);
+        let mut code = crate::lower::lower(&c, &g, true);
+        let nesting = crate::ir::nesting::nesting(&g, &mut code);
         let mut conversions = Vec::new();
         for (code, _, x) in crate::backend::layout::conversions(&c) {
             conversions.resize(conversions.len().max(code + 1), None);
@@ -758,13 +760,13 @@ impl Interp {
             mg.tried.borrow_mut().push((t, r));
             Ok(r)
         }) as rt::GuardImpl;
-        let sh = rt::shared(&m.c, &m.g, &v, actions, guard, m.states.clone());
+        let sh = rt::shared(&m.c, &m.g, &v, actions, &nesting, guard, m.states.clone());
         let tables = v.tables.iter().enumerate().map(|(i, (_, t))| rt::parse_tables(&m.c, i, t, &sh)).collect();
         let mc = m.clone();
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(move |k: usize, s: &str, l: Loc| mc.convert(k, s, l)) as rt::ConvertImpl));
         let lexers = if m.c.lexers.is_empty() { vec![] } else { rt::lex_tables(&m.c, convert) };
         let lex_by_config = m.c.lexer_by_config.clone();
-        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT) }
+        Interp { m, tables, by_config: v.by_config, lexers, lex_by_config, starts, initial: RefCell::new(HashMap::new()), glr_limit: Cell::new(rt::GLR_LIMIT), max_depth: Cell::new(0) }
     }
 
     /// Evaluate the checked actions as they are, not the lowered ones: the reference for tests
@@ -777,6 +779,11 @@ impl Interp {
     /// (0: no limit).
     pub fn set_glr_limit(&self, reductions: usize) {
         self.glr_limit.set(reductions);
+    }
+
+    /// How deep the values may be nested (0: the default, 1000)
+    pub fn set_max_depth(&self, levels: usize) {
+        self.max_depth.set(levels);
     }
 
     fn glr_limit(&self) -> Option<usize> {
@@ -1022,7 +1029,7 @@ impl Interp {
         let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
         let (v, errors) = match self.initial_states() {
-            Ok(s) => rt::run(t, self.glr_limit(), state, toks, max_errors, rt::value(s)),
+            Ok(s) => rt::run(t, self.glr_limit(), state, toks, max_errors, self.max_depth.get(), rt::value(s)),
             Err(e) => (None, vec![e]),
         };
         let states = if v.is_some() { self.m.states() } else { vec![] };
@@ -1131,7 +1138,7 @@ impl Interp {
                 return Ok(false);
             }
         };
-        let mut cp = rt::start(t, state, rt::value(last.clone()));
+        let mut cp = rt::start(t, state, rt::value(last.clone())).with_max_depth(self.max_depth.get());
         self.m.tried.borrow_mut().clear();
         let show_state = |env: &rt::Env<'_>, out: &mut String| {
             let _ = writeln!(out, "  state {}", env.state());

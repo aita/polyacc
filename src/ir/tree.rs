@@ -88,6 +88,10 @@ fn symbol(x: &Symbol) -> Tree {
     }
 }
 
+fn nesting(x: &Nesting) -> Tree {
+    rec("Nesting", vec![("adds", Tree::Bool(x.adds)), ("of", list(&x.of, |j| int(*j)))])
+}
+
 fn user_action(u: &UserAction) -> Tree {
     rec(
         "UserAction",
@@ -351,7 +355,7 @@ pub fn to_tree(ir: &Ir) -> Tree {
             (
                 "productions",
                 list(&ir.productions, |p| {
-                    rec("Production", vec![("lhs", int(p.lhs)), ("rhs", list(&p.rhs, symbol)), ("action", prod_action(&p.action)), ("prefer", Tree::Bool(p.prefer))])
+                    rec("Production", vec![("lhs", int(p.lhs)), ("rhs", list(&p.rhs, symbol)), ("action", prod_action(&p.action)), ("prefer", Tree::Bool(p.prefer)), ("nesting", opt(&p.nesting, nesting))])
                 }),
             ),
             (

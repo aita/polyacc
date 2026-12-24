@@ -36,6 +36,7 @@ locale ja =
   | "{0}, {1}" -> "{0}、{1}"
   | "{0} or {1}" -> "{0}か{1}"
   | "end of input" -> "入力の終わり"
+  | "nested too deeply: more than {0} levels" -> "入れ子が深すぎます（{0}段まで）"
   | "{0} (and 1 more error)" -> "{0}（他に1個のエラー）"
   | "{0} (and {1} more errors)" -> "{0}（他に{1}個のエラー）"
   | "ambiguous input: {0} ways to read this as {1}" -> "曖昧な入力です: {1}として{0}通りに読めます"

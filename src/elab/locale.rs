@@ -53,6 +53,8 @@ pub mod system {
     /// Of LR parsers, which look at one stack
     pub const LR: &[&str] = &["expected {0} before {1}", "expected {0} at end of input", "{0}; {1} at {2} has no matching {3}"];
     pub const GLR: &[&str] = &["ambiguous input: {0} ways to read this as {1}", "too ambiguous: gave up after {0} reductions"];
+    /// Of values whose types hold themselves
+    pub const NESTING: &[&str] = &["nested too deeply: more than {0} levels"];
     pub const LEXER: &[&str] = &["unexpected character {0}"];
     /// Of lexers with contexts
     pub const CONTEXTS: &[&str] = &["end of input inside {0}, which begins at {1}", "lexical contexts are nested too deeply (more than {0})"];
@@ -68,7 +70,7 @@ pub mod system {
     pub const SHIFT: &[&str] = &["shift count out of range: {0}"];
     /// Of tokens that a program makes itself
     pub const TOKENS: &[&str] = &["unknown token kind {0}", "invalid token"];
-    pub const ALL: &[&[&str]] = &[SYNTAX, LR, GLR, LEXER, CONTEXTS, REPAIR, INT, FLOAT, BASE, UNESCAPE, DIV, OVERFLOW, SHIFT, TOKENS];
+    pub const ALL: &[&[&str]] = &[SYNTAX, LR, GLR, NESTING, LEXER, CONTEXTS, REPAIR, INT, FLOAT, BASE, UNESCAPE, DIV, OVERFLOW, SHIFT, TOKENS];
 }
 
 /// The placeholders of a template
@@ -414,6 +416,9 @@ pub fn messages(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Va
     use system::*;
     let mut sets: Vec<&[&str]> = vec![SYNTAX];
     sets.push(if c.glr { GLR } else { LR });
+    if (0..c.types.decls.len()).any(|t| holds_itself(&c.types, TypeId(t as u32))) {
+        sets.push(NESTING);
+    }
     if !c.lexers.is_empty() {
         sets.push(LEXER);
     }
@@ -461,6 +466,23 @@ pub fn messages(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Va
         }
     }
     out
+}
+
+fn holds_itself(types: &TypeTable, t: TypeId) -> bool {
+    let mut seen = vec![false; types.decls.len()];
+    let mut todo = Ty::Named(t).parts(types);
+    while let Some(x) = todo.pop() {
+        if let Ty::Named(n) = x {
+            if n == t {
+                return true;
+            }
+            if std::mem::replace(&mut seen[n.0 as usize], true) {
+                continue;
+            }
+        }
+        todo.extend(x.parts(types));
+    }
+    false
 }
 
 /// The entries that a locale lacks

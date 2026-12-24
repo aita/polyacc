@@ -22,7 +22,7 @@ bytes (C, C++, Go, OCaml), and lone surrogates where strings have them (Python, 
 characters are characters like others, in C too, whose strings carry their length; printing one with `%s`
 shows it up to the first NUL.
 
-**Time and memory are not limited.** The time of a parse grows with the length of the input, and what it needs
+**Time and memory grow with the input.** The time of a parse grows with the length of the input, and what it needs
 of memory is a multiple of that, but nothing in the parser stops a long input. Exceptions to the first:
 
 - `#[glr]`: where the grammar is ambiguous, the time is a polynomial in the length of the ambiguous part, of
@@ -37,19 +37,26 @@ of memory is a multiple of that, but nothing in the parser stops a long input. E
   `Map`, and in TypeScript prepending to a list that is part of a value (`docs/DESIGN.md` §6.2). Externs are the
   program's.
 
-**Deep nesting.** The parser itself does not recurse: input nested 100,000 deep parses in every target. What
-walks the value afterwards does, one level or more of the thread's stack per level of the value: Pact functions
-that follow the nesting, S-expressions, `to_owned` in C++ and Rust, comparison, printing and
-hashing in most languages, and the program's own code. Where the stack ends, C, C++, Rust and Go stop the process;
-Python, Java, TypeScript and OCaml normally raise an exception (`RecursionError`, `StackOverflowError`,
-`RangeError`, `Stack_overflow`).
+**Deep nesting.** Values are nested at most 1000 levels deep, unless the program asks for more: deeper input is a
+syntax error ([the limit of nesting](docs/reference/api.md#the-limit-of-nesting)). So Pact functions that follow a
+value, S-expressions, `to_owned` in C++ and Rust, comparison, printing and hashing fit the stack that the main thread
+has by default in every target. The parser itself does not recurse, and takes any number of brackets. What the limit does not
+cover:
+
+- a higher limit that the program sets: then it has to provide the stack, or walk values without recursion;
+- threads with a small stack: `examples/c/c.polypact` needs up to 1 MB in C++ and in Java, and 512 KB in C, for
+  input at the limit. Musl gives threads 128 KB, macOS 512 KB;
+- Pact functions that recurse along a list, one level of the stack for each element (a call in tail position takes
+  none), or that make a nested value from a list.
+
+Where the stack ends, C, C++, Rust and Go stop the process; Python, Java, TypeScript and OCaml normally raise an exception
+(`RecursionError`, `StackOverflowError`, `RangeError`, `Stack_overflow`).
 
 What a program that reads untrusted input should do:
 
-- limit the **length** of the input before parsing it (this also bounds the nesting);
+- limit the **length** of the input before parsing it;
 - limit time and memory from outside: a process or container with a limit, or a thread or worker that can be
   given up;
-- walk values that may be nested deeply without recursion, or in a thread with a large stack;
 - quote what it prints: messages quote the input and name its characters, but are plain text, not HTML or
   shell words.
 

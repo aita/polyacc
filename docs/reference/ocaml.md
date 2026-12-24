@@ -65,7 +65,7 @@ For a start rule `notes`. `~externs` is there only if the spec has [externs](#ex
 
 | Function | Result |
 |---|---|
-| `parse_notes ?max_errors ?features ?levels ?glr_limit ?states ?reports ~externs text` | The value. Raises `Parse_error e` |
+| `parse_notes ?max_errors ?max_depth ?features ?levels ?glr_limit ?states ?reports ~externs text` | The value. Raises `Parse_error e` |
 | `parse_notes_tokens ... tokens` | The same from a `token list`, which may leave out EOF at the end; an unknown `kind` is an `Invalid_argument` |
 | `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
 | `start_notes ?features ?states ~externs ()` | A `checkpoint` |
@@ -77,6 +77,7 @@ The optional arguments of the parse functions are
 
 - `max_errors`: stop at this many syntax errors. The default is 100. With 1, the parser does nothing to
   go on after an error,
+- `max_depth`: how deep values may be [nested](api.md#the-limit-of-nesting). The default is 1000,
 - `features` and `levels`, only if the spec has [features or diagnostics](api.md#features-and-levels),
 - `glr_limit`, only with `#[glr]`: how much work the parse of an ambiguous input may take, in reductions
   for each token. The default is 200,

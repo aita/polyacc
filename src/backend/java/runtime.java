@@ -832,6 +832,11 @@
         final int[] hidden;
         //@end
         final int[] prodLhs, prodLen;
+        // For the limit of the depth of the values: by production where its entry is in nesting, plus 1. An entry
+        // is 1 if the production adds a level, or 0, then how many symbols follow, of whose values it is the
+        // largest depth. Without an entry (0) it is that of the symbol if there is only one, else it cannot grow with
+        // the input and counts as 0
+        final int[] prodNesting, nesting;
         final boolean[] prefer;
         final String[] termNames, ntNames, prodLhsNames;
         final String[][] prodRhs;
@@ -867,6 +872,8 @@
         TyShared(TyReader r) {
             prodLhs = r.ints();
             prodLen = r.ints();
+            prodNesting = r.ints();
+            nesting = r.ints();
             prefer = r.bools();
             termNames = r.strs();
             ntNames = r.strs();
@@ -1546,6 +1553,8 @@
         final TyFrame below;
         // There is no value: the phrase has a token made up to find more errors, or its action failed
         final boolean isVoid;
+        // How deep the value is nested, if that is known to matter
+        final int depth;
         //@fx
         // The states of the handlers after the step that made the frame (null in a trial)
         final TyStates states;
@@ -1553,24 +1562,49 @@
 
         TyFrame(int state, Object value, Loc loc, TyFrame below) {
             //@fx
-            this(state, value, loc, below, false, null);
+            this(state, value, loc, below, false, 0, null);
             //@plain
-            //- this(state, value, loc, below, false);
+            //- this(state, value, loc, below, false, 0);
             //@end
         }
 
         //@fx
-        TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid, TyStates states) {
+        TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid, int depth, TyStates states) {
             this.states = states;
         //@plain
-        //- TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid) {
+        //- TyFrame(int state, Object value, Loc loc, TyFrame below, boolean isVoid, int depth) {
         //@end
             this.state = state;
             this.value = value;
             this.loc = loc;
             this.below = below;
             this.isVoid = isVoid;
+            this.depth = depth;
         }
+    }
+
+    /**
+     * How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each level, and
+     * stacks are small in some threads.
+     */
+    static final int TY_MAX_DEPTH = 1000;
+
+    static TyActionFailure tyNestedTooDeep(int max, Loc loc) {
+        return new TyActionFailure(tyMsg("nested too deeply: more than {0} levels", Integer.toString(max)), loc);
+    }
+
+    /** The depth of the value that production p makes, of those of its symbols, which begin at base. */
+    static int tyDepth(TyParseTables t, int p, int[] depths, int base) {
+        int k = t.sh.prodNesting[p];
+        if (k == 0) {
+            return t.prodLen(p) == 1 ? depths[base] : 0;
+        }
+        int[] nesting = t.sh.nesting;
+        int depth = 0;
+        for (int end = k + nesting[k], i = k; i < end; i++) {
+            depth = Math.max(depth, depths[base + nesting[i + 1]]);
+        }
+        return depth + nesting[k - 1];
     }
 
     /** Number of tokens that must be shifted after an error before a new error is reported (as in yacc). */
@@ -1629,6 +1663,7 @@
         // The brackets opened in the tokens that recovery dropped since the error symbol was shifted
         final int nest;
         final TyErrList errors;
+        final int maxDepth;
 
         //@fx
         // The states of the handlers
@@ -1639,13 +1674,13 @@
         // make it: if the token turns out to be plain, the error is about this state
         final Env before;
 
-        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors,
+        Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors, int maxDepth,
             TyStates states, int read, Env before) {
             this.states = states;
             this.read = read;
             this.before = before;
         //@plain
-        //- Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors) {
+        //- Env(TyParseTables tables, TyFrame top, Token lookahead, Externs externs, int errShifts, int nest, TyErrList errors, int maxDepth) {
         //@end
             this.tables = tables;
             this.top = top;
@@ -1654,13 +1689,14 @@
             this.errShifts = errShifts;
             this.nest = nest;
             this.errors = errors;
+            this.maxDepth = maxDepth;
         }
 
         Env with(TyFrame top, Token la, int errShifts, int nest, TyErrList errors) {
             //@fx
-            return new Env(tables, top, la, externs, errShifts, nest, errors, states, read, before);
+            return new Env(tables, top, la, externs, errShifts, nest, errors, maxDepth, states, read, before);
             //@plain
-            //- return new Env(tables, top, la, externs, errShifts, nest, errors);
+            //- return new Env(tables, top, la, externs, errShifts, nest, errors, maxDepth);
             //@end
         }
 
@@ -1674,10 +1710,14 @@
 
         /** With one more frame, on below, which is a part of the stack. */
         Env push(int state, Object value, Loc loc, TyFrame below, boolean isVoid) {
+            return push(state, value, loc, below, isVoid, 0);
+        }
+
+        Env push(int state, Object value, Loc loc, TyFrame below, boolean isVoid, int depth) {
             //@fx
-            TyFrame f = new TyFrame(state, value, loc, below, isVoid, states);
+            TyFrame f = new TyFrame(state, value, loc, below, isVoid, depth, states);
             //@plain
-            //- TyFrame f = new TyFrame(state, value, loc, below, isVoid);
+            //- TyFrame f = new TyFrame(state, value, loc, below, isVoid, depth);
             //@end
             return with(f, lookahead, errShifts, nest, errors);
         }
@@ -1688,11 +1728,11 @@
          * been dropped from the stack has no effects.
          */
         Env unread(TyFrame top) {
-            return new Env(tables, top, lookahead, externs, errShifts, nest, errors, top.states, -1, null);
+            return new Env(tables, top, lookahead, externs, errShifts, nest, errors, maxDepth, top.states, -1, null);
         }
 
         Env reading(TyStates states, int read, Env before) {
-            return new Env(tables, top, lookahead, externs, errShifts, nest, errors, states, read, before);
+            return new Env(tables, top, lookahead, externs, errShifts, nest, errors, maxDepth, states, read, before);
         }
 
         /** The states of the handlers. */
@@ -1798,6 +1838,17 @@
 
     /** The parser needs the next token (see offer). */
     public record InputNeeded(Env env) implements Checkpoint {
+        /** This parser with another limit of how deep values may be nested, as {@code ParseOptions.maxDepth}. */
+        public InputNeeded withMaxDepth(int maxDepth) {
+            Env e = env;
+            int max = maxDepth > 0 ? maxDepth : TY_MAX_DEPTH;
+            //@fx
+            return new InputNeeded(new Env(e.tables, e.top, e.lookahead, e.externs, e.errShifts, e.nest, e.errors, max, e.states, e.read, e.before));
+            //@plain
+            //- return new InputNeeded(new Env(e.tables, e.top, e.lookahead, e.externs, e.errShifts, e.nest, e.errors, max));
+            //@end
+        }
+
         /** Feeds the next token. */
         public Checkpoint offer(Token token) {
             return tyOffer(env, env.tables.check(token));
@@ -1962,9 +2013,9 @@
     static InputNeeded tyStart(TyParseTables t, int state, TyCx x) {
         //@fx
         TyStates states = x.states();
-        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null, false, states), null, x.x, 0, 0, null, states, -1, null));
+        return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null, false, 0, states), null, x.x, 0, 0, null, TY_MAX_DEPTH, states, -1, null));
         //@plain
-        //- return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, 0, null));
+        //- return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, 0, null, TY_MAX_DEPTH));
         //@end
     }
 
@@ -2228,16 +2279,22 @@
         int n = t.prodLen(prod);
         Object[] vals = new Object[n];
         Loc[] locs = new Loc[n];
+        int[] depths = new int[n];
         TyFrame f = env.top;
         boolean isVoid = false;
         for (int i = n - 1; i >= 0; i--) {
             vals[i] = f.value;
             locs[i] = f.loc;
+            depths[i] = f.depth;
             isVoid |= f.isVoid;
             f = f.below;
         }
         Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(f.loc.end(), f.loc.end());
         // The action does not run without the values
+        int depth = isVoid ? 0 : tyDepth(t, prod, depths, 0);
+        if (depth > env.maxDepth) {
+            throw tyNestedTooDeep(env.maxDepth, loc);
+        }
         //@fx
         TyHost x = new TyHost(env.externs, env.states);
         Object value = isVoid ? null : tyAction(prod, vals, locs, 0, loc, x);
@@ -2245,7 +2302,7 @@
         //@plain
         //- Object value = isVoid ? null : tyAction(prod, vals, locs, 0, loc, env.externs);
         //@end
-        return env.push(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f, isVoid);
+        return env.push(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f, isVoid, depth);
     }
 
     /** The parser after a reduction whose action failed: it goes on without the value. */
@@ -2478,8 +2535,9 @@
      //- * are built. It returns the value on acceptance, else sets c.cp (and c.errTok).
      //@end
      */
-    static Object tyFast(TyParseTables t, int state, TyCursor c, TyCx x) {
+    static Object tyFast(TyParseTables t, int state, TyCursor c, int maxDepth, TyCx x) {
         int[] states = new int[256];
+        int[] depths = new int[256]; // of the values
         Object[] values = new Object[256];
         Loc[] locs = new Loc[256];
         int sp = 1;
@@ -2508,7 +2566,7 @@
                         //@fx
                         c.failed = true;
                         //@plain
-                        //- c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, x));
+                        //- c.cp = new InputNeeded(tyEnvOf(t, states, values, locs, sp, null, depths, maxDepth, x));
                         //- c.errTok = tok;
                         //@end
                         return null;
@@ -2558,7 +2616,7 @@
                 //- int kind = tok.kind();
                 //- int ai = actBase[state] + kind;
                 //- if (actCols[ai] != kind) {
-                //-     c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, x));
+                //-     c.cp = tyDecide(tyEnvOf(t, states, values, locs, sp, tok, depths, maxDepth, x));
                 //-     return null;
                 //- }
                 //- int code = actCodes[ai];
@@ -2567,11 +2625,13 @@
                     if (sp == states.length) {
                         int cap = sp * 2;
                         states = Arrays.copyOf(states, cap);
+                        depths = Arrays.copyOf(depths, cap);
                         values = Arrays.copyOf(values, cap);
                         locs = Arrays.copyOf(locs, cap);
                     }
                     state = code;
                     states[sp] = state;
+                    depths[sp] = 0;
                     values[sp] = tok.value();
                     locs[sp] = tok.loc();
                     sp++;
@@ -2590,7 +2650,11 @@
             int base = sp - n;
             Loc loc = n > 0 ? new Loc(locs[base].start(), locs[sp - 1].end()) : new Loc(locs[base - 1].end(), locs[base - 1].end());
             Object value;
+            int depth = tyDepth(t, p, depths, base);
             try {
+                if (depth > maxDepth) {
+                    throw tyNestedTooDeep(maxDepth, loc);
+                }
                 value = tyAction(p, values, locs, base, loc, x);
             } catch (TyActionFailure | ActionError e) {
                 //@fx
@@ -2599,7 +2663,7 @@
                 //- SyntaxError info = e instanceof TyActionFailure f
                 //-     ? tyError(f.loc, f.getMessage(), List.of(), "")
                 //-     : tyError(loc, tyText(e.getMessage()), List.of(), "");
-                //- Env env = tyEnvOf(t, states, values, locs, sp, tok, x);
+                //- Env env = tyEnvOf(t, states, values, locs, sp, tok, depths, maxDepth, x);
                 //- c.cp = new HandlingError(env, Optional.of(info), info, n, p, false);
                 //@end
                 return null;
@@ -2611,11 +2675,13 @@
             if (sp == states.length) { // an empty production pushes without popping
                 int cap = sp * 2;
                 states = Arrays.copyOf(states, cap);
+                depths = Arrays.copyOf(depths, cap);
                 values = Arrays.copyOf(values, cap);
                 locs = Arrays.copyOf(locs, cap);
             }
             state = t.gotoOf(states[base - 1], t.prodLhs(p));
             states[sp] = state;
+            depths[sp] = depth;
             values[sp] = value;
             locs[sp] = loc;
             sp++;
@@ -2624,12 +2690,12 @@
 
     //@plain
     //- /** The persistent Env of a stack held in arrays. */
-    //- static Env tyEnvOf(TyParseTables t, int[] states, Object[] values, Loc[] locs, int sp, Token la, TyCx x) {
+    //- static Env tyEnvOf(TyParseTables t, int[] states, Object[] values, Loc[] locs, int sp, Token la, int[] depths, int maxDepth, TyCx x) {
     //-     TyFrame top = null;
     //-     for (int k = 0; k < sp; k++) {
-    //-         top = new TyFrame(states[k], values[k], locs[k], top);
+    //-         top = new TyFrame(states[k], values[k], locs[k], top, false, depths[k]);
     //-     }
-    //-     return new Env(t, top, la, x, 0, 0, null);
+    //-     return new Env(t, top, la, x, 0, 0, null, maxDepth);
     //- }
     //-
     //@end
@@ -2672,17 +2738,18 @@
     //@plain
     //- /** Parses, and goes on after errors, up to max of them (0: the default). */
     //@end
-    static TyParsed tyRun(TyParseTables t, int state, List<Token> tokens, int max, TyCx x) {
+    static TyParsed tyRun(TyParseTables t, int state, List<Token> tokens, int max, int maxDepth, TyCx x) {
+        maxDepth = maxDepth > 0 ? maxDepth : TY_MAX_DEPTH;
         TyCursor c = new TyCursor(t, tokens);
         //@fx
-        Checkpoint cp = tyStart(t, state, x);
-        Object v = tyFast(t, state, c, x);
+        Checkpoint cp = tyStart(t, state, x).withMaxDepth(maxDepth);
+        Object v = tyFast(t, state, c, maxDepth, x);
         if (!c.failed) {
             return new TyParsed(v, true, List.of());
         }
         c.i = 0;
         //@plain
-        //- Object v = tyFast(t, state, c, x);
+        //- Object v = tyFast(t, state, c, maxDepth, x);
         //- if (c.cp == null) {
         //-     return new TyParsed(v, true, List.of());
         //- }
@@ -3100,6 +3167,7 @@
         boolean done;
         Object value;
         Loc loc;
+        int depth; // of the value
 
         TyGEdge(int num, TyGNode above, TyGNode to, Token leaf, TyGDeriv d) {
             this.num = num;
@@ -3219,7 +3287,7 @@
         }
     }
 
-    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, TyCx x) {
+    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, int maxDepth, TyCx x) {
         ArrayList<TyGNode> frontier = new ArrayList<>();
         frontier.add(new TyGNode(state, NO_LOC.end(), 0));
         Pos end = NO_LOC.end();
@@ -3300,7 +3368,7 @@
                 for (TyGNode n : frontier) {
                     for (int code : tyGlrActions(t, n.state, 0)) {
                         if (code == -1) {
-                            return tyGlrEval(t, n.edges.get(0), x);
+                            return tyGlrEval(t, n.edges.get(0), maxDepth, x);
                         }
                     }
                 }
@@ -3468,7 +3536,7 @@
         throw new TyGFailure(tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", String.valueOf(e.ties), tyText(name)), List.of(), ""));
     }
 
-    static Object tyGlrEval(TyParseTables t, TyGEdge root, TyCx x) {
+    static Object tyGlrEval(TyParseTables t, TyGEdge root, int maxDepth, TyCx x) {
         tyGlrScores(t, root);
         ArrayDeque<TyGEdge> stack = new ArrayDeque<>();
         stack.push(root);
@@ -3499,12 +3567,18 @@
             int n = d.kids().length;
             Object[] vals = new Object[n];
             Loc[] locs = new Loc[n];
+            int[] depths = new int[n];
             for (int k = 0; k < n; k++) {
                 vals[k] = d.kids()[k].value;
                 locs[k] = d.kids()[k].loc;
+                depths[k] = d.kids()[k].depth;
             }
             Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(d.end(), d.end());
             try {
+                e.depth = tyDepth(t, d.prod(), depths, 0);
+                if (e.depth > maxDepth) {
+                    throw tyNestedTooDeep(maxDepth, loc);
+                }
                 e.value = tyAction(d.prod(), vals, locs, 0, loc, x);
             } catch (TyActionFailure f) {
                 throw new TyGFailure(tyError(f.loc, f.getMessage(), List.of(), ""));
@@ -3522,9 +3596,9 @@
      * Parses with the GLR parser, which does not go on after an error.
      * {@code limit}: reductions per token (0: the default).
      */
-    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, TyCx x) {
+    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, int maxDepth, TyCx x) {
         try {
-            return new TyParsed(tyGlrParse(t, state, tyEnded(tokens), limit > 0 ? limit : TY_GLR_LIMIT, x), true, List.of());
+            return new TyParsed(tyGlrParse(t, state, tyEnded(tokens), limit > 0 ? limit : TY_GLR_LIMIT, maxDepth > 0 ? maxDepth : TY_MAX_DEPTH, x), true, List.of());
         } catch (TyGFailure e) {
             return new TyParsed(null, false, List.of(e.info));
         }

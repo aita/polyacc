@@ -1,0 +1,75 @@
+// Values nested deep: the parsers stop at 1000 levels. The test runs inputs at the limit and beyond it, with
+// the stack that programs get by default (`long_cases` in tests/cross.rs)
+grammar Deep
+
+type Expr =
+  | Num(int)
+  | Bin(string, Expr, Expr)
+  | Neg(Expr)
+  | Flat(int)
+  | Items(List<Expr>)
+  | Block(List<Stmt>)
+
+type Stmt = { value: Expr, note: Option<Note> }
+type Note = { text: string, about: List<Expr> }
+
+fn height(e: Expr) -> int =
+  match e with
+  | Num(_) | Flat(_) -> 1
+  | Neg(a) -> 1 + height(a)
+  | Bin(_, a, b) -> 1 + max(height(a), height(b))
+  | Items(xs) -> 1 + highest(xs, 0)
+  | Block(ss) -> 1 + highest_stmt(ss, 0)
+
+fn highest(es: List<Expr>, m: int) -> int =
+  match es with
+  | [] -> m
+  | [e, ..es] -> highest(es, max(m, height(e)))
+
+fn highest_stmt(ss: List<Stmt>, m: int) -> int =
+  match ss with
+  | [] -> m
+  | [Stmt { value: v, .. }, ..ss] -> highest_stmt(ss, max(m, height(v)))
+
+fn max(a: int, b: int) -> int = if a < b then b else a
+
+fn check(ss: List<Stmt>) -> () =
+  match ss with
+  | [] -> ()
+  | [s, ..ss] ->
+      let h = height(s.value)
+      if h > 5 then warning(int_to_string(h), loc: loc_of(s.value)) else ()
+      check(ss)
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "*" "-" "~" "?" "(" ")" "[" "]" "{" "}" ";"
+skip / /
+
+precedence =
+  left  "+"
+  left  "*"
+  right "-"
+
+start main
+
+#[check(check)]
+rule main = | ss=stmt* -> ss
+
+rule stmt =
+  | e=expr n=note? ";" -> Stmt { value: e, note: n }
+  | error ";"          -> Stmt { value: Num(0), note: None }
+
+rule note = | "?" es=expr* -> Note { text: "note", about: es }
+
+rule expr =
+  | n=NUM                                -> Num(n)
+  | a=expr "+" b=expr                    -> Bin("+", a, b)
+  | a=expr "*" b=expr                    -> Bin("*", a, b)
+  | "-" a=expr                           -> Neg(a)
+  | "~" "(" n=count ")"                  -> Flat(n)
+  | "(" e=expr ")"                       -> e
+  | "[" es=separated_list(";", expr) "]" -> Items(es)
+  | "{" ss=stmt* "}"                     -> Block(ss)
+
+// A sum that builds nothing is not nested
+rule count = | n=NUM -> n | a=count "+" n=NUM -> a + n

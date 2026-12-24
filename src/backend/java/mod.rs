@@ -669,6 +669,9 @@ impl<'a> Emitter<'a> {
         let mut b = Blob::new();
         b.nums(g.prods.iter().map(|p| p.lhs));
         b.nums(g.prods.iter().map(|p| p.rhs.len()));
+        let (pool, nesting) = self.x.p.nesting_pool();
+        b.nums(nesting.iter().map(|k| k.map_or(0, |k| k + 1)));
+        b.nums(pool);
         b.nums(g.prods.iter().map(|p| p.prefer as usize));
         b.strs((0..g.terminals.len()).map(|i| if i == 0 { "end of input" } else { g.terminals[i].shown() }));
         b.strs(crate::backend::nonterm_names(c, g).iter().map(|x| x.as_str()));
@@ -771,6 +774,12 @@ impl<'a> Emitter<'a> {
             "0".to_string(),
             "Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error.",
         )];
+        fields.push((
+            "int",
+            "maxDepth",
+            "0".into(),
+            "How deep values may be nested (0: the default, 1000). Input that is nested deeper is an error, since code that follows a value may take stack for each level.",
+        ));
         if features {
             fields.push((&names.features, "features", format!("new {}()", names.features), "Which grammar the parser accepts."));
         }
@@ -912,7 +921,7 @@ impl<'a> Emitter<'a> {
                     Some(f) => format!("v -> {}", run_check(f, &format!("({}) v", retb), "options.levels")),
                     None => "null".into(),
                 };
-                self.line(format!("    TyParsed r = {}({}, {}, {}, options.{}, {});", run, tables, state, tokens, max, if fx { self.host("options.states", xarg) } else { xarg.into() }));
+                self.line(format!("    TyParsed r = {}({}, {}, {}, options.{}, options.maxDepth, {});", run, tables, state, tokens, max, if fx { self.host("options.states", xarg) } else { xarg.into() }));
                 self.line(format!("    return ({}) tyResult(r, {}, options.reports);", ret, check));
                 self.line("}");
                 self.line("");

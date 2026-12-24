@@ -303,6 +303,14 @@ starts = ["main"]
 vocab = ["swap", "rotate", "last", "count", "dot", "all", "any", "order", "best", "parity", "sums", "traced", "moved", "numbers", "lint", "long", "(", ")", "0", "1", "1", "3", "5", "7", "13", "20", "20", "65", "66", "101", "666", "1001", "2000", "4711"]
 configs = []
 
+[deep]
+path = tests/cross/deep.polypact
+inputs = tests/cross/deep.inputs
+expected = tests/cross/deep.expected
+starts = ["main"]
+vocab = ["1", "2", "33", "+", "*", "-", "~", "?", "(", ")", "[", "]", "{", "}", ";", ";"]
+configs = []
+
 [stacks]
 path = tests/cross/stacks.polypact
 inputs = tests/cross/stacks.inputs

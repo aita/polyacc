@@ -76,11 +76,21 @@ cdef extern from *:
 
     /* A symbol on the parser's stack: the LR state it was entered in, its value, and its location: the
        Pos of its start and end, and the Loc of both once something needed it (or NULL) */
-    typedef struct { PyObject *value, *start, *end, *loc; int state; } ty_entry;
+    typedef struct { PyObject *value, *start, *end, *loc; int state, nested; } ty_entry;
 
     /* The reduction an action runs for: the n symbols of the right-hand side, the location (loc is made
        when needed), the externs, whether values can be settled, and how deep functions have recursed */
     typedef struct { ty_entry *rhs; int n, settle, depth; PyObject *start, *end, *loc, *externs; } ty_act;
+
+    /* How deep the value of production p is nested, whose symbols are in rhs */
+    static CYTHON_INLINE int ty_nested(int p, const ty_entry *rhs) {
+        const int *x = ty_nesting + ty_prod_nesting[p];
+        int nested = 0;
+        if (x == ty_nesting) return ty_prod_len[p] == 1 ? rhs[0].nested : 0;
+        for (int k = 1; k <= x[0]; k++)
+            if (rhs[x[k]].nested > nested) nested = rhs[x[k]].nested;
+        return nested + x[-1];
+    }
 
     static CYTHON_INLINE ty_slot *ty_find(PyTypeObject *tp) {
         size_t i = ((size_t)tp >> 4) & ty_types_mask;
@@ -567,6 +577,8 @@ cdef extern from *:
         PyObject* end
         PyObject* loc
         int state
+        # How deep the value is nested, if that is known to matter
+        int nested
     ctypedef struct ty_act:
         ty_entry* rhs
         int n
@@ -582,6 +594,7 @@ cdef extern from *:
     PyObject* ty_consts[]
     const int ty_prod_lhs[]
     const int ty_prod_len[]
+    int ty_nested(int, ty_entry*)
     const int ty_prod_kind[]
     const int ty_prod_arg[]
     const int ty_prod_settle[]
@@ -640,7 +653,7 @@ cdef object Some, map_some
 cdef object str_contains, str_starts, str_ends, str_slice, str_replace, str_trim, str_trim_start, str_trim_end
 cdef object str_lower, str_upper, str_join, str_split, int_of_base, hex_float, unescape
 cdef object int_of_string, float_of_string, int_div, int_rem, int_shl, int_shr, char_code, char_of, at, py_deep
-cdef object Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of, conv_str, conv_int
+cdef object Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of, nested_too_deep, conv_str, conv_int
 # The dataclasses the classes of this module stand for, and the names of their fields
 cdef list PURE = [None] * TY_NTYPES
 cdef list FIELD_NAMES = [()] * TY_NTYPES
@@ -1276,7 +1289,7 @@ cdef class Runtime:
         global Some, map_some
         global host_error, action_error, char_error, quote
         global ActionError, ActionError_, Unreachable, Level, SyntaxErrorInfo, int_of_string, float_of_string, int_div, int_rem
-        global int_shl, int_shr, char_code, char_of, at, py_deep, Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of
+        global int_shl, int_shr, char_code, char_of, at, py_deep, Token, Frame, py_repr, InputNeeded, HandlingError, decide, env_of, nested_too_deep
         global conv_str, conv_int
         global str_contains, str_starts, str_ends, str_slice, str_replace, str_trim, str_trim_start, str_trim_end
         global str_lower, str_upper, str_join, str_split, int_of_base, hex_float, unescape
@@ -1328,6 +1341,7 @@ cdef class Runtime:
         #@plain
         #- env_of = ns["_env_of"]
         #@end
+        nested_too_deep = ns["_nested_too_deep"]
         conv_str = ns["_conv_str"]
         conv_int = ns["_conv_int"]
         cs = constants(ns)
@@ -1342,10 +1356,10 @@ cdef class Runtime:
             raise ImportError("this extension is not for this parser")
         out = []
         for i in range(len(prods)):
-            lhs, n, fn = prods[i]
+            lhs, n, fn, nesting = prods[i]
             if fn is not ns["_m_first"] and fn is not ns["_m_none"]:
                 fn = Action(i)
-            out.append((lhs, n, fn))
+            out.append((lhs, n, fn, nesting))
         return tuple(out)
 
     def check(self, f):
@@ -1384,9 +1398,9 @@ cdef class Runtime:
         #@- return Lexer(self.lexer_data(t), text, externs)
         #@end
 
-    def parse(self, tables, int state, it, externs):
+    def parse(self, tables, int state, it, externs, max_depth):
         """The module's _fast."""
-        return parse(tables, self.tables_data(tables), state, it, externs)
+        return parse(tables, self.tables_data(tables), state, it, externs, max_depth)
 
 
 cdef object RUNTIME = None
@@ -1900,13 +1914,14 @@ cdef class Stack:
         PyMem_Free(self.e)
 
 #@plain
-#-     cdef object env(self, tables, tok, externs):
+#-     cdef object env(self, tables, tok, externs, max_depth):
 #-         """The persistent Env of the module, for its loops, with this stack."""
 #-         cdef Py_ssize_t i
 #-         cdef ty_entry* e
 #-         states = []
 #-         values = []
 #-         locs = []
+#-         depths = []
 #-         for i in range(self.sp + 1):
 #-             e = &self.e[i]
 #-             if e.loc == NULL:
@@ -1914,7 +1929,8 @@ cdef class Stack:
 #-             states.append(e.state)
 #-             values.append(<object>e.value)
 #-             locs.append(<object>e.loc)
-#-         return env_of(tables, states, values, locs, tok, externs)
+#-             depths.append(e.nested)
+#-         return env_of(tables, states, values, locs, tok, externs, depths, max_depth)
 #-
 #-
 #@end
@@ -1943,7 +1959,7 @@ cdef bint shiftable(ParseData d, Stack s, int kind) except -1:
 
 
 #@end
-cdef tuple parse(tables, ParseData d, int state, it, externs):
+cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
     """The module's _fast: the same steps, with the stack in a C array, dense tables, compiled actions,
     and the tokens of a Lexer read without building Tokens."""
     cdef const int* action = d.action
@@ -1961,6 +1977,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
     cdef int reducing = d.reducing
     # Whether the next token is read
     cdef bint held = False
+    cdef int limit = min(max_depth, 2**31 - 2)
     #@fx
     # Whether it is decided as which terminal it is read, and the token as an entry, for its guards
     cdef bint decided = False
@@ -1969,6 +1986,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
     cdef ty_entry g
     #@end
     s.e[0].state = state
+    s.e[0].nested = 0
     s.e[0].value = <PyObject*>None
     s.e[0].start = s.e[0].end = <PyObject*>START_POS
     s.e[0].loc = <PyObject*>NO_LOC
@@ -1999,7 +2017,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                 #- if kind == 1:
                 #-     if lx is not None:
                 #-         tok = lx.token()
-                #-     return False, InputNeeded(s.env(tables, None, externs)), tok
+                #-     return False, InputNeeded(s.env(tables, None, externs, max_depth)), tok
                 #@end
                 held = True
             #@fx
@@ -2064,8 +2082,11 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
             a.end = top.end
             a.start = a.rhs.start if n else top.end
             a.loc = NULL
-            if ty_prod_kind[p] == TY_FUNC:
+            new_.nested = ty_nested(p, a.rhs)
+            if ty_prod_kind[p] == TY_FUNC or new_.nested > limit:
                 try:
+                    if new_.nested > limit:
+                        raise nested_too_deep(max_depth, <object>ty_act_loc(&a))
                     r = run_action(p, &a)
                 #@fx
                 except (ActionError, ActionError_):
@@ -2079,7 +2100,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                 #-     info = action_error(ex, rloc)
                 #-     if held and lx is not None:
                 #-         tok = lx.token()
-                #-     return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, p, False), None
+                #-     return False, HandlingError(s.env(tables, tok if held else None, externs, max_depth), info, info, n, p, False), None
                 #@end
                 except:
                     Py_XDECREF(a.loc)
@@ -2122,6 +2143,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                 fill(e, value, loc)
                 Py_INCREF(loc)
             e.state = code
+            e.nested = 0
             Py_INCREF(<object>e.value)
             Py_INCREF(<object>e.start)
             Py_INCREF(<object>e.end)
@@ -2140,6 +2162,6 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
             #- if lx is not None:
             #-     tok = lx.token()
             #- elif not 0 <= kind < nterms:
-            #-     return False, InputNeeded(s.env(tables, None, externs)), NS["_known"](tables, tok)
-            #- return False, decide(s.env(tables, tok, externs)), None
+            #-     return False, InputNeeded(s.env(tables, None, externs, max_depth)), NS["_known"](tables, tok)
+            #- return False, decide(s.env(tables, tok, externs, max_depth)), None
             #@end

@@ -842,7 +842,7 @@ In TypeScript the user sees arrays, which cannot share elements. There the list 
 
 | Public name | Purpose |
 |---|---|
-| `parse_<start>(text[, externs], *, max_errors=100, ...)` | Parse the whole input; raises `ParseError` if it has errors (§7.5). The other options, where the spec has a use for them: `features`, `levels`, `reports`, `glr_limit` |
+| `parse_<start>(text[, externs], *, max_errors=100, max_depth=1000, ...)` | Parse the whole input; raises `ParseError` if it has errors (§7.5). The other options, where the spec has a use for them: `features`, `levels`, `reports`, `glr_limit` |
 | `parse_<start>_tokens(tokens[, externs])` | Parse a token sequence produced by an external lexer |
 | `ParseError` | `errors: FrozenList[SyntaxErrorInfo]`, `diagnostics: FrozenList[Report]` (§3.5, `#[check]`), `value` and `has_value` (§7.5); `loc`, `message`, `expected` and `found` are those of the first error |
 | `check_<start>(value[, externs][, *, levels])` | Only for a start rule with `#[check]`: its reports on a value (§3.5) |
@@ -895,7 +895,7 @@ cythonize -i pkg/_polypact_c.pyx      # or cythonize() in setup.py; needs a C co
 |---|---|
 | `Parse<Start>(text[, x], opts *ParseOptions) (T, error)` | Parse the whole input (§7.5); the error is a `*ParseError`, and beside it there may be a value |
 | `Parse<Start>Tokens(tokens []Token[, x], opts *ParseOptions) (T, error)` | Parse a token sequence produced by an external lexer |
-| `ParseOptions` | `MaxErrors`, `Features`, `Levels`, `GlrLimit`, `Reports *[]Report`; `nil` and zero fields are the defaults |
+| `ParseOptions` | `MaxErrors`, `MaxDepth`, `Features`, `Levels`, `GlrLimit`, `Reports *[]Report`; `nil` and zero fields are the defaults |
 | `ParseError` | `Errors []*SyntaxError`, `Diagnostics []Report`, `HasValue`; `Unwrap() []error` for `errors.As` |
 | `Check<Start>([x, ]value[, levels]) []Report` | Only with `#[check]` (§3.5) |
 | `Level`, `Report`, `DiagnosticInfo` | `LevelDefault` (in `Levels`: keep the check's level), `LevelNone`, `LevelWarning`, `LevelError`; `Report{Level, Diagnostic any, Message, Loc}` (`Diagnostic` is nil without one) |
@@ -987,7 +987,7 @@ impl Arena {
 | Public name | Purpose |
 |---|---|
 | `parse_<start><'a>(arena: &'a Arena, text: &str[, x]) -> Parsed<T<'a>, D>` | Parse the whole input (§7.5) |
-| `ParseOptions { max_errors, features, levels, glr_limit }` | `Default`; has the parse functions as methods: `options.parse_<start>(arena, text[, x])` |
+| `ParseOptions { max_errors, max_depth, features, levels, glr_limit }` | `Default`; has the parse functions as methods: `options.parse_<start>(arena, text[, x])` |
 | `parse_<start>_tokens(arena, tokens: Vec<Token<'a>>, ...)` | From the tokens of an external lexer (each token's value must have its terminal's type: checked, panics otherwise) |
 | `tokenize(arena, text[, x]) -> Vec<Token<'a>>` | The generated lexer: `Token { kind, value: StackValue<'a>, loc, text: &'a str }` |
 | `check_<start>(arena, value: T<'a>[, x][, &levels]) -> Vec<Report<D>>` | Only with `#[check]` (§3.5) |
@@ -1022,7 +1022,7 @@ impl Arena {
 | `calc_str`, `calc_str_of(s)`, `calc_str_eq(a, b)`, `calc_arena_strdup(a, s)`, `calc_arena_strndup(a, s, n)` | A string; one from a C string, without a copy; equality; copies in the arena |
 | `bool calc_parse_<start>(a, text, len[, x], const CalcParseOptions *opts, T *value, CalcParseError *err)` | Parse the whole input; true if there are neither syntax errors nor error-level reports. `opts` (NULL: the defaults), `value` and `err` may be NULL |
 | `calc_parse_<start>_tokens(a, tokens[, x], opts, value, err)` | Parse a token sequence produced by an external lexer |
-| `CalcParseOptions` | Zero-initialized: the defaults. `max_errors` (0: 100), `features`, `levels`, and with `#[glr]` `glr_limit` (0: 200) |
+| `CalcParseOptions` | Zero-initialized: the defaults. `max_errors` (0: 100), `max_depth` (0: 1000), `features`, `levels`, and with `#[glr]` `glr_limit` (0: 200) |
 | `CalcParseError`, `calc_parse_error_string(a, &err)` | `errors` (`CalcErrors`), `diagnostics` (`CalcReports`), `has_value`: `*value` is set, with errors beside it if recovery (§7.2) or a repair gave a value; the first error and the number of the others |
 | `CalcReports calc_check_<start>(a, value[, x][, levels])` | Only with `#[check]` (§3.5) |
 | `CalcLevel`, `CalcReport`, `CalcDiagnosticInfo` | `CALC_LEVEL_DEFAULT` (in `CalcLevels`: keep the check's level), `CALC_LEVEL_NONE`, `_WARNING`, `_ERROR`, `calc_level_name`; `CalcReport { level, diagnostic, message, loc }` (`diagnostic` points to a `CalcDiagnostic`, NULL without one) |
@@ -1084,6 +1084,13 @@ It holds for every grammar, without an attribute: the parser accepts the same in
 - **Locations** are the same: an empty production is located at the end of the symbol before it.
 - **Speed.** The loops do not look up the row of these states. On `bench/bench.py`'s C (300 functions), a parse executes 0.6 % fewer instructions in C, 0.1 % in Rust, 1.8 % in C++ and 8 % in Go, and 0.4 % more in OCaml. Python, Java and TypeScript are not slower.
 - The table of each configuration has its own number, as it has its own states. GLR parsers (§6.8) do not use it: they run the actions after the parse and stop at the first error.
+
+**The limit of nesting.** What follows a value (Pact functions, S-expressions, copies, comparison, the program's own code) takes stack for each level, and `a+a+a...` is nested as deep as it is long, while the parser's stack stays shallow. So the parsers keep the depth of each value beside it on their stack, and an action whose value would be nested more than `max_depth` levels deep does not run: it fails, with `nested too deeply: more than 1000 levels`, and what follows is as after any action that fails, recovery and checkpoints included. GLR parsers do this when they run the actions of the readings they chose.
+
+- **What counts** (`ir/nesting.rs`). A production adds a level if its action, or a function it calls, makes a record or a constructor with arguments of a type that contains itself, or calls an extern that returns one, and uses the value of a symbol that may be nested. The depth of a value is the largest of its symbols' values, plus that level. Only nonterminals whose values can hold each other's in a cycle through such a production count, and what contains one of these: everything else is nested as deep as the grammar says. So a calculator that computes numbers, a list of records, or a chain of parentheses has nothing to keep, and the stack a level takes is bounded by the grammar.
+- **Cost.** A production of one symbol that adds no level, the most frequent kind, leaves the depth where it is, and has no entry. The others look at the depths of one or two symbols. On `bench/bench.py`'s C a parse takes 4 % more instructions and 1 % more time in C. In C++ and Rust, productions of one symbol now change the top of the stack in place, which saves more than that (7 % and 8 % of the time).
+- **The default** of 1000 levels is what the smallest default stacks bear, those of Node (984 KB) and of Java's threads (1 MB), with the checks and the S-expressions of `examples/c/c.polypact` in 18 kinds of nested C, where one `{` or `else if` is two levels. C and C++ take 128 KB to 1 MB for that, so a thread with a small stack (128 KB with musl) needs a lower limit or a larger stack.
+- **What it does not see.** A function that makes a nested value from a list (`fold`) makes more than the one level that its production counts.
 
 **Table layout** (`backend/layout.rs`; `polypact run` reads it too, through the Rust runtime). The tables of all configurations are packed together and decode to exactly the LR(1) tables, so nothing about errors, recovery or the checkpoint API depends on the packing:
 
@@ -1259,7 +1266,7 @@ polypact run spec.polypact input --trace
 ```
 
 - The input is a file, `-e <text>`, or standard input. `--start` chooses the start rule (default: the first), `-F name` / `-F name=value` sets a feature (others take their default).
-- `--max-errors <n>` stops at the n-th syntax error (default 100), like the option `max_errors` of the parse functions (§7.5).
+- `--max-errors <n>` stops at the n-th syntax error (default 100), like the option `max_errors` of the parse functions (§7.5), and `--max-depth <n>` sets how deep values may be nested (default 1000, §6.7).
 - `--tokens` prints the tokens instead of parsing, laid out as values are: a list of `{Token :kind "NUM" :text "12" :value 12 :loc @1:1-1:3}` (no `:value` for a token without one; an ERROR token's value is its error, a `SyntaxError` record). `--tokens --table` prints the former listing, one token per line (location, terminal, text, tab-separated). A lexical error fails the run (exit code 1). `polypact lex spec input` is `run --tokens` on a file that also reports the lexical errors on standard error.
 - `--cst` prints the concrete syntax tree in place of the value: `(expr 4 (expr 1 (NUM "1")) "+" (expr 1 (NUM "2")))` is the fourth alternative of `expr`, whose children are those of its symbols. A token that is its own text is a string, any other `(NUM "1")`; what `list`, `option` and the like read is a list in brackets, separators included; `#[inline]` rules have nodes of their own, while a group or a standard rule has none: what it reads is where it is written. What recovery skips is `(error "text")`, what a repair inserts `(missing expr)` or a token without text. With `--json`: `{"rule": "expr", "alternative": 4, "children": [...], "loc": ...}`, `{"kind": "NUM", "text": "1", "loc": ...}`, `{"missing": "expr", "loc": ...}` and arrays; `--no-locs` leaves out all the locations. In a GLR parse it is the tree of the reading that wins. The actions still run, since they may reject the input.
 - `--trace` prints every step of the parse through the checkpoint API (§8): each token read, shift and reduction, with the value each reduction computes and the state entered, the guards evaluated and the handlers' states when they change (§3.8), then the errors and recovery steps. `--trace-items` also prints the LR(0) kernel items of each state. After the parse, the start rule's `#[check]` runs as without `--trace`, and its errors are printed. The checkpoint API recovers with the `error` symbol only, so a traced parse makes no repairs (`#[repair]`, §7.3) and its recovery can differ from the untraced one. GLR parsers have no checkpoint API, so they cannot be traced.
@@ -1274,7 +1281,7 @@ polypact run spec.polypact input --trace
 
 | Public name | Purpose |
 |---|---|
-| `parse_<start> [?max_errors] [?features] [?levels] [?glr_limit] [?reports] [~externs] text` | Parse the whole input; raises `Parse_error e` if it has errors (§7.5) |
+| `parse_<start> [?max_errors] [?max_depth] [?features] [?levels] [?glr_limit] [?reports] [~externs] text` | Parse the whole input; raises `Parse_error e` if it has errors (§7.5) |
 | `parse_<start>_tokens ... (tokens : token list)` | Parse a token sequence produced by an external lexer (EOF, kind 0, may be left out at the end) |
 | `parse_error` | `{ errors : syntax_error list; diagnostics : 'd report list; value : 'v option }`. An exception cannot have a type parameter, so `'v` is a polymorphic variant with a tag for each start rule (`` `Program of program ``); `string_of_parse_error e` |
 | `check_<start> [?levels] [~externs] value` | Only with `#[check]` (§3.5): `diagnostic report list` |
@@ -1324,7 +1331,7 @@ let () =
 | `parse<Start>(text[, externs][, options])` | Parse the whole input; throws `ParseError` if it has errors (§7.5) |
 | `parse<Start>Tokens(tokens: Iterable<Token>[, externs][, options])` | Parse a token sequence produced by an external lexer (read lazily) |
 | `ParseError` | `errors: readonly SyntaxErrorInfo[]`, `diagnostics: readonly Report[]`, `value: unknown` (`undefined` without one) |
-| `ParseOptions` | `{ maxErrors?, features?, levels?, glrLimit?, reports? }`, those the spec has a use for |
+| `ParseOptions` | `{ maxErrors?, maxDepth?, features?, levels?, glrLimit?, reports? }`, those the spec has a use for |
 | `Features` | One optional field per `feature`: `boolean`, or a union of the value names (`{ std: "c11", gnu: true }`) |
 | `check<Start>(value[, externs][, levels])` | Only with `#[check]` (§3.5) |
 | `Level`, `Report<D>`, `DiagnosticInfo` | `"none" \| "warning" \| "error"`; `{ level, diagnostic: D \| null, message, loc }`; `{ code: string \| null, name }` |
@@ -1361,7 +1368,7 @@ Performance (`examples/c/c.polypact` with `std: "c11"` on `bench/bench.py`'s gen
 |---|---|
 | `parse<Start>(text[, x][, ParseOptions]) -> T` | Parse the whole input; throws `ParseError` (unchecked) if it has errors (§7.5) |
 | `parse<Start>Tokens(List<Token> tokens[, x][, ParseOptions])` | Parse a token sequence produced by an external lexer |
-| `ParseOptions` | Immutable: `new ParseOptions().maxErrors(1).features(f).levels(l).glrLimit(n).reports(list)` |
+| `ParseOptions` | Immutable: `new ParseOptions().maxErrors(1).maxDepth(n).features(f).levels(l).glrLimit(n).reports(list)` |
 | `ParseError` | `errors()`, `diagnostics()`, `value()`, `hasValue()` |
 | `check<Start>(value[, x][, levels]) -> List<Report>` | Only with `#[check]` (§3.5) |
 | `Level`, `Report`, `DiagnosticInfo` | `Level.DEFAULT` (in `Levels`: keep the check's level), `NONE`, `WARNING`, `ERROR` (`toString()` is `warning`, ...); `Report(level, Optional<Diagnostic> diagnostic, message, loc)` |
@@ -1411,7 +1418,7 @@ arena.reset();                                     // drops everything; keeps th
 |---|---|
 | `Parsed<T, D> parse_<start>(arena, text[, x], const ParseOptions& = {})` | Parse the whole input (`std::string_view`, copied into the arena). No exceptions |
 | `parse_<start>_tokens(arena, const std::vector<Token>&[, x], options)` | Parse a token sequence produced by an external lexer |
-| `ParseOptions` | `max_errors` (0: 100), `features`, `levels`, and with `#[glr]` `glr_limit` (0: 200) |
+| `ParseOptions` | `max_errors` (0: 100), `max_depth` (0: 1000), `features`, `levels`, and with `#[glr]` `glr_limit` (0: 200) |
 | `Parsed<T, D>` | `value` (`std::optional<T>`; beside errors if recovery (§7.2) or a repair gave one), `errors`, `diagnostics` (`std::vector<Report<D>>`; `D` is `Diagnostic`, or `Unit` without `diagnostic` declarations), `ok()` (neither syntax errors nor error-level reports), `into_result()`, `value_or_throw()` (only when exceptions are enabled) |
 | `Result<T, E>`, `ParseError` | A value or an `Err<E>`: `ok()` / `operator bool`, `*r`, `r->`, `r.error()`. All that is wrong, as a `std::exception` that owns what it holds: `errors`, `diagnostics` (with `DiagnosticInfo`s), `what()` (the first error and the number of the others) |
 | `check_<start>(arena, const T&[, x][, levels]) -> std::vector<Report<D>>` | Only with `#[check]` (§3.5) |
@@ -1536,7 +1543,7 @@ There is one function per start rule (and one for tokens). It goes on after an e
 - **No value, no action.** What has no value on the stack is marked as void, and so is every phrase with such a part; its action does not run. So actions never see a value that is not in the input, and there are no follow-up errors from made-up values. A parse that went on like this has no value at the end, also if it recovers with `error` later.
 - **`max_errors`** (default 100) bounds the errors, and with them the time after errors: with 1, nothing is done to go on. Errors are counted as they are recorded, in a list that shares its tail, so that n errors take linear time.
 - **The result.** Syntax errors and the reports of `#[check]` are kept apart; the parse fails if there is a syntax error or an error-level report. A value is there beside syntax errors if the parser never had to go on without one, and always beside reports. How this looks depends on the language: `Parsed<T>` in Rust and C++, with `into_result()`; `(T, error)` in Go; an exception in Python, Java, TypeScript and OCaml; `false` in C. The message in one line is the first error and the number of the others.
-- **Options** are named arguments in Python and OCaml, and a value `ParseOptions` whose zero is the default elsewhere: `max_errors`, `features`, `levels`, `glr_limit`, and `reports`, a list for the reports, where a successful parse gives nothing but the value.
+- **Options** are named arguments in Python and OCaml, and a value `ParseOptions` whose zero is the default elsewhere: `max_errors`, `max_depth` (§6.7), `features`, `levels`, `glr_limit`, and `reports`, a list for the reports, where a successful parse gives nothing but the value.
 - **Not here:** GLR parsers stop at the first error (§6.8), and the checkpoint API leaves going on to its caller, but for `resume` of `HandlingError` (§7.2).
 
 ### 7.6 Messages in other languages

@@ -140,6 +140,7 @@ What to parse, and how:
 | `-W <diagnostic>=<level>` | Report a [diagnostic](expressions.md#checks) at this level: `none`, `warning` or `error`. The diagnostic is given by its name or code. Can be given several times |
 | `--werror` | Report warnings as errors |
 | `--locale <name>` | Print the messages in the language of this [`locale`](rules.md#messages-in-other-languages) of the spec |
+| `--max-depth <n>` | How deep values may be [nested](api.md#the-limit-of-nesting). Default: 1000 |
 | `--glr-limit <n>` | How much work a [GLR parser](rules.md#glr-parsers) may take for [ambiguous input](api.md#the-limit-for-ambiguous-input). Default: 200 |
 | `--init <handler>=<expression>` | Start with this state of the handler of an [effect](effects.md#on-the-command-line). Can be given several times |
 

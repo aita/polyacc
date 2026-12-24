@@ -22,6 +22,7 @@
 
 pub mod code;
 pub mod facts;
+pub mod nesting;
 pub mod text;
 pub mod tree;
 pub mod verify;
@@ -31,8 +32,10 @@ use crate::elab::types::{Builtin, Payload, Ty, TypeKind};
 use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
+pub use nesting::Nesting;
+
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 10;
+pub const IR_VERSION: u32 = 11;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -260,6 +263,8 @@ pub struct Production {
     pub action: ProdAction,
     /// `#[prefer]` (GLR ambiguity resolution)
     pub prefer: bool,
+    /// What to do with the depths of the values, for the limit of nesting. None: this value's need not be known
+    pub nesting: Option<Nesting>,
 }
 
 /// What a reduction computes, from the values `v[0..n]` of the right-hand side
@@ -920,10 +925,12 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
             },
         })
         .collect();
+    let nesting = nesting::nesting(g, &mut crate::lower::lower(c, g, false));
     let productions = g
         .prods
         .iter()
-        .map(|p| Production {
+        .zip(nesting)
+        .map(|(p, nesting)| Production {
             lhs: p.lhs,
             rhs: p.rhs.iter().map(|&s| sym(s)).collect(),
             action: match &p.action {
@@ -939,6 +946,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
                 PA::User(u) => ProdAction::User(user_action(u)),
             },
             prefer: p.prefer,
+            nesting,
         })
         .collect();
     let rules = c

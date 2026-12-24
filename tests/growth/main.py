@@ -17,7 +17,7 @@ def cost(f: list[str], n: int) -> float:
     t = time.process_time()
     errors, value = (), None
     try:
-        value = getattr(growth, "parse_" + f[1])(s, max_errors=sys.maxsize)
+        value = getattr(growth, "parse_" + f[1])(s, max_errors=sys.maxsize, max_depth=sys.maxsize)
     except growth.ParseError as e:
         errors, value = e.errors, e.value
     if f[1] == "items" and f[2] == "1":

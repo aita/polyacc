@@ -15,6 +15,7 @@ used without restriction: see [LICENSE-GENERATED.md](../../LICENSE-GENERATED.md)
 - [Parse functions](#parse-functions)
 - [Errors](#errors)
 - [Features and levels](#features-and-levels)
+- [The limit of nesting](#the-limit-of-nesting)
 - [The limit for ambiguous input](#the-limit-for-ambiguous-input)
 - [Skipped text](#skipped-text)
 - [Your own lexer](#your-own-lexer)
@@ -60,6 +61,7 @@ The parse functions take options. What you do not give has its default.
 | Option | |
 |---|---|
 | `max_errors` | Stop at the n-th syntax error. The default is 100. With 1, the parser stops at the first one and does nothing to go on |
+| `max_depth` | How deep values may be nested, 1000 levels by default. See [below](#the-limit-of-nesting) |
 | `features`, `levels` | See [below](#features-and-levels) |
 | `glr_limit` | See [below](#the-limit-for-ambiguous-input) |
 | `reports` | A list that gets the reports of the check. A parse that succeeds may have warnings, and where it gives the value alone, this is the way to see them. Not in Rust, C++ and C, where they are in the result |
@@ -79,7 +81,7 @@ In Python and OCaml they are named arguments. The other languages have a type `P
 | C | `x_parse_program(arena, text, len, &(XParseOptions){.max_errors = 1}, &value, &error)`, or `NULL` for the defaults |
 | `polypact run` | `--max-errors 1` |
 
-In C, C++, Go, Java and Rust, 0 for `max_errors` or `glr_limit` is the default. For no limit, give the
+In C, C++, Go, Java and Rust, 0 for `max_errors`, `max_depth` or `glr_limit` is the default. For no limit, give the
 largest number.
 
 There is a function that turns a value into an [S-expression](cli.md#polypact-run), as `polypact run`
@@ -130,6 +132,28 @@ level by the name or code of the diagnostic, for options on a command line. A ta
 and codes.
 
 Steps 8 and 9 of the [tutorial](../tutorial.md#step-8-checks) show both in every language.
+
+## The limit of nesting
+
+Code that follows a tree takes stack for each level of it, and the input decides how many levels
+there are: `a+a+a+...` is a tree as deep as it is long. That holds for functions of the spec, for S-expressions, for
+comparing, copying and printing in most languages, and for your own code. Where the stack ends, a program in C, C++,
+Rust or Go stops.
+
+So a value may be nested 1000 levels deep, which fits the stack that the main thread of a program has by
+default in every language. With more, the parse has the error `nested too deeply: more than 1000 levels` at the
+construct that is too deep, as if its [action failed](rules.md#recovery): the parser goes on after it as after other errors.
+The option `max_depth` sets another limit, and `--max-depth` that of `polypact run`.
+With a higher one, see to it that there is enough stack.
+
+A level is an alternative whose action makes a record, or a constructor with arguments, of a type that can
+contain itself, or calls an extern that gives one, around another such value. Lists and options are no levels, and
+neither are alternatives that pass a value on: 100,000 parentheses around a number are none. What
+cannot be nested without end does not count either, so many grammars have no levels at all.
+
+The parser sees what the grammar nests, but not what is in a value: a function that turns a list into a nested value
+(`fn sum(a: Expr, bs: List<Expr>) -> Expr = match bs with [] -> a | [b, ..r] -> sum(Add(a, b), r)`)
+makes one that the limit does not know of. Let the grammar do that, with `| a=e "+" b=t -> Add(a, b)`.
 
 ## The limit for ambiguous input
 
@@ -339,7 +363,8 @@ editor, for input that comes in pieces, or for tokens that depend on what has be
 | `Rejected` | could not recover, with an error and a list of errors | |
 
 `offer` and `resume` give the next checkpoint. The old one stays as it is, so you can go back to it
-and try something else.
+and try something else. `with_max_depth(n)` of the first one gives a parser with another [limit of
+nesting](#the-limit-of-nesting).
 
 The first four have an *environment* `env`, the state of the parser (`Shifting` has two, before and
 after):

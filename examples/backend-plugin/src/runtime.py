@@ -1119,6 +1119,10 @@ def tokenize(text, config=0, x=None, skipped=None):
 # ---------------- Parse tables ----------------
 
 
+# How deep a value may be nested, unless the caller says so
+MAX_DEPTH = 1000
+
+
 class Tables:
     """The tables of a configuration"""
 
@@ -1134,11 +1138,22 @@ class Tables:
         self.reducing = t["reducing"]
         self.classify = [dict((k, c) for k, c in row) for row in t["classify"]]
         self.x = x
+        self.max_depth = MAX_DEPTH
 
     def prod(self, p):
         """(lhs, rhs length)"""
         pr = PRODS[p]
         return pr["lhs"], len(pr["rhs"])
+
+    def depth(self, p, depths, loc):
+        """How deep the value of a reduction is nested. The action does not run if that is over the limit."""
+        nesting = PRODS[p]["nesting"]
+        if nesting is None:
+            return 0
+        depth = max([depths[j] for j in nesting["of"]], default=0) + nesting["adds"]
+        if depth > self.max_depth:
+            raise _ActionError(_msg("nested too deeply: more than {0} levels", str(self.max_depth)), loc)
+        return depth
 
     def act(self, p, vals, locs, loc, states):
         return production(p, vals, locs, loc, self.x, states)
@@ -1186,6 +1201,8 @@ class _Frame(_NamedTuple):
     below: object
     # The states of the handlers after the step that made the frame. (Frames that are only tried have none)
     states: tuple = ()
+    # How deep the value is nested, if that is known to matter
+    depth: int = 0
 
 
 _ERR_SHIFTS = 3
@@ -1396,19 +1413,22 @@ def _reduce_frame(t, f, prod, states):
     lhs, n = t.prod(prod)
     vals = [None] * n
     locs = [NO_LOC] * n
+    depths = [0] * n
     for i in range(n - 1, -1, -1):
         vals[i] = f.value
         locs[i] = f.loc
+        depths[i] = f.depth
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
     if any(v is _VOID for v in vals):
         return _Frame(t.goto[f.state][lhs], _VOID, loc, f, states)
+    depth = t.depth(prod, depths, loc)
     states = list(states)
     try:
         value = t.act(prod, vals, locs, loc, states)
     except ActionError as e:
         raise _ActionError(_text(e.message), loc) from None
-    return _Frame(t.goto[f.state][lhs], value, loc, f, tuple(states))
+    return _Frame(t.goto[f.state][lhs], value, loc, f, tuple(states), depth)
 
 
 def _reduce_void(h, prod):
@@ -1919,10 +1939,11 @@ class _GDeriv(_NamedTuple):
 
 
 class _GEdge:
-    __slots__ = ("to", "leaf", "derivs", "score", "done", "value", "loc")
+    __slots__ = ("to", "leaf", "derivs", "score", "done", "value", "loc", "depth")
 
     def __init__(self, to, leaf, derivs):
         self.to = to
+        self.depth = 0
         self.leaf = leaf
         self.derivs = derivs
         self.score = -1
@@ -2136,6 +2157,7 @@ def _glr_eval(t, root):
         locs = [k.loc for k in d.kids]
         loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
         try:
+            e.depth = t.depth(d.prod, [k.depth for k in d.kids], loc)
             e.value = t.act(d.prod, vals, locs, loc, [])
         except (ActionError, _ActionError) as ex:
             raise _GlrFail(SyntaxErrorInfo(ex.loc if isinstance(ex, _ActionError) else loc, ex.message if isinstance(ex, _ActionError) else _text(ex.message), (), "")) from None
@@ -2163,12 +2185,13 @@ def check(start_rule, value, x=None, levels=None):
     return run_check(s["check"], value, x, levels)
 
 
-def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, reports=None, states=None, last_states=None):
+def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, max_depth=MAX_DEPTH, reports=None, states=None, last_states=None):
     """Parse and give the value. Errors and error-level reports of the check raise ParseError. `reports`
     gets all reports. `states` are the initial states of the handlers, by name; the others start with
     the declared ones. `last_states`, a dict, gets the states at the end, if there is a value."""
     k, _ = _start_of(start_rule)
     t = tables(config, x)
+    t.max_depth = max_depth
     toks = tokenize(text, config, x)
     if IR["glr"]:
         try:

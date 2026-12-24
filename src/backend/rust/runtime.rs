@@ -991,8 +991,10 @@ struct TyParseTables {
     // the next token
     reducing: usize,
     goto_base: TyGotoBase,
-    // (lhs, rhs length, action)
-    prods: &'static [(usize, usize, TyActionFn)],
+    // (lhs, rhs length, action, nesting). The last is for the limit of the depth of the values: 1 if the
+    // production adds a level, or 0, then the symbols of whose values it is the largest depth. Empty: it is that
+    // of the symbol if there is only one, else it cannot grow with the input and counts as 0
+    prods: &'static [(usize, usize, TyActionFn, &'static [u16])],
     term_names: &'static [&'static str],
     // Kernel items of state s, (production, dot): kernels[state_kernel[s]]
     state_kernel: TyStateKernel,
@@ -1095,6 +1097,8 @@ struct TyFrame<'a> {
     state: usize,
     value: TyV<'a>,
     loc: Loc,
+    // How deep the value is nested, if that is known to matter
+    depth: u32,
     // There is no value: the phrase has a token made up to find more errors, or its action failed
     void: bool,
     //@fx
@@ -1105,11 +1109,12 @@ struct TyFrame<'a> {
 }
 
 /// A frame above the stack of env
-fn ty_push<'a>(env: &Env<'a>, state: usize, value: TyV<'a>, loc: Loc, void: bool, below: TyRc<TyFrame<'a>>) -> TyRc<TyFrame<'a>> {
+fn ty_push<'a>(env: &Env<'a>, state: usize, value: TyV<'a>, loc: Loc, depth: u32, void: bool, below: TyRc<TyFrame<'a>>) -> TyRc<TyFrame<'a>> {
     TyRc::new(TyFrame {
         state,
         value,
         loc,
+        depth,
         void,
         //@fx
         states: env.states.clone(),
@@ -1133,6 +1138,30 @@ const TY_ERR_SHIFTS: usize = 3;
 
 /// How many errors a parse finds before it stops, unless the caller says so.
 const TY_MAX_ERRORS: usize = 100;
+
+/// How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each
+/// level, and stacks are small in some threads.
+const TY_MAX_DEPTH: usize = 1000;
+
+/// The depth of the value that a production makes (see `TyParseTables::prods`), of those of its symbols
+#[inline(always)]
+fn ty_depth(nesting: &[u16], n: usize, of: impl Fn(usize) -> u32) -> u32 {
+    match nesting {
+        [adds, symbols @ ..] => symbols.iter().fold(0, |d, &i| d.max(of(i as usize))) + *adds as u32,
+        [] if n == 1 => of(0),
+        [] => 0,
+    }
+}
+
+#[cold]
+fn ty_nested_too_deep(max: u32, loc: Loc) -> ActionError {
+    ty_fail(&ty_msg("nested too deeply: more than {0} levels", &[&max.to_string()]), loc)
+}
+
+/// The limit as the parsers compare it, which leaves room for one level more. 0: the default
+fn ty_max_depth(max: usize) -> u32 {
+    if max == 0 { TY_MAX_DEPTH as u32 } else { max.min(u32::MAX as usize - 1) as u32 }
+}
 
 struct TyErrList {
     info: SyntaxError,
@@ -1206,6 +1235,7 @@ pub struct Env<'a> {
     top: TyRc<TyFrame<'a>>,
     lookahead: Option<Token<'a>>,
     cx: TyCx<'a>,
+    max_depth: u32,
     err_shifts: usize,
     // The brackets opened in the tokens that recovery dropped since the error symbol was shifted
     nest: usize,
@@ -1456,6 +1486,13 @@ impl<'a> Checkpoint<'a> {
         ty_offer(env, ty_check_token(env.tables, env.cx, tok))
     }
 
+    /// This parser (only valid on InputNeeded) with another limit of how deep values may be nested, as
+    /// `ParseOptions::max_depth`.
+    pub fn with_max_depth(&self, max_depth: usize) -> Checkpoint<'a> {
+        let Checkpoint::InputNeeded(env) = self else { panic!("with_max_depth: the parser does not need input") };
+        Checkpoint::InputNeeded(Env { max_depth: ty_max_depth(max_depth), ..env.clone() })
+    }
+
     /// Continue (only valid on Shifting, AboutToReduce and HandlingError).
     pub fn resume(&self) -> Checkpoint<'a> {
         match self {
@@ -1486,6 +1523,7 @@ fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>, states: T
         state,
         value: ty_unit(),
         loc: NO_LOC,
+        depth: 0,
         void: false,
         //@fx
         states: states.clone(),
@@ -1497,6 +1535,7 @@ fn ty_start<'a>(t: &'static TyParseTables, state: usize, cx: TyCx<'a>, states: T
         top: TyRc::new(bottom),
         lookahead: None,
         cx,
+        max_depth: TY_MAX_DEPTH as u32,
         err_shifts: 0,
         nest: 0,
         errors: None,
@@ -1556,7 +1595,7 @@ fn ty_decide(env: Env<'_>) -> Checkpoint<'_> {
         let (value, n): (TyV<'_>, usize) =
             if la.kind == 1 { (ty_err_val(env.cx, &ty_token_error(&la)), TY_ERR_SHIFTS) } else { (la.value.clone(), env.err_shifts.saturating_sub(1)) };
         let mut after = env.clone();
-        after.top = ty_push(&env, code as usize, value, la.loc, false, env.top.clone());
+        after.top = ty_push(&env, code as usize, value, la.loc, 0, false, env.top.clone());
         after.lookahead = None;
         after.err_shifts = n;
         return Checkpoint::Shifting { before: env, after };
@@ -1704,7 +1743,7 @@ fn ty_try_recover<'a>(h: &HandlingError<'a>) -> Result<Checkpoint<'a>, TyErrs> {
     after.top = top.clone();
     ty_unread(&mut after);
     //@end
-    after.top = ty_push(&after, code, ty_err_val(e.cx, &h.info), Loc { start: lo, end: hi }, false, top);
+    after.top = ty_push(&after, code, ty_err_val(e.cx, &h.info), Loc { start: lo, end: hi }, 0, false, top);
     after.lookahead = la;
     after.err_shifts = TY_ERR_SHIFTS;
     after.nest = nest;
@@ -1722,21 +1761,28 @@ fn ty_recover<'a>(h: &HandlingError<'a>) -> Checkpoint<'a> {
 
 fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
     let t = env.tables;
-    let (lhs, n, fun) = t.prods[prod];
+    let (lhs, n, fun, nesting) = t.prods[prod];
     let mut vals: Vec<TyV<'a>> = Vec::with_capacity(n);
     let mut locs: Vec<Loc> = Vec::with_capacity(n);
+    let mut depths: Vec<u32> = Vec::with_capacity(n);
     let mut void = false;
     let mut f = env.top.clone();
     for _ in 0..n {
         vals.push(f.value.clone());
         locs.push(f.loc);
+        depths.push(f.depth);
         void |= f.void;
         f = f.below.clone().unwrap();
     }
     vals.reverse();
     locs.reverse();
+    depths.reverse();
     let loc = if n > 0 { Loc { start: locs[0].start, end: locs[n - 1].end } } else { Loc { start: f.loc.end, end: f.loc.end } };
     // The action does not run without the values
+    let depth = if void { 0 } else { ty_depth(nesting, n, |i| depths[i]) };
+    if depth > env.max_depth {
+        return Err(ty_nested_too_deep(env.max_depth, loc));
+    }
     //@fx
     ty_set_states(env.cx, &env.states);
     //@end
@@ -1745,14 +1791,14 @@ fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
     //@fx
     e.states = ty_get_states(env.cx);
     //@end
-    e.top = ty_push(&e, t.goto(f.state, lhs), value, loc, void, f);
+    e.top = ty_push(&e, t.goto(f.state, lhs), value, loc, depth, void, f);
     Ok(e)
 }
 
 /// The parser after a reduction whose action failed: it goes on without the value.
 fn ty_reduce_void<'a>(h: &HandlingError<'a>, prod: usize) -> Env<'a> {
     let mut e = h.env.clone();
-    let (lhs, n, _) = e.tables.prods[prod];
+    let (lhs, n, ..) = e.tables.prods[prod];
     let mut f = e.top.clone();
     let end = f.loc.end;
     let mut start = end;
@@ -1763,7 +1809,7 @@ fn ty_reduce_void<'a>(h: &HandlingError<'a>, prod: usize) -> Env<'a> {
     //@fx
     e.states = e.top.states.clone();
     //@end
-    e.top = ty_push(&e, e.tables.goto(f.state, lhs), ty_unit(), Loc { start, end }, true, f);
+    e.top = ty_push(&e, e.tables.goto(f.state, lhs), ty_unit(), Loc { start, end }, 0, true, f);
     if let Some(err) = &h.error {
         e.errors = ty_add_err(e.errors.take(), err.clone());
     }
@@ -1789,7 +1835,7 @@ fn ty_feed<'a>(t: &TyParseTables, mut top: TyRc<TyFrame<'a>>, kind: usize, mut s
             return Some(top);
         }
         steps -= 1;
-        let (lhs, n, _) = t.prods[(-code - 2) as usize];
+        let (lhs, n, ..) = t.prods[(-code - 2) as usize];
         let mut f = top.clone();
         for _ in 0..n {
             f = f.below.clone().unwrap();
@@ -1921,20 +1967,20 @@ enum TyFastEnd<'a> {
 //@fx
 
 /// Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack
-fn ty_shiftable(t: &TyParseTables, states: &[usize], kind: usize) -> bool {
+fn ty_shiftable(t: &TyParseTables, states: &[TySlot], kind: usize) -> bool {
     // The stack is the first `n` of `states`, then `more`
     let (mut n, mut more) = (states.len(), Vec::new());
     loop {
-        let state = more.last().copied().unwrap_or(states[n - 1]);
+        let state = more.last().copied().unwrap_or(states[n - 1].state as usize);
         match t.action(state, kind) {
             None => return false,
             Some(code) if code >= -1 => return true,
             Some(code) => {
-                let (lhs, len, _) = t.prods[(-code - 2) as usize];
+                let (lhs, len, _, _) = t.prods[(-code - 2) as usize];
                 let above = len.min(more.len());
                 more.truncate(more.len() - above);
                 n -= len - above;
-                let state = more.last().copied().unwrap_or(states[n - 1]);
+                let state = more.last().copied().unwrap_or(states[n - 1].state as usize);
                 more.push(t.goto(state, lhs));
             }
         }
@@ -1942,25 +1988,45 @@ fn ty_shiftable(t: &TyParseTables, states: &[usize], kind: usize) -> bool {
 }
 //@end
 
+/// A state on the stack of the loop, and how deep the value there is nested
+#[derive(Clone, Copy)]
+struct TySlot {
+    state: u32,
+    depth: u32,
+}
+
+impl TySlot {
+    #[inline(always)]
+    fn new(state: usize, depth: u32) -> TySlot {
+        TySlot { state: state as u32, depth }
+    }
+}
+
 /// The parsing loop without checkpoints: plain vectors for the stack, no intermediate states.
-fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<Item = Token<'a>>, last: &mut Option<Token<'a>>, x: TyCx<'a>) -> TyFastEnd<'a> {
-    let mut states: Vec<usize> = vec![state];
+fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<Item = Token<'a>>, last: &mut Option<Token<'a>>, max_depth: u32, x: TyCx<'a>) -> TyFastEnd<'a> {
+    let mut states: Vec<TySlot> = vec![TySlot::new(state, 0)];
     let mut values: Vec<TyV<'a>> = vec![ty_unit()];
     let mut locs: Vec<Loc> = vec![NO_LOC];
     let mut state = state;
     // Run the action of a production; the new state is on the stacks
     macro_rules! reduce {
         ($prod:expr, $tok:expr) => {{
-            let (lhs, n, fun) = t.prods[$prod];
+            let (lhs, n, fun, nesting) = t.prods[$prod];
             let base = values.len() - n;
             let loc = if n > 0 { Loc { start: locs[base].start, end: locs[base + n - 1].end } } else { Loc { start: locs[base - 1].end, end: locs[base - 1].end } };
-            match fun(&values[base..], &locs[base..], loc, x) {
+            let depth = ty_depth(nesting, n, |i| states[base + i].depth);
+            match if depth > max_depth { Err(ty_nested_too_deep(max_depth, loc)) } else { fun(&values[base..], &locs[base..], loc, x) } {
+                Ok(value) if n == 1 => {
+                    state = t.goto(states[base - 1].state as usize, lhs);
+                    states[base] = TySlot::new(state, depth);
+                    values[base] = value;
+                }
                 Ok(value) => {
                     states.truncate(base);
                     values.truncate(base);
                     locs.truncate(base);
-                    state = t.goto(states[base - 1], lhs);
-                    states.push(state);
+                    state = t.goto(states[base - 1].state as usize, lhs);
+                    states.push(TySlot::new(state, depth));
                     values.push(value);
                     locs.push(loc);
                 }
@@ -1969,7 +2035,7 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
                 //@plain
                 //- Err(e) => {
                 //-     let info = ty_action_error(e);
-                //-     let env = ty_env_of(t, &states, &values, &locs, $tok, x);
+                //-     let env = ty_env_of(t, &states, &values, &locs, $tok, max_depth, x);
                 //-     return TyFastEnd::Stopped(Checkpoint::HandlingError(HandlingError { env, error: Some(info.clone()), info, pop: n, reduce: Some($prod), consume: false }), None);
                 //- }
                 //@end
@@ -2022,16 +2088,16 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
             let Some(code) = t.action(state, kind) else { return TyFastEnd::Stopped };
         //@plain
         //- if tok.kind == 1 {
-        //-     return TyFastEnd::Stopped(Checkpoint::InputNeeded(ty_env_of(t, &states, &values, &locs, None, x)), Some(tok));
+        //-     return TyFastEnd::Stopped(Checkpoint::InputNeeded(ty_env_of(t, &states, &values, &locs, None, max_depth, x)), Some(tok));
         //- }
         //- loop {
         //-     let Some(code) = t.action(state, tok.kind) else {
-        //-         return TyFastEnd::Stopped(ty_decide(ty_env_of(t, &states, &values, &locs, Some(tok), x)), None);
+        //-         return TyFastEnd::Stopped(ty_decide(ty_env_of(t, &states, &values, &locs, Some(tok), max_depth, x)), None);
         //-     };
         //@end
             if code >= 0 {
                 state = code as usize;
-                states.push(state);
+                states.push(TySlot::new(state, 0));
                 values.push(tok.value.clone());
                 locs.push(tok.loc);
                 break;
@@ -2049,12 +2115,12 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
 
 //@plain
 //- /// The persistent Env of a stack held in vectors
-//- fn ty_env_of<'a>(t: &'static TyParseTables, states: &[usize], values: &[TyV<'a>], locs: &[Loc], la: Option<Token<'a>>, x: TyCx<'a>) -> Env<'a> {
+//- fn ty_env_of<'a>(t: &'static TyParseTables, states: &[TySlot], values: &[TyV<'a>], locs: &[Loc], la: Option<Token<'a>>, max_depth: u32, x: TyCx<'a>) -> Env<'a> {
 //-     let mut top: Option<TyRc<TyFrame<'a>>> = None;
 //-     for i in 0..states.len() {
-//-         top = Some(TyRc::new(TyFrame { state: states[i], value: values[i].clone(), loc: locs[i], void: false, below: top }));
+//-         top = Some(TyRc::new(TyFrame { state: states[i].state as usize, value: values[i].clone(), loc: locs[i], depth: states[i].depth, void: false, below: top }));
 //-     }
-//-     Env { tables: t, top: top.unwrap(), lookahead: la, cx: x, err_shifts: 0, nest: 0, errors: None }
+//-     Env { tables: t, top: top.unwrap(), lookahead: la, cx: x, max_depth, err_shifts: 0, nest: 0, errors: None }
 //- }
 //-
 //@end
@@ -2079,17 +2145,17 @@ fn ty_full(cp: &Checkpoint<'_>, max: usize) -> Option<Vec<SyntaxError>> {
 /// In the fast loop there is one version of the states of the handlers, the current one. To go on after an
 /// error takes those there were at every frame of the stack, so the parse starts again, with the loop that
 /// keeps them. (Actions and conversions are pure.)
-fn ty_run<'a>(t: &'static TyParseTables, state: usize, tokens: impl Iterator<Item = Token<'a>> + Clone, max: usize, x: TyCx<'a>, states: TyStates<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+fn ty_run<'a>(t: &'static TyParseTables, state: usize, tokens: impl Iterator<Item = Token<'a>> + Clone, max: usize, max_depth: usize, x: TyCx<'a>, states: TyStates<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
     ty_set_states(x, &states);
-    match ty_fast(t, state, &mut tokens.clone(), &mut None, x) {
+    match ty_fast(t, state, &mut tokens.clone(), &mut None, ty_max_depth(max_depth), x) {
         TyFastEnd::Accepted(v) => (Some(v), vec![]),
-        TyFastEnd::Stopped => ty_go_on(t, ty_start(t, state, x, states), &mut { tokens }, None, max),
+        TyFastEnd::Stopped => ty_go_on(t, ty_start(t, state, x, states).with_max_depth(max_depth), &mut { tokens }, None, max),
     }
 }
 //@plain
-//- fn ty_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+//- fn ty_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, max_depth: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
 //-     let mut last: Option<Token<'a>> = None;
-//-     match ty_fast(t, state, &mut tokens, &mut last, x) {
+//-     match ty_fast(t, state, &mut tokens, &mut last, ty_max_depth(max_depth), x) {
 //-         TyFastEnd::Accepted(v) => (Some(v), vec![]),
 //-         TyFastEnd::Stopped(Checkpoint::InputNeeded(env), Some(tok)) => ty_go_on(t, ty_offer(&env, tok), &mut tokens, last, max),
 //-         TyFastEnd::Stopped(cp, _) => ty_go_on(t, cp, &mut tokens, last, max),
@@ -2137,7 +2203,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
                 Some(TyInsert { nt: Some(nt), tok }) => {
                     let mut e = env.clone();
-                    e.top = ty_push(env, t.goto(e.top.state, nt), tok.value, tok.loc, false, env.top.clone());
+                    e.top = ty_push(env, t.goto(e.top.state, nt), tok.value, tok.loc, 0, false, env.top.clone());
                     ty_decide(e)
                 }
                 Some(TyInsert { nt: None, tok }) => {
@@ -2160,7 +2226,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
             Checkpoint::Shifting { after, .. } if void => {
                 void = false;
                 let mut e = after.clone();
-                e.top = ty_push(after, e.top.state, ty_unit(), e.top.loc, true, e.top.below.clone().unwrap());
+                e.top = ty_push(after, e.top.state, ty_unit(), e.top.loc, 0, true, e.top.below.clone().unwrap());
                 ty_decide(e)
             }
             Checkpoint::HandlingError(h) => {
@@ -2239,6 +2305,7 @@ fn ty_repair_frame<'a>(state: usize, below: TyRc<TyFrame<'a>>) -> TyRc<TyFrame<'
         state,
         value: ty_unit(),
         loc: NO_LOC,
+        depth: 0,
         void: false,
         //@fx
         states: below.states.clone(),
@@ -2261,7 +2328,7 @@ fn ty_repair_step<'a>(t: &TyParseTables, mut top: TyRc<TyFrame<'a>>, kind: usize
         if code >= 0 {
             return (0, ty_repair_frame(code as usize, top));
         }
-        let (lhs, n, _) = t.prods[(-code - 2) as usize];
+        let (lhs, n, ..) = t.prods[(-code - 2) as usize];
         let mut f = top.clone();
         for _ in 0..n {
             f = f.below.clone().unwrap();
@@ -2501,7 +2568,7 @@ struct TyGEdge<'a> {
     /// The first of the best readings, and how many there are
     best: usize,
     ties: usize,
-    value: Option<(TyV<'a>, Loc)>,
+    value: Option<(TyV<'a>, Loc, u32)>,
 }
 
 struct TyGss<'a> {
@@ -2596,7 +2663,7 @@ impl TyGWalk<'_, '_> {
     }
 }
 
-fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<Item = Token<'a>>, limit: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<Item = Token<'a>>, limit: usize, max_depth: u32, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
     let mut g = TyGss { nodes: vec![], edges: vec![] };
     let mut end = NO_LOC.end;
     let mut frontier: Vec<usize> = vec![g.node(state, end)];
@@ -2629,7 +2696,7 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
         while qi < queue.len() {
             let TyGItem { n, prod, via, bound } = queue[qi];
             qi += 1;
-            let (lhs, size, _) = t.prods[prod];
+            let (lhs, size, ..) = t.prods[prod];
             let mut w = TyGWalk { g: &g, empty: &empty, via: via.unwrap_or(0), bound, kids: Vec::with_capacity(size), out: vec![], work, max };
             w.walk(n, size, via.is_none());
             work = w.work;
@@ -2689,7 +2756,7 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
             for &n in &frontier {
                 if ty_glr_actions(t, g.nodes[n].state, 0).any(|c| c == -1) {
                     let root = g.nodes[n].edges[0];
-                    return ty_glr_eval(t, &mut g, root, x);
+                    return ty_glr_eval(t, &mut g, root, max_depth, x);
                 }
             }
         }
@@ -2728,7 +2795,7 @@ fn ty_glr_takes(t: &TyParseTables, g: &mut TyGss<'_>, from: &[usize], kind: usiz
             if code >= -1 {
                 return true;
             }
-            let (lhs, size, _) = t.prods[(-code - 2) as usize];
+            let (lhs, size, ..) = t.prods[(-code - 2) as usize];
             let mut at = vec![n];
             for _ in 0..size {
                 let mut below = Vec::new();
@@ -2833,7 +2900,7 @@ fn ty_glr_choose(t: &TyParseTables, g: &TyGss<'_>, e: usize) -> Result<usize, Sy
     Err(ty_error(loc, ty_msg("ambiguous input: {0} ways to read this as {1}", &[&edge.ties.to_string(), &ty_text(name)]), vec![], String::new()))
 }
 
-fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, max_depth: u32, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
     ty_glr_scores(t, g, root);
     let mut stack = vec![root];
     while let Some(&e) = stack.last() {
@@ -2842,7 +2909,7 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
             continue;
         }
         if let Some(tok) = &g.edges[e].leaf {
-            g.edges[e].value = Some((tok.value.clone(), tok.loc));
+            g.edges[e].value = Some((tok.value.clone(), tok.loc, 0));
             stack.pop();
             continue;
         }
@@ -2856,9 +2923,10 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
         let vals: Vec<TyV<'a>> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().0.clone()).collect();
         let locs: Vec<Loc> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().1).collect();
         let loc = if locs.is_empty() { Loc { start: d.end, end: d.end } } else { Loc { start: locs[0].start, end: locs[locs.len() - 1].end } };
-        let fun = t.prods[d.prod].2;
-        match fun(&vals, &locs, loc, x) {
-            Ok(v) => g.edges[e].value = Some((v, loc)),
+        let (_, _, fun, nesting) = t.prods[d.prod];
+        let depth = ty_depth(nesting, d.kids.len(), |i| g.edges[d.kids[i]].value.as_ref().unwrap().2);
+        match if depth > max_depth { Err(ty_nested_too_deep(max_depth, loc)) } else { fun(&vals, &locs, loc, x) } {
+            Ok(v) => g.edges[e].value = Some((v, loc, depth)),
             Err(err) => return Err(ty_action_error(err)),
         }
         stack.pop();
@@ -2868,9 +2936,9 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
 
 /// Parse with the GLR parser, which does not go on after an error. `limit`: reductions per token
 /// (0: the default).
-fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, limit: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, limit: usize, max_depth: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
     let limit = if limit == 0 { TY_GLR_LIMIT } else { limit };
-    match ty_glr_parse(t, state, &mut tokens, limit, x) {
+    match ty_glr_parse(t, state, &mut tokens, limit, ty_max_depth(max_depth), x) {
         Ok(v) => (Some(v), vec![]),
         Err(e) => (None, vec![e]),
     }

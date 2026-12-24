@@ -235,10 +235,11 @@ static void test_reset(void) {
     CalcArena *a = calc_arena_new();
     calc_arena_reset(a); /* (nothing in it) */
     char *text = malloc(200001);
+    const CalcParseOptions any_depth = {.max_depth = SIZE_MAX};
     for (size_t i = 0; i < 200000; i += 2) memcpy(text + i, i ? "+1" : " 1", 2);
     text[200000] = 0;
     CalcProgram *p;
-    CHECK(calc_parse_program(a, text, 200000, NULL, &p, NULL));
+    CHECK(calc_parse_program(a, text, 200000, &any_depth, &p, NULL));
     calc_arena_reset(a);
     /* What fits in the memory it kept is made there */
     char *first = calc_arena_alloc(a, 16);
@@ -259,7 +260,7 @@ static void test_reset(void) {
         calc_arena_reset(b);
         calc_arena_strdup(b, "x");
         memset(calc_arena_alloc(b, 10), 1, 10);
-        CHECK(calc_parse_program(b, text, 200000, NULL, &p, NULL));
+        CHECK(calc_parse_program(b, text, 200000, &any_depth, &p, NULL));
         calc_arena_free(b);
     }
     free(text);

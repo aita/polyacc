@@ -11,6 +11,7 @@ locale ja =
   | "{0} or {1}" -> "{0}か{1}"
   | "{0}; {1} at {2} has no matching {3}" -> "{0}（{2}の{1}に対応する{3}がありません）"
   | "end of input" -> "入力の終わり"
+  | "nested too deeply: more than {0} levels" -> "入れ子が深すぎます（{0}段まで）"
   | "parse_int: the base {0} is not between 2 and 36" -> "{0}は2から36までの基数ではありません"
   | "unescape: invalid escape {0}" -> "{0}というエスケープはありません"
   | "a question in {0}" -> "{0}に疑問符があります"

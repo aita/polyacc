@@ -14,9 +14,10 @@ pub mod nest;
 mod tests;
 
 use crate::elab::Checked;
-use crate::grammar::Grammar;
+use crate::grammar::{GSym, Grammar};
 use crate::ir::code::{Code, TyId, Type};
 use crate::ir::facts::{facts, TypeFacts};
+use crate::ir::nesting::{nesting, Nesting};
 
 pub use flow::{flow, Cond, Exit, Stm, Value};
 pub use moves::{moves, Move};
@@ -31,6 +32,9 @@ pub struct Program<'a> {
     /// By type
     pub facts: Vec<TypeFacts>,
     pub names: Names,
+    /// By production, for the limit of nesting, as the parsers read it. None: the depth is that of the symbol if the production
+    /// has only one, else it is 0 or need not be known (so the most frequent reductions have nothing to do)
+    pub nesting: Vec<Option<Nesting>>,
     /// The types of the values of the rules, and of the nonterminals
     pub rules: Vec<TyId>,
     pub nonterms: Vec<TyId>,
@@ -49,7 +53,36 @@ impl<'a> Program<'a> {
             }
         }
         let facts = facts(c, g, &mut code);
-        Program { c, g, code, facts, names: names(c, g, style), rules, nonterms }
+        let mut nesting = nesting(g, &mut code);
+        for (p, d) in g.prods.iter().zip(&mut nesting) {
+            if d.as_ref().is_some_and(|d| !d.adds && matches!((&p.rhs[..], &d.of[..]), ([_], [0]) | ([GSym::T(_)], _))) {
+                *d = None;
+            }
+        }
+        Program { c, g, code, facts, nesting, names: names(c, g, style), rules, nonterms }
+    }
+}
+
+impl Program<'_> {
+    /// `nesting` of a production as numbers: whether it adds a level (0 or 1), then the symbols. Empty: there is none
+    pub fn nesting_code(&self, p: usize) -> Vec<usize> {
+        self.nesting[p].iter().flat_map(|n| std::iter::once(usize::from(n.adds)).chain(n.of.iter().copied())).collect()
+    }
+
+    /// `nesting` in one array, each different one once: whether it adds a level, the number of symbols and the symbols. By
+    /// production, where that is
+    pub fn nesting_pool(&self) -> (Vec<usize>, Vec<Option<usize>>) {
+        let (mut pool, mut known) = (Vec::new(), std::collections::HashMap::new());
+        let mut place = |n: &Nesting| {
+            *known.entry(n.clone()).or_insert_with(|| {
+                let at = pool.len();
+                pool.extend([usize::from(n.adds), n.of.len()]);
+                pool.extend(&n.of);
+                at
+            })
+        };
+        let at = self.nesting.iter().map(|n| n.as_ref().map(&mut place)).collect();
+        (pool, at)
     }
 }
 

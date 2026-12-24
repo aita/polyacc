@@ -627,10 +627,11 @@ impl<'a> Emitter<'a> {
             body::guards(self.x, &mut self.out);
         }
         let g = self.g;
-        self.line("static TY_PRODS: &[(usize, usize, TyActionFn)] = &[");
+        self.line("static TY_PRODS: &[(usize, usize, TyActionFn, &[u16])] = &[");
         for (p, f) in fns.iter().enumerate() {
             let pr = &g.prods[p];
-            self.line(format!("    ({}, {}, {} as TyActionFn), // {}", pr.lhs, pr.rhs.len(), f, g.show_prod(p, None)));
+            let nesting: Vec<String> = self.x.p.nesting_code(p).iter().map(|x| x.to_string()).collect();
+            self.line(format!("    ({}, {}, {} as TyActionFn, &[{}]), // {}", pr.lhs, pr.rhs.len(), f, nesting.join(", "), g.show_prod(p, None)));
         }
         self.line("];");
         let names: Vec<String> =
@@ -869,6 +870,9 @@ impl<'a> Emitter<'a> {
         self.line(format!("pub struct ParseOptions{} {{", lt));
         self.line("    /// Stop at this many syntax errors (0: the default, 100). With 1, nothing is done to go on after an error.");
         self.line("    pub max_errors: usize,");
+        self.line("    /// How deep values may be nested (0: the default, 1000). Input that is nested deeper is an error, since");
+        self.line("    /// code that follows a value may take stack for each level.");
+        self.line("    pub max_depth: usize,");
         if features {
             self.line("    /// Which grammar the parser accepts");
             self.line(format!("    pub features: {},", self.x.p.names.features));
@@ -891,7 +895,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.line(format!("impl Default for ParseOptions{} {{", if lt.is_empty() { "" } else { "<'_>" }));
         self.line("    fn default() -> Self {");
-        let mut fields = vec!["max_errors: TY_MAX_ERRORS"];
+        let mut fields = vec!["max_errors: TY_MAX_ERRORS", "max_depth: TY_MAX_DEPTH"];
         if features {
             fields.push("features: Default::default()");
         }
@@ -978,7 +982,7 @@ impl<'a> Emitter<'a> {
             } else if fx {
                 self.line(if states.is_empty() { "    let states = ();" } else { "    let states = o.states.unwrap_or_else(|| ty_states(cx));" });
             }
-            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, cx{});", run, otables, state, max, if fx { ", states" } else { "" }));
+            self.line(format!("    let (v, errors) = {}({}, {}, tokens, {}, o.max_depth, cx{});", run, otables, state, max, if fx { ", states" } else { "" }));
             self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
             if check.is_some() {
                 self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, if has_diag { ", &o.levels" } else { "" }));

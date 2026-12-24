@@ -91,6 +91,7 @@ For a start rule `notes`. `externs` is there only if the spec has [externs](#ext
 - `options` is a `ParseOptions`, an object whose properties can all be left out:
   - `maxErrors`: stop at this many syntax errors. The default is 100. With 1, the parser does nothing to
     go on after an error.
+  - `maxDepth`: how deep values may be [nested](api.md#the-limit-of-nesting). The default is 1000, and `Infinity` is no limit.
   - `features`, only if the spec has [features](api.md#features-and-levels): an object such as
     `{ gnu: true, std: "c17" }`.
   - `levels`, only if it has diagnostics: a `Levels`, which has a property for each diagnostic, and

@@ -115,7 +115,7 @@ impl Visit for Literals {
 }
 
 /// What a value is made of
-fn parts(types: &Types, t: TyId) -> Vec<TyId> {
+pub(super) fn parts(types: &Types, t: TyId) -> Vec<TyId> {
     match types.get(t) {
         Type::List(x) | Type::Option(x) => vec![*x],
         Type::Map(k, v) => vec![*k, *v],
@@ -129,7 +129,7 @@ fn parts(types: &Types, t: TyId) -> Vec<TyId> {
 }
 
 /// These and all types in them, by `TyId`
-fn reachable(types: &Types, mut todo: Vec<TyId>) -> Vec<bool> {
+pub(super) fn reachable(types: &Types, mut todo: Vec<TyId>) -> Vec<bool> {
     let mut seen = vec![false; types.all.len()];
     while let Some(t) = todo.pop() {
         if !std::mem::replace(&mut seen[t.index()], true) {

@@ -90,6 +90,8 @@ Options, features and levels can be left out.
 - `ParseOptions` has the members below.
   - `max_errors`: the parse stops at this many syntax errors. 0 stands for 100, and `SIZE_MAX` is no
     limit. With 1, the parser does not try to go on after an error.
+  - `max_depth`: how deep values may be [nested](api.md#the-limit-of-nesting). 0 stands for 1000, and `SIZE_MAX` is
+    no limit.
   - `features` and `levels`, if the spec has [some](api.md#features-and-levels).
   - `glr_limit`, with [`#[glr]`](api.md): how many reductions the parser may make for each token. 0
     stands for 200, and `SIZE_MAX` is no limit.

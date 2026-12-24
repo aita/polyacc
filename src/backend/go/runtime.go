@@ -1091,6 +1091,10 @@ type tyProd struct {
 	lhs int
 	n   int
 	fn  tyActionFn
+	// For the limit of the depth of the values: 1 if the production adds a level, or 0, then the symbols of
+	// whose values it is the largest depth. nil: it is that of the symbol if there is only one, else it cannot
+	// grow with the input and counts as 0
+	nesting []uint16
 }
 
 // tyErrInfo is what a syntax error message needs to know about a state (see tySyntaxError).
@@ -1252,6 +1256,8 @@ type tyFrame struct {
 	below *tyFrame
 	// There is no value: the phrase has a token made up to find more errors, or its action failed
 	void bool
+	// How deep the value is nested, if that is known to matter
+	depth int
 	//@fx
 	// The states of the handlers after the step that made the frame
 	states tyStates
@@ -1266,6 +1272,14 @@ func (e *Env) push(state int, value any, loc Loc, below *tyFrame, void bool) *En
 	c.top.states = e.states
 	//@end
 	return &c
+}
+
+// How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each
+// level.
+const tyMaxDepth = 1000
+
+func tyNestedTooDeep(max int, loc Loc) *tyActionError {
+	return &tyActionError{tyMsg("nested too deeply: more than {0} levels", strconv.Itoa(max)), loc}
 }
 
 // Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
@@ -1330,6 +1344,7 @@ type Env struct {
 	top       *tyFrame
 	lookahead *Token
 	externs   Externs
+	maxDepth  int
 	errShifts int
 	// The brackets opened in the tokens that recovery dropped since the error symbol was shifted
 	nest   int
@@ -1542,6 +1557,16 @@ func (*HandlingError) isCheckpoint() {}
 func (*Accepted) isCheckpoint()      {}
 func (*Rejected) isCheckpoint()      {}
 
+// WithMaxDepth is this parser with another limit of how deep values may be nested, as ParseOptions.MaxDepth.
+func (c *InputNeeded) WithMaxDepth(maxDepth int) *InputNeeded {
+	env := c.Env.with()
+	env.maxDepth = maxDepth
+	if maxDepth <= 0 {
+		env.maxDepth = tyMaxDepth
+	}
+	return &InputNeeded{env}
+}
+
 // Offer feeds the next token.
 func (c *InputNeeded) Offer(tok Token) Checkpoint {
 	return tyOffer(c.Env, c.Env.tables.check(&tok))
@@ -1674,9 +1699,9 @@ func (c *HandlingError) Resume() Checkpoint {
 
 func tyStart(t *tyParseTables, state int, x tyCx) *InputNeeded {
 	//@fx
-	return &InputNeeded{&Env{tables: t, top: &tyFrame{state: state, loc: NoLoc, states: x.s}, externs: x.Externs, states: x.s}}
+	return &InputNeeded{&Env{tables: t, top: &tyFrame{state: state, loc: NoLoc, states: x.s}, externs: x.Externs, maxDepth: tyMaxDepth, states: x.s}}
 	//@plain
-	//- return &InputNeeded{&Env{tables: t, top: &tyFrame{state: state, loc: NoLoc}, externs: x}}
+	//- return &InputNeeded{&Env{tables: t, top: &tyFrame{state: state, loc: NoLoc}, externs: x, maxDepth: tyMaxDepth}}
 	//@end
 }
 
@@ -1923,11 +1948,13 @@ func tyReduce(env *Env, prod int) *Env {
 	p := t.prods[prod]
 	vals := make([]any, p.n)
 	locs := make([]Loc, p.n)
+	depths := make([]int, p.n)
 	f := env.top
 	void := false
 	for i := p.n - 1; i >= 0; i-- {
 		vals[i] = f.value
 		locs[i] = f.loc
+		depths[i] = f.depth
 		void = void || f.void
 		f = f.below
 	}
@@ -1939,7 +1966,19 @@ func tyReduce(env *Env, prod int) *Env {
 	}
 	// The action does not run without the values
 	var value any
+	depth := 0
 	if !void {
+		if len(p.nesting) > 0 {
+			for _, k := range p.nesting[1:] {
+				depth = max(depth, depths[k])
+			}
+			depth += int(p.nesting[0])
+		} else if p.n == 1 {
+			depth = depths[0]
+		}
+		if depth > env.maxDepth {
+			panic(tyNestedTooDeep(env.maxDepth, loc))
+		}
 		//@fx
 		x := &tyHost{env.externs, env.states}
 		value = p.fn(vals, locs, loc, x)
@@ -1949,7 +1988,9 @@ func tyReduce(env *Env, prod int) *Env {
 		//- value = p.fn(vals, locs, loc, env.externs)
 		//@end
 	}
-	return env.push(t.gotoOf(f.state, p.lhs), value, loc, f, void)
+	c := env.push(t.gotoOf(f.state, p.lhs), value, loc, f, void)
+	c.top.depth = depth
+	return c
 }
 
 // tyReduceVoid is the parser after a reduction whose action failed: it goes on without the value.
@@ -2137,11 +2178,11 @@ func tySyntaxError(env *Env) *SyntaxError {
 //@fx
 // tyShiftable tells whether the parser can shift a terminal after the reductions that it causes, on the
 // states of the stack.
-func tyShiftable(t *tyParseTables, states []int, kind int) bool {
+func tyShiftable(t *tyParseTables, states []tySlot, kind int) bool {
 	// The stack is states, then more
 	var more []int
 	for {
-		state := states[len(states)-1]
+		state := states[len(states)-1].state
 		if len(more) > 0 {
 			state = more[len(more)-1]
 		}
@@ -2153,7 +2194,7 @@ func tyShiftable(t *tyParseTables, states []int, kind int) bool {
 		above := min(p.n, len(more))
 		more = more[:len(more)-above]
 		states = states[:len(states)-(p.n-above)]
-		state = states[len(states)-1]
+		state = states[len(states)-1].state
 		if len(more) > 0 {
 			state = more[len(more)-1]
 		}
@@ -2163,7 +2204,7 @@ func tyShiftable(t *tyParseTables, states []int, kind int) bool {
 
 // tyFast is the parsing loop without checkpoints: the stack is held in slices and no
 // intermediate states are built. It returns the value on acceptance, and false at the first error.
-func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, bool) {
+func tyFast(t *tyParseTables, state int, tokens []Token, i *int, maxDepth int, x tyCx) (any, bool) {
 	// The terminal as which the token is read, and whether that is decided
 	var kind int
 	var decided bool
@@ -2172,12 +2213,12 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, b
 //- // intermediate states are built. It returns the value on acceptance. At the first error it
 //- // returns the checkpoint the checkpoint API would have reached there, and a lexer error token
 //- // still to be offered to it (then the checkpoint is InputNeeded). i counts the tokens read.
-//- func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, Checkpoint, *Token) {
+//- func tyFast(t *tyParseTables, state int, tokens []Token, i *int, maxDepth int, x tyCx) (any, Checkpoint, *Token) {
 //@end
-	states := make([]int, 1, 256)
+	states := make([]tySlot, 1, 256)
 	values := make([]any, 1, 256)
 	locs := make([]Loc, 1, 256)
-	states[0] = state
+	states[0] = tySlot{state, 0}
 	locs[0] = NoLoc
 	reducing := t.reducing
 	// The next token, once it is read
@@ -2194,7 +2235,7 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, b
 					//@fx
 					return nil, false
 					//@plain
-					//- return nil, &InputNeeded{tyEnvOf(t, states, values, locs, nil, x)}, tok
+					//- return nil, &InputNeeded{tyEnvOf(t, states, values, locs, nil, maxDepth, x)}, tok
 					//@end
 				}
 				//@fx
@@ -2229,11 +2270,11 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, b
 				return nil, false
 			//@plain
 			//- if code, ok := t.act(state, tok.Kind); !ok {
-			//- 	return nil, tyDecide(tyEnvOf(t, states, values, locs, tok, x)), nil
+			//- 	return nil, tyDecide(tyEnvOf(t, states, values, locs, tok, maxDepth, x)), nil
 			//@end
 			} else if code >= 0 {
 				state = code
-				states = append(states, state)
+				states = append(states, tySlot{state, 0})
 				values = append(values, tok.Value)
 				locs = append(locs, tok.Loc)
 				tok = nil
@@ -2251,7 +2292,7 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, b
 		//@fx
 	reduce:
 		//@end
-		p := t.prods[prod]
+		p := &t.prods[prod]
 		base := len(values) - p.n
 		var loc Loc
 		if p.n > 0 {
@@ -2259,12 +2300,21 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, b
 		} else {
 			loc = Loc{locs[base-1].End, locs[base-1].End}
 		}
-		value, info := tyCall(p.fn, values[base:], locs[base:], loc, x)
+		depth := 0
+		if len(p.nesting) > 0 {
+			for _, k := range p.nesting[1:] {
+				depth = max(depth, states[base+int(k)].depth)
+			}
+			depth += int(p.nesting[0])
+		} else if p.n == 1 {
+			depth = states[base].depth
+		}
+		value, info := tyCall(p.fn, values[base:], locs[base:], loc, depth, maxDepth, x)
 		if info != nil {
 			//@fx
 			return nil, false
 			//@plain
-			//- env := tyEnvOf(t, states, values, locs, tok, x)
+			//- env := tyEnvOf(t, states, values, locs, tok, maxDepth, x)
 			//- return nil, &HandlingError{env, info, info, p.n, prod, false}, nil
 			//@end
 		}
@@ -2274,15 +2324,21 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x tyCx) (any, b
 		states = states[:base]
 		values = values[:base]
 		locs = locs[:base]
-		state = t.gotoOf(states[base-1], p.lhs)
-		states = append(states, state)
+		state = t.gotoOf(states[base-1].state, p.lhs)
+		states = append(states, tySlot{state, depth})
 		values = append(values, value)
 		locs = append(locs, loc)
 	}
 }
 
-// tyCall runs a semantic action and turns its error into a SyntaxError.
-func tyCall(fn tyActionFn, v []any, l []Loc, loc Loc, x tyCx) (value any, info *SyntaxError) {
+// tySlot is a state on the stack of the loop, and how deep the value there is nested.
+type tySlot struct{ state, depth int }
+
+// tyCall runs a semantic action, whose value is nested as deep as depth, and turns its error into a SyntaxError.
+func tyCall(fn tyActionFn, v []any, l []Loc, loc Loc, depth, maxDepth int, x tyCx) (value any, info *SyntaxError) {
+	if depth > maxDepth {
+		return nil, tyErrorOf(tyNestedTooDeep(maxDepth, loc), loc)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			info = tyErrorOf(r, loc)
@@ -2293,17 +2349,17 @@ func tyCall(fn tyActionFn, v []any, l []Loc, loc Loc, x tyCx) (value any, info *
 
 //@plain
 //- // tyEnvOf builds the persistent Env of a stack held in slices.
-//- func tyEnvOf(t *tyParseTables, states []int, values []any, locs []Loc, la *Token, x tyCx) *Env {
+//- func tyEnvOf(t *tyParseTables, states []tySlot, values []any, locs []Loc, la *Token, maxDepth int, x tyCx) *Env {
 //- 	var top *tyFrame
 //- 	for k := range states {
-//- 		top = &tyFrame{state: states[k], value: values[k], loc: locs[k], below: top}
+//- 		top = &tyFrame{state: states[k].state, depth: states[k].depth, value: values[k], loc: locs[k], below: top}
 //- 	}
 //- 	if la != nil {
 //- 		// Not the caller's token
 //- 		tok := *la
 //- 		la = &tok
 //- 	}
-//- 	return &Env{tables: t, top: top, lookahead: la, externs: x}
+//- 	return &Env{tables: t, top: top, lookahead: la, externs: x, maxDepth: maxDepth}
 //- }
 //-
 //@end
@@ -2353,9 +2409,12 @@ func tyEnded(tokens []Token) []Token {
 
 // tyRun parses, and goes on after errors, up to max of them (0: the default). It returns the value,
 // whether there is one, and the errors.
-func tyRun(t *tyParseTables, state int, tokens []Token, max int, x tyCx) (any, bool, []*SyntaxError) {
+func tyRun(t *tyParseTables, state int, tokens []Token, max, maxDepth int, x tyCx) (any, bool, []*SyntaxError) {
 	tokens = tyEnded(tokens)
 	i := 0
+	if maxDepth <= 0 {
+		maxDepth = tyMaxDepth
+	}
 	if max <= 0 {
 		max = tyMaxErrors
 	}
@@ -2363,13 +2422,13 @@ func tyRun(t *tyParseTables, state int, tokens []Token, max int, x tyCx) (any, b
 	// In the fast loop there is one version of the states of the handlers, the current one. To go on after an
 	// error takes those there were at every frame of the stack, so the parse starts again, with the loop that
 	// keeps them. (Actions are pure.)
-	start := tyStart(t, state, x)
-	if v, ok := tyFast(t, state, tokens, &i, x); ok {
+	start := tyStart(t, state, x).WithMaxDepth(maxDepth)
+	if v, ok := tyFast(t, state, tokens, &i, maxDepth, x); ok {
 		return v, true, nil
 	}
 	return tyGoOn(t, start, tokens, 0, max)
 	//@plain
-	//- v, cp, tok := tyFast(t, state, tokens, &i, x)
+	//- v, cp, tok := tyFast(t, state, tokens, &i, maxDepth, x)
 	//- if cp == nil {
 	//- 	return v, true, nil
 	//- }
@@ -2825,6 +2884,7 @@ type tyGEdge struct {
 	done   bool
 	value  any
 	loc    Loc
+	depth  int // of the value
 }
 
 func tyGlrActions(t *tyParseTables, state, kind int) []int {
@@ -2901,7 +2961,7 @@ type tyGItem struct {
 	bound int
 }
 
-func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x tyCx) (any, *SyntaxError) {
+func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit, maxDepth int, x tyCx) (any, *SyntaxError) {
 	frontier := []*tyGNode{{state: state, end: NoLoc.End}}
 	end := NoLoc.End
 	num := 0
@@ -3004,7 +3064,7 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x tyCx) 
 			for _, n := range frontier {
 				for _, code := range tyGlrActions(t, n.state, 0) {
 					if code == -1 {
-						return tyGlrEval(t, n.edges[0], x)
+						return tyGlrEval(t, n.edges[0], maxDepth, x)
 					}
 				}
 			}
@@ -3192,7 +3252,7 @@ func tyGlrChoose(t *tyParseTables, e *tyGEdge) (*tyGDeriv, *SyntaxError) {
 	return nil, tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", strconv.Itoa(e.ties), tyText(name)), []string{}, "")
 }
 
-func tyGlrEval(t *tyParseTables, root *tyGEdge, x tyCx) (any, *SyntaxError) {
+func tyGlrEval(t *tyParseTables, root *tyGEdge, maxDepth int, x tyCx) (any, *SyntaxError) {
 	tyGlrScores(t, root)
 	stack := []*tyGEdge{root}
 	for len(stack) > 0 {
@@ -3230,7 +3290,16 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, x tyCx) (any, *SyntaxError) {
 		if len(locs) > 0 {
 			loc = Loc{locs[0].Start, locs[len(locs)-1].End}
 		}
-		v, info := tyCall(t.prods[d.prod].fn, vals, locs, loc, x)
+		p := &t.prods[d.prod]
+		if len(p.nesting) > 0 {
+			for _, k := range p.nesting[1:] {
+				e.depth = max(e.depth, d.kids[k].depth)
+			}
+			e.depth += int(p.nesting[0])
+		} else if p.n == 1 {
+			e.depth = d.kids[0].depth
+		}
+		v, info := tyCall(p.fn, vals, locs, loc, e.depth, maxDepth, x)
 		if info != nil {
 			return nil, info
 		}
@@ -3242,11 +3311,14 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, x tyCx) (any, *SyntaxError) {
 
 // tyGlrRun parses with the GLR parser, which does not go on after an error. limit: reductions per
 // token (0: the default).
-func tyGlrRun(t *tyParseTables, state int, tokens []Token, limit int, x tyCx) (any, bool, []*SyntaxError) {
+func tyGlrRun(t *tyParseTables, state int, tokens []Token, limit, maxDepth int, x tyCx) (any, bool, []*SyntaxError) {
 	if limit <= 0 {
 		limit = tyGlrLimit
 	}
-	v, err := tyGlrParse(t, state, tyEnded(tokens), limit, x)
+	if maxDepth <= 0 {
+		maxDepth = tyMaxDepth
+	}
+	v, err := tyGlrParse(t, state, tyEnded(tokens), limit, maxDepth, x)
 	if err != nil {
 		return nil, false, []*SyntaxError{err}
 	}

@@ -15,7 +15,7 @@ fn cost(f: &[&str], n: usize) -> f64 {
     let t = unsafe { clock() };
     {
         let a = growth::Arena::new();
-        let all = growth::ParseOptions { max_errors: usize::MAX, ..Default::default() };
+        let all = growth::ParseOptions { max_errors: usize::MAX, max_depth: usize::MAX, ..Default::default() };
         match f[1] {
             "items" => {
                 let r = all.parse_items(&a, &s);

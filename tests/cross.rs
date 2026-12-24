@@ -1419,7 +1419,8 @@ fn rust_features(f: &str) -> Vec<String> {
 /// Inputs too long for the `.inputs` files, which every language must agree on. tail: self tail calls
 /// on 200000 numbers (the targets run them with the default stack). c: nested blocks, whose empty
 /// rules make the parser's stack grow at a reduction. stacks: lists of 100000 elements of every kind,
-/// built by prepending one element at a time. ints: numbers of 6000 digits.
+/// built by prepending one element at a time. ints: numbers of 6000 digits. deep: values nested as deep as
+/// the limit allows, and deeper, which the drivers print, copy and check with the default stack.
 fn long_cases(name: &str) -> Vec<(String, String)> {
     if name == "nesting" {
         return vec![("expr".to_string(), format!("{}a", "(*".repeat(10_001)))];
@@ -1441,6 +1442,31 @@ fn long_cases(name: &str) -> Vec<(String, String)> {
     if name == "stacks" {
         let nums = |n: u64| (0..n).map(|i| format!(" {}", i * 7919 % 97)).collect::<String>();
         return ["many", "walk", "deep"].iter().zip([2000, 2000, 100_000]).map(|(c, n)| ("main".to_string(), format!("{}{}", c, nums(n)))).collect();
+    }
+    if name == "deep" {
+        // At the limit, which is 1000 levels, and beyond it
+        let sum = |n: usize| vec!["1"; n].join("+");
+        let around = |a: &str, n: usize, x: &str, b: &str| format!("{}{}{}", a.repeat(n), x, b.repeat(n));
+        let mut texts = vec![
+            format!("{};", sum(1000)),
+            format!("{}; 2+3;", sum(1001)),
+            format!("{}; {}; [{}; 4];", sum(5000), sum(5000), sum(3000)),
+            format!("{} + ; 5;", sum(3000)),
+            format!("{}*{};", around("(", 2000, &sum(600), ")"), sum(600)),
+            format!("{};", around("(", 100_000, "1", ")")),
+            format!("{};", around("[", 1000, "1", "]")),
+            format!("{};", around("[", 1001, "1", "]")),
+            format!("{};", around("[", 1002, "1", "]")),
+            format!("{};", around("[", 3000, "1 ? 2", "]")),
+            format!("[{}];", vec!["1"; 20_000].join(";")),
+            format!("{};", around("{", 499, &format!("{};", sum(2)), "}")),
+            format!("{};", around("{", 1500, "1;", "}")),
+            format!("~({}); -{};", sum(20_000), sum(20_000)),
+            format!("{}1;", "-".repeat(999)),
+            format!("{}1;", "-".repeat(1000)),
+        ];
+        texts.push(format!("{};", around("{", 400, &format!("{}; {} ?; 1;", sum(800), sum(601)), "}")));
+        return texts.into_iter().map(|t| ("main".to_string(), t)).collect();
     }
     if name != "tail" {
         return vec![];
@@ -3477,6 +3503,22 @@ fn cross_tail() {
             "swap", "rotate", "last", "count", "dot", "all", "any", "order", "best", "parity", "sums", "traced", "moved", "numbers", "lint",
             "long", "(", ")", "0", "1", "1", "3", "5", "7", "13", "20", "20", "65", "66", "101", "666", "1001", "2000", "4711",
         ],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_deep() {
+    run_spec(&Spec {
+        path: "tests/cross/deep.polypact",
+        starts: &[("main", "Main")],
+        vocab: &["1", "2", "33", "+", "*", "-", "~", "?", "(", ")", "[", "]", "{", "}", ";", ";"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",

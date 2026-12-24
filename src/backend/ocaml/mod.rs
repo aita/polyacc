@@ -663,6 +663,18 @@ impl<'a> Emitter<'a> {
         self.line("|]");
         self.line(format!("let ty_prod_lhs = ty_unpack {}", pack(g.prods.iter().map(|p| p.lhs as i64))));
         self.line(format!("let ty_prod_len = ty_unpack {}", pack(g.prods.iter().map(|p| p.rhs.len() as i64))));
+        // The symbols by their distance from the top of the stack, nearest first
+        let mut nesting = Vec::new();
+        for (p, d) in g.prods.iter().zip(&self.x.p.nesting) {
+            nesting.push(d.as_ref().map_or(0, |d| d.of.len() as i64 + 1));
+            if let Some(d) = d {
+                nesting.push(i64::from(d.adds));
+                let mut of: Vec<i64> = d.of.iter().map(|j| (p.rhs.len() - 1 - j) as i64).collect();
+                of.sort();
+                nesting.extend(of);
+            }
+        }
+        self.line(format!("let ty_prod_nesting = ty_groups {}", pack(nesting)));
         let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { "end of input".to_string() } else { g.terminals[i].shown().to_string() }).collect();
         let s = self.strs(&names);
         self.line(format!("let ty_term_names = {}", s));
@@ -738,10 +750,10 @@ impl<'a> Emitter<'a> {
                 extra.extend(codes);
             }
             let _ = writeln!(configs, "  extra = ty_extra (Array.length ty_term_names) {};", pack(extra));
-            let _ = writeln!(configs, "  strings = ty_pool;");
+            let _ = writeln!(configs, "  strings = ty_pool;\n  max_depth = ty_max_depth;");
             for f in [
                 "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_expects", "err_ctx", "err_bracket", "cats", "cat_names",
-                "prod_lhs", "prod_len", "prod_fn", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
+                "prod_lhs", "prod_len", "prod_fn", "prod_nesting", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
                 "repair", "recovers", "brackets",
             ] {
                 let _ = writeln!(configs, "  {} = {}{};", f, if shared.iter().any(|x| x.0 == f) { "ty_shared_" } else { "ty_" }, f);
@@ -905,8 +917,8 @@ impl<'a> Emitter<'a> {
         let diags = c.diagnostic_type.is_some();
         let d = x.diag();
         // Optional and labeled parameters, as declared and as passed on
-        let mut params = String::from(" ?(max_errors = ty_max_errors)");
-        let mut pass = String::from(" ~max_errors");
+        let mut params = String::from(" ?(max_errors = ty_max_errors) ?(max_depth = ty_max_depth)");
+        let mut pass = String::from(" ~max_errors ~max_depth");
         if multi {
             params.push_str(" ?(features = default_features)");
             pass.push_str(" ~features");
@@ -977,7 +989,7 @@ impl<'a> Emitter<'a> {
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
             self.line(format!("let ty_parse_{}{}{} (input : {}) : {} =", base, params, xparam, src_ty, ret));
             self.out.push_str(ext_let);
-            let run = format!("{} {} {} input {} {}", run, tables, state, max, xval);
+            let run = format!("{} {} {} input {} max_depth {}", run, tables, state, max, xval);
             if !fx {
                 self.line(format!("  let v, errors = {} in", run));
             } else if states.is_empty() {

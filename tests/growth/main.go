@@ -35,7 +35,7 @@ func text(f []string, n int) string {
 
 func cost(f []string, n int) float64 {
 	s := text(f, n)
-	all := &growth.ParseOptions{MaxErrors: math.MaxInt}
+	all := &growth.ParseOptions{MaxErrors: math.MaxInt, MaxDepth: math.MaxInt}
 	t := clock()
 	switch f[1] {
 	case "items":

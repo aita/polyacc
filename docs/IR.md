@@ -77,6 +77,7 @@ fn main() -> std::process::ExitCode {
   Version 9 added `Ir::locales` and the built-in `quote`; `ctx` of `ErrorTable` has no " after " in front.
   Version 10 added lexical contexts and kept skips: `Ir::contexts`, `Ir::kept`, `Lexer::starts`, and `context`,
   `step` and `convert` of `Pattern`.
+  Version 11 added `Production::nesting`.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -115,6 +116,8 @@ fn main() -> std::process::ExitCode {
   - In a `User` action, each slot of the alternative is a right-hand-side position or the value
     of an `#[inline]` rule's action. The inline action is evaluated first, and its `$loc` covers
     its `range`.
+  - `nesting` is for the limit of nesting (below): the symbols of the right-hand side whose values may be
+    nested, and whether the production adds a level to them.
 - **Rules and actions.** Rules hold the typed actions (`Expr`) of their alternatives and their
   `#[check]` function. Function bodies (`functions`) are `Expr` too.
   - `Slot(i)` is an action's slot; `Local(x)` is the innermost binding of `x`.
@@ -231,6 +234,13 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - The location of a reduction runs from the first symbol's start to the last symbol's end.
     For an empty right-hand side it is the empty range at the end of the symbol below it.
   - An action error is a syntax error at the action's location, with that message.
+- **The limit of nesting.** With each value the parser keeps its depth. That of a token, of `error`, of what a
+  repair inserts, of a phrase without a value and of a production without `nesting` is 0. That of any other production
+  is the largest depth of the symbols `nesting.of` (0 if there are none), and one more if it `adds` a level.
+  If that is more than `max_depth`, 1000 if the caller does not say, the action does not run: it has failed with
+  the error `nested too deeply: more than 1000 levels` at the location of the reduction. A GLR parser does the same
+  when it runs the actions. The depth of a value with one symbol and no level of its own is that of the symbol, so a
+  loop has nothing to do there.
 - **Going on after an error.** The parser goes on until it has found `max_errors` errors, 100 if the
   caller does not say. With each error, the first of these that applies:
   1. With `#[repair]`, a repair that keeps the value.

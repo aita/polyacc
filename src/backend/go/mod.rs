@@ -416,7 +416,9 @@ impl<'a> Emitter<'a> {
         self.line("var tyProds = []tyProd{");
         for (p, f) in actions.iter().enumerate() {
             let pr = &g.prods[p];
-            self.line(format!("\t{{{}, {}, {}}}, // {}", pr.lhs, pr.rhs.len(), f, g.show_prod(p, None)));
+            let nesting: Vec<String> = self.x.p.nesting_code(p).iter().map(|x| x.to_string()).collect();
+            let nesting = if nesting.is_empty() { "nil".to_string() } else { format!("[]uint16{{{}}}", nesting.join(", ")) };
+            self.line(format!("\t{{{}, {}, {}, {}}}, // {}", pr.lhs, pr.rhs.len(), f, nesting, g.show_prod(p, None)));
         }
         self.line("}");
         self.line("");
@@ -612,6 +614,9 @@ impl<'a> Emitter<'a> {
         self.line("type ParseOptions struct {");
         self.line("\t// Stop at this many syntax errors (0: 100). With 1, nothing is done to go on after an error.");
         self.line("\tMaxErrors int");
+        self.line("\t// How deep values may be nested (0: 1000; math.MaxInt: no limit). Input that is nested deeper is an error,");
+        self.line("\t// since code that follows a value may take stack for each level.");
+        self.line("\tMaxDepth int");
         if features {
             self.line("\t// Which grammar the parser accepts");
             self.line(format!("\tFeatures {}", self.x.p.names.features));
@@ -699,7 +704,7 @@ impl<'a> Emitter<'a> {
                 let failed = format!("return tyResult[{}](nil, false, []*SyntaxError{{err.(*SyntaxError)}}, nil, o.Reports)", ret);
                 self.host("o.States", ext_arg, &failed);
             }
-            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, {})", run, otables, state, max, if fx { "host" } else { ext_arg }));
+            self.line(format!("\tv, ok, errs := {}({}, {}, tokens, {}, o.MaxDepth, {})", run, otables, state, max, if fx { "host" } else { ext_arg }));
             // `#[check(f)]`: its reports
             let check = self.x.p.code.checks[k];
             let run_check = |f, levels: &str| {

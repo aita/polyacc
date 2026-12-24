@@ -24,7 +24,7 @@ impl Parser {
     fn error(&self, kinds: &[usize]) -> Option<(usize, SyntaxError)> {
         let end = (kinds.last() != Some(&EOF)).then_some(EOF);
         let tokens = kinds.iter().copied().chain(end).enumerate().map(|(i, k)| token(k, i)).collect();
-        let (_, errors) = run(self.t, self.glr.then_some(usize::MAX), self.state, tokens, 1, unit());
+        let (_, errors) = run(self.t, self.glr.then_some(usize::MAX), self.state, tokens, 1, 0, unit());
         errors.into_iter().find(|e| !e.message.starts_with("ambiguous input")).map(|e| (e.loc.start.offset, e))
     }
 
@@ -56,7 +56,7 @@ fn compare(name: &str, inputs: usize) -> (usize, usize, usize) {
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
     let host = Host::new(std::cell::RefCell::new(unit()));
     let action = |_: &[Value], _: &[Loc], _: Loc| Ok(unit());
-    let shared = shared(&c, &g, &v, g.prods.iter().map(|_| Box::new(action) as ActionImpl).collect(), Box::new(|_, _, _| Ok(false)), host);
+    let shared = shared(&c, &g, &v, g.prods.iter().map(|_| Box::new(action) as ActionImpl).collect(), &vec![None; g.prods.len()], Box::new(|_, _, _| Ok(false)), host);
     let mut rng = Rng(7);
     let (mut errors, mut fewer, mut more) = (0, 0, 0);
     for n in 0..inputs {

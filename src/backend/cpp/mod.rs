@@ -279,6 +279,9 @@ impl<'a> Emitter<'a> {
         self.hl("struct ParseOptions {");
         self.hl("    /// Stop at this many syntax errors (0: 100). With 1, nothing is done to go on after an error.");
         self.hl("    size_t max_errors = 0;");
+        self.hl("    /// How deep values may be nested (0: 1000; SIZE_MAX: no limit). Input that is nested deeper is an error,");
+        self.hl("    /// since code that follows a value may take stack for each level.");
+        self.hl("    size_t max_depth = 0;");
         if !self.c.features.is_empty() {
             self.hl("    /// Which grammar the parser accepts");
             self.hl("    Features features = {};");
@@ -563,10 +566,16 @@ impl<'a> Emitter<'a> {
         }
         let g = self.g;
         // Shared by every configuration
+        let (pool, nesting) = self.x.p.nesting_pool();
+        if !pool.is_empty() {
+            let pool: Vec<String> = pool.iter().map(|x| x.to_string()).collect();
+            self.table("unsigned short", "ty_nesting", &pool);
+        }
         self.line("static const TyProd ty_prods[] = {");
         for (p, f) in fns.iter().enumerate() {
             let pr = &g.prods[p];
-            self.line(format!("    {{{}, {}, {}}}, // {}", pr.lhs, pr.rhs.len(), f, comment(&g.show_prod(p, None))));
+            let nest = nesting[p].map_or("nullptr".to_string(), |k| format!("ty_nesting + {}", k));
+            self.line(format!("    {{{}, {}, {}, {}}}, // {}", pr.lhs, pr.rhs.len(), nest, f, comment(&g.show_prod(p, None))));
         }
         self.line("};");
         let names: Vec<String> =
@@ -927,7 +936,7 @@ impl<'a> Emitter<'a> {
                 }
                 self.line("    }");
             }
-            self.line(format!("    TyOutcome out = {}(arena, {}, {}, std::move(tokens), {}, options.{}{});", run, otables, state, ext_arg, max, states));
+            self.line(format!("    TyOutcome out = {}(arena, {}, {}, std::move(tokens), {}, options.{}, options.max_depth{});", run, otables, state, ext_arg, max, states));
             self.line(format!("    if (out.value) r.value.emplace(ty_get<{}>(*out.value));", rt));
             self.line("    r.errors = std::move(out.errors);");
             if let Some(f) = check {

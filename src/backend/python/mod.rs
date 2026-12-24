@@ -456,10 +456,14 @@ impl<'a> Emitter<'a> {
         self.makers();
         let g = self.g;
         // Shared by every configuration
-        self.line("_PRODS: tuple[tuple[int, int, _ActionFn], ...] = (");
+        self.line("_PRODS: tuple[_Prod, ...] = (");
         for (p, f) in fns.iter().enumerate() {
             let pr = &g.prods[p];
-            self.line(format!("    ({}, {}, {}),  # {}", pr.lhs, pr.rhs.len(), f, g.show_prod(p, None)));
+            let nesting = self.x.p.nesting[p].as_ref().map_or("None".to_string(), |d| {
+                let of: Vec<String> = d.of.iter().map(|&j| format!("{}", j as i64 - pr.rhs.len() as i64)).collect();
+                format!("({}, ({}))", usize::from(d.adds), tuple_body(&of))
+            });
+            self.line(format!("    ({}, {}, {}, {}),  # {}", pr.lhs, pr.rhs.len(), f, nesting, g.show_prod(p, None)));
         }
         self.line(")");
         self.line("if _SPEEDUPS is not None:");
@@ -711,7 +715,7 @@ impl<'a> Emitter<'a> {
         }
         // The limits, last: arguments of the parse functions, and of the runtime's
         ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
-        ext_param.push_str("max_errors: int = _MAX_ERRORS");
+        ext_param.push_str("max_errors: int = _MAX_ERRORS, max_depth: int = _MAX_DEPTH");
         let mut limit = "max_errors";
         if c.glr {
             ext_param.push_str(", glr_limit: int = _GLR_LIMIT");
@@ -751,7 +755,7 @@ impl<'a> Emitter<'a> {
                     Some(f) => format!(", {}, {}, {}, reports", f, ext_arg, level_of),
                     None => String::new(),
                 };
-                format!("    return _t.cast({}, _result({}({}, {}, {}, {}, {}){}))", py_str(&ret), run, tables, state, if fx { format!("lambda: {}", tokens) } else { tokens.to_string() }, limit, host, check)
+                format!("    return _t.cast({}, _result({}({}, {}, {}, {}, max_depth, {}){}))", py_str(&ret), run, tables, state, if fx { format!("lambda: {}", tokens) } else { tokens.to_string() }, limit, host, check)
             };
             if !c.lexers.is_empty() {
                 self.line(format!("def parse_{}(text: str{}{}) -> {}:", base, ext_param, text_param, ret));

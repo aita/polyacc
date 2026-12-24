@@ -42,7 +42,7 @@ import typing as t
 import unicodedata
 
 from . import c_pp
-from ._safety import UNRESTRICTED, IncludeRoots, Limits, Roots, default_roots, read_regular, recursion_limit
+from ._safety import AST_DEPTH, UNRESTRICTED, IncludeRoots, Limits, Roots, default_roots, read_regular, recursion_limit
 
 # ---------------------------------------------------------------- Dialects
 
@@ -2543,7 +2543,7 @@ class Preprocessor:
             parts.append(text)
         source = " ".join(parts)
         try:
-            e = c_pp.parse_if_expression(source, max_errors=1)
+            e = c_pp.parse_if_expression(source, max_errors=1, max_depth=AST_DEPTH)
         except c_pp.ParseError as err:
             self._error(f"#{at.text}: {err.message} in `{_clip(' '.join(shown))}`", at)
             return 0, False

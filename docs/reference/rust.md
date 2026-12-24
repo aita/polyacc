@@ -89,8 +89,8 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   parse succeeded. `into_result()` gives a `Result<T, ParseError>`, for `?`.
 - `ParseError` has the fields `errors` and `diagnostics`. It implements `std::error::Error`, prints as
   `1:5: message (and 2 more errors)`, and does not borrow from the arena.
-- `ParseOptions` has the fields `max_errors`, and if the spec has a use for them `features`, `levels` and
-  `glr_limit`. It implements `Default`: `ParseOptions { max_errors: 1, ..Default::default() }`. See
+- `ParseOptions` has the fields `max_errors` and [`max_depth`](api.md#the-limit-of-nesting), and if the spec has a use
+  for them `features`, `levels` and `glr_limit`. It implements `Default`: `ParseOptions { max_errors: 1, ..Default::default() }`. See
   [Options](api.md#options).
 - `SyntaxError` has the fields `loc`, `message`, `expected` and `found`. It implements
   `std::error::Error`, prints as `1:5: message`, and does not borrow from the arena.

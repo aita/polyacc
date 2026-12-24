@@ -17,7 +17,7 @@ let cost f n =
   (match f.(1) with
   | "items" ->
       let value, errors =
-        match Growth.parse_items ~max_errors s with
+        match Growth.parse_items ~max_errors ~max_depth:max_int s with
         | v -> (Some v, [])
         | exception Growth.Parse_error e -> ((match e.value with Some (`Items v) -> Some v | _ -> None), e.errors)
       in
@@ -28,10 +28,10 @@ let cost f n =
   | start -> (
       try
         match start with
-        | "names" -> ignore (Growth.parse_names ~max_errors s)
-        | "ints" -> ignore (Growth.parse_ints ~max_errors s)
-        | "turned" -> ignore (Growth.parse_turned ~max_errors s)
-        | _ -> ignore (Growth.parse_letters ~max_errors s)
+        | "names" -> ignore (Growth.parse_names ~max_errors ~max_depth:max_int s)
+        | "ints" -> ignore (Growth.parse_ints ~max_errors ~max_depth:max_int s)
+        | "turned" -> ignore (Growth.parse_turned ~max_errors ~max_depth:max_int s)
+        | _ -> ignore (Growth.parse_letters ~max_errors ~max_depth:max_int s)
       with Growth.Parse_error _ -> ()));
   Sys.time () -. t
 

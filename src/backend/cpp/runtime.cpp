@@ -946,6 +946,10 @@ using TyActionFn = bool (*)(TyCtx& cx, StackValue* v, const Loc* l, Loc loc, Sta
 struct TyProd {
     int lhs;
     int n;
+    // For the limit of the depth of the values: 1 if the production adds a level, or 0, then how many symbols
+    // follow, of whose values it is the largest depth. nullptr: it is that of the symbol if there is only one, else
+    // it cannot grow with the input and counts as 0
+    const unsigned short* nesting;
     TyActionFn fn;
 };
 
@@ -1097,8 +1101,13 @@ static void ty_each_action(const TyParseTables* t, size_t state, F f) {
         if (ty_action(t, state, k, &code)) f(k, code);
 }
 
+/// How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each
+/// level, and stacks are small in some threads.
+static constexpr uint32_t TY_MAX_DEPTH = 1000;
+
 struct TyFrame {
     size_t state;
+    uint32_t depth = 0;  // how deep the value is nested, if that is known to matter
     StackValue value;
     Loc loc;
     // There is no value: the phrase has a token made up to find more errors, or its action failed
@@ -1121,18 +1130,39 @@ struct TyFrame {
 
 using TyFramePtr = std::shared_ptr<const TyFrame>;
 
-static TyFramePtr ty_frame(size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false) {
-    return std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below), is_void);
+static TyFramePtr ty_frame(size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false, uint32_t depth = 0) {
+    auto f = std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below), is_void);
+    f->depth = depth;
+    return f;
+}
+
+/// The depth of the value that a production makes, of those of its symbols
+template <class F>
+static inline uint32_t ty_depth(const TyProd& p, F of) {
+    if (!p.nesting) return p.n == 1 ? of(0) : 0;
+    uint32_t depth = 0;
+    for (const unsigned short *k = p.nesting + 2, *end = k + p.nesting[1]; k < end; k++) depth = std::max<uint32_t>(depth, of(*k));
+    return depth + p.nesting[0];
+}
+
+/// The limit as the parsers compare it, which leaves room for one level more. 0: the default
+[[maybe_unused]] static uint32_t ty_max_depth(size_t max) {
+    return max == 0 ? TY_MAX_DEPTH : (uint32_t)std::min<size_t>(max, UINT32_MAX - 1);
+}
+
+static bool ty_nested_too_deep(TyCtx& cx, uint32_t max, Loc loc) {
+    return ty_fail(cx, ty_msg("nested too deeply: more than {0} levels", {std::to_string(max)}), loc);
 }
 
 /// Put a frame on `below`, a part of the parser's stack
-static void ty_push(Env& env, size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false) {
+static void ty_push(Env& env, size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false, uint32_t depth = 0) {
     //@fx
     auto f = std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below), is_void);
+    f->depth = depth;
     f->states = env.ty_states;
     env.ty_top = std::move(f);
     //@plain
-    //- env.ty_top = ty_frame(state, std::move(value), loc, std::move(below), is_void);
+    //- env.ty_top = ty_frame(state, std::move(value), loc, std::move(below), is_void, depth);
     //@end
 }
 
@@ -1531,6 +1561,7 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
     const TyProd* p = &t->prods[prod];
     std::vector<StackValue> v((size_t)p->n);
     std::vector<Loc> l((size_t)p->n);
+    std::vector<uint32_t> d((size_t)p->n);
     const TyFrame* f = env.ty_top.get();
     TyFramePtr fp = env.ty_top;
     bool is_void = false;
@@ -1538,6 +1569,7 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
         is_void = is_void || fp->is_void;
         v[(size_t)i] = fp->value;
         l[(size_t)i] = fp->loc;
+        d[(size_t)i] = fp->depth;
         fp = fp->below;
     }
     f = fp.get();
@@ -1547,7 +1579,8 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
     cx.s = env.ty_states;
     //@end
     StackValue value;
-    if (!is_void && !p->fn(cx, v.data(), l.data(), loc, value)) {
+    const uint32_t depth = is_void ? 0 : ty_depth(*p, [&](size_t i) { return d[i]; });
+    if (depth > env.ty_max_depth ? !ty_nested_too_deep(cx, env.ty_max_depth, loc) : !is_void && !p->fn(cx, v.data(), l.data(), loc, value)) {
         err = ty_action_error(cx);
         return std::nullopt;
     }
@@ -1555,7 +1588,7 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
     //@fx
     c.ty_states = std::move(cx.s);
     //@end
-    ty_push(c, ty_goto(t, f->state, p->lhs), std::move(value), loc, fp, is_void);
+    ty_push(c, ty_goto(t, f->state, p->lhs), std::move(value), loc, fp, is_void, depth);
     return c;
 }
 
@@ -1773,6 +1806,14 @@ Checkpoint Checkpoint::offer(Token tok) const {
     return ty_offer(in->env, std::move(tok));
 }
 
+Checkpoint Checkpoint::with_max_depth(size_t max_depth) const {
+    const InputNeeded* in = std::get_if<InputNeeded>(&v_);
+    if (!in) std::abort();
+    Env env = in->env;
+    env.ty_max_depth = ty_max_depth(max_depth);
+    return Checkpoint(InputNeeded{std::move(env)});
+}
+
 Checkpoint Checkpoint::resume() const {
     if (const Shifting* s = std::get_if<Shifting>(&v_)) return ty_decide(s->after);
     if (const AboutToReduce* r = std::get_if<AboutToReduce>(&v_)) {
@@ -1791,52 +1832,57 @@ Checkpoint Checkpoint::resume() const {
 /// The stack of the fast loop: parallel arrays, so that the values and locations of a
 /// production's right-hand side are contiguous and the action reads them in place.
 struct TyStack {
-    std::vector<size_t> states;
+    /// A state, and how deep the value there is nested
+    struct Slot {
+        uint32_t state, depth;
+    };
+    std::vector<Slot> slots;
     std::vector<StackValue> vals;
     std::vector<Loc> locs;
-    void push(size_t s, StackValue&& v, Loc l) {
-        states.push_back(s);
+    void push(size_t s, StackValue&& v, Loc l, uint32_t depth) {
+        slots.push_back(Slot{(uint32_t)s, depth});
         vals.push_back(std::move(v));
         locs.push_back(l);
     }
     void resize(size_t n) {
-        states.resize(n);
+        slots.resize(n);
         vals.resize(n);
         locs.resize(n);
     }
-    size_t size() const { return states.size(); }
+    size_t size() const { return slots.size(); }
 };
 
 //@plain
 //- /// The persistent Env of a stack held in a vector
-//- static Env ty_env_of(Arena& a, const TyParseTables* t, const Externs* x, const TyStack& st, std::optional<Token> la) {
+//- static Env ty_env_of(Arena& a, const TyParseTables* t, const Externs* x, const TyStack& st, std::optional<Token> la, uint32_t max_depth) {
 //-     TyFramePtr top;
-//-     for (size_t k = 0; k < st.size(); k++) top = ty_frame(st.states[k], st.vals[k], st.locs[k], top);
+//-     for (size_t k = 0; k < st.size(); k++) top = ty_frame(st.slots[k].state, st.vals[k], st.locs[k], top, false, st.slots[k].depth);
 //-     Env e;
 //-     e.ty_arena = &a;
 //-     e.ty_tables = t;
 //-     e.ty_top = std::move(top);
 //-     e.ty_lookahead = std::move(la);
 //-     e.ty_externs = x;
+//-     e.ty_max_depth = max_depth;
 //-     return e;
 //- }
 //-
 //@end
 //@fx
 /// Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack
-static bool ty_shiftable(const TyParseTables* t, const std::vector<size_t>& states, int kind) {
+static bool ty_shiftable(const TyParseTables* t, const std::vector<TyStack::Slot>& states, int kind) {
     // The stack is the first n of states, then more
     size_t n = states.size();
     std::vector<size_t> more;
     for (;;) {
         int32_t code;
-        if (!ty_action(t, more.empty() ? states[n - 1] : more.back(), kind, &code)) return false;
+        if (!ty_action(t, more.empty() ? (size_t)states[n - 1].state : more.back(), kind, &code)) return false;
         if (code >= -1) return true;
         const TyProd* p = &t->prods[-code - 2];
         const size_t above = std::min((size_t)p->n, more.size());
         more.resize(more.size() - above);
         n -= (size_t)p->n - above;
-        more.push_back(ty_goto(t, more.empty() ? states[n - 1] : more.back(), p->lhs));
+        more.push_back(ty_goto(t, more.empty() ? (size_t)states[n - 1].state : more.back(), p->lhs));
     }
 }
 
@@ -1844,21 +1890,21 @@ static bool ty_shiftable(const TyParseTables* t, const std::vector<size_t>& stat
 /// built. Returns true on acceptance (value set), and false at the first error. (`Src` is a `TySource`
 /// whose calls are direct)
 template <class Src>
-static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, StackValue& value, const TyStates& states) {
+static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, uint32_t max_depth, StackValue& value, const TyStates& states) {
 //@plain
 //- /// The parsing loop without checkpoints: the stack is a vector and no intermediate states are
 //- /// built. Returns true on acceptance (value set). At the first error it returns false with cp the
 //- /// checkpoint the checkpoint API would have reached there; pending is then a lexer error token still
 //- /// to be offered to it (and cp is InputNeeded), or empty. (`Src` is a `TySource` whose calls are direct)
 //- template <class Src>
-//- static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, StackValue& value,
+//- static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, uint32_t max_depth, StackValue& value,
 //-                     std::optional<Checkpoint>& cp, std::optional<Token>& pending) {
 //@end
     TyStack st;
-    st.states.reserve(256);
+    st.slots.reserve(256);
     st.vals.reserve(256);
     st.locs.reserve(256);
-    st.push(state, StackValue(), NO_LOC);
+    st.push(state, StackValue(), NO_LOC, 0);
     TyCtx cx{&arena, x, {}, NO_LOC};
     //@fx
     cx.s = states;
@@ -1885,7 +1931,7 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
                 decided = false;
                 //@plain
                 //- if (tok->kind == 1) {
-                //-     cp = Checkpoint(InputNeeded{ty_env_of(arena, t, x, st, std::nullopt)});
+                //-     cp = Checkpoint(InputNeeded{ty_env_of(arena, t, x, st, std::nullopt, max_depth)});
                 //-     pending = *tok;
                 //-     return false;
                 //- }
@@ -1896,7 +1942,7 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
             if (!decided && (at = ty_read_step(t, state, kind))) {
                 for (size_t i = 1; i <= t->steps[at]; i++) {
                     const int k = (int)(t->steps[at + i] / 2);
-                    if (t->steps[at + i] % 2 && !ty_shiftable(t, st.states, k)) continue;
+                    if (t->steps[at + i] % 2 && !ty_shiftable(t, st.slots, k)) continue;
                     bool holds = false;
                     if (!t->guard(cx, k, &tok->value, tok->loc, holds)) return false;
                     if (holds) {
@@ -1914,13 +1960,13 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
             }
             //@plain
             //- if (!ty_action(t, state, tok->kind, &code)) {
-            //-     cp = ty_decide(ty_env_of(arena, t, x, st, *tok));
+            //-     cp = ty_decide(ty_env_of(arena, t, x, st, *tok, max_depth));
             //-     return false;
             //- }
             //@end
             if (code >= 0) {
                 state = (size_t)code;
-                st.push(state, StackValue(tok->value), tok->loc);
+                st.push(state, StackValue(tok->value), tok->loc, 0);
                 tok = nullptr;
                 continue;
             }
@@ -1938,16 +1984,25 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
         StackValue out;
         // The action reads its arguments in place; it moves out of them only when it cannot
         // fail (the EBNF actions), so on failure the stack is intact
-        if (!p->fn(cx, st.vals.data() + base, l, loc, out)) {
+        const TyStack::Slot* slots = st.slots.data() + base;
+        const uint32_t depth = ty_depth(*p, [&](size_t i) { return slots[i].depth; });
+        if (depth > max_depth ? !ty_nested_too_deep(cx, max_depth, loc) : !p->fn(cx, st.vals.data() + base, l, loc, out)) {
             //@plain
             //- SyntaxError e = ty_action_error(cx);
-            //- cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt), e, e, (int)prod, false);
+            //- cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt, max_depth), e, e, (int)prod, false);
             //@end
             return false;
         }
+        if (n == 1) {
+            // In place: the location stays too
+            state = ty_goto(t, st.slots[base - 1].state, p->lhs);
+            st.slots[base] = TyStack::Slot{(uint32_t)state, depth};
+            st.vals[base] = std::move(out);
+            continue;
+        }
         st.resize(base);
-        state = ty_goto(t, st.states.back(), p->lhs);
-        st.push(state, std::move(out), loc);
+        state = ty_goto(t, st.slots.back().state, p->lhs);
+        st.push(state, std::move(out), loc, depth);
     }
 }
 
@@ -2275,20 +2330,20 @@ static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, 
 /// error takes those there were at every frame of the stack, so the parse starts again, with the loop that
 /// keeps them. (Actions and conversions are pure.)
 template <class Src>
-[[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max, const TyStates& states) {
+[[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max, size_t max_depth, const TyStates& states) {
     StackValue value;
-    if (ty_fast(arena, t, state, tokens, x, value, states)) return TyOutcome{std::move(value), {}};
+    if (ty_fast(arena, t, state, tokens, x, ty_max_depth(max_depth), value, states)) return TyOutcome{std::move(value), {}};
     tokens.restart();
-    return ty_go_on(t, ty_start(arena, t, state, x, states), tokens, max ? max : TY_MAX_ERRORS);
+    return ty_go_on(t, ty_start(arena, t, state, x, states).with_max_depth(max_depth), tokens, max ? max : TY_MAX_ERRORS);
 }
 //@plain
 //- /// Parse, and go on after errors, up to `max` of them (0: the default).
 //- template <class Src>
-//- [[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max) {
+//- [[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max, size_t max_depth) {
 //-     StackValue value;
 //-     std::optional<Checkpoint> cp;
 //-     std::optional<Token> pending;
-//-     if (ty_fast(arena, t, state, tokens, x, value, cp, pending)) return TyOutcome{std::move(value), {}};
+//-     if (ty_fast(arena, t, state, tokens, x, ty_max_depth(max_depth), value, cp, pending)) return TyOutcome{std::move(value), {}};
 //-     if (pending) cp = ty_offer(cp->get_if<InputNeeded>()->env, std::move(*pending));
 //-     return ty_go_on(t, std::move(*cp), tokens, max ? max : TY_MAX_ERRORS);
 //- }
@@ -2328,6 +2383,7 @@ struct TyGEdge {
     bool done;
     StackValue value;
     Loc loc;
+    uint32_t depth;  // of the value
 };
 
 struct TyGss {
@@ -2418,7 +2474,7 @@ static bool ty_glr_takes(const TyParseTables* t, TyGss& g, const std::vector<siz
                                 [&](size_t n) { return g.nodes[n].state == state && g.edges[g.nodes[n].edges[0]].to == to; }))
                     continue;
                 if (todo.size() - from.size() == (size_t)TY_TRIAL_STEPS) return true;
-                g.edges.push_back(TyGEdge{g.nodes.size(), to, SIZE_MAX, nullptr, {}, 0, 0, 0, false, StackValue(), NO_LOC});
+                g.edges.push_back(TyGEdge{g.nodes.size(), to, SIZE_MAX, nullptr, {}, 0, 0, 0, false, StackValue(), NO_LOC, 0});
                 g.nodes.push_back(TyGNode{state, NO_LOC.end, {g.edges.size() - 1}, SIZE_MAX});
                 todo.push_back(g.nodes.size() - 1);
             }
@@ -2510,7 +2566,7 @@ static bool ty_glr_choose(const TyParseTables* t, const TyGss& g, size_t e, size
     return false;
 }
 
-static Result<StackValue, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, const Externs* x) {
+static Result<StackValue, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, uint32_t max_depth, const Externs* x) {
     ty_glr_scores(t, g, root);
     std::vector<size_t> stack{root};
     TyCtx cx{&arena, x, {}, NO_LOC};
@@ -2548,8 +2604,11 @@ static Result<StackValue, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTa
         }
         Loc loc = n == 0 ? Loc{d.end, d.end} : Loc{locs[0].start, locs[n - 1].end};
         StackValue v;
-        if (!t->prods[d.prod].fn(cx, vals.data(), locs.data(), loc, v)) return Err<SyntaxError>{ty_action_error(cx)};
+        const TyProd& p = t->prods[d.prod];
+        const uint32_t depth = ty_depth(p, [&](size_t i) { return g.edges[d.kids[i]].depth; });
+        if (depth > max_depth ? !ty_nested_too_deep(cx, max_depth, loc) : !p.fn(cx, vals.data(), locs.data(), loc, v)) return Err<SyntaxError>{ty_action_error(cx)};
         g.edges[e].value = std::move(v);
+        g.edges[e].depth = depth;
         g.edges[e].loc = loc;
         g.edges[e].done = true;
         stack.pop_back();
@@ -2557,7 +2616,7 @@ static Result<StackValue, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTa
     return std::move(g.edges[root].value);
 }
 
-static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables* t, size_t state, TySource& tokens, const Externs* x, size_t limit) {
+static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables* t, size_t state, TySource& tokens, const Externs* x, size_t limit, uint32_t max_depth) {
     TyGss g;
     g.nodes.push_back(TyGNode{state, NO_LOC.end, {}, SIZE_MAX});
     std::vector<size_t> frontier{0};
@@ -2565,7 +2624,7 @@ static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseT
     std::vector<int32_t> acts;
     auto new_edge = [&](size_t above, size_t to, const Token* leaf, std::vector<TyGDeriv> derivs) {
         size_t e = g.edges.size();
-        g.edges.push_back(TyGEdge{above, to, g.nodes[to].up, leaf, std::move(derivs), -1, 0, 0, false, StackValue(), NO_LOC});
+        g.edges.push_back(TyGEdge{above, to, g.nodes[to].up, leaf, std::move(derivs), -1, 0, 0, false, StackValue(), NO_LOC, 0});
         g.nodes[to].up = e;
         g.nodes[above].edges.push_back(e);
         return e;
@@ -2641,7 +2700,7 @@ static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseT
         if (kind == 0) {
             for (size_t n : frontier) {
                 ty_glr_actions(t, g.nodes[n].state, 0, acts);
-                if (std::find(acts.begin(), acts.end(), -1) != acts.end()) return ty_glr_eval(arena, t, g, g.nodes[n].edges[0], x);
+                if (std::find(acts.begin(), acts.end(), -1) != acts.end()) return ty_glr_eval(arena, t, g, g.nodes[n].edges[0], max_depth, x);
             }
         }
         std::vector<size_t> next;
@@ -2671,8 +2730,8 @@ static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseT
 
 /// Parse with the GLR parser, which does not go on after an error. `limit`: reductions per token (0: the
 /// default).
-[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& tokens, const Externs* x, size_t limit) {
-    Result<StackValue, SyntaxError> r = ty_glr_parse(arena, t, state, tokens, x, limit ? limit : TY_GLR_LIMIT);
+[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& tokens, const Externs* x, size_t limit, size_t max_depth) {
+    Result<StackValue, SyntaxError> r = ty_glr_parse(arena, t, state, tokens, x, limit ? limit : TY_GLR_LIMIT, ty_max_depth(max_depth));
     if (r) return TyOutcome{std::move(*r), {}};
     return TyOutcome{std::nullopt, {r.error()}};
 }

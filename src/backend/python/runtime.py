@@ -1346,6 +1346,9 @@ class _Shared(_t.NamedTuple):
     cat_names: "_array.array[int]"
 
 
+_Prod = tuple[int, int, _ActionFn, "tuple[int, tuple[int, ...]] | None"]
+
+
 class _ParseTables(_t.NamedTuple):
     # The rows of the states, _PENDING until a parse first comes to the state (see _fill). The parsing
     # loops read them directly, everything else calls _row and _goto_row.
@@ -1365,8 +1368,11 @@ class _ParseTables(_t.NamedTuple):
     # GLR (empty unless #[glr]): actions besides the one in `action`, by (state, terminal)
     extra: dict[tuple[int, int], tuple[int, ...]]
     strs: tuple[str, ...]
-    # (lhs, rhs length, action)
-    prods: tuple[tuple[int, int, _ActionFn], ...]
+    # (lhs, rhs length, action, nesting). The last is for the limit of the depth of the values: 1 if the
+    # production adds a level, or 0, and the symbols of whose values it is the largest depth, by their index
+    # from the end of the stack. None: it is that of the symbol if there is only one, else it cannot grow with
+    # the input and counts as 0
+    prods: tuple[_Prod, ...]
     term_names: tuple[str, ...]
     # (lhs name, rhs symbol names) of each production
     prod_syms: tuple[tuple[str, tuple[str, ...]], ...]
@@ -1468,7 +1474,7 @@ def _load_tables(
     reducing: int,
     shared: _Shared,
     strs: tuple[str, ...],
-    prods: tuple[tuple[int, int, _ActionFn], ...],
+    prods: tuple[_Prod, ...],
     term_names: tuple[str, ...],
     prod_syms: tuple[tuple[str, tuple[str, ...]], ...],
     prefer: tuple[bool, ...],
@@ -1559,10 +1565,20 @@ class _Frame(_t.NamedTuple):
     value: object
     loc: Loc
     below: "_Frame | None"
+    # How deep the value is nested, if that is known to matter
+    depth: int = 0
     #@fx
     # The states of the handlers after the step that made the frame. (Frames that are only tried have none)
     states: "_States" = _t.cast("_States", ())
     #@end
+
+
+# How deep a value may be nested, unless the caller says so. Code that follows a value takes stack for each level
+_MAX_DEPTH = 1000
+
+
+def _nested_too_deep(limit: int, loc: Loc) -> _ActionError:
+    return _ActionError(_msg("nested too deeply: more than {0} levels", str(limit)), loc)
 
 
 # Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
@@ -1627,6 +1643,7 @@ class Env:
     _errors: _ErrList = None
     # The brackets opened in the tokens that recovery dropped since the error symbol was shifted
     _nest: int = 0
+    _max_depth: int = _MAX_DEPTH
     #@fx
     # The states of the handlers
     _states: "_States" = _t.cast("_States", ())
@@ -1720,6 +1737,10 @@ class Checkpoint:
 class InputNeeded(Checkpoint):
     env: Env
 
+    def with_max_depth(self, max_depth: int) -> "InputNeeded":
+        """This parser with another limit of how deep values may be nested, as the option of the parse functions."""
+        return InputNeeded(_dc.replace(self.env, _max_depth=max_depth or _MAX_DEPTH))
+
     def offer(self, token: Token) -> Checkpoint:
         """Feed the next token."""
         return _decide(_offered(self.env, _known(self.env._tables, token)))
@@ -1731,9 +1752,9 @@ def _offered(e: Env, token: Token) -> Env:
         # An error token from the lexer has already been diagnosed: record it as is
         errs = _add_err(errs, _token_error(e._tables, token))
     #@fx
-    return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest, e._states)
+    return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest, e._max_depth, e._states)
     #@plain
-    #- return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest)
+    #- return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest, e._max_depth)
     #@end
 
 
@@ -1742,19 +1763,19 @@ def _unread(e: Env, top: _Frame) -> Env:
     #@fx
     # With the states of that frame: what has been dropped from the stack has no effects. Nothing is decided
     # about the lookahead
-    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, top.states)
+    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, e._max_depth, top.states)
     #@plain
-    #- return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest)
+    #- return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, e._max_depth)
     #@end
 
 
-def _push(e: Env, state: int, value: object, loc: Loc, below: _Frame) -> Env:
+def _push(e: Env, state: int, value: object, loc: Loc, below: _Frame, depth: int = 0) -> Env:
     """The parser with one more frame on below, a part of its stack."""
     #@fx
-    top = _Frame(state, value, loc, below, e._states)
-    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, e._states, e._read, e._before)
+    top = _Frame(state, value, loc, below, depth, e._states)
+    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, e._max_depth, e._states, e._read, e._before)
     #@plain
-    #- return Env(e._tables, _Frame(state, value, loc, below), e._lookahead, e._externs, e._err_shifts, e._errors, e._nest)
+    #- return Env(e._tables, _Frame(state, value, loc, below, depth), e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, e._max_depth)
     #@end
 
 
@@ -1828,7 +1849,7 @@ class Rejected(Checkpoint):
 #@fx
 def _start(tables: _ParseTables, state: int, x: _Host) -> InputNeeded:
     states = _States._make(x[1:])
-    return InputNeeded(Env(tables, _Frame(state, None, NO_LOC, None, states), None, x[0], _states=states))
+    return InputNeeded(Env(tables, _Frame(state, None, NO_LOC, None, 0, states), None, x[0], _states=states))
 
 
 def _read(env: Env) -> "Env | Checkpoint":
@@ -1929,10 +1950,10 @@ def _decide(env: Env) -> Checkpoint:
             value = la.value
             n = max(env._err_shifts - 1, 0)
         #@fx
-        top = _Frame(code, value, la.loc, env._top, env._states)
-        after = Env(t, top, None, env._externs, n, env._errors, env._nest, env._states)
+        top = _Frame(code, value, la.loc, env._top, 0, env._states)
+        after = Env(t, top, None, env._externs, n, env._errors, env._nest, env._max_depth, env._states)
         #@plain
-        #- after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors, env._nest)
+        #- after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors, env._nest, env._max_depth)
         #@end
         return Shifting(env, after)
     if code == -1:
@@ -2046,9 +2067,9 @@ def _try_recover(h: HandlingError) -> "Checkpoint | _ErrList":
     if lo is None or hi is None:
         lo = hi = top.loc.end
     #@fx
-    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top, top.states), la, e._externs, _ERR_SHIFTS, errors, nest, top.states)
+    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top, 0, top.states), la, e._externs, _ERR_SHIFTS, errors, nest, e._max_depth, top.states)
     #@plain
-    #- after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors, nest)
+    #- after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors, nest, e._max_depth)
     #@end
     return Shifting(e, after)
 
@@ -2067,45 +2088,50 @@ def _reduce(env: Env, prod: int) -> Env:
     # Built directly: dataclasses.replace costs several times as much on this hot path
     #@fx
     x = [env._externs, *env._states]
-    top = _reduce_frame(env._tables, env._top, prod, x)
+    top = _reduce_frame(env._tables, env._top, prod, x, env._max_depth)
     states = _States._make(x[1:])
-    return Env(env._tables, top._replace(states=states), env._lookahead, env._externs, env._err_shifts, env._errors, env._nest,
+    return Env(env._tables, top._replace(states=states), env._lookahead, env._externs, env._err_shifts, env._errors, env._nest, env._max_depth,
                states, env._read, env._before)
     #@plain
-    #- return Env(env._tables, _reduce_frame(env._tables, env._top, prod, env._externs), env._lookahead, env._externs,
-    #-            env._err_shifts, env._errors, env._nest)
+    #- return Env(env._tables, _reduce_frame(env._tables, env._top, prod, env._externs, env._max_depth), env._lookahead, env._externs,
+    #-            env._err_shifts, env._errors, env._nest, env._max_depth)
     #@end
 
 
-def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: _t.Any) -> _Frame:
-    lhs, n, fn = t.prods[prod]
+def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: _t.Any, max_depth: int) -> _Frame:
+    lhs, n, fn, nesting = t.prods[prod]
     if fn is _m_first and n == 1:
         # The production renames its one symbol: the value and location stay
         below = f.below
         assert below is not None
-        return _Frame(_goto_row(t, below.state)[lhs], f.value, f.loc, below)
+        return _Frame(_goto_row(t, below.state)[lhs], f.value, f.loc, below, f.depth)
     vals: list[_t.Any] = [None] * n
     locs: list[Loc] = [NO_LOC] * n
+    depths = [0] * n
     for i in range(n - 1, -1, -1):
         vals[i] = f.value
         locs[i] = f.loc
+        depths[i] = f.depth
         assert f.below is not None
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
     if any(v is _VOID for v in vals):
         # The action does not run without the values
         return _Frame(_goto_row(t, f.state)[lhs], _VOID, loc, f)
+    depth = nesting[0] + max([depths[k] for k in nesting[1]], default=0) if nesting else depths[0] if n == 1 else 0
+    if depth > max_depth:
+        raise _nested_too_deep(max_depth, loc)
     try:
         value = fn(vals, locs, loc, externs)
     except ActionError as e:
         raise _host_error(e, loc) from None
-    return _Frame(_goto_row(t, f.state)[lhs], value, loc, f)
+    return _Frame(_goto_row(t, f.state)[lhs], value, loc, f, depth)
 
 
 def _reduce_void(h: HandlingError, prod: int) -> Env:
     """The parser after a reduction whose action failed: it goes on without the value."""
     e = h.env
-    lhs, n, _ = e._tables.prods[prod]
+    lhs, n, *_ = e._tables.prods[prod]
     f = e._top
     end = start = f.loc.end
     for _ in range(n):
@@ -2141,7 +2167,7 @@ def _feed(t: _ParseTables, top: _Frame, kind: int, most: int = _TRIAL_STEPS) -> 
         if steps == most:
             return top
         steps += 1
-        lhs, n, _ = t.prods[-code - 2]
+        lhs, n, *_ = t.prods[-code - 2]
         f: _Frame | None = top
         for _ in range(n):
             assert f is not None
@@ -2253,14 +2279,14 @@ def _shiftable(t: _ParseTables, states: list[int], kind: int) -> bool:
         code = _row(t, more[-1] if more else states[n - 1]).get(kind)
         if code is None or code >= -1:
             return code is not None
-        lhs, size, _ = t.prods[-code - 2]
+        lhs, size, _, _ = t.prods[-code - 2]
         above = min(size, len(more))
         del more[len(more) - above :]
         n -= size - above
         more.append(_goto_row(t, more[-1] if more else states[n - 1])[lhs])
 
 
-def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _Host) -> "tuple[bool, object]":
+def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _Host, max_depth: int) -> "tuple[bool, object]":
     """The parsing loop without checkpoints: a mutable stack, no intermediate objects. Returns (True, value) on
     acceptance, and False at the first error."""
     action = tables.action
@@ -2269,7 +2295,8 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
     states = [state]
     values: list[_t.Any] = [None]
     locs: list[Loc] = [NO_LOC]
-    push_s, push_v, push_l = states.append, values.append, locs.append
+    depths = [0]
+    push_s, push_v, push_l, push_d = states.append, values.append, locs.append, depths.append
     reducing, act_default = tables.reducing, tables.act_default
     # The next token, once it is read
     tok: Token | None = None
@@ -2279,7 +2306,7 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
     bases, reads, steps, width = tables.bases, tables.reads, tables.steps, len(tables.bases)
     while True:
         if state >= reducing:
-            lhs, n, fn = prods[act_default[state]]
+            lhs, n, fn, nesting = prods[act_default[state]]
         else:
             if tok is None:
                 tok = next(it, None)
@@ -2322,11 +2349,12 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
                 push_s(code)
                 push_v(tok.value)
                 push_l(tok.loc)
+                push_d(0)
                 tok = None
                 continue
             if code == -1:
                 return True, values[-1]
-            lhs, n, fn = prods[-code - 2]
+            lhs, n, fn, nesting = prods[-code - 2]
         if fn is _m_first and n == 1:
             # The production renames its one symbol: the value and location stay
             state = goto[states[-2]][lhs]
@@ -2345,7 +2373,17 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
             if goto[state] is _PENDING:
                 # Nothing has looked at its action row
                 _fill(tables, state)
+        if nesting is None:
+            depth = depths[-1] if n == 1 else 0
+        else:
+            depth = 0
+            for k in nesting[1]:
+                if depths[k] > depth:
+                    depth = depths[k]
+            depth += nesting[0]
         try:
+            if depth > max_depth:
+                raise _nested_too_deep(max_depth, loc)
             value = fn(vals, ls, loc, externs)
         except (ActionError, _ActionError):
             return False, None
@@ -2353,10 +2391,13 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
         push_s(state)
         push_v(value)
         push_l(loc)
+        if n:
+            del depths[-n:]
+        push_d(depth)
 
 
 #@plain
-#- def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: object) -> "tuple[bool, object, Token | None]":
+#- def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: object, max_depth: int) -> "tuple[bool, object, Token | None]":
 #-     """The parsing loop without checkpoints: a mutable stack, no intermediate objects.
 #-
 #-     Returns (True, value, None) on acceptance. At the first error it returns (False, checkpoint, token):
@@ -2369,14 +2410,15 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
 #-     states = [state]
 #-     values: list[_t.Any] = [None]
 #-     locs: list[Loc] = [NO_LOC]
-#-     push_s, push_v, push_l = states.append, values.append, locs.append
+#-     depths = [0]
+#-     push_s, push_v, push_l, push_d = states.append, values.append, locs.append, depths.append
 #-     reducing, act_default = tables.reducing, tables.act_default
 #-     # The next token, once it is read
 #-     tok: Token | None = None
 #-     kind = -1
 #-     while True:
 #-         if state >= reducing:
-#-             lhs, n, fn = prods[act_default[state]]
+#-             lhs, n, fn, nesting = prods[act_default[state]]
 #-         else:
 #-             if tok is None:
 #-                 tok = next(it, None)
@@ -2384,7 +2426,7 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
 #-                     raise _Unreachable()
 #-                 kind = tok.kind
 #-                 if kind == 1:
-#-                     return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), tok
+#-                     return False, InputNeeded(_env_of(tables, states, values, locs, None, externs, depths, max_depth)), tok
 #-             code = action[state].get(kind)
 #-             if code is None:
 #-                 # The row may have been _PENDING, even if another thread has made it since
@@ -2392,18 +2434,19 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
 #-                 if code is None:
 #-                     seen = _known(tables, tok)
 #-                     if seen is not tok:
-#-                         return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), seen
-#-                     return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
+#-                         return False, InputNeeded(_env_of(tables, states, values, locs, None, externs, depths, max_depth)), seen
+#-                     return False, _decide(_env_of(tables, states, values, locs, tok, externs, depths, max_depth)), None
 #-             if code >= 0:
 #-                 state = code
 #-                 push_s(code)
 #-                 push_v(tok.value)
 #-                 push_l(tok.loc)
+#-                 push_d(0)
 #-                 tok = None
 #-                 continue
 #-             if code == -1:
 #-                 return True, values[-1], None
-#-             lhs, n, fn = prods[-code - 2]
+#-             lhs, n, fn, nesting = prods[-code - 2]
 #-         if fn is _m_first and n == 1:
 #-             # The production renames its one symbol: the value and location stay
 #-             state = goto[states[-2]][lhs]
@@ -2424,17 +2467,30 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
 #-             if goto[state] is _PENDING:
 #-                 # The state only reduces: nothing has looked at its action row
 #-                 _fill(tables, state)
+#-         if nesting is None:
+#-             depth = depths[-1] if n == 1 else 0
+#-         else:
+#-             depth = 0
+#-             for k in nesting[1]:
+#-                 if depths[k] > depth:
+#-                     depth = depths[k]
+#-             depth += nesting[0]
 #-         try:
+#-             if depth > max_depth:
+#-                 raise _nested_too_deep(max_depth, loc)
 #-             value = fn(vals, ls, loc, externs)
 #-         except (ActionError, _ActionError) as e:
 #-             info = _action_error(e, loc)
-#-             env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
+#-             env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs, depths, max_depth)
 #-             s = states[-1] if not n else sts[-1]
 #-             return False, HandlingError(env, info, info, n, _reduction(tables, s, kind), False), None
 #-         state = goto[states[-1]][lhs]
 #-         push_s(state)
 #-         push_v(value)
 #-         push_l(loc)
+#-         if n:
+#-             del depths[-n:]
+#-         push_d(depth)
 #-
 #-
 #- def _reduction(t: _ParseTables, state: int, kind: int) -> int:
@@ -2442,13 +2498,13 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
 #-     return t.act_default[state] if state >= t.reducing else -_row(t, state)[kind] - 2
 #-
 #-
-#- def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object) -> Env:
+#- def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object, depths: list[int], max_depth: int) -> Env:
 #-     """The persistent Env of a mutable stack."""
 #-     f: _Frame | None = None
-#-     for s, v, l in zip(states, values, locs):
-#-         f = _Frame(s, v, l, f)
+#-     for s, v, l, d in zip(states, values, locs, depths):
+#-         f = _Frame(s, v, l, f, d)
 #-     assert f is not None
-#-     return Env(t, f, la, externs)
+#-     return Env(t, f, la, externs, _max_depth=max_depth)
 #-
 #-
 #@end
@@ -2459,25 +2515,27 @@ _Tokens = _abc.Iterable[Token]
 
 
 #@fx
-def _run(tables: _ParseTables, state: int, tokens: _abc.Callable[[], _Tokens], max_errors: int, x: _Host) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+def _run(tables: _ParseTables, state: int, tokens: _abc.Callable[[], _Tokens], max_errors: int, max_depth: int, x: _Host) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
     """Parse, and go on after errors, up to max_errors of them (0: the default): the value (_VOID: none) and
     the errors. tokens gives the tokens from the first one on, each time it is called.
 
     In the fast loop there is one version of the states of the handlers, the current one, in x. To go on after
     an error takes those there were at every frame of the stack, so the parse starts again, with the loop that
     keeps them. (Actions and conversions are pure.)"""
-    cp = _start(tables, state, x)
+    max_depth = max_depth or _MAX_DEPTH
+    cp = _start(tables, state, x).with_max_depth(max_depth)
     it = iter(tokens())
-    ok, r = _fast(tables, state, it, x) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, x)
+    ok, r = _fast(tables, state, it, x, max_depth) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, x, max_depth)
     return (r, ()) if ok else _go_on(tables, cp, iter(tokens()), max_errors or _MAX_ERRORS)
 
 
 #@plain
-#- def _run(tables: _ParseTables, state: int, tokens: _Tokens, max_errors: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+#- def _run(tables: _ParseTables, state: int, tokens: _Tokens, max_errors: int, max_depth: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
 #-     """Parse, and go on after errors, up to max_errors of them (0: the default): the value (_VOID: none) and
 #-     the errors."""
 #-     it = iter(tokens)
-#-     ok, r, tok = _fast(tables, state, it, externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs)
+#-     max_depth = max_depth or _MAX_DEPTH
+#-     ok, r, tok = _fast(tables, state, it, externs, max_depth) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs, max_depth)
 #-     if ok:
 #-         return r, ()
 #-     cp = _t.cast(Checkpoint, r)
@@ -2635,7 +2693,7 @@ def _repair_step(t: _ParseTables, top: _Frame, kind: int, budget: int) -> "tuple
             return 1, top, budget
         if code >= 0:
             return 0, _Frame(code, None, NO_LOC, top), budget
-        lhs, n, _ = t.prods[-code - 2]
+        lhs, n, *_ = t.prods[-code - 2]
         f: _Frame | None = top
         for _ in range(n):
             assert f is not None
@@ -2844,10 +2902,11 @@ class _GDeriv(_t.NamedTuple):
 
 
 class _GEdge:
-    __slots__ = ("num", "state", "to", "leaf", "derivs", "score", "best", "ties", "done", "value", "loc")
+    __slots__ = ("num", "state", "to", "leaf", "derivs", "score", "best", "ties", "done", "value", "loc", "depth")
 
     def __init__(self, num: int, above: _GNode, to: _GNode, leaf: Token | None, derivs: list[_GDeriv]) -> None:
         self.num = num
+        self.depth = 0
         # The state of the node it is an edge of (not the node, which would be a reference cycle)
         self.state = above.state
         self.to = to
@@ -2942,7 +3001,7 @@ def _glr_paths(n: _GNode, k: int, via: _GEdge | None, bound: int, empty: list[_G
     return out
 
 
-def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, externs: object) -> object:
+def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, max_depth: int, externs: object) -> object:
     """Parse with a GSS; raises _GlrFail on a syntax error, an ambiguity or an action error."""
     end = NO_LOC.end
     at = 0
@@ -2966,7 +3025,7 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit:
         while qi < len(queue):
             n, p, via, bound = queue[qi]
             qi += 1
-            lhs, size, _ = t.prods[p]
+            lhs, size, *_ = t.prods[p]
             paths = _glr_paths(n, size, via, bound, empty, work)
             if work.done > work.max:
                 raise _GlrFail(_error(tok.loc, _msg("too ambiguous: gave up after {0} reductions", str(work.max)), (), ""))
@@ -3007,7 +3066,7 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit:
         if kind == 0:
             for n in frontier:
                 if -1 in _glr_actions(t, n.state, 0):
-                    return _glr_eval(t, n.edges[0], externs)
+                    return _glr_eval(t, n.edges[0], max_depth, externs)
         # Shift
         at += 1
         nxt: list[_GNode] = []
@@ -3040,7 +3099,7 @@ def _glr_takes(t: _ParseTables, start: list[_GNode], kind: int) -> bool:
         for code in _glr_actions(t, n.state, kind):
             if code >= -1:
                 return True
-            lhs, size, _ = t.prods[-code - 2]
+            lhs, size, *_ = t.prods[-code - 2]
             at = [n]
             for _ in range(size):
                 at = list(dict.fromkeys([e.to for x in at for e in x.edges]))
@@ -3126,7 +3185,7 @@ def _glr_choose(t: _ParseTables, e: _GEdge) -> _GDeriv:
     raise _GlrFail(_error(_glr_span(e), _msg("ambiguous input: {0} ways to read this as {1}", str(e.ties), _text(name)), (), ""))
 
 
-def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
+def _glr_eval(t: _ParseTables, root: _GEdge, max_depth: int, externs: object) -> object:
     """Run the actions of the chosen readings, children first and left to right (as an LR parser would)."""
     _glr_scores(t, root)
     stack = [root]
@@ -3149,8 +3208,15 @@ def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
         vals = [k.value for k in d.kids]
         locs = [k.loc for k in d.kids]
         loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+        _, n, fn, nesting = t.prods[d.prod]
+        if nesting is None:
+            e.depth = d.kids[0].depth if n == 1 else 0
+        else:
+            e.depth = nesting[0] + max([d.kids[n + k].depth for k in nesting[1]], default=0)
         try:
-            e.value = t.prods[d.prod][2](vals, locs, loc, externs)
+            if e.depth > max_depth:
+                raise _nested_too_deep(max_depth, loc)
+            e.value = fn(vals, locs, loc, externs)
         except (ActionError, _ActionError) as ex:
             raise _GlrFail(_action_error(ex, loc)) from None
         e.loc = loc
@@ -3159,11 +3225,11 @@ def _glr_eval(t: _ParseTables, root: _GEdge, externs: object) -> object:
     return root.value
 
 
-def _glr_run(tables: _ParseTables, state: int, tokens: _Tokens, limit: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+def _glr_run(tables: _ParseTables, state: int, tokens: _Tokens, limit: int, max_depth: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
     """Parse with the GLR parser, which stops at the first syntax error or unresolved ambiguity: the value
     (_VOID: none) and the errors. limit: reductions per token (0: the default)."""
     try:
-        return _glr_parse(tables, state, tokens, limit or _GLR_LIMIT, externs), ()
+        return _glr_parse(tables, state, tokens, limit or _GLR_LIMIT, max_depth or _MAX_DEPTH, externs), ()
     except _GlrFail as f:
         return _VOID, (f.info,)
 
@@ -3237,68 +3303,92 @@ def _sexp_str(s: str) -> str:
     return "".join(out)
 
 
-def _sexp(v: object, d: _Desc, info: dict[type, _SexpInfo]) -> str:
-    if d == "?":
-        if v is None:
-            return "None"
-        if isinstance(v, bool):
-            d = "b"
-        elif isinstance(v, int):
-            d = "i"
-        elif isinstance(v, float):
-            d = "f"
-        elif isinstance(v, str):
-            d = "s"
-        elif isinstance(v, Loc):
-            d = "l"
-        elif isinstance(v, FrozenList):
-            d = ("L", "?")
-        elif isinstance(v, Map):
-            d = ("M", "?", "?")
-        elif isinstance(v, tuple):
-            d = ("T", tuple("?" for _ in v)) if v else "u"
+def _sexp(value: object, desc: _Desc, info: dict[type, _SexpInfo]) -> str:
+    out: list[str] = []
+    # What is left to write, the next last: text, or a value (not recursive: values may be nested deeper than Python's stack)
+    todo: "list[str | tuple[object, _Desc]]" = [(value, desc)]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, str):
+            out.append(x)
+            continue
+        v, d = x
+        if d == "?":
+            if v is None:
+                out.append("None")
+                continue
+            if isinstance(v, bool):
+                d = "b"
+            elif isinstance(v, int):
+                d = "i"
+            elif isinstance(v, float):
+                d = "f"
+            elif isinstance(v, str):
+                d = "s"
+            elif isinstance(v, Loc):
+                d = "l"
+            elif isinstance(v, FrozenList):
+                d = ("L", "?")
+            elif isinstance(v, Map):
+                d = ("M", "?", "?")
+            elif isinstance(v, tuple):
+                d = ("T", tuple("?" for _ in v)) if v else "u"
+            else:
+                d = "N"
+        if d == "i":
+            out.append(str(v))
+        elif d == "f":
+            out.append(repr(v))
+        elif d == "b":
+            out.append("true" if v else "false")
+        elif d == "s":
+            assert isinstance(v, str)
+            out.append(_sexp_str(v))
+        elif d == "u":
+            out.append("()")
+        elif d == "l":
+            assert isinstance(v, Loc)
+            out.append(f"@{v.start.line}:{v.start.col}-{v.end.line}:{v.end.col}")
+        elif d == "N":
+            if isinstance(v, _enum.Enum):
+                out.append(v.name)
+                continue
+            name, kind, fields = info[type(v)]
+            if not fields and kind != "r":
+                out.append(name)
+                continue
+            out.append(("{" if kind == "r" else "(") + name)
+            todo.append("}" if kind == "r" else ")")
+            for attr, label, fd in reversed(fields):
+                todo.append((getattr(v, attr), fd))
+                todo.append(f" :{label} " if label else " ")
+        elif v is None:  # an option
+            out.append("None")
+        elif d[0] == "S" or d[0] == "O":
+            out.append("(Some ")
+            todo.append(")")
+            todo.append((getattr(v, "value") if d[0] == "S" else v, d[1]))
+        elif d[0] == "M":
+            assert isinstance(v, Map)
+            out.append("(Map")
+            todo.append(")")
+            for k, y in reversed(list(v.items())):
+                todo += [")", (y, d[2]), " ", (k, d[1]), " ("]
         else:
-            d = "N"
-    if d == "i":
-        return str(v)
-    if d == "f":
-        return repr(v)
-    if d == "b":
-        return "true" if v else "false"
-    if d == "s":
-        assert isinstance(v, str)
-        return _sexp_str(v)
-    if d == "u":
-        return "()"
-    if d == "l":
-        assert isinstance(v, Loc)
-        return f"@{v.start.line}:{v.start.col}-{v.end.line}:{v.end.col}"
-    if d == "N":
-        if isinstance(v, _enum.Enum):
-            return v.name
-        name, kind, fields = info[type(v)]
-        parts = [name]
-        for attr, label, fd in fields:
-            s = _sexp(getattr(v, attr), fd, info)
-            parts.append(f":{label} {s}" if label else s)
-        if kind == "r":
-            return "{" + " ".join(parts) + "}"
-        return parts[0] if len(parts) == 1 else "(" + " ".join(parts) + ")"
-    tag = d[0]
-    if tag == "S":
-        return "None" if v is None else f"(Some {_sexp(getattr(v, 'value'), d[1], info)})"
-    if tag == "L":
-        assert isinstance(v, FrozenList)
-        return "[" + " ".join(_sexp(x, d[1], info) for x in v) + "]"
-    if tag == "O":
-        return "None" if v is None else f"(Some {_sexp(v, d[1], info)})"
-    if tag == "M":
-        assert isinstance(v, Map)
-        return "(" + " ".join(["Map"] + [f"({_sexp(k, d[1], info)} {_sexp(x, d[2], info)})" for k, x in v.items()]) + ")"
-    if tag == "T":
-        assert isinstance(v, tuple)
-        return "#(" + " ".join(_sexp(x, xd, info) for x, xd in zip(v, d[1])) + ")"
-    raise _Unreachable()
+            items: "list[tuple[object, _Desc]]" = []
+            if d[0] == "L":
+                assert isinstance(v, FrozenList)
+                items = [(y, d[1]) for y in v]
+            else:
+                assert isinstance(v, tuple)
+                items = list(zip(v, d[1]))
+            out.append("[" if d[0] == "L" else "#(")
+            todo.append("]" if d[0] == "L" else ")")
+            for k in range(len(items) - 1, -1, -1):
+                todo.append(items[k])
+                if k:
+                    todo.append(" ")
+    return "".join(out)
 
 
 # ---------------------------------------------------------------------------

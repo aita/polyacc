@@ -169,7 +169,7 @@ def _parse_unit(text: str, feats: c.Features, typedefs: abc.Iterable[str] = (), 
     try:
         # (The checks recurse, see semantics.check)
         with recursion_limit(AST_DEPTH):
-            return c.parse_translation_unit(text, features=feats, states=states, levels=levels, reports=reports, max_errors=1)
+            return c.parse_translation_unit(text, features=feats, states=states, levels=levels, reports=reports, max_errors=1, max_depth=AST_DEPTH)
     except c.ParseError as e:
         if e.errors:
             raise

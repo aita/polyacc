@@ -105,8 +105,8 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   `HasValue`: whether the value was returned beside it. `Error()` gives the first error, and how many
   more there are. `errors.As` finds the first `*SyntaxError` in it.
 - The options are a `*ParseOptions`, or `nil` for the defaults. A field that is not set has its
-  default. `MaxErrors` is how many errors to find before the parser stops (100). `Features` and
-  `Levels` are there only if the spec has features or diagnostics, and `GlrLimit` only with `#[glr]`.
+  default. `MaxErrors` is how many errors to find before the parser stops (100), and `MaxDepth`
+  how deep values may be [nested](api.md#the-limit-of-nesting) (1000). `Features` and `Levels` are there only if the spec has features or diagnostics, and `GlrLimit` only with `#[glr]`.
   `Reports`, a pointer to a `[]Report`, gets the reports, also if the parse succeeds.
 - `Report` has the fields `Level` (`LevelWarning` or `LevelError`), `Diagnostic` (or `nil`),
   `Message` and `Loc`.
