@@ -26,6 +26,7 @@ rule stmt =
   | #[prefer] t=NAME "(" x=NAME ")" ";" -> Decl(t, x)
   | f=name "(" x=name ")" ";"           -> Call(f, x)
   | n=sum ";"                           -> Sum(n)
+  | error ";"                           -> Sum(0)
 
 rule name = | x=NAME -> x
 

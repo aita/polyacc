@@ -1,0 +1,58 @@
+// glr_recover.polypact: a GLR parser with the `error` symbol. After an error it goes back to the last
+// place where one of its readings can take `error`; all readings of that place go on from there.
+// Declarations and expressions look alike (`T(x);`), and both have an `error` in parentheses, so that
+// an input can recover in two ways: `#[prefer]` decides, or else the first reading.
+
+#[glr]
+#[expect(4)]
+grammar GlrRecover
+
+type Expr =
+  | Var(string)
+  | Num(int)
+  | Call(Expr, Expr)
+  | Add(Expr, Expr)
+  | Neg(Expr)
+  | Wrong(string, loc)
+  | Fun(List<Stmt>)
+
+type Stmt =
+  | Decl(string, string)
+  | WrongDecl(string, string)
+  | Do(Expr)
+  | Block(List<Stmt>)
+  | Bad { message: string, at: loc, skipped: loc }
+
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
+token IDENT(string) = /[a-zA-Z]+/
+token "(" ")" "{" "}" ";" "+" "-" "=" "check" "fun" "val" "end"
+skip /[ \t\r\n]+/
+
+start program
+
+rule program =
+  | ss=stmt* -> ss
+
+rule stmt =
+  | #[prefer] t=IDENT "(" x=IDENT ")" ";"         -> Decl(t, x)
+  | #[prefer] t=IDENT "(" "(" e=error ")" ")" ";" -> WrongDecl(t, e.found)
+  | "val" t=IDENT "(" e=error ")" ";"             -> WrongDecl(t, e.message)
+  | "val" e=expr ";"                              -> Do(e)
+  | e=expr ";"                                    -> Do(e)
+  | "{" ss=stmt* "}"                              -> Block(ss)
+  | e=error ";" -> Bad { message: e.message, at: e.loc, skipped: $loc(e) }
+
+#[name = "an expression"]
+rule expr =
+  | x=IDENT              -> Var(x)
+  | n=NUM                -> Num(n)
+  | f=expr "(" a=arg ")" -> Call(f, a)
+  | "(" a=arg ")"        -> a
+  | a=expr "+" b=expr    -> Add(a, b)
+  | "-" e=expr           -> Neg(e)
+  | "check" n=NUM        -> if n == 0 then fail("check failed") else Num(n)
+  | "fun" ss=stmt* "end" -> Fun(ss)
+
+rule arg =
+  | e=expr  -> e
+  | e=error -> Wrong(e.message, $loc(e))

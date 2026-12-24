@@ -349,7 +349,7 @@ pub fn tokenize(l: LexTables, text: &str) -> (Vec<Token<'_>>, SkippedList) {
 pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
 
 /// Parse, going on after errors, up to `max_errors` of them (0: the default): the value, if there is
-/// one, and the errors. `glr_limit`: with `#[glr]`, reductions per token (0: no limit). `states`: of the
+/// one, and the errors. `glr_limit`: with `#[glr]`, reductions per token (0: the default). `states`: of the
 /// handlers at the start; at the end they are in the `Host`.
 ///
 /// This is the loop that goes on after errors from the start, without the fast one: externs and `trace`
@@ -357,7 +357,7 @@ pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
 pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize, max_depth: usize, states: Value) -> (Option<Value>, Vec<SyntaxError>) {
     let cx = TyCx { x: &NO_EXTERNS, s: t.1 };
     let (v, errors) = match glr_limit {
-        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), limit, max_depth, cx),
+        Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), max_errors, limit, max_depth, cx),
         None => ty_go_on(t.0, ty_start(t.0, state, cx, states).with_max_depth(max_depth), &mut tokens.into_iter(), None, max_errors),
     };
     (v.map(|v| v.0), errors)

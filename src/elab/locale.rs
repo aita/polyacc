@@ -393,8 +393,8 @@ fn names(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Variants)
     let nonterms = crate::backend::nonterm_names(c, g);
     let repaired: HashSet<usize> = if c.repair { crate::backend::repair_tables(c, g).nts.iter().map(|x| x.0).collect() } else { HashSet::new() };
     for (n, name) in nonterms.iter().enumerate() {
-        // The names in backquotes are symbols, not words
-        if expected.remove(name) || (c.glr || repaired.contains(&n)) && !name.starts_with('`') {
+        // The names in backquotes are symbols, not words; the rules of `#[missing]` are never read
+        if expected.remove(name) || (c.glr && !g.nonterms[n].name.starts_with("%missing") || repaired.contains(&n)) && !name.starts_with('`') {
             add(name);
         }
     }

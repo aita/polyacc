@@ -951,7 +951,7 @@ impl Emitter<'_> {
             self.line(format!("static bool ty_parse_{}({}Arena *a, TySource *src{}, {}) {{", k, cm, ext_param, out));
             self.line(format!("    {}ParseError e = {{0}};", cm));
             self.line("    void *v = NULL;");
-            let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
+            let (run, max) = if c.glr { ("ty_glr_run", "max_errors, opts->glr_limit") } else { ("ty_run", "max_errors") };
             let mut states = "";
             if fx {
                 states = ", states";

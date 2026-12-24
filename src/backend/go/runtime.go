@@ -2628,8 +2628,35 @@ func tyRepairCands(t *tyParseTables, keep bool) []int {
 	return cands
 }
 
-type tyRepairSearch struct {
+// tyTrial has the stacks that a repair is tried on, of which a value T is one end: one stack, or with
+// #[glr] all that are alive. Nothing but states.
+type tyTrial[T any] interface {
+	// step feeds a terminal: 0 after a shift, 1 on accept, 2 on an error or without a budget
+	step(top T, kind int, budget *int) (int, T)
+	// push pushes a nonterminal
+	push(top T, nt int) (T, bool)
+	// What was made since a mark is no longer used after undo
+	mark() int
+	undo(mark int)
+}
+
+type tyLrTrial struct{ t *tyParseTables }
+
+func (s tyLrTrial) step(top *tyFrame, kind int, budget *int) (int, *tyFrame) {
+	return tyRepairStep(s.t, top, kind, budget)
+}
+
+func (s tyLrTrial) push(top *tyFrame, nt int) (*tyFrame, bool) {
+	to, ok := s.t.gotoOk(top.state, nt)
+	return &tyFrame{state: to, loc: top.loc, below: top}, ok
+}
+
+func (s tyLrTrial) mark() int { return 0 }
+func (s tyLrTrial) undo(int)  {}
+
+type tyRepairSearch[T any] struct {
 	t      *tyParseTables
+	s      tyTrial[T]
 	toks   []Token
 	cands  []int
 	budget int
@@ -2642,13 +2669,13 @@ type tyRepairSearch struct {
 
 //@fx
 // reach is the token that the parser gets to from token i, if a token is taken in any reading.
-func (s *tyRepairSearch) reach(fr *tyFrame, i int) int {
+func (s *tyRepairSearch[T]) reach(top T, i int) int {
 	far := i
 	if i < len(s.toks) {
 		for _, k := range s.t.readings(s.toks[i].Kind) {
-			switch st, nf := tyRepairStep(s.t, fr, k, &s.budget); st {
+			switch st, next := s.s.step(top, k, &s.budget); st {
 			case 0:
-				far = max(far, s.reach(nf, i+1))
+				far = max(far, s.reach(next, i+1))
 			case 1:
 				far = len(s.toks)
 			}
@@ -2662,15 +2689,15 @@ func (s *tyRepairSearch) reach(fr *tyFrame, i int) int {
 
 //@end
 // check looks at a repair. It returns true if none can be better.
-func (s *tyRepairSearch) check(fr *tyFrame, d int, seq []int) bool {
+func (s *tyRepairSearch[T]) check(top T, d int, seq []int) bool {
 	n := len(s.toks)
 	//@fx
-	i := s.reach(fr, d)
+	i := s.reach(top, d)
 	//@plain
 	//- i := d
 	//- for i < n {
 	//- 	var st int
-	//- 	st, fr = tyRepairStep(s.t, fr, s.toks[i].Kind, &s.budget)
+	//- 	st, top = s.s.step(top, s.toks[i].Kind, &s.budget)
 	//- 	if st == 2 {
 	//- 		break
 	//- 	}
@@ -2687,39 +2714,37 @@ func (s *tyRepairSearch) check(fr *tyFrame, d int, seq []int) bool {
 	return i == n
 }
 
-func (s *tyRepairSearch) dfs(fr *tyFrame, n int, seq []int, d int) bool {
+func (s *tyRepairSearch[T]) dfs(top T, n int, seq []int, d int) bool {
+	mark := s.s.mark()
 	if n == 0 {
-		return s.check(fr, d, seq)
+		defer s.s.undo(mark)
+		return s.check(top, d, seq)
 	}
 	for _, c := range s.cands {
 		if s.budget <= 0 {
 			return true
 		}
-		var nf *tyFrame
+		var next T
+		var ok bool
 		if c >= 0 {
 			var st int
-			st, nf = tyRepairStep(s.t, fr, c, &s.budget)
-			if st != 0 {
-				continue
-			}
+			st, next = s.s.step(top, c, &s.budget)
+			ok = st == 0
 		} else {
 			s.budget--
-			to, ok := s.t.gotoOk(fr.state, -c-1)
-			if !ok {
-				continue
-			}
-			nf = &tyFrame{state: to, loc: fr.loc, below: fr}
+			next, ok = s.s.push(top, -c-1)
 		}
-		if s.dfs(nf, n-1, append(seq, c), d) {
+		if ok && s.dfs(next, n-1, append(seq, c), d) {
 			return true
 		}
+		s.s.undo(mark)
 	}
 	return false
 }
 
 // tyFindRepair returns the number of tokens deleted and the symbols inserted, or ok = false.
-func tyFindRepair(t *tyParseTables, keep bool, top *tyFrame, toks []Token) (d int, seq []int, ok bool) {
-	s := tyRepairSearch{t: t, toks: toks, cands: tyRepairCands(t, keep), budget: tyRepairBudget, best: -1}
+func tyFindRepair[T any](t *tyParseTables, keep bool, stacks tyTrial[T], top T, toks []Token) (d int, seq []int, ok bool) {
+	s := tyRepairSearch[T]{t: t, s: stacks, toks: toks, cands: tyRepairCands(t, keep), budget: tyRepairBudget, best: -1}
 	seq = make([]int, 0, tyRepairCost)
 search:
 	for cost := 1; cost <= tyRepairCost && s.best < 0; cost++ {
@@ -2755,10 +2780,36 @@ func tyUnfit(env *Env) bool {
 
 // tyTryRepair repairs the error of h if possible (see _try_repair in the Python runtime), else it
 // returns nil. keep: the value is kept.
-func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token, next func() Token) (repaired *Env) {
+func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token, next func() Token) *Env {
 	e := h.Env
-	t := e.tables
-	la := *e.lookahead
+	//@fx
+	x := &tyHost{Externs: e.externs}
+	//@plain
+	//- x := e.externs
+	//@end
+	how := tyApplyRepair[*tyFrame](e.tables, keep, tyLrTrial{e.tables}, e.top, e.lookahead, pending, buf, next, x)
+	if how == "" {
+		return nil
+	}
+	c := e.unread(e.top)
+	if h.Error != nil {
+		c.errors = c.errors.add(tyRepaired(h.Error, keep, how))
+	}
+	c.lookahead = nil
+	return c
+}
+
+func tyRepaired(err *SyntaxError, keep bool, how string) *SyntaxError {
+	if !keep {
+		return err
+	}
+	return tyError(err.Loc, tyMsg("{0} (repaired by {1})", tySaid(err), how), err.Expected, err.Found)
+}
+
+// tyApplyRepair looks for a repair before the token la. If there is one, pending gets what it inserts, buf
+// what is read after that, and the result says what it does. Otherwise the result is "".
+func tyApplyRepair[T any](t *tyParseTables, keep bool, stacks tyTrial[T], top T, lookahead *Token, pending *[]tyInsert, buf *[]Token, next func() Token, x tyCx) (how string) {
+	la := *lookahead
 	toks := []Token{la}
 	for len(toks) < tyRepairTokens && toks[len(toks)-1].Kind != 0 {
 		k := len(toks) - 1
@@ -2770,9 +2821,9 @@ func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token,
 		}
 		toks = append(toks, (*buf)[k])
 	}
-	d, seq, ok := tyFindRepair(t, keep, e.top, toks)
+	d, seq, ok := tyFindRepair(t, keep, stacks, top, toks)
 	if !ok {
-		return nil
+		return ""
 	}
 	at := toks[d].Loc.Start
 	loc := Loc{at, at}
@@ -2781,17 +2832,12 @@ func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token,
 		if r := recover(); r != nil {
 			switch r.(type) {
 			case *tyActionError, *ActionError:
-				repaired = nil
+				how = ""
 			default:
 				panic(r)
 			}
 		}
 	}()
-	//@fx
-	x := &tyHost{Externs: e.externs}
-	//@plain
-	//- x := e.externs
-	//@end
 	for _, c := range seq {
 		if c >= 0 {
 			var v any
@@ -2823,7 +2869,6 @@ func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token,
 			deleted = append(deleted, tyText(t.termNames[tok.Kind]))
 		}
 	}
-	var how string
 	switch {
 	case len(deleted) == 0:
 		how = tyMsg("inserting {0}", strings.Join(names, " "))
@@ -2832,22 +2877,13 @@ func tyTryRepair(h *HandlingError, keep bool, pending *[]tyInsert, buf *[]Token,
 	default:
 		how = tyMsg("replacing {0} with {1}", strings.Join(deleted, " "), strings.Join(names, " "))
 	}
-	c := e.unread(e.top)
-	if h.Error != nil {
-		info := h.Error
-		if keep {
-			info = tyError(info.Loc, tyMsg("{0} (repaired by {1})", tySaid(info), how), info.Expected, info.Found)
-		}
-		c.errors = c.errors.add(info)
-	}
 	if d > 0 {
 		*buf = (*buf)[d-1:]
 	} else {
 		*buf = append([]Token{la}, *buf...)
 	}
 	*pending = append(*pending, inserted...)
-	c.lookahead = nil
-	return c
+	return how
 }
 
 // ---------------- GLR ----------------
@@ -2890,6 +2926,8 @@ type tyGEdge struct {
 	value  any
 	loc    Loc
 	depth  int // of the value
+	// There is no value: it has a token made up to find more errors, or its action failed
+	void bool
 }
 
 func tyGlrActions(t *tyParseTables, state, kind int) []int {
@@ -2907,7 +2945,8 @@ type tyGPath struct {
 
 // tyGWalk finds the paths for a reduction: with `via`, only those through that edge. All edges are
 // numbered below `bound`, so each path is found once, by its newest edge. `empty` has the edges
-// made at this token that lead to a node of this token (readings of nothing).
+// made at this token that lead to a node of this token (readings of nothing). `work` counts the
+// reductions, of which there may be `max`.
 type tyGWalk struct {
 	via       *tyGEdge
 	bound     int
@@ -2966,188 +3005,225 @@ type tyGItem struct {
 	bound int
 }
 
-func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit, maxDepth int, x tyCx) (any, *SyntaxError) {
-	frontier := []*tyGNode{{state: state, end: NoLoc.End}}
-	end := NoLoc.End
-	num := 0
-	edge := func(above, to *tyGNode, leaf *Token, derivs []*tyGDeriv) *tyGEdge {
-		e := &tyGEdge{num: num, above: above, to: to, up: to.up, leaf: leaf, derivs: derivs, score: -1}
-		num++
-		to.up = e
-		above.edges = append(above.edges, e)
-		return e
-	}
-	w := tyGWalk{}
-	var queue []tyGItem
-	for i := 0; ; i++ {
-		tok := tokens[i]
-		tok = *t.check(&tok)
-		kind := tok.Kind
-		if kind == 1 {
-			return nil, tyTokenError(&tok)
-		}
-		live := len(frontier)
-		w.max = math.MaxInt
-		if count := i + 1 + tyGlrTokens; limit <= math.MaxInt/count {
-			w.max = limit * count
-		}
-		w.empty = w.empty[:0]
-		queue = queue[:0]
-		first := num // the first edge of this token
-		for _, n := range frontier {
-			for _, code := range tyGlrActions(t, n.state, kind) {
-				if code <= -2 {
-					queue = append(queue, tyGItem{n, -code - 2, nil, num})
-				}
-			}
-		}
-		for qi := 0; qi < len(queue); qi++ {
-			it := queue[qi]
-			p := t.prods[it.p]
-			w.via, w.bound, w.out = it.via, it.bound, w.out[:0]
-			if it.via == nil {
-				w.walk(it.n, p.n)
-			} else {
-				w.find(it.n, p.n)
-			}
-			if w.work > w.max {
-				return nil, tyError(tok.Loc, tyMsg("too ambiguous: gave up after {0} reductions", strconv.Itoa(w.max)), []string{}, "")
-			}
-			for _, path := range w.out {
-				pred := path.pred
-				s2 := t.gotoOf(pred.state, p.lhs)
-				d := &tyGDeriv{it.p, path.kids, pred.end}
-				var m *tyGNode
-				for _, xn := range frontier {
-					if xn.state == s2 {
-						m = xn
-						break
-					}
-				}
-				if m == nil {
-					m = &tyGNode{state: s2, end: end, at: i}
-					e := edge(m, pred, nil, []*tyGDeriv{d})
-					if pred.at == i {
-						w.empty = append(w.empty, e)
-					}
-					frontier = append(frontier, m)
-					for _, code := range tyGlrActions(t, s2, kind) {
-						if code <= -2 {
-							queue = append(queue, tyGItem{m, -code - 2, nil, num})
-						}
-					}
-					continue
-				}
-				old := pred.up
-				for old != nil && old.num >= first && old.above != m {
-					old = old.up
-				}
-				if old != nil && old.num >= first {
-					// Another reading of the same symbol over the same input
-					old.derivs = append(old.derivs, d)
-					continue
-				}
-				e := edge(m, pred, nil, []*tyGDeriv{d})
-				// Paths through the new edge may allow reductions already done elsewhere: from its
-				// node, and from those that readings of nothing lead there from
-				for _, xn := range frontier {
-					if xn != m && len(w.empty) == 0 {
-						continue
-					}
-					for _, code := range tyGlrActions(t, xn.state, kind) {
-						if code <= -2 && t.prods[-code-2].n > 0 {
-							queue = append(queue, tyGItem{xn, -code - 2, e, num})
-						}
-					}
-				}
-				if pred.at == i {
-					w.empty = append(w.empty, e)
-				}
-			}
-		}
-		if kind == 0 {
-			for _, n := range frontier {
-				for _, code := range tyGlrActions(t, n.state, 0) {
-					if code == -1 {
-						return tyGlrEval(t, n.edges[0], maxDepth, x)
-					}
-				}
-			}
-		}
-		var next []*tyGNode
-		for _, n := range frontier {
-			for _, code := range tyGlrActions(t, n.state, kind) {
-				if code >= 0 {
-					var m *tyGNode
-					for _, xn := range next {
-						if xn.state == code {
-							m = xn
-							break
-						}
-					}
-					if m == nil {
-						m = &tyGNode{state: code, end: tok.Loc.End, at: i + 1}
-						next = append(next, m)
-					}
-					leaf := tok
-					edge(m, n, &leaf, nil)
-				}
-			}
-		}
-		if len(next) == 0 {
-			return nil, tyGlrSyntaxError(t, frontier, live, &tok)
-		}
-		frontier = next
-		end = tok.Loc.End
-	}
+// tyGraph makes the edges
+type tyGraph struct {
+	t     *tyParseTables
+	num   int // of edges
+	queue []tyGItem
+	// While something is only tried, the edges made for that
+	trial bool
+	made  []*tyGEdge
 }
 
-// tyGlrTakes tells whether a stack that ends in one of the nodes from takes terminal kind, as tyFeed.
-func tyGlrTakes(t *tyParseTables, from []*tyGNode, kind int) bool {
-	todo := append([]*tyGNode{}, from...)
-	for i := 0; i < len(todo); i++ {
-		for _, code := range tyGlrActions(t, todo[i].state, kind) {
-			if code >= -1 {
+func (g *tyGraph) edge(above, to *tyGNode, leaf *Token, derivs []*tyGDeriv) *tyGEdge {
+	e := &tyGEdge{num: g.num, above: above, to: to, up: to.up, leaf: leaf, derivs: derivs, score: -1}
+	g.num++
+	to.up = e
+	above.edges = append(above.edges, e)
+	if g.trial {
+		g.made = append(g.made, e)
+	}
+	return e
+}
+
+func (g *tyGraph) mark() int { return len(g.made) }
+
+// undo forgets the edges tried since a mark.
+func (g *tyGraph) undo(mark int) {
+	for i := len(g.made) - 1; i >= mark; i-- {
+		e := g.made[i]
+		e.to.up = e.up
+		g.made[i] = nil
+	}
+	g.made = g.made[:mark]
+}
+
+// reduce makes every reduction that terminal kind allows on the stacks that end in the nodes frontier, and
+// returns these and the nodes the reductions lead to. False if there are too many.
+func (g *tyGraph) reduce(w *tyGWalk, frontier []*tyGNode, kind int) ([]*tyGNode, bool) {
+	t := g.t
+	live := len(frontier)
+	frontier = frontier[:live:live]
+	at, end := frontier[0].at, frontier[0].end
+	w.empty = w.empty[:0]
+	queue := g.queue[:0]
+	first := g.num // the first edge of this token
+	for _, n := range frontier {
+		for _, code := range tyGlrActions(t, n.state, kind) {
+			if code <= -2 {
+				queue = append(queue, tyGItem{n, -code - 2, nil, g.num})
+			}
+		}
+	}
+	for qi := 0; qi < len(queue); qi++ {
+		it := queue[qi]
+		p := t.prods[it.p]
+		w.via, w.bound, w.out = it.via, it.bound, w.out[:0]
+		if it.via == nil {
+			w.walk(it.n, p.n)
+		} else {
+			w.find(it.n, p.n)
+		}
+		if w.work > w.max {
+			return frontier, false
+		}
+		for _, path := range w.out {
+			pred := path.pred
+			s2 := t.gotoOf(pred.state, p.lhs)
+			d := &tyGDeriv{it.p, path.kids, pred.end}
+			var m *tyGNode
+			// Not one of the first: if a repair inserted a nonterminal, that is a phrase of its own
+			for _, xn := range frontier[live:] {
+				if xn.state == s2 {
+					m = xn
+					break
+				}
+			}
+			if m == nil {
+				m = &tyGNode{state: s2, end: end, at: at}
+				e := g.edge(m, pred, nil, []*tyGDeriv{d})
+				if pred.at == at {
+					w.empty = append(w.empty, e)
+				}
+				frontier = append(frontier, m)
+				for _, code := range tyGlrActions(t, s2, kind) {
+					if code <= -2 {
+						queue = append(queue, tyGItem{m, -code - 2, nil, g.num})
+					}
+				}
+				continue
+			}
+			old := pred.up
+			for old != nil && old.num >= first && old.above != m {
+				old = old.up
+			}
+			if old != nil && old.num >= first {
+				// Another reading of the same symbol over the same input
+				old.derivs = append(old.derivs, d)
+				continue
+			}
+			e := g.edge(m, pred, nil, []*tyGDeriv{d})
+			// Paths through the new edge may allow reductions already done elsewhere: from its
+			// node, and from those that readings of nothing lead there from
+			for _, xn := range frontier {
+				if xn != m && len(w.empty) == 0 {
+					continue
+				}
+				for _, code := range tyGlrActions(t, xn.state, kind) {
+					if code <= -2 && t.prods[-code-2].n > 0 {
+						queue = append(queue, tyGItem{xn, -code - 2, e, g.num})
+					}
+				}
+			}
+			if pred.at == at {
+				w.empty = append(w.empty, e)
+			}
+		}
+	}
+	g.queue = queue
+	return frontier, true
+}
+
+// push pushes a symbol on the stacks: to its state in next, or into a new node there.
+func (g *tyGraph) push(next []*tyGNode, n *tyGNode, state int, leaf *Token, end Pos) []*tyGNode {
+	var m *tyGNode
+	for _, xn := range next {
+		if xn.state == state {
+			m = xn
+			break
+		}
+	}
+	if m == nil {
+		m = &tyGNode{state: state, end: end, at: n.at + 1}
+		next = append(next, m)
+	}
+	g.edge(m, n, leaf, nil)
+	return next
+}
+
+// shift returns the nodes after a terminal: none if no stack takes it.
+func (g *tyGraph) shift(frontier []*tyGNode, kind int, leaf *Token, end Pos) []*tyGNode {
+	var next []*tyGNode
+	for _, n := range frontier {
+		for _, code := range tyGlrActions(g.t, n.state, kind) {
+			if code >= 0 {
+				next = g.push(next, n, code, leaf, end)
+			}
+		}
+	}
+	return next
+}
+
+// insert returns the nodes after a nonterminal.
+func (g *tyGraph) insert(frontier []*tyGNode, nt int, leaf *Token, end Pos) []*tyGNode {
+	var next []*tyGNode
+	for _, n := range frontier {
+		if to, ok := g.t.gotoOk(n.state, nt); ok {
+			next = g.push(next, n, to, leaf, end)
+		}
+	}
+	return next
+}
+
+// tyGlrHas tells whether one of the nodes has an action from least on, up to most, for the terminal.
+func tyGlrHas(t *tyParseTables, frontier []*tyGNode, kind, least, most int) bool {
+	for _, n := range frontier {
+		for _, code := range tyGlrActions(t, n.state, kind) {
+			if code >= least && code <= most {
 				return true
-			}
-			p := t.prods[-code-2]
-			at := []*tyGNode{todo[i]}
-			for j := 0; j < p.n; j++ {
-				var below []*tyGNode
-				for _, n := range at {
-				edges:
-					for _, e := range n.edges {
-						for _, x := range below {
-							if x == e.to {
-								continue edges
-							}
-						}
-						below = append(below, e.to)
-					}
-				}
-				at = below
-			}
-		to:
-			for _, n := range at {
-				state := t.gotoOf(n.state, p.lhs)
-				for _, x := range todo[len(from):] {
-					if x.state == state && x.edges[0].to == n {
-						continue to
-					}
-				}
-				if len(todo)-len(from) == tyTrialSteps {
-					return true
-				}
-				todo = append(todo, &tyGNode{state: state, edges: []*tyGEdge{{to: n}}})
 			}
 		}
 	}
 	return false
 }
 
+// tyGlrTrial has the stacks for a repair, in the graph itself: what is tried is taken back.
+type tyGlrTrial struct{ *tyGraph }
+
+func (g tyGlrTrial) step(top []*tyGNode, kind int, budget *int) (int, []*tyGNode) {
+	*budget--
+	if *budget < 0 {
+		return 2, nil
+	}
+	w := tyGWalk{max: *budget}
+	all, ok := g.reduce(&w, top, kind)
+	*budget -= w.work
+	if !ok {
+		return 2, nil
+	}
+	if tyGlrHas(g.t, all, kind, -1, -1) {
+		return 1, all
+	}
+	next := g.shift(all, kind, nil, NoLoc.End)
+	if next == nil {
+		return 2, nil
+	}
+	return 0, next
+}
+
+func (g tyGlrTrial) push(top []*tyGNode, nt int) ([]*tyGNode, bool) {
+	next := g.insert(top, nt, nil, NoLoc.End)
+	return next, next != nil
+}
+
+// takes tells whether a stack that ends in one of the nodes from takes terminal kind. Not ok if this
+// takes more than steps reductions, which are taken from it.
+func (g *tyGraph) takes(from []*tyGNode, kind int, steps *int) (takes, ok bool) {
+	g.trial = true
+	mark := g.mark()
+	w := tyGWalk{max: *steps}
+	all, ok := g.reduce(&w, from, kind)
+	*steps -= w.work
+	takes = ok && tyGlrHas(g.t, all, kind, -1, math.MaxInt)
+	g.undo(mark)
+	g.trial = false
+	return takes, ok
+}
+
 // tyGlrSyntaxError: the first live nodes of the frontier are those before the reductions that the
 // token caused: what they take is expected. What was just read is that of the first stack that died.
-func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, live int, tok *Token) *SyntaxError {
+func tyGlrSyntaxError(g *tyGraph, frontier []*tyGNode, live int, tok *Token) *SyntaxError {
+	t := g.t
 	kind := tok.Kind
 	var dead []*tyGNode
 	for _, n := range frontier {
@@ -3165,7 +3241,11 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, live int, tok *Toke
 	}
 	var kinds []int
 	for k := range t.termNames {
-		if k != 1 && tyGlrTakes(t, frontier[:live], k) {
+		if k == 1 {
+			continue
+		}
+		steps := tyTrialSteps
+		if takes, ok := g.takes(frontier[:live], k, &steps); takes || !ok {
 			kinds = append(kinds, k)
 		}
 	}
@@ -3248,16 +3328,11 @@ func tyGlrScores(t *tyParseTables, root *tyGEdge) {
 	}
 }
 
-func tyGlrChoose(t *tyParseTables, e *tyGEdge) (*tyGDeriv, *SyntaxError) {
-	if e.ties == 1 {
-		return e.best, nil
-	}
-	name := t.ntNames[t.prods[e.best.prod].lhs]
-	loc := Loc{tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true)}
-	return nil, tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", strconv.Itoa(e.ties), tyText(name)), []string{}, "")
-}
-
-func tyGlrEval(t *tyParseTables, root *tyGEdge, maxDepth int, x tyCx) (any, *SyntaxError) {
+// tyGlrEval runs the actions of the chosen readings, children first and left to right. What has no value
+// because of an error is void, and so is what it is a part of, whose action does not run.
+func tyGlrEval(t *tyParseTables, root *tyGEdge, errors []*SyntaxError, maxErrors, maxDepth int, x tyCx) (any, bool, []*SyntaxError) {
+	// After a syntax error, only the input as repaired may be ambiguous: the first reading does
+	first := len(errors) > 0
 	tyGlrScores(t, root)
 	stack := []*tyGEdge{root}
 	for len(stack) > 0 {
@@ -3271,63 +3346,312 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, maxDepth int, x tyCx) (any, *Syn
 			stack = stack[:len(stack)-1]
 			continue
 		}
-		d, err := tyGlrChoose(t, e)
-		if err != nil {
-			return nil, err
-		}
-		pushed := false
-		for k := len(d.kids) - 1; k >= 0; k-- {
-			if !d.kids[k].done {
-				stack = append(stack, d.kids[k])
-				pushed = true
+		d := e.best
+		var info *SyntaxError
+		if e.ties > 1 && !first {
+			e.loc = Loc{tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true)}
+			name := t.ntNames[t.prods[d.prod].lhs]
+			info = tyError(e.loc, tyMsg("ambiguous input: {0} ways to read this as {1}", strconv.Itoa(e.ties), tyText(name)), []string{}, "")
+		} else {
+			pushed := false
+			for k := len(d.kids) - 1; k >= 0; k-- {
+				if !d.kids[k].done {
+					stack = append(stack, d.kids[k])
+					pushed = true
+				}
+			}
+			if pushed {
+				continue
+			}
+			vals := make([]any, len(d.kids))
+			locs := make([]Loc, len(d.kids))
+			for k, kid := range d.kids {
+				vals[k] = kid.value
+				locs[k] = kid.loc
+				e.void = e.void || kid.void
+			}
+			e.loc = Loc{d.end, d.end}
+			if len(locs) > 0 {
+				e.loc = Loc{locs[0].Start, locs[len(locs)-1].End}
+			}
+			if !e.void {
+				p := &t.prods[d.prod]
+				if len(p.nesting) > 0 {
+					for _, k := range p.nesting[1:] {
+						e.depth = max(e.depth, d.kids[k].depth)
+					}
+					e.depth += int(p.nesting[0])
+				} else if p.n == 1 {
+					e.depth = d.kids[0].depth
+				}
+				e.value, info = tyCall(p.fn, vals, locs, e.loc, e.depth, maxDepth, x)
 			}
 		}
-		if pushed {
-			continue
-		}
-		vals := make([]any, len(d.kids))
-		locs := make([]Loc, len(d.kids))
-		for k, kid := range d.kids {
-			vals[k] = kid.value
-			locs[k] = kid.loc
-		}
-		loc := Loc{d.end, d.end}
-		if len(locs) > 0 {
-			loc = Loc{locs[0].Start, locs[len(locs)-1].End}
-		}
-		p := &t.prods[d.prod]
-		if len(p.nesting) > 0 {
-			for _, k := range p.nesting[1:] {
-				e.depth = max(e.depth, d.kids[k].depth)
-			}
-			e.depth += int(p.nesting[0])
-		} else if p.n == 1 {
-			e.depth = d.kids[0].depth
-		}
-		v, info := tyCall(p.fn, vals, locs, loc, e.depth, maxDepth, x)
 		if info != nil {
-			return nil, info
+			e.void, e.depth = true, 0
+			if errors = append(errors, info); len(errors) >= maxErrors {
+				return nil, false, errors
+			}
 		}
-		e.value, e.loc, e.done = v, loc, true
+		e.done = true
 		stack = stack[:len(stack)-1]
 	}
-	return root.value, nil
+	return root.value, !root.void, errors
 }
 
-// tyGlrRun parses with the GLR parser, which does not go on after an error. limit: reductions per
-// token (0: the default).
-func tyGlrRun(t *tyParseTables, state int, tokens []Token, limit, maxDepth int, x tyCx) (any, bool, []*SyntaxError) {
+// tyGlr is the GLR parser between two tokens.
+type tyGlr struct {
+	tyGraph
+	frontier []*tyGNode // the nodes that the stacks end in
+	// The frontier after each symbol that was pushed. Nothing changes these nodes, so the parser can go
+	// back to any of them.
+	history [][]*tyGNode
+	// For places in it, what errorPlace found from there
+	errorPlaces []int
+	// As in Env
+	errShifts, nest int
+	// Repairs, as in tyGoOn
+	pending []tyInsert
+	buf     []Token
+}
+
+func (p *tyGlr) advance(next []*tyGNode) {
+	p.history = append(p.history, next)
+	p.frontier = next
+}
+
+// errorPlace returns the last place where a stack takes the error symbol, and which is not within brackets
+// that were closed since, or -1. What is found is kept for the places that were looked at, so each is
+// looked at once.
+func (p *tyGlr) errorPlace() int {
+	// (0: not looked at, else 2 more than the place)
+	p.errorPlaces = append(p.errorPlaces, make([]int, len(p.history)-len(p.errorPlaces))...)
+	var seen []int
+	found := -1
+	for i := len(p.history) - 1; i >= 0; i-- {
+		if p.errorPlaces[i] != 0 {
+			found = p.errorPlaces[i] - 2
+			break
+		}
+		seen = append(seen, i)
+		steps := tyTrialSteps
+		if takes, _ := p.takes(p.history[i], 1, &steps); takes {
+			found = i
+			break
+		}
+		// Past the brackets that end here
+		for closed := min(p.bracket(i), 0); closed < 0 && i > 0; closed += p.bracket(i) {
+			i--
+		}
+	}
+	for _, i := range seen {
+		p.errorPlaces[i] = found + 2
+	}
+	return found
+}
+
+// bracketPlace returns the last place within the innermost open brackets where a stack takes terminal kind,
+// which closes them, or -1.
+func (p *tyGlr) bracketPlace(kind int) int {
+	steps := tyTrialSteps
+	closed := 0
+	for i := len(p.history) - 1; i >= 0; i-- {
+		if closed == 0 {
+			if takes, ok := p.takes(p.history[i], kind, &steps); !ok {
+				return -1
+			} else if takes {
+				return i
+			}
+		}
+		steps--
+		closed += p.bracket(i)
+		if steps < 0 || closed > 0 {
+			return -1
+		}
+	}
+	return -1
+}
+
+// bracket is 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0.
+func (p *tyGlr) bracket(place int) int {
+	return max(-1, min(p.t.errInfo(p.history[place][0].state).bracket, 1))
+}
+
+func (p *tyGlr) back(place int) {
+	clear(p.history[place+1:])
+	p.history = p.history[:place+1]
+	p.errorPlaces = p.errorPlaces[:min(len(p.errorPlaces), place+1)]
+	p.frontier = p.history[place]
+}
+
+// recover goes back to the last place that takes the error symbol, and shifts it instead of what was read
+// since and, if it is discarded, the token. As tyTryRecover.
+func (p *tyGlr) recover(tok *Token, info *SyntaxError) bool {
+	// Recovery just happened and this token still does not fit: discard it
+	again := tok.Kind != 1 && p.errShifts == tyErrShifts
+	if again && tok.Kind == 0 {
+		return false
+	}
+	place := p.errorPlace()
+	if place < 0 {
+		return false
+	}
+	if !again {
+		p.nest = 0
+	} else if b := p.t.brackets[tok.Kind]; b == 1 {
+		p.nest++
+	} else if b == -1 {
+		p.nest = max(p.nest, 1) - 1
+	}
+	start := tok.Loc.Start
+	if place+1 < len(p.history) {
+		start = p.history[place+1][0].edges[0].leaf.Loc.Start
+	}
+	p.back(place)
+	err := &Token{Kind: 1, Value: info, Loc: Loc{start, tok.Loc.End}}
+	all, _ := p.reduce(&tyGWalk{max: math.MaxInt}, p.frontier, 1)
+	p.advance(p.shift(all, 1, err, err.Loc.End))
+	p.errShifts = tyErrShifts
+	if !again && tok.Kind != 1 {
+		p.buf = append([]Token{*tok}, p.buf...)
+	}
+	return true
+}
+
+// tyGlrRun parses with the GLR parser, and goes on after errors as tyGoOn, up to maxErrors of them. limit:
+// reductions per token. (0: the default for both.)
+func tyGlrRun(t *tyParseTables, state int, tokens []Token, maxErrors, limit, maxDepth int, x tyCx) (any, bool, []*SyntaxError) {
 	if limit <= 0 {
 		limit = tyGlrLimit
+	}
+	if maxErrors <= 0 {
+		maxErrors = tyMaxErrors
 	}
 	if maxDepth <= 0 {
 		maxDepth = tyMaxDepth
 	}
-	v, err := tyGlrParse(t, state, tyEnded(tokens), limit, maxDepth, x)
-	if err != nil {
-		return nil, false, []*SyntaxError{err}
+	tokens = tyEnded(tokens)
+	i := 0
+	next := func() Token {
+		tok := tokens[i]
+		i++
+		return *t.check(&tok)
 	}
-	return v, true, nil
+	p := tyGlr{tyGraph: tyGraph{t: t}}
+	p.advance([]*tyGNode{{state: state, end: NoLoc.End}})
+	var errors []*SyntaxError
+	w := tyGWalk{}
+	count := tyGlrTokens
+	// There is no value at the end
+	lost := false
+	for {
+		made := false
+		// (Its own variable in each round, since the leaves point to it)
+		var tok Token
+		if len(p.pending) > 0 {
+			ins := p.pending[0]
+			p.pending = p.pending[1:]
+			tok = ins.tok
+			if ins.nt >= 0 {
+				p.advance(p.insert(p.frontier, ins.nt, &tok, tok.Loc.End))
+				continue
+			}
+			made = lost
+		} else if len(p.buf) > 0 {
+			tok = p.buf[0]
+			p.buf = p.buf[1:]
+		} else {
+			tok = next()
+		}
+		kind := tok.Kind
+		if kind == 1 {
+			// An error token from the lexer has already been diagnosed
+			info := tyTokenError(&tok)
+			if errors = append(errors, info); len(errors) >= maxErrors {
+				return nil, false, errors
+			}
+			if !t.recovers || !p.recover(&tok, info) {
+				// Leave it out
+				lost = true
+				p.errShifts = tyErrShifts
+			}
+			continue
+		}
+		count++
+		w.max = math.MaxInt
+		if limit <= math.MaxInt/count {
+			w.max = limit * count
+		}
+		frontier, ok := p.reduce(&w, p.frontier, kind)
+		if !ok {
+			info := tyError(tok.Loc, tyMsg("too ambiguous: gave up after {0} reductions", strconv.Itoa(w.max)), []string{}, "")
+			return nil, false, append(errors, info)
+		}
+		if kind == 0 {
+			for _, n := range frontier {
+				if tyGlrHas(t, []*tyGNode{n}, 0, -1, -1) {
+					v, ok, errors := tyGlrEval(t, n.edges[0], errors, maxErrors, maxDepth, x)
+					if lost || !ok {
+						return nil, false, errors
+					}
+					return v, true, errors
+				}
+			}
+		}
+		if to := p.shift(frontier, kind, &tok, tok.Loc.End); to != nil {
+			if made {
+				for _, n := range to {
+					for _, e := range n.edges {
+						e.void = true
+					}
+				}
+			}
+			p.advance(to)
+			p.errShifts = max(p.errShifts, 1) - 1
+			continue
+		}
+		// No stack takes the token. As in tyGoOn, right after an error this is not reported
+		var info *SyntaxError
+		found := len(errors)
+		if p.errShifts == 0 {
+			info = tyGlrSyntaxError(&p.tyGraph, frontier, len(p.frontier), &tok)
+			if found++; found >= maxErrors {
+				return nil, false, append(errors, info)
+			}
+		}
+		repair := func(keep bool) string {
+			p.trial = true
+			how := tyApplyRepair[[]*tyGNode](t, keep, tyGlrTrial{&p.tyGraph}, p.frontier, &tok, &p.pending, &p.buf, next, x)
+			p.undo(0)
+			p.trial = false
+			return how
+		}
+		if t.repair {
+			if how := repair(true); how != "" {
+				if info != nil {
+					errors = append(errors, tyRepaired(info, true, how))
+				}
+				continue
+			}
+		}
+		if info != nil {
+			errors = append(errors, info)
+		}
+		if p.errShifts == tyErrShifts && p.nest == 0 && t.brackets[kind] == -1 {
+			if place := p.bracketPlace(kind); place >= 0 {
+				p.back(place)
+				p.buf = append([]Token{tok}, p.buf...)
+				continue
+			}
+		}
+		if t.recovers && p.recover(&tok, errors[len(errors)-1]) {
+			continue
+		}
+		lost = true
+		if repair(false) == "" {
+			return nil, false, errors
+		}
+	}
 }
 
 // ---------------- Actions for EBNF expansions ----------------

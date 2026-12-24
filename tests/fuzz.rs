@@ -40,6 +40,8 @@ const TARGETS: &[Target] = &[
     Target { spec: "tests/python/recover.polypact", runs: [2000, 1000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/repair.polypact", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/glr.polypact", runs: [4000, 1500], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
+    Target { spec: "tests/cross/glr_recover.polypact", runs: [2000, 800], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
+    Target { spec: "tests/cross/glr_repair.polypact", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/maps.polypact", runs: [5000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target {
         spec: "tests/cross/strs.polypact",

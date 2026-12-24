@@ -2706,7 +2706,24 @@ def _repair_step(t: _ParseTables, top: _Frame, kind: int, budget: int) -> "tuple
         top = _Frame(_goto_row(t, f.state)[lhs], None, NO_LOC, f)
 
 
-def _repair_search(t: _ParseTables, keep: bool, top: _Frame, toks: list[Token]) -> "tuple[int, list[int]] | None":
+class _LrTrial:
+    """The stacks that a repair is tried on: here one, in _GlrTrial all that are alive. Nothing but states."""
+
+    __slots__ = ("t",)
+
+    def __init__(self, t: _ParseTables) -> None:
+        self.t = t
+
+    def step(self, top: _t.Any, kind: int, budget: int) -> "tuple[int, _t.Any, int]":
+        return _repair_step(self.t, top, kind, budget)
+
+    def goto(self, top: _t.Any, nt: int) -> _t.Any:
+        """Push a nonterminal. None if it has no place there."""
+        to = _goto_row(self.t, top.state).get(nt)
+        return None if to is None else _Frame(to, None, NO_LOC, top)
+
+
+def _repair_search(t: _ParseTables, keep: bool, stacks: "_LrTrial | _GlrTrial", top: _t.Any, toks: list[Token]) -> "tuple[int, list[int]] | None":
     """The repair at the error: (number of tokens deleted, symbols inserted: a terminal k as k, a
     nonterminal n as -n - 1), or None. toks are the erroneous token and the ones after it."""
     terms = t.repair_terms
@@ -2719,28 +2736,28 @@ def _repair_search(t: _ParseTables, keep: bool, top: _Frame, toks: list[Token]) 
     best: tuple[int, list[int]] | None = None
 
     #@fx
-    def furthest(fr: _Frame, i: int) -> int:
+    def furthest(top: _t.Any, i: int) -> int:
         """The token that the parser gets to from token i, if a token is taken in any reading."""
         nonlocal budget
         far = i
         if i < end:
             for k in _readings(t, toks[i].kind):
-                st, nf, budget = _repair_step(t, fr, k, budget)
-                far = max(far, i if st == 2 else end if st == 1 else furthest(nf, i + 1))
+                st, after, budget = stacks.step(top, k, budget)
+                far = max(far, i if st == 2 else end if st == 1 else furthest(after, i + 1))
                 if far == end:
                     break
         return far
 
     #@end
-    def check(fr: _Frame, d: int, seq: list[int]) -> bool:
+    def check(top: _t.Any, d: int, seq: list[int]) -> bool:
         """Look at a repair. True if none can be better."""
         nonlocal budget, reach, best
         #@fx
-        i = furthest(fr, d)
+        i = furthest(top, d)
         #@plain
         #- i = d
         #- while i < end:
-        #-     st, fr, budget = _repair_step(t, fr, toks[i].kind, budget)
+        #-     st, top, budget = stacks.step(top, toks[i].kind, budget)
         #-     if st == 2:
         #-         break
         #-     i = i + 1 if st == 0 else end
@@ -2749,24 +2766,23 @@ def _repair_search(t: _ParseTables, keep: bool, top: _Frame, toks: list[Token]) 
             reach, best = i, (d, seq)
         return i == end
 
-    def dfs(fr: _Frame, n: int, seq: list[int], d: int) -> bool:
+    def dfs(top: _t.Any, n: int, seq: list[int], d: int) -> bool:
         nonlocal budget
         if n == 0:
-            return check(fr, d, seq)
+            return check(top, d, seq)
         for c in cands:
             if budget <= 0:
                 return True
             if c >= 0:
-                st, nf, budget = _repair_step(t, fr, c, budget)
+                st, after, budget = stacks.step(top, c, budget)
                 if st != 0:
                     continue
             else:
                 budget -= 1
-                to = _goto_row(t, fr.state).get(-c - 1)
-                if to is None:
+                after = stacks.goto(top, -c - 1)
+                if after is None:
                     continue
-                nf = _Frame(to, None, NO_LOC, fr)
-            if dfs(nf, n - 1, seq + [c], d):
+            if dfs(after, n - 1, seq + [c], d):
                 return True
         return False
 
@@ -2793,14 +2809,41 @@ def _unfit(env: Env) -> bool:
 
 
 def _try_repair(h: HandlingError, keep: bool, pending: "list[Token | _Insert]", buf: list[Token], read: _abc.Callable[[], Token]) -> Env | None:
-    """Repair the error of h if possible: record it, drop the deleted tokens (the lookahead and the
-    first ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending.
-    None if there is no repair. keep: the value is kept.
-    The tokens looked at end at the end of input or before a lexer error token."""
+    """Repair the error of h if possible: record it, drop the lookahead and see _apply_repair."""
     e = h.env
     t = e._tables
-    la = e._lookahead
-    assert la is not None
+    assert e._lookahead is not None
+    #@fx
+    x = [e._externs, *e._states]
+    #@plain
+    #- x = e._externs
+    #@end
+    how = _apply_repair(t, keep, _LrTrial(t), e._top, e._lookahead, pending, buf, read, x)
+    if how is None:
+        return None
+    errors = e._errors if h.error is None else _add_err(e._errors, _repaired(h.error, keep, how))
+    return _dc.replace(_unread(e, e._top), _lookahead=None, _errors=errors)
+
+
+def _repaired(info: SyntaxErrorInfo, keep: bool, how: str) -> SyntaxErrorInfo:
+    return _error(info.loc, _msg("{0} (repaired by {1})", _said(info), how), info.expected, info.found) if keep else info
+
+
+def _apply_repair(
+    t: _ParseTables,
+    keep: bool,
+    stacks: "_LrTrial | _GlrTrial",
+    top: _t.Any,
+    la: Token,
+    pending: "list[Token | _Insert]",
+    buf: list[Token],
+    read: _abc.Callable[[], Token],
+    externs: _t.Any,
+) -> str | None:
+    """Look for a repair before the token la. If there is one, drop the deleted tokens (la and the
+    first ones of buf, which holds tokens read ahead), queue the inserted symbols in pending, and say
+    what it does. None if there is no repair. keep: the value is kept.
+    The tokens looked at end at the end of input or before a lexer error token."""
     toks = [la]
     while len(toks) < _REPAIR_TOKENS and toks[-1].kind != 0:
         k = len(toks) - 1
@@ -2809,50 +2852,37 @@ def _try_repair(h: HandlingError, keep: bool, pending: "list[Token | _Insert]", 
         if buf[k].kind == 1:
             break
         toks.append(buf[k])
-    found = _repair_search(t, keep, e._top, toks)
+    found = _repair_search(t, keep, stacks, top, toks)
     if found is None:
         return None
     d, seq = found
     at = toks[d].loc.start
     loc = Loc(at, at)
     inserted: list[Token | _Insert] = []
-    #@fx
-    x = [e._externs, *e._states]
-    #@plain
-    #- x = e._externs
-    #@end
     try:
         for c in seq:
             if c >= 0:
                 code = t.repair_terms[c]
-                v = None if code < 0 or not keep else t.prods[code][2]([], [], loc, x)
+                v = None if code < 0 or not keep else t.prods[code][2]([], [], loc, externs)
                 inserted.append(Token(c, v, loc, ""))
             else:
                 p = next(p for n, p in t.repair_nts if n == -c - 1)
-                inserted.append(_Insert(-c - 1, t.prods[p][2]([], [], loc, x), loc))
+                inserted.append(_Insert(-c - 1, t.prods[p][2]([], [], loc, externs), loc))
     except (ActionError, _ActionError):
         return None
     names = " ".join([_text(t.term_names[c] if c >= 0 else t.nt_names[-c - 1]) for c in seq])
     deleted = " ".join([_text(t.term_names[tok.kind] if tok.kind != 0 else "end of input") for tok in toks[:d]])
-    if not deleted:
-        how = _msg("inserting {0}", names)
-    elif not names:
-        how = _msg("deleting {0}", deleted)
-    else:
-        how = _msg("replacing {0} with {1}", deleted, names)
-    errors = e._errors
-    if h.error is not None:
-        info = h.error
-        if keep:
-            info = _error(info.loc, _msg("{0} (repaired by {1})", _said(info), how), info.expected, info.found)
-        errors = _add_err(errors, info)
     # The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
     if d > 0:
         del buf[: d - 1]
     else:
         buf.insert(0, la)
     pending.extend(inserted)
-    return _dc.replace(_unread(e, e._top), _lookahead=None, _errors=errors)
+    if not deleted:
+        return _msg("inserting {0}", names)
+    if not names:
+        return _msg("deleting {0}", deleted)
+    return _msg("replacing {0} with {1}", deleted, names)
 
 
 # ---------------- GLR ----------------
@@ -2906,11 +2936,10 @@ class _GDeriv(_t.NamedTuple):
 
 
 class _GEdge:
-    __slots__ = ("num", "state", "to", "leaf", "derivs", "score", "best", "ties", "done", "value", "loc", "depth")
+    __slots__ = ("num", "state", "to", "leaf", "derivs", "score", "best", "ties", "done", "void", "value", "loc", "depth")
 
     def __init__(self, num: int, above: _GNode, to: _GNode, leaf: Token | None, derivs: list[_GDeriv]) -> None:
         self.num = num
-        self.depth = 0
         # The state of the node it is an edge of (not the node, which would be a reference cycle)
         self.state = above.state
         self.to = to
@@ -2922,6 +2951,9 @@ class _GEdge:
         # Number of #[prefer] productions in the best reading (-1: not computed yet)
         self.score = -1
         self.done = False
+        # There is no value: it has a token made up to find more errors, or its action failed
+        self.void = False
+        self.depth = 0
         # Set when the score is: the first of the best readings, and how many there are
         self.best: _GDeriv
         self.ties: int
@@ -2931,19 +2963,14 @@ class _GEdge:
 
 
 class _GWork:
-    """Reductions so far, and how many there may be."""
+    """Reductions so far, how many there may be, and the number of edges."""
 
-    __slots__ = ("done", "max")
+    __slots__ = ("done", "max", "num")
 
-    def __init__(self) -> None:
+    def __init__(self, max: int = 0) -> None:
         self.done = 0
-        self.max = 0
-
-
-class _GlrFail(Exception):
-    def __init__(self, info: SyntaxErrorInfo) -> None:
-        super().__init__(info.message)
-        self.info = info
+        self.max = max
+        self.num = 0
 
 
 def _glr_actions(t: _ParseTables, state: int, kind: int) -> tuple[int, ...]:
@@ -2985,9 +3012,9 @@ def _glr_paths(n: _GNode, k: int, via: _GEdge | None, bound: int, empty: list[_G
         return out
 
     # Only an edge made at this token leads to a node that via may start from. (A state has one node
-    # for each token.)
+    # for each token, besides those that a symbol was pushed on for, which have no such edge.)
     def find(node: _GNode, k: int) -> None:
-        if k == 0:
+        if k == 0 or node.edges and node.edges[0].leaf is not None:
             return
         for e in empty:
             if e.num >= via.num or work.done > work.max:
@@ -3005,131 +3032,152 @@ def _glr_paths(n: _GNode, k: int, via: _GEdge | None, bound: int, empty: list[_G
     return out
 
 
-def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit: int, max_depth: int, externs: object) -> object:
-    """Parse with a GSS; raises _GlrFail on a syntax error, an ambiguity or an action error."""
-    end = NO_LOC.end
-    at = 0
-    frontier = [_GNode(state, end, at)]
-    num = 0
-    work = _GWork()
-    for tok in tokens:
-        kind = tok.kind
-        if kind == 1:
-            raise _GlrFail(_token_error(t, tok))
-        work.max = (at + 1 + _GLR_TOKENS) * limit
-        # Reductions, until no node at this position can reduce any more
-        live = list(frontier)
-        queue: list[tuple[_GNode, int, _GEdge | None, int]] = []
-        empty: list[_GEdge] = []
-        for n in frontier:
-            for code in _glr_actions(t, n.state, kind):
-                if code <= -2:
-                    queue.append((n, -code - 2, None, num))
-        qi = 0
-        while qi < len(queue):
-            n, p, via, bound = queue[qi]
-            qi += 1
-            lhs, size, *_ = t.prods[p]
-            paths = _glr_paths(n, size, via, bound, empty, work)
-            if work.done > work.max:
-                raise _GlrFail(_error(tok.loc, _msg("too ambiguous: gave up after {0} reductions", str(work.max)), (), ""))
-            for pred, kids in paths:
-                s2 = _goto_row(t, pred.state)[lhs]
-                d = _GDeriv(p, kids, pred.end)
-                m = None
-                for x in frontier:
-                    if x.state == s2:
-                        m = x
-                        break
-                if m is None:
-                    m = _GNode(s2, end, at)
-                    e = _GEdge(num, m, pred, None, [d])
-                    num += 1
-                    if pred.at == at:
-                        empty.append(e)
-                    frontier.append(m)
-                    for code in _glr_actions(t, s2, kind):
-                        if code <= -2:
-                            queue.append((m, -code - 2, None, num))
-                    continue
-                old = m.edge_to(pred)
-                if old is not None:
-                    # Another reading of the same symbol over the same input
-                    old.derivs.append(d)
-                    continue
+def _glr_reduce(t: _ParseTables, live: list[_GNode], kind: int, work: _GWork) -> list[_GNode] | None:
+    """Make every reduction that terminal kind allows on the stacks that end in the nodes live. These and
+    the nodes the reductions lead to, or None if there are too many."""
+    frontier = list(live)
+    first = len(live)
+    at = live[0].at
+    end = live[0].end
+    num = work.num
+    queue: list[tuple[_GNode, int, _GEdge | None, int]] = []
+    empty: list[_GEdge] = []
+    for n in live:
+        for code in _glr_actions(t, n.state, kind):
+            if code <= -2:
+                queue.append((n, -code - 2, None, num))
+    qi = 0
+    while qi < len(queue):
+        n, p, via, bound = queue[qi]
+        qi += 1
+        lhs, size, *_ = t.prods[p]
+        paths = _glr_paths(n, size, via, bound, empty, work)
+        if work.done > work.max:
+            return None
+        for pred, kids in paths:
+            s2 = _goto_row(t, pred.state)[lhs]
+            d = _GDeriv(p, kids, pred.end)
+            m = None
+            # Not one of live: if a repair inserted a nonterminal, that is a phrase of its own
+            for i in range(first, len(frontier)):
+                if frontier[i].state == s2:
+                    m = frontier[i]
+                    break
+            if m is None:
+                m = _GNode(s2, end, at)
                 e = _GEdge(num, m, pred, None, [d])
                 num += 1
-                # Paths through the new edge may allow reductions already done elsewhere: from its
-                # node, and from those that readings of nothing lead there from
-                for x in frontier if empty else (m,):
-                    for code in _glr_actions(t, x.state, kind):
-                        if code <= -2 and t.prods[-code - 2][1] > 0:
-                            queue.append((x, -code - 2, e, num))
                 if pred.at == at:
                     empty.append(e)
-        if kind == 0:
-            for n in frontier:
-                if -1 in _glr_actions(t, n.state, 0):
-                    return _glr_eval(t, n.edges[0], max_depth, externs)
-        # Shift
-        at += 1
-        nxt: list[_GNode] = []
-        for n in frontier:
-            for code in _glr_actions(t, n.state, kind):
-                if code >= 0:
-                    m = None
-                    for x in nxt:
-                        if x.state == code:
-                            m = x
-                            break
-                    if m is None:
-                        m = _GNode(code, tok.loc.end, at)
-                        nxt.append(m)
-                    _GEdge(num, m, n, tok, [])
-                    num += 1
-        if not nxt:
-            raise _GlrFail(_glr_syntax_error(t, frontier, live, tok))
-        frontier = nxt
-        end = tok.loc.end
-    raise _Unreachable()
+                frontier.append(m)
+                for code in _glr_actions(t, s2, kind):
+                    if code <= -2:
+                        queue.append((m, -code - 2, None, num))
+                continue
+            old = m.edge_to(pred)
+            if old is not None:
+                # Another reading of the same symbol over the same input
+                old.derivs.append(d)
+                continue
+            e = _GEdge(num, m, pred, None, [d])
+            num += 1
+            # Paths through the new edge may allow reductions already done elsewhere: from its
+            # node, and from those that readings of nothing lead there from
+            for x in frontier if empty else (m,):
+                for code in _glr_actions(t, x.state, kind):
+                    if code <= -2 and t.prods[-code - 2][1] > 0:
+                        queue.append((x, -code - 2, e, num))
+            if pred.at == at:
+                empty.append(e)
+    work.num = num
+    return frontier
 
 
-def _glr_takes(t: _ParseTables, start: list[_GNode], kind: int) -> bool:
-    """Whether a stack that ends in one of the nodes start takes terminal kind, as _feed."""
-    todo = list(start)
-    # The state and the node below of those that reductions added
-    seen: set[tuple[int, _GNode]] = set()
-    for n in todo:
-        for code in _glr_actions(t, n.state, kind):
-            if code >= -1:
-                return True
-            lhs, size, *_ = t.prods[-code - 2]
-            at = [n]
-            for _ in range(size):
-                at = list(dict.fromkeys([e.to for x in at for e in x.edges]))
-            for to in at:
-                s = _goto_row(t, to.state)[lhs]
-                if (s, to) in seen:
-                    continue
-                if len(seen) == _TRIAL_STEPS:
-                    return True
-                seen.add((s, to))
-                m = _GNode(s, NO_LOC.end, 0)
-                _GEdge(0, m, to, None, [])
-                todo.append(m)
-    return False
+def _glr_push(to: list[_GNode], n: _GNode, state: int, tok: Token, work: _GWork) -> None:
+    """Push a symbol on the stacks that end in n: to its state in to, or into a new node there."""
+    for m in to:
+        if m.state == state:
+            break
+    else:
+        m = _GNode(state, tok.loc.end, n.at + 1)
+        to.append(m)
+    _GEdge(work.num, m, n, tok, [])
+    work.num += 1
 
 
-def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], live: list[_GNode], tok: Token) -> SyntaxErrorInfo:
+def _glr_shift(t: _ParseTables, frontier: list[_GNode], tok: Token, work: _GWork) -> list[_GNode]:
+    """The nodes after a terminal: none if no stack takes it."""
+    to: list[_GNode] = []
+    for n in frontier:
+        for code in _glr_actions(t, n.state, tok.kind):
+            if code >= 0:
+                _glr_push(to, n, code, tok, work)
+    return to
+
+
+def _glr_insert(t: _ParseTables, frontier: list[_GNode], nt: int, tok: Token, work: _GWork) -> list[_GNode]:
+    """The nodes after a nonterminal, whose value is in tok."""
+    to: list[_GNode] = []
+    for n in frontier:
+        s = _goto_row(t, n.state).get(nt)
+        if s is not None:
+            _glr_push(to, n, s, tok, work)
+    return to
+
+
+class _GlrTrial:
+    """As _LrTrial. A stack is the list of the nodes that the stacks end in. What is added to the graph for
+    this leads to its nodes, but nothing there leads to it."""
+
+    __slots__ = ("t", "work")
+
+    def __init__(self, t: _ParseTables, num: int) -> None:
+        self.t = t
+        self.work = _GWork()
+        self.work.num = num
+
+    def step(self, top: _t.Any, kind: int, budget: int) -> "tuple[int, _t.Any, int]":
+        budget -= 1
+        if budget < 0:
+            return 2, None, budget
+        work = self.work
+        work.done, work.max = 0, budget
+        nodes = _glr_reduce(self.t, top, kind, work)
+        budget -= work.done
+        if nodes is None:
+            return 2, None, budget
+        if any(-1 in _glr_actions(self.t, n.state, kind) for n in nodes):
+            return 1, nodes, budget
+        to = _glr_shift(self.t, nodes, Token(kind, None, NO_LOC, ""), work)
+        return 0 if to else 2, to, budget
+
+    def goto(self, top: _t.Any, nt: int) -> _t.Any:
+        return _glr_insert(self.t, top, nt, Token(0, None, NO_LOC, ""), self.work) or None
+
+
+def _glr_takes(t: _ParseTables, live: list[_GNode], kind: int, work: _GWork) -> bool | None:
+    """Whether a stack that ends in one of the nodes live takes terminal kind. None if this takes more
+    reductions than there may be."""
+    nodes = _glr_reduce(t, live, kind, work)
+    if nodes is None:
+        return None
+    return any(code >= -1 for n in nodes for code in _glr_actions(t, n.state, kind))
+
+
+def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], live: list[_GNode], tok: Token, num: int) -> SyntaxErrorInfo:
     """live: the nodes of the frontier before the reductions that the token caused. What they take is
     expected. What was just read is that of the first stack that died."""
     kind = tok.kind
-    if not 0 <= kind < len(t.term_names):
-        return _token_error(t, _known(t, tok))
     dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
-    kinds = [k for k in range(len(t.term_names)) if k != 1 and _glr_takes(t, live, k)]
+
+    def takes(k: int) -> bool:
+        work = _GWork(_TRIAL_STEPS)
+        work.num = num
+        return _glr_takes(t, live, k, work) is not False
+
+    kinds = [k for k in range(len(t.term_names)) if k != 1 and takes(k)]
     desc, _ = _describe(t, [s] + [n.state for n in frontier], kinds, kinds)
     return _error(tok.loc, _unexpected(desc, _context(t, s), _text(found)), [t.term_names[k] for k in kinds], found)
 
@@ -3181,16 +3229,12 @@ def _glr_scores(t: _ParseTables, root: _GEdge) -> None:
         e.score = score
 
 
-def _glr_choose(t: _ParseTables, e: _GEdge) -> _GDeriv:
-    d = e.best
-    if e.ties == 1:
-        return d
-    name = t.nt_names[t.prods[d.prod][0]]
-    raise _GlrFail(_error(_glr_span(e), _msg("ambiguous input: {0} ways to read this as {1}", str(e.ties), _text(name)), (), ""))
-
-
-def _glr_eval(t: _ParseTables, root: _GEdge, max_depth: int, externs: object) -> object:
-    """Run the actions of the chosen readings, children first and left to right (as an LR parser would)."""
+def _glr_eval(t: _ParseTables, root: _GEdge, errors: list[SyntaxErrorInfo], limit: int, max_depth: int, externs: object) -> object:
+    """Run the actions of the chosen readings, children first and left to right (as an LR parser would).
+    What has no value because of an error is void, and so is what it is a part of, whose action does not
+    run. The value (_VOID: none); errors gets the errors, up to limit."""
+    # After a syntax error, only the input as repaired may be ambiguous: the first reading does
+    first = bool(errors)
     _glr_scores(t, root)
     stack = [root]
     while stack:
@@ -3204,38 +3248,248 @@ def _glr_eval(t: _ParseTables, root: _GEdge, max_depth: int, externs: object) ->
             e.done = True
             stack.pop()
             continue
-        d = _glr_choose(t, e)
-        pending = [k for k in d.kids if not k.done]
-        if pending:
-            stack.extend(reversed(pending))
-            continue
-        vals = [k.value for k in d.kids]
-        locs = [k.loc for k in d.kids]
-        loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
-        _, n, fn, nesting = t.prods[d.prod]
-        if nesting is None:
-            e.depth = d.kids[0].depth if n == 1 else 0
+        d = e.best
+        info = None
+        if e.ties > 1 and not first:
+            e.loc = _glr_span(e)
+            name = t.nt_names[t.prods[d.prod][0]]
+            info = _error(e.loc, _msg("ambiguous input: {0} ways to read this as {1}", str(e.ties), _text(name)), (), "")
         else:
-            e.depth = nesting[0] + max([d.kids[n + k].depth for k in nesting[1]], default=0)
-        try:
-            if e.depth > max_depth:
-                raise _nested_too_deep(max_depth, loc)
-            e.value = fn(vals, locs, loc, externs)
-        except (ActionError, _ActionError) as ex:
-            raise _GlrFail(_action_error(ex, loc)) from None
-        e.loc = loc
+            pending = [k for k in d.kids if not k.done]
+            if pending:
+                stack.extend(reversed(pending))
+                continue
+            locs = [k.loc for k in d.kids]
+            loc = e.loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+            for k in d.kids:
+                if k.void:
+                    e.void = True
+                    break
+            else:
+                _, size, fn, nesting = t.prods[d.prod]
+                if nesting is None:
+                    e.depth = d.kids[0].depth if size == 1 else 0
+                else:
+                    e.depth = nesting[0] + max([d.kids[size + k].depth for k in nesting[1]], default=0)
+                try:
+                    if e.depth > max_depth:
+                        raise _nested_too_deep(max_depth, loc)
+                    e.value = fn([k.value for k in d.kids], locs, loc, externs)
+                except (ActionError, _ActionError) as ex:
+                    info = _action_error(ex, loc)
+        if info is not None:
+            e.void = True
+            e.depth = 0
+            errors.append(info)
+            if len(errors) >= limit:
+                return _VOID
         e.done = True
         stack.pop()
-    return root.value
+    return _VOID if root.void else root.value
 
 
-def _glr_run(tables: _ParseTables, state: int, tokens: _Tokens, limit: int, max_depth: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
-    """Parse with the GLR parser, which stops at the first syntax error or unresolved ambiguity: the value
-    (_VOID: none) and the errors. limit: reductions per token (0: the default)."""
-    try:
-        return _glr_parse(tables, state, tokens, limit or _GLR_LIMIT, max_depth or _MAX_DEPTH, externs), ()
-    except _GlrFail as f:
-        return _VOID, (f.info,)
+class _Glr:
+    """The GLR parser between two tokens."""
+
+    __slots__ = ("t", "work", "history", "error_places", "err_shifts", "nest", "pending", "buf")
+
+    def __init__(self, t: _ParseTables, state: int) -> None:
+        self.t = t
+        self.work = _GWork()
+        # The nodes that the stacks end in after each symbol that was pushed. Nothing changes them, so the
+        # parser can go back to any of them.
+        self.history = [[_GNode(state, NO_LOC.end, 0)]]
+        # For places in it, what error_place found from there
+        self.error_places: dict[int, int | None] = {}
+        # As in Env
+        self.err_shifts = 0
+        self.nest = 0
+        # Repairs, as in _go_on
+        self.pending: list[Token | _Insert] = []
+        self.buf: list[Token] = []
+
+    def limited(self) -> _GWork:
+        """For what is only tried"""
+        work = _GWork(_TRIAL_STEPS)
+        work.num = self.work.num
+        return work
+
+    def error_place(self) -> int | None:
+        """The last place where a stack takes the error symbol, and which is not within brackets that were
+        closed since. What is found is kept for the places that were looked at, so each is looked at once."""
+        known = self.error_places
+        seen = []
+        found = None
+        i = len(self.history) - 1
+        while i >= 0:
+            if i in known:
+                found = known[i]
+                break
+            seen.append(i)
+            if _glr_takes(self.t, self.history[i], 1, self.limited()):
+                found = i
+                break
+            # Past the brackets that end here
+            closed = min(self.bracket(i), 0)
+            i -= 1
+            while closed < 0 and i >= 0:
+                closed += self.bracket(i)
+                i -= 1
+        for i in seen:
+            known[i] = found
+        return found
+
+    def bracket_place(self, kind: int) -> int | None:
+        """The last place within the innermost open brackets where a stack takes a terminal that closes them."""
+        work = self.limited()
+        closed = 0
+        for i in range(len(self.history) - 1, -1, -1):
+            if closed == 0:
+                takes = _glr_takes(self.t, self.history[i], kind, work)
+                if takes is None:
+                    return None
+                if takes:
+                    return i
+            work.done += 1
+            if work.done > work.max:
+                return None
+            closed += self.bracket(i)
+            if closed > 0:
+                return None
+        return None
+
+    def bracket(self, place: int) -> int:
+        """1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0"""
+        b = self.t.shared.err_bracket[self.t.error[self.history[place][0].state]]
+        return (b > 0) - (b < 0)
+
+    def back(self, place: int) -> None:
+        for i in range(place + 1, len(self.history)):
+            self.error_places.pop(i, None)
+        del self.history[place + 1 :]
+
+    def recover(self, tok: Token, info: SyntaxErrorInfo) -> bool:
+        """Go back to the last place that takes the error symbol, and shift it instead of what was read
+        since and, if it is discarded, the token. As _try_recover."""
+        # Recovery just happened and this token still does not fit: discard it
+        again = tok.kind != 1 and self.err_shifts == _ERR_SHIFTS
+        if again and tok.kind == 0:
+            return False
+        place = self.error_place()
+        if place is None:
+            return False
+        self.nest = max(self.nest + self.t.brackets[tok.kind], 0) if again else 0
+        start = tok.loc.start
+        if place + 1 < len(self.history):
+            leaf = self.history[place + 1][0].edges[0].leaf
+            assert leaf is not None
+            start = leaf.loc.start
+        self.back(place)
+        work = _GWork(_REPAIR_BUDGET)
+        work.num = self.work.num
+        nodes = _glr_reduce(self.t, self.history[-1], 1, work)
+        assert nodes is not None
+        self.history.append(_glr_shift(self.t, nodes, Token(1, info, Loc(start, tok.loc.end), ""), work))
+        self.work.num = work.num
+        self.err_shifts = _ERR_SHIFTS
+        if not again and tok.kind != 1:
+            self.buf.insert(0, tok)
+        return True
+
+
+def _glr_run(t: _ParseTables, state: int, tokens: _Tokens, max_errors: int, limit: int, max_depth: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+    """Parse with a GSS, and go on after errors as _go_on, up to max_errors of them: the value (_VOID: none)
+    and the errors. limit: reductions per token. (0: the default for both.)"""
+    limit = limit or _GLR_LIMIT
+    max_errors = max_errors or _MAX_ERRORS
+    max_depth = max_depth or _MAX_DEPTH
+    it = iter(tokens)
+
+    def read() -> Token:
+        return _known(t, next(it))
+
+    p = _Glr(t, state)
+    work = p.work
+    pending, buf = p.pending, p.buf
+    errors: list[SyntaxErrorInfo] = []
+    count = _GLR_TOKENS
+    terms = len(t.term_names)
+    # There is no value at the end
+    lost = False
+    while True:
+        live = p.history[-1]
+        made = False
+        if pending:
+            ins = pending.pop(0)
+            if isinstance(ins, _Insert):
+                p.history.append(_glr_insert(t, live, ins.nt, Token(0, ins.value, ins.loc, ""), work))
+                continue
+            tok = ins
+            made = lost
+        elif buf:
+            tok = buf.pop(0)
+        else:
+            tok = next(it)
+        kind = tok.kind
+        if not 1 < kind < terms and kind != 0:
+            tok = _known(t, tok)
+            # An error token from the lexer has already been diagnosed
+            info = _token_error(t, tok)
+            errors.append(info)
+            if len(errors) >= max_errors:
+                return _VOID, errors
+            if not (t.recovers and p.recover(tok, info)):
+                # Leave it out
+                lost = True
+                p.err_shifts = _ERR_SHIFTS
+            continue
+        count += 1
+        work.max = count * limit
+        nodes = _glr_reduce(t, live, kind, work)
+        if nodes is None:
+            errors.append(_error(tok.loc, _msg("too ambiguous: gave up after {0} reductions", str(work.max)), (), ""))
+            return _VOID, errors
+        if kind == 0:
+            for n in nodes:
+                if -1 in _glr_actions(t, n.state, 0):
+                    value = _glr_eval(t, n.edges[0], errors, max_errors, max_depth, externs)
+                    return _VOID if lost else value, errors
+        to = _glr_shift(t, nodes, tok, work)
+        if to:
+            if made:
+                for n in to:
+                    for e in n.edges:
+                        e.void = True
+            p.history.append(to)
+            if p.err_shifts:
+                p.err_shifts -= 1
+            continue
+        # No stack takes the token. As in _go_on, right after an error this is not reported
+        error = None
+        if p.err_shifts == 0:
+            error = _glr_syntax_error(t, nodes, live, tok, work.num)
+            if len(errors) + 1 >= max_errors:
+                errors.append(error)
+                return _VOID, errors
+        if t.repair:
+            how = _apply_repair(t, True, _GlrTrial(t, work.num), live, tok, pending, buf, read, externs)
+            if how is not None:
+                if error is not None:
+                    errors.append(_repaired(error, True, how))
+                continue
+        if error is not None:
+            errors.append(error)
+        if p.err_shifts == _ERR_SHIFTS and p.nest == 0 and t.brackets[kind] == -1:
+            place = p.bracket_place(kind)
+            if place is not None:
+                p.back(place)
+                buf.insert(0, tok)
+                continue
+        if t.recovers and p.recover(tok, errors[-1]):
+            continue
+        lost = True
+        if _apply_repair(t, False, _GlrTrial(t, work.num), live, tok, pending, buf, read, externs) is None:
+            return _VOID, errors
 
 
 # ---------------- Actions for EBNF expansions ----------------

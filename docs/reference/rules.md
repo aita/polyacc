@@ -607,8 +607,12 @@ $ polypact run ambiguous.polypact -e '3 - 2 - 1'
 - Ambiguous parts take time: that of a sum as above grows with the third power of its length. There
   is a [limit](api.md#the-limit-for-ambiguous-input), which 114 numbers in one sum reach. The
   parse then fails with a syntax error, `too ambiguous: ...`.
-- A GLR parser stops at the first error: it can neither [recover](#recovery) nor [repair](#repair).
-  It has no [checkpoint API](api.md#the-checkpoint-api), and no [effects](effects.md).
+- After an error it goes on as other parsers do, with all its readings, and can [recover](#recovery) and
+  [repair](#repair). If the repaired input has several readings that `#[prefer]` does not decide
+  between, it takes one of them, always the same, and does not report it.
+- Errors of actions come after all syntax errors, as the actions run at the end. `error` does not catch
+  them: a value that depends on a failed action is missing, and so is that of the parse.
+- A GLR parser has no [checkpoint API](api.md#the-checkpoint-api), and no [effects](effects.md).
 
 ## Error messages
 

@@ -965,7 +965,7 @@ impl<'a> Emitter<'a> {
             let state = self.v.tables[0].1.start_states[k];
             let base = &self.x.p.names.starts[k].base;
             let run = if c.glr { "ty_glr_run" } else { "ty_run" };
-            let max = if c.glr { "o.glr_limit" } else { "o.max_errors" };
+            let max = if c.glr { "o.max_errors, o.glr_limit" } else { "o.max_errors" };
             let otables = if multi { "ty_tables(o.features)" } else { "&TY_TABLES" };
             let olex = if c.tokens_vary { "ty_lexer(o.features)" } else { "&TY_LEXER" };
             if let Some(f) = check {

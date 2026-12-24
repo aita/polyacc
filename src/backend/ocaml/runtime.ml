@@ -1917,8 +1917,28 @@ let ty_repair_cands (t : ty_tables) (keep : bool) : int list =
   let terms = List.filter fits (List.init (max 0 (Array.length t.repair_terms - 2)) (fun i -> i + 2)) in
   if keep then List.map (fun (n, _) -> -n - 1) (Array.to_list t.repair_nts) @ terms else terms
 
+(* The stacks that a repair is tried on, of which an ['s] is one end: one stack, or with #[glr] all that
+   are alive. Nothing but states *)
+type 's ty_trial = {
+  (* Feed a terminal: 0 after a shift, 1 on accept, 2 on an error or without a budget *)
+  tstep : 's -> int -> int ref -> int * 's;
+  (* Push a nonterminal *)
+  tgoto : 's -> int -> 's option;
+  (* What was made since a mark is no longer used *)
+  tmark : unit -> int;
+  tundo : int -> unit;
+}
+
+let ty_lr_trial (t : ty_tables) : ty_frame ty_trial =
+  {
+    tstep = ty_trial_step t;
+    tgoto = (fun fr nt -> Option.map (fun s -> ty_trial_frame s fr) (ty_goto_opt t fr.fstate nt));
+    tmark = (fun () -> 0);
+    tundo = ignore;
+  }
+
 (* The number of tokens deleted and the symbols inserted, as in [ty_repair_cands] *)
-let ty_repair_search (t : ty_tables) (keep : bool) (top : ty_frame) (toks : token array) : (int * int list) option =
+let ty_repair_search (t : ty_tables) (keep : bool) (stacks : 's ty_trial) (top : 's) (toks : token array) : (int * int list) option =
   let cands = ty_repair_cands t keep in
   let budget = ref ty_repair_budget in
   let ntoks = Array.length toks in
@@ -1933,11 +1953,11 @@ let ty_repair_search (t : ty_tables) (keep : bool) (top : ty_frame) (toks : toke
         (* The token may be taken in any reading *)
         let reach far k =
           if far = ntoks then far
-          else match ty_trial_step t fr k budget with 0, fr -> max far (go fr (i + 1)) | 1, _ -> ntoks | _ -> far
+          else match stacks.tstep fr k budget with 0, fr -> max far (go fr (i + 1)) | 1, _ -> ntoks | _ -> far
         in
         List.fold_left reach i (ty_readings t toks.(i).kind)
 //@plain
-//-         match ty_trial_step t fr toks.(i).kind budget with 0, fr -> go fr (i + 1) | 1, _ -> ntoks | _ -> i
+//-         match stacks.tstep fr toks.(i).kind budget with 0, fr -> go fr (i + 1) | 1, _ -> ntoks | _ -> i
 //@end
     in
     let i = go fr d in
@@ -1949,20 +1969,27 @@ let ty_repair_search (t : ty_tables) (keep : bool) (top : ty_frame) (toks : toke
   in
   (* True if the search is over *)
   let rec dfs fr n seq d =
-    if n = 0 then check fr d seq
+    let mark = stacks.tmark () in
+    if n = 0 then begin
+      let last = check fr d seq in
+      stacks.tundo mark;
+      last
+    end
     else
       List.exists
         (fun c ->
           if !budget <= 0 then true
           else
             let next =
-              if c >= 0 then match ty_trial_step t fr c budget with 0, fr -> Some fr | _ -> None
+              if c >= 0 then match stacks.tstep fr c budget with 0, fr -> Some fr | _ -> None
               else begin
                 decr budget;
-                Option.map (fun s -> ty_trial_frame s fr) (ty_goto_opt t fr.fstate (-c - 1))
+                stacks.tgoto fr (-c - 1)
               end
             in
-            match next with Some fr -> dfs fr (n - 1) (c :: seq) d | None -> false)
+            let over = match next with Some fr -> dfs fr (n - 1) (c :: seq) d | None -> false in
+            stacks.tundo mark;
+            over)
         cands
   in
   let rec search cost d =
@@ -1986,13 +2013,11 @@ let ty_unfit (env : env) : bool =
 //@end
   | None -> false
 
-(* Repair the error of h if possible (see _try_repair in the Python runtime). [buf] holds tokens
-   read ahead, [pending] the symbols to insert. The parser then needs input. [keep]: the value is kept; if
-   not, the inserted symbols have none. *)
-let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list ref) (buf : token list ref) (next : unit -> token) : env option =
-  let e = h.env in
-  let t = e.tables in
-  let la = match e.lookahead with Some la -> la | None -> assert false in
+(* Look for a repair before the token [la]. If there is one, [pending] gets the symbols that it inserts, [buf]
+   the tokens read ahead after it, and the result says what it does. [keep]: the value is kept; if not, the
+   inserted symbols have none. *)
+let ty_apply_repair (t : ty_tables) (keep : bool) (stacks : 's ty_trial) (top : 's) (la : token) (pending : ty_insert list ref) (buf : token list ref)
+    (next : unit -> token) (x : ty_cx) : string option =
   (* Read ahead *)
   let rec fill k acc =
     if List.length acc >= ty_repair_tokens || (List.hd acc : token).kind = 0 then List.rev acc
@@ -2003,16 +2028,11 @@ let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list r
     end
   in
   let toks = Array.of_list (fill 0 [ la ]) in
-  match ty_repair_search t keep e.top toks with
+  match ty_repair_search t keep stacks top toks with
   | None -> None
   | Some (d, seq) -> (
       let at = toks.(d).loc.start in
       let loc = { start = at; end_ = at } in
-//@fx
-      let x = { cx_externs = e.externs; cx_states = e.states } in
-//@plain
-//-       let x = e.externs in
-//@end
       match
         List.map
           (fun c ->
@@ -2034,19 +2054,30 @@ let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list r
           let deleted =
             Array.to_list (Array.map (fun (tk : token) -> ty_text (if tk.kind = 0 then "end of input" else t.term_names.(tk.kind))) (Array.sub toks 0 d))
           in
-          let how =
-            if deleted = [] then ty_msg "inserting {0}" [ String.concat " " names ]
-            else if names = [] then ty_msg "deleting {0}" [ String.concat " " deleted ]
-            else ty_msg "replacing {0} with {1}" [ String.concat " " deleted; String.concat " " names ]
-          in
-          let e =
-            match h.error with
-            | Some err -> ty_add_err e (if keep then ty_error err.loc (ty_msg "{0} (repaired by {1})" [ ty_said err; how ]) err.expected err.found else err)
-            | None -> e
-          in
           if d > 0 then buf := List.filteri (fun i _ -> i >= d - 1) !buf else buf := la :: !buf;
           pending := !pending @ inserted;
-          Some { (ty_unread e e.top) with lookahead = None })
+          Some
+            (if deleted = [] then ty_msg "inserting {0}" [ String.concat " " names ]
+             else if names = [] then ty_msg "deleting {0}" [ String.concat " " deleted ]
+             else ty_msg "replacing {0} with {1}" [ String.concat " " deleted; String.concat " " names ]))
+
+let ty_repaired (keep : bool) (how : string) (err : syntax_error) : syntax_error =
+  if keep then ty_error err.loc (ty_msg "{0} (repaired by {1})" [ ty_said err; how ]) err.expected err.found else err
+
+(* Repair the error of h if possible (see _try_repair in the Python runtime). The parser then needs input. *)
+let ty_try_repair (h : handling_error) (keep : bool) (pending : ty_insert list ref) (buf : token list ref) (next : unit -> token) : env option =
+  let e = h.env in
+  let la = match e.lookahead with Some la -> la | None -> assert false in
+//@fx
+  let x = { cx_externs = e.externs; cx_states = e.states } in
+//@plain
+//-   let x = e.externs in
+//@end
+  match ty_apply_repair e.tables keep (ty_lr_trial e.tables) e.top la pending buf next x with
+  | None -> None
+  | Some how ->
+      let e = match h.error with Some err -> ty_add_err e (ty_repaired keep how err) | None -> e in
+      Some { (ty_unread e e.top) with lookahead = None }
 
 (* The errors, oldest first, if there are [max] of them *)
 let ty_full (cp : 'a checkpoint) (max : int) : syntax_error list option =
@@ -2173,9 +2204,6 @@ let ty_run (t : ty_tables) (state : int) (input : unit -> ty_input) (max : int) 
 let ty_glr_limit = 200
 let ty_glr_tokens = 1000
 
-(* The error that ends a GLR parse *)
-exception Ty_syntax_error of syntax_error
-
 type 'a ty_vec = { mutable items : 'a array; mutable len : int }
 
 let ty_vec_push (v : 'a ty_vec) (x : 'a) =
@@ -2209,10 +2237,13 @@ type ty_gedge = {
   mutable derivs : ty_gderiv list;
   (* number of #[prefer] productions in the best reading (-1: not computed yet) *)
   mutable score : int;
-  (* one of the best readings, and how many there are, if there are several readings *)
+  (* the first of the best readings, and how many there are, if there are several readings *)
   mutable best : ty_gderiv option;
   mutable ties : int;
+  (* With its location, and how deep it is nested *)
   mutable gvalue : (Obj.t * loc * int) option;
+  (* There is no value: it has a token made up to find more errors, or its action failed *)
+  mutable gvoid : bool;
 }
 
 type ty_gss = { nodes : ty_gnode ty_vec; edges : ty_gedge ty_vec }
@@ -2273,41 +2304,142 @@ let ty_glr_paths (w : ty_gwalk) (n : int) (k : int) (via : int) (bound : int) : 
   if via < 0 then walk n k [] else find n k [];
   List.rev !out
 
-let ty_edges (n : ty_gnode) : int list = List.init n.glen (Array.get n.gedges)
+let ty_add_edge (g : ty_gss) (gfrom : int) (gto : int) (leaf : token option) (derivs : ty_gderiv list) : int =
+  let e = g.edges.len and tn = ty_node g gto in
+  ty_vec_push g.edges { gfrom; gto; eup = tn.gup; leaf; derivs; score = -1; best = None; ties = 0; gvalue = None; gvoid = false };
+  tn.gup <- e;
+  let fn = ty_node g gfrom in
+  if fn.glen = 0 then fn.gedges <- [| e |]
+  else if fn.glen < Array.length fn.gedges then fn.gedges.(fn.glen) <- e
+  else begin
+    let a = Array.make (2 * fn.glen) e in
+    Array.blit fn.gedges 0 a 0 fn.glen;
+    fn.gedges <- a
+  end;
+  fn.glen <- fn.glen + 1;
+  e
 
-(* Whether a stack that ends in one of the nodes [from] takes terminal [kind], as ty_feed. The
-   reductions add nodes to the graph, each with one edge, which nothing leads to. *)
-let ty_glr_takes (t : ty_tables) (g : ty_gss) (from : int list) (kind : int) : bool =
-  let todo = Queue.of_seq (List.to_seq from) and seen = Hashtbl.create 16 in
-  let below at = List.sort_uniq compare (List.concat_map (fun n -> List.map (fun e -> (ty_edge g e).gto) (ty_edges (ty_node g n))) at) in
-  let found = ref false in
-  let reduce n code =
-    if code >= -1 then found := true
+let ty_add_node (g : ty_gss) (gstate : int) (gend : pos) : int =
+  ty_vec_push g.nodes { gstate; gend; gedges = [||]; glen = 0; gup = -1 };
+  g.nodes.len - 1
+
+(* Take back the edges made since there were [n], and their nodes *)
+let ty_glr_undo (g : ty_gss) (n : int) =
+  while g.edges.len > n do
+    let i = g.edges.len - 1 in
+    let e = ty_edge g i in
+    (ty_node g e.gto).gup <- e.eup;
+    g.edges.len <- i;
+    (* (A node is made with its first edge) *)
+    if (ty_node g e.gfrom).gedges.(0) = i then g.nodes.len <- e.gfrom
+  done
+
+(* Make every reduction that terminal [kind] allows on the stacks that end in the nodes [live]. These and
+   the nodes the reductions lead to, or None if there are too many. *)
+let ty_glr_reduce (t : ty_tables) (w : ty_gwalk) (live : int list) (kind : int) : int list option =
+  let g = w.g in
+  (* What is older than this token *)
+  let old_nodes = List.hd live and old_edges = g.edges.len in
+  let gend = (ty_node g old_nodes).gend in
+  w.gempty <- [];
+  (* The nodes that the reductions lead to *)
+  let made = ref [] in
+  let queue = { items = [||]; len = 0 } in
+  let enqueue n via bound code = if code <= -2 && (via < 0 || t.prod_len.(-code - 2) > 0) then ty_vec_push queue (n, -code - 2, via, bound) in
+  let actions n = ty_glr_actions t (ty_node g n).gstate kind in
+  List.iter (fun n -> List.iter (enqueue n (-1) old_edges) (actions n)) live;
+  let add p (pred, kids) =
+    let s2 = ty_goto t (ty_node g pred).gstate t.prod_lhs.(p) in
+    let d = { dprod = p; dkids = kids; dend = (ty_node g pred).gend } in
+    (* Not in [live]: if a repair inserted a nonterminal, that is a phrase of its own *)
+    match List.find_opt (fun x -> (ty_node g x).gstate = s2) !made with
+    | None ->
+        let m = ty_add_node g s2 gend in
+        let e = ty_add_edge g m pred None [ d ] in
+        if pred >= old_nodes then w.gempty <- w.gempty @ [ e ];
+        made := !made @ [ m ];
+        List.iter (enqueue m (-1) (e + 1)) (actions m)
+    | Some m ->
+        let rec find e = if e >= old_edges && (ty_edge g e).gfrom <> m then find (ty_edge g e).eup else e in
+        let old = find (ty_node g pred).gup in
+        if old >= old_edges then begin
+          (* Another reading of the same symbol over the same input *)
+          let oe = ty_edge g old in
+          oe.derivs <- d :: oe.derivs
+        end
+        else begin
+          let e = ty_add_edge g m pred None [ d ] in
+          (* Paths through the new edge may allow reductions already done elsewhere: from its
+             node, and from those that readings of nothing lead there from *)
+          List.iter (fun n -> List.iter (enqueue n e (e + 1)) (actions n)) (if w.gempty = [] then [ m ] else live @ !made);
+          if pred >= old_nodes then w.gempty <- w.gempty @ [ e ]
+        end
+  in
+  let rec go i =
+    if i = queue.len then Some (live @ !made)
     else begin
-      let p = -code - 2 in
-      let at = ref [ n ] in
-      for _ = 1 to t.prod_len.(p) do
-        at := below !at
-      done;
-      List.iter
-        (fun gto ->
-          let gstate = ty_goto t (ty_node g gto).gstate t.prod_lhs.(p) in
-          if not (Hashtbl.mem seen (gstate, gto)) then
-            if Hashtbl.length seen = ty_trial_steps then found := true
-            else begin
-              Hashtbl.add seen (gstate, gto) ();
-              ty_vec_push g.edges { gfrom = g.nodes.len; gto; eup = -1; leaf = None; derivs = []; score = 0; best = None; ties = 0; gvalue = None };
-              ty_vec_push g.nodes { gstate; gend = no_loc.end_; gedges = [| g.edges.len - 1 |]; glen = 1; gup = -1 };
-              Queue.add (g.nodes.len - 1) todo
-            end)
-        !at
+      let n, p, via, bound = queue.items.(i) in
+      let paths = ty_glr_paths w n t.prod_len.(p) via bound in
+      if w.work > w.work_max then None
+      else begin
+        List.iter (add p) paths;
+        go (i + 1)
+      end
     end
   in
-  while (not !found) && not (Queue.is_empty todo) do
-    let n = Queue.pop todo in
-    List.iter (reduce n) (ty_glr_actions t (ty_node g n).gstate kind)
-  done;
-  !found
+  go 0
+
+(* Push a symbol on the stacks: [next] has the states that it leads to from a state. The nodes there, or
+   none if no stack takes the symbol. *)
+let ty_glr_push (g : ty_gss) (nodes : int list) (next : int -> int list) (leaf : token option) (gend : pos) : int list =
+  let push n made s =
+    match List.find_opt (fun x -> (ty_node g x).gstate = s) made with
+    | Some m -> ignore (ty_add_edge g m n leaf []); made
+    | None ->
+        let m = ty_add_node g s gend in
+        ignore (ty_add_edge g m n leaf []);
+        made @ [ m ]
+  in
+  List.fold_left (fun made n -> List.fold_left (push n) made (next (ty_node g n).gstate)) [] nodes
+
+let ty_glr_shifts (t : ty_tables) (kind : int) (s : int) : int list = List.filter (fun code -> code >= 0) (ty_glr_actions t s kind)
+let ty_glr_gotos (t : ty_tables) (nt : int) (s : int) : int list = Option.to_list (ty_goto_opt t s nt)
+
+let ty_glr_accepts (t : ty_tables) (g : ty_gss) (kind : int) (n : int) : bool = List.mem (-1) (ty_glr_actions t (ty_node g n).gstate kind)
+
+(* The stacks for a repair, in the graph itself: what is tried is taken back. An end is the nodes that the
+   stacks end in *)
+let ty_glr_trial (t : ty_tables) (g : ty_gss) : int list ty_trial =
+  {
+    tstep =
+      (fun live kind budget ->
+        decr budget;
+        if !budget < 0 then (2, [])
+        else begin
+          let w = { g; gempty = []; work = 0; work_max = !budget } in
+          let nodes = ty_glr_reduce t w live kind in
+          budget := !budget - w.work;
+          match nodes with
+          | None -> (2, [])
+          | Some nodes when List.exists (ty_glr_accepts t g kind) nodes -> (1, nodes)
+          | Some nodes -> (match ty_glr_push g nodes (ty_glr_shifts t kind) None no_loc.end_ with [] -> (2, []) | next -> (0, next))
+        end);
+    tgoto = (fun live nt -> match ty_glr_push g live (ty_glr_gotos t nt) None no_loc.end_ with [] -> None | next -> Some next);
+    tmark = (fun () -> g.edges.len);
+    tundo = ty_glr_undo g;
+  }
+
+(* Whether a stack that ends in one of the nodes [live] takes terminal [kind]. None if this takes more than
+   [steps] reductions, which are taken from it. *)
+let ty_glr_takes (t : ty_tables) (g : ty_gss) (live : int list) (kind : int) (steps : int ref) : bool option =
+  let mark = g.edges.len in
+  let w = { g; gempty = []; work = 0; work_max = !steps } in
+  let nodes = ty_glr_reduce t w live kind in
+  steps := !steps - w.work;
+  let takes n = List.exists (fun code -> code >= -1) (ty_glr_actions t (ty_node g n).gstate kind) in
+  let result = Option.map (List.exists takes) nodes in
+  ty_glr_undo g mark;
+  result
 
 (* [live]: the nodes of the frontier before the reductions that the token caused. What they take is
    expected. What was just read is that of the first stack that died. *)
@@ -2317,7 +2449,7 @@ let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (live
   let dead = if dead = [] then frontier else dead in
   let r = ty_state_error t.state_error (ty_node g (List.hd dead)).gstate in
   let found = if kind = 0 then "end of input" else t.term_names.(kind) in
-  let kinds = List.filter (fun k -> k <> 1 && ty_glr_takes t g live k) (List.init (Array.length t.term_names) Fun.id) in
+  let kinds = List.filter (fun k -> k <> 1 && ty_glr_takes t g live k (ref ty_trial_steps) <> Some false) (List.init (Array.length t.term_names) Fun.id) in
   let expected = List.map (fun k -> t.term_names.(k)) kinds in
   let desc, _ = ty_describe t (r :: List.map (fun n -> ty_state_error t.state_error (ty_node g n).gstate) frontier) kinds kinds in
   ty_error tok.loc (ty_unexpected desc (ty_err_ctx t r) (ty_text found)) expected found
@@ -2356,175 +2488,262 @@ let ty_glr_scores (t : ty_tables) (g : ty_gss) (root : int) =
               let s = score_of d in
               if s > !score then begin
                 score := s;
-                ed.best <- Some d;
                 ed.ties <- 0
               end;
-              if s = !score then ed.ties <- ed.ties + 1)
+              if s = !score then begin
+                ed.best <- Some d;
+                ed.ties <- ed.ties + 1
+              end)
             ds;
           ed.score <- !score
     end
   done
 
-let ty_glr_choose (t : ty_tables) (g : ty_gss) (e : int) : ty_gderiv =
-  let ed = ty_edge g e in
-  match (ed.derivs, ed.best) with
-  | [ d ], _ -> d
-  | _, Some d when ed.ties = 1 -> d
-  | ds, _ ->
-      let name = t.nt_names.(t.prod_lhs.((List.hd ds).dprod)) in
-      let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
-      raise (Ty_syntax_error (ty_error_of (ty_msg "ambiguous input: {0} ways to read this as {1}" [ string_of_int ed.ties; ty_text name ]) loc))
+(* The first of the best readings, and how many there are *)
+let ty_glr_choose (ed : ty_gedge) : ty_gderiv * int = match ed.best with Some d -> (d, ed.ties) | None -> (List.hd ed.derivs, 1)
 
-let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (x : ty_cx) : Obj.t =
+(* Run the actions of the chosen readings, children first and left to right. What has no value because of an
+   error is void, and so is what it is a part of, whose action does not run. The value, if there is one, and
+   the errors, the newest first, up to [max]; [errors] are those of the syntax. *)
+let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error list) (max : int) (x : ty_cx) : Obj.t option * syntax_error list =
+  (* After a syntax error, only the input as repaired may be ambiguous: the first reading does *)
+  let first = errors <> [] in
+  let errors = ref errors and count = ref (List.length errors) in
   ty_glr_scores t g root;
-  let stack = ref [ root ] in
-  while !stack <> [] do
-    let e = List.hd !stack in
-    let ed = ty_edge g e in
-    if ed.gvalue <> None then stack := List.tl !stack
-    else
-      match ed.leaf with
-      | Some tok ->
-          ed.gvalue <- Some (tok.value, tok.loc, 0);
-          stack := List.tl !stack
-      | None ->
-          let d = ty_glr_choose t g e in
-          let pending = List.filter (fun k -> (ty_edge g k).gvalue = None) (Array.to_list d.dkids) in
-          if pending <> [] then stack := pending @ !stack
-          else begin
-            let get k = match (ty_edge g k).gvalue with Some v -> v | None -> assert false in
-            let push below k = let v, l, d = get k in { ty_s = 0; ty_v = v; ty_l = l; ty_d = d; ty_b = below } in
-            let s = Array.fold_left push ty_no_stack d.dkids in
-            let loc = if d.dkids = [||] then ty_empty_loc d.dend else ty_range_loc (let _, l, _ = get d.dkids.(0) in l) s.ty_l in
-            let nesting = t.prod_nesting.(d.dprod) in
-            let depth = if Array.length nesting = 0 then (if Array.length d.dkids = 1 then s.ty_d else 0) else ty_depth nesting s in
-            (match if depth > t.max_depth then ty_nested_too_deep t.max_depth loc else t.prod_fn.(d.dprod) s loc x with
-             | v -> ed.gvalue <- Some (v, loc, depth)
-             | exception Ty_error (m, l) -> raise (Ty_syntax_error (ty_error_of m l)));
-            stack := List.tl !stack
-          end
-  done;
-  match (ty_edge g root).gvalue with Some (v, _, _) -> v | None -> assert false
+  let finish (ed : ty_gedge) v loc depth = ed.gvalue <- Some (v, loc, depth) in
+  let fail ed err loc =
+    errors := err :: !errors;
+    incr count;
+    ed.gvoid <- true;
+    finish ed ty_unit loc 0
+  in
+  let rec go = function
+    | [] -> ()
+    | _ when !count >= max -> ()
+    | e :: rest as stack -> (
+        let ed = ty_edge g e in
+        match ed.leaf with
+        | _ when ed.gvalue <> None -> go rest
+        | Some tok -> finish ed tok.value tok.loc 0; go rest
+        | None -> (
+            let d, ties = ty_glr_choose ed in
+            if ties > 1 && not first then begin
+              let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
+              fail ed (ty_error_of (ty_msg "ambiguous input: {0} ways to read this as {1}" [ string_of_int ties; ty_text t.nt_names.(t.prod_lhs.(d.dprod)) ]) loc) loc;
+              go rest
+            end
+            else
+              match List.filter (fun k -> (ty_edge g k).gvalue = None) (Array.to_list d.dkids) with
+              | _ :: _ as pending -> go (pending @ stack)
+              | [] ->
+                  let get k = match (ty_edge g k).gvalue with Some v -> v | None -> assert false in
+                  let push below k = let v, l, d = get k in { ty_s = 0; ty_v = v; ty_l = l; ty_d = d; ty_b = below } in
+                  let s = Array.fold_left push ty_no_stack d.dkids in
+                  let loc = if d.dkids = [||] then ty_empty_loc d.dend else ty_range_loc (let _, l, _ = get d.dkids.(0) in l) s.ty_l in
+                  if Array.exists (fun k -> (ty_edge g k).gvoid) d.dkids then begin
+                    ed.gvoid <- true;
+                    finish ed ty_unit loc 0
+                  end
+                  else begin
+                    let nesting = t.prod_nesting.(d.dprod) in
+                    let depth = if Array.length nesting = 0 then (if Array.length d.dkids = 1 then s.ty_d else 0) else ty_depth nesting s in
+                    match if depth > t.max_depth then ty_nested_too_deep t.max_depth loc else t.prod_fn.(d.dprod) s loc x with
+                    | v -> finish ed v loc depth
+                    | exception Ty_error (m, l) -> fail ed (ty_error_of m l) loc
+                  end;
+                  go rest))
+  in
+  go [ root ];
+  let ed = ty_edge g root in
+  match ed.gvalue with
+  | Some (v, _, _) when (not ed.gvoid) && !count < max -> (Some v, !errors)
+  | _ -> (None, !errors)
 
-(* Parse with a graph-structured stack: stop at the first error or unresolved ambiguity
-   ([Ty_syntax_error]). [limit]: reductions per token. *)
-let ty_glr_parse (t : ty_tables) (state : int) (src : ty_source) (limit : int) (x : ty_cx) : Obj.t =
+(* Parse with a graph-structured stack, and go on after errors as [ty_go_on], up to [max] of them.
+   [limit]: reductions per token. (0: the default for both.) *)
+let ty_glr_run (t : ty_tables) (state : int) (input : ty_input) (max : int) (limit : int) (max_depth : int) (x : ty_cx) : Obj.t option * syntax_error list =
+  let max = if max > 0 then max else ty_max_errors and limit = if limit > 0 then limit else ty_glr_limit in
+  let t = ty_with_max_depth t max_depth in
+  let src = ty_source t input in
   let g = { nodes = { items = [||]; len = 0 }; edges = { items = [||]; len = 0 } } in
-  let add_edge gfrom gto leaf derivs =
-    let e = g.edges.len and tn = ty_node g gto in
-    ty_vec_push g.edges { gfrom; gto; eup = tn.gup; leaf; derivs; score = -1; best = None; ties = 0; gvalue = None };
-    tn.gup <- e;
-    let fn = ty_node g gfrom in
-    if fn.glen = 0 then fn.gedges <- [| e |]
-    else if fn.glen < Array.length fn.gedges then fn.gedges.(fn.glen) <- e
-    else begin
-      let a = Array.make (2 * fn.glen) e in
-      Array.blit fn.gedges 0 a 0 fn.glen;
-      fn.gedges <- a
-    end;
-    fn.glen <- fn.glen + 1;
-    e
-  in
-  let add_node gstate gend =
-    ty_vec_push g.nodes { gstate; gend; gedges = [||]; glen = 0; gup = -1 };
-    g.nodes.len - 1
-  in
   let w = { g; gempty = []; work = 0; work_max = 0 } in
   let count = ref ty_glr_tokens in
-  let frontier = ref [ add_node state no_loc.end_ ] in
-  let gend = ref no_loc.end_ in
-  let result = ref None in
-  while !result = None do
-    let tok = src () in
-    let kind = tok.kind in
-    if kind = 1 then raise (Ty_syntax_error (ty_token_error tok));
-    let live = !frontier in
-    incr count;
-    w.work_max <- (if limit <= max_int / !count then limit * !count else max_int);
-    w.gempty <- [];
-    (* What is older than this token *)
-    let old_nodes = List.hd !frontier and old_edges = g.edges.len in
-    let queue = { items = [||]; len = 0 } in
-    List.iter
-      (fun n -> List.iter (fun code -> if code <= -2 then ty_vec_push queue (n, -code - 2, -1, old_edges)) (ty_glr_actions t (ty_node g n).gstate kind))
-      !frontier;
-    let qi = ref 0 in
-    while !qi < queue.len do
-      let n, p, via, bound = queue.items.(!qi) in
-      incr qi;
-      let lhs = t.prod_lhs.(p) and size = t.prod_len.(p) in
-      let paths = ty_glr_paths w n size via bound in
-      if w.work > w.work_max then
-        raise (Ty_syntax_error (ty_error_of (ty_msg "too ambiguous: gave up after {0} reductions" [ string_of_int w.work_max ]) tok.loc));
-      List.iter
-        (fun (pred, kids) ->
-          let s2 = ty_goto t (ty_node g pred).gstate lhs in
-          let d = { dprod = p; dkids = kids; dend = (ty_node g pred).gend } in
-          match List.find_opt (fun x -> (ty_node g x).gstate = s2) !frontier with
+  (* The nodes that the stacks end in after each symbol that was pushed, the newest first. Nothing changes
+     these nodes, so the parser can go back to any of them. *)
+  let history = ref [ [ ty_add_node g state no_loc.end_ ] ] in
+  let advance next = history := next :: !history in
+  (* As in env *)
+  let err_shifts = ref 0 and nest = ref 0 in
+  (* Repairs, as in ty_go_on *)
+  let pending = ref [] and buf = ref [] in
+  (* There is no value at the end *)
+  let lost = ref false in
+  (* The errors, the newest first, and how many there are *)
+  let errors = ref [] and nerrors = ref 0 in
+  let report err =
+    errors := err :: !errors;
+    incr nerrors
+  in
+  (* 1 if an opening bracket was pushed last at a place, -1 for a closing one, else 0 *)
+  let bracket live = compare t.err_bracket.(ty_state_error t.state_error (ty_node g (List.hd live)).gstate) 0 in
+  (* For places, by the first node there, what [error_place] found from there. (Nodes are numbered in the
+     order they are made, so what is known of a dropped one is not mistaken for that of another) *)
+  let known : (int, int list list option) Hashtbl.t = Hashtbl.create 16 in
+  (* The last place where a stack takes the error symbol, and which is not within brackets that were closed
+     since: the history up to it. What is found is kept for the places that were looked at, so each is
+     looked at once. *)
+  let error_place () =
+    let rec skip closed = function
+      | live :: below when closed < 0 -> skip (closed + bracket live) below
+      | here -> here
+    in
+    let rec find seen = function
+      | [] -> (seen, None)
+      | live :: below as here -> (
+          match Hashtbl.find_opt known (List.hd live) with
+          | Some found -> (seen, found)
           | None ->
-              let m = add_node s2 !gend in
-              let e = add_edge m pred None [ d ] in
-              if pred >= old_nodes then w.gempty <- w.gempty @ [ e ];
-              frontier := !frontier @ [ m ];
-              List.iter (fun code -> if code <= -2 then ty_vec_push queue (m, -code - 2, -1, e + 1)) (ty_glr_actions t s2 kind)
-          | Some m -> (
-              let rec find e = if e >= old_edges && (ty_edge g e).gfrom <> m then find (ty_edge g e).eup else e in
-              let old = find (ty_node g pred).gup in
-              if old >= old_edges then begin
-                (* Another reading of the same symbol over the same input *)
-                let oe = ty_edge g old in
-                oe.derivs <- d :: oe.derivs
-              end
-              else begin
-                let e = add_edge m pred None [ d ] in
-                (* Paths through the new edge may allow reductions already done elsewhere: from its
-                   node, and from those that readings of nothing lead there from *)
-                List.iter
-                  (fun xn ->
-                    List.iter
-                      (fun code -> if code <= -2 && t.prod_len.(-code - 2) > 0 then ty_vec_push queue (xn, -code - 2, e, e + 1))
-                      (ty_glr_actions t (ty_node g xn).gstate kind))
-                  (if w.gempty = [] then [ m ] else !frontier);
-                if pred >= old_nodes then w.gempty <- w.gempty @ [ e ]
-              end))
-        paths
-    done;
-    if kind = 0 then
-      List.iter
-        (fun n -> if !result = None && List.mem (-1) (ty_glr_actions t (ty_node g n).gstate 0) then result := Some (ty_node g n).gedges.(0))
-        !frontier;
-    if !result = None then begin
-      let next = ref [] in
-      List.iter
-        (fun n ->
-          List.iter
-            (fun code ->
-              if code >= 0 then begin
-                let m =
-                  match List.find_opt (fun x -> (ty_node g x).gstate = code) !next with
-                  | Some m -> m
-                  | None ->
-                      let m = add_node code tok.loc.end_ in
-                      next := !next @ [ m ];
-                      m
-                in
-                ignore (add_edge m n (Some tok) [])
-              end)
-            (ty_glr_actions t (ty_node g n).gstate kind))
-        !frontier;
-      if !next = [] then raise (Ty_syntax_error (ty_glr_syntax_error t g !frontier live tok));
-      frontier := !next;
-      gend := tok.loc.end_
+              let seen = List.hd live :: seen in
+              if ty_glr_takes t g live 1 (ref ty_trial_steps) = Some true then (seen, Some here)
+              else (* Past the brackets that end here *) find seen (skip (min 0 (bracket live)) below))
+    in
+    let seen, found = find [] !history in
+    List.iter (fun n -> Hashtbl.replace known n found) seen;
+    found
+  in
+  (* The last place within the innermost open brackets where a stack takes terminal [kind], which closes
+     them: the history up to it *)
+  let bracket_place kind =
+    let steps = ref ty_trial_steps in
+    let rec find closed = function
+      | [] -> None
+      | live :: below as here -> (
+          match if closed = 0 then ty_glr_takes t g live kind steps else Some false with
+          | None -> None
+          | Some true -> Some here
+          | Some false ->
+              decr steps;
+              let closed = closed + bracket live in
+              if !steps < 0 || closed > 0 then None else find closed below)
+    in
+    find 0 !history
+  in
+  (* Go back to the last place that takes the error symbol, and shift it instead of what was read since and,
+     if it is discarded, the token. As ty_try_recover. *)
+  let recover (tok : token) info =
+    (* Recovery just happened and this token still does not fit: discard it *)
+    let again = tok.kind <> 1 && !err_shifts = ty_err_shifts in
+    if again && tok.kind = 0 then false
+    else
+      match error_place () with
+      | None -> false
+      | Some here ->
+          let rec after = function dropped :: rest when rest == here -> Some dropped | _ :: rest -> after rest | [] -> None in
+          nest := if again then Stdlib.max 0 (!nest + t.brackets.(tok.kind)) else 0;
+          let start =
+            match if !history == here then None else after !history with
+            | None -> tok.loc.start
+            | Some dropped -> (match (ty_edge g (ty_node g (List.hd dropped)).gedges.(0)).leaf with Some leaf -> leaf.loc.start | None -> assert false)
+          in
+          let error = { kind = 1; value = Obj.repr info; loc = { start; end_ = tok.loc.end_ }; text = "" } in
+          (match ty_glr_reduce t { g; gempty = []; work = 0; work_max = max_int } (List.hd here) 1 with
+           | Some nodes -> history := ty_glr_push g nodes (ty_glr_shifts t 1) (Some error) error.loc.end_ :: here
+           | None -> assert false);
+          err_shifts := ty_err_shifts;
+          if (not again) && tok.kind <> 1 then buf := tok :: !buf;
+          true
+  in
+  let rec go () =
+    let live = List.hd !history in
+    match !pending with
+    | { nt; itok } :: rest when nt >= 0 ->
+        pending := rest;
+        advance (ty_glr_push g live (ty_glr_gotos t nt) (Some itok) itok.loc.end_);
+        go ()
+    | { itok; _ } :: rest ->
+        pending := rest;
+        read live itok !lost
+    | [] -> (
+        match !buf with
+        | tok :: rest ->
+            buf := rest;
+            read live tok false
+        | [] -> read live (src ()) false)
+  (* [made]: the token is made up *)
+  and read live tok made =
+    if tok.kind = 1 then begin
+      (* An error token from the lexer has already been diagnosed *)
+      let info = ty_token_error tok in
+      report info;
+      if !nerrors >= max then stop ()
+      else begin
+        if not (t.recovers && recover tok info) then begin
+          (* Leave it out *)
+          lost := true;
+          err_shifts := ty_err_shifts
+        end;
+        go ()
+      end
     end
-  done;
-  match !result with Some root -> ty_glr_eval t g root x | None -> assert false
-
-(* Parse with the GLR parser, which does not go on after an error. [limit]: reductions per token (0: the
-   default). *)
-let ty_glr_run (t : ty_tables) (state : int) (input : ty_input) (limit : int) (max_depth : int) (x : ty_cx) : Obj.t option * syntax_error list =
-  match ty_glr_parse (ty_with_max_depth t max_depth) state (ty_source t input) (if limit > 0 then limit else ty_glr_limit) x with
-  | v -> (Some v, [])
-  | exception Ty_syntax_error e -> (None, [ e ])
+    else begin
+      incr count;
+      w.work_max <- (if limit <= max_int / !count then limit * !count else max_int);
+      let mark = g.edges.len in
+      match ty_glr_reduce t w live tok.kind with
+      | None ->
+          report (ty_error_of (ty_msg "too ambiguous: gave up after {0} reductions" [ string_of_int w.work_max ]) tok.loc);
+          stop ()
+      | Some nodes -> (
+          match if tok.kind = 0 then List.find_opt (ty_glr_accepts t g 0) nodes else None with
+          | Some n ->
+              let v, errs = ty_glr_eval t g (ty_node g n).gedges.(0) !errors max x in
+              ((if !lost then None else v), List.rev errs)
+          | None -> (
+              let shifted = g.edges.len in
+              match ty_glr_push g nodes (ty_glr_shifts t tok.kind) (Some tok) tok.loc.end_ with
+              | [] -> handle live nodes tok mark
+              | next ->
+                  if made then
+                    for e = shifted to g.edges.len - 1 do
+                      (ty_edge g e).gvoid <- true
+                    done;
+                  advance next;
+                  if !err_shifts > 0 then decr err_shifts;
+                  go ()))
+    end
+  (* No stack takes the token. As in ty_go_on, right after an error this is not reported *)
+  and handle live nodes tok mark =
+    let error = if !err_shifts = 0 then Some (ty_glr_syntax_error t g nodes live tok) else None in
+    ty_glr_undo g mark;
+    let repair keep =
+      let how = ty_apply_repair t keep (ty_glr_trial t g) live tok pending buf src x in
+      ty_glr_undo g mark;
+      how
+    in
+    if error <> None && !nerrors + 1 >= max then begin
+      Option.iter report error;
+      stop ()
+    end
+    else
+      match if t.repair then repair true else None with
+      | Some how ->
+          Option.iter (fun err -> report (ty_repaired true how err)) error;
+          go ()
+      | None -> (
+          Option.iter report error;
+          match if !err_shifts = ty_err_shifts && !nest = 0 && t.brackets.(tok.kind) = -1 then bracket_place tok.kind else None with
+          | Some here ->
+              history := here;
+              buf := tok :: !buf;
+              go ()
+          | None ->
+              if t.recovers && recover tok (List.hd !errors) then go ()
+              else begin
+                lost := true;
+                if repair false = None then stop () else go ()
+              end)
+  and stop () = (None, List.rev !errors) in
+  go ()
 
 (* Tables: lists of strings by index into the string pool *)
 let ty_strs (pool : string array) (s : string) = Array.map (fun i -> pool.(i)) (ty_unpack s)

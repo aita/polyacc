@@ -719,7 +719,7 @@ impl<'a> Emitter<'a> {
         let mut limit = "max_errors";
         if c.glr {
             ext_param.push_str(", glr_limit: int = _GLR_LIMIT");
-            limit = "glr_limit";
+            limit = "max_errors, glr_limit";
         }
         let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
         let skipped = if c.kept.is_empty() { "" } else { ", skipped" };

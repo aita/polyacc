@@ -2048,8 +2048,28 @@ struct TyAhead {
     }
 };
 
-struct TyRepair {
+/// The stack that a repair is tried on. A GLR parser has a TyGlrTrial, for all that are alive.
+struct TyLrTrial {
+    using Top = TyRStack;
     const TyParseTables* t;
+
+    /// Feed a terminal: 0 after a shift, 1 on accept, 2 on an error or without a budget
+    int step(TyRStack& s, int kind, long& budget) const { return ty_repair_step(t, s, kind, budget); }
+    /// Push a nonterminal. False if it has no place there
+    bool push(TyRStack& s, int nt) const {
+        int32_t to = ty_goto_opt(t, s.top(), nt);
+        if (to >= 0) s.push((size_t)to);
+        return to >= 0;
+    }
+    /// What was made since a mark is no longer used
+    size_t mark() const { return 0; }
+    void undo(size_t) const {}
+};
+
+template <class Trial>
+struct TyRepair {
+    using Top = typename Trial::Top;
+    Trial trial;
     const std::vector<Token>* toks;
     std::vector<int> cands;
     long budget = TY_REPAIR_BUDGET;
@@ -2061,13 +2081,13 @@ struct TyRepair {
 
     //@fx
     /// The token that the parser gets to from token i, if a token is taken in any reading
-    size_t reach(const TyRStack& st, size_t i) {
+    size_t reach(const Top& st, size_t i) {
         const size_t n = toks->size();
         size_t far = i;
         if (i == n) return n;
-        for (int k : ty_readings(t, (*toks)[i].kind)) {
-            TyRStack s = st;
-            const int res = ty_repair_step(t, s, k, budget);
+        for (int k : ty_readings(trial.t, (*toks)[i].kind)) {
+            Top s = st;
+            const int res = trial.step(s, k, budget);
             if (res != 2) far = std::max(far, res == 1 ? n : reach(s, i + 1));
             if (far == n) break;
         }
@@ -2076,14 +2096,14 @@ struct TyRepair {
 
     //@end
     /// Look at a repair, whose insertions are in seq. True if none can be better
-    bool check(TyRStack s, size_t d) {
+    bool check(Top s, size_t d) {
         const size_t n = toks->size();
         //@fx
         const size_t i = reach(s, d);
         //@plain
         //- size_t i = d;
         //- while (i < n) {
-        //-     int res = ty_repair_step(t, s, (*toks)[i].kind, budget);
+        //-     int res = trial.step(s, (*toks)[i].kind, budget);
         //-     if (res == 2) break;
         //-     i = res == 1 ? n : i + 1;
         //- }
@@ -2097,28 +2117,34 @@ struct TyRepair {
     }
 
     /// True if the search is over
-    bool dfs(const TyRStack& st, int left, size_t d) {
-        if (left == 0) return check(st, d);
+    bool dfs(const Top& st, int left, size_t d) {
+        const size_t mark = trial.mark();
+        if (left == 0) {
+            bool end = check(st, d);
+            trial.undo(mark);
+            return end;
+        }
         for (int c : cands) {
             if (budget <= 0) return true;
-            TyRStack s = st;
+            Top s = st;
+            bool ok;
             if (c >= 0) {
-                if (ty_repair_step(t, s, c, budget) != 0) continue;
+                ok = trial.step(s, c, budget) == 0;
             } else {
                 budget--;
-                int32_t to = ty_goto_opt(t, s.top(), -c - 1);
-                if (to < 0) continue;
-                s.push((size_t)to);
+                ok = trial.push(s, -c - 1);
             }
-            seq.push_back(c);
-            if (dfs(s, left - 1, d)) return true;
-            seq.pop_back();
+            if (ok) {
+                seq.push_back(c);
+                if (dfs(s, left - 1, d)) return true;
+                seq.pop_back();
+            }
+            trial.undo(mark);
         }
         return false;
     }
 
-    void search(const TyFrame* top) {
-        const TyRStack st{top};
+    void search(const Top& st) {
         for (int cost = 1; cost <= TY_REPAIR_COST && best == 0; cost++) {
             for (int d = 0; d <= cost; d++) {
                 if (d > 0 && ((size_t)d >= toks->size() || (*toks)[(size_t)d - 1].kind == 0)) break;
@@ -2141,31 +2167,30 @@ static bool ty_unfit(const Env& env) {
     return env.ty_lookahead && env.ty_top->state < env.ty_tables->reducing && !ty_action(env.ty_tables, env.ty_top->state, kind, &code);
 }
 
-/// The parser after a repair of the error of h, or nothing (see _try_repair in the Python runtime).
-/// `keep`: the value is kept. The lookahead is the token before the next one (a repair is not tried while
-/// inserted symbols are pending); the next one is then the first token not deleted.
-static std::optional<Env> ty_try_repair(const HandlingError& h, bool keep, TyAhead& tokens, std::vector<TyInsert>& ins) {
-    const Env& e = h.env;
-    const TyParseTables* t = e.ty_tables;
+/// Look for a repair before the token la. If there is one, ins gets what it inserts, tokens what is read after
+/// that, and the result says what it does. `keep`: the value is kept.
+template <class Trial>
+static std::optional<std::string> ty_apply_repair(Arena* arena, const Externs* x, const TyParseTables* t, bool keep, Trial trial, const typename Trial::Top& top,
+                                                  const Token& la, TyAhead& tokens, std::vector<TyInsert>& ins) {
     std::vector<Token> toks;
-    toks.push_back(*e.ty_lookahead);
+    toks.push_back(la);
     while (toks.size() < TY_REPAIR_TOKENS && toks.back().kind != 0) {
         const Token& tk = tokens.peek(toks.size() - 1);
         if (tk.kind == 1) break;
         toks.push_back(tk);
     }
-    TyRepair r{t, &toks, {}};
+    TyRepair<Trial> r{trial, &toks, {}};
     for (size_t k = 0; keep && k < t->repair_nts_len; k++) r.cands.push_back(-t->repair_nts[2 * k] - 1);
     for (size_t k = 2; k < t->repair_terms_len; k++)
         if (t->repair_terms[k] != -1 && !(keep && t->repair_terms[k] == -3)) r.cands.push_back((int)k);
-    r.search(e.ty_top.get());
+    r.search(top);
     if (r.best == 0) return std::nullopt;
     const size_t d = r.deleted;
     Pos at = toks[d].loc.start;
     Loc loc{at, at};
     std::vector<TyInsert> inserted;
     for (int c : r.inserted) {
-        TyCtx cx{e.ty_arena, e.ty_externs, {}, NO_LOC};
+        TyCtx cx{arena, x, {}, NO_LOC};
         StackValue value;
         int prod = -1;
         if (c >= 0) {
@@ -2178,24 +2203,31 @@ static std::optional<Env> ty_try_repair(const HandlingError& h, bool keep, TyAhe
         inserted.push_back(TyInsert{c >= 0 ? -1 : -c - 1, Token{c >= 0 ? c : 0, std::move(value), loc, std::string_view()}});
     }
     ins = std::move(inserted);
+    if (d == 0) tokens.buf.push_front(la);
+    for (size_t k = 1; k < d; k++) tokens.buf.pop_front();
+    std::string del, add;
+    for (size_t k = 0; k < d; k++) del += (k ? " " : "") + ty_text(toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind]);
+    for (int k : r.inserted) add += (add.empty() ? "" : " ") + ty_text(k >= 0 ? t->term_names[k] : t->nt_names[-k - 1]);
+    return del.empty() ? ty_msg("inserting {0}", {add}) : add.empty() ? ty_msg("deleting {0}", {del}) : ty_msg("replacing {0} with {1}", {del, add});
+}
+
+static SyntaxError ty_repaired(SyntaxError info, bool keep, const std::string& how) {
+    if (!keep) return info;
+    return ty_error(info.loc, ty_msg("{0} (repaired by {1})", {ty_said(info), how}), info.expected, info.found);
+}
+
+/// The parser after a repair of the error of h, or nothing (see _try_repair in the Python runtime).
+/// `keep`: the value is kept. The lookahead is the token before the next one (a repair is not tried while
+/// inserted symbols are pending); the next one is then the first token not deleted.
+static std::optional<Env> ty_try_repair(const HandlingError& h, bool keep, TyAhead& tokens, std::vector<TyInsert>& ins) {
+    const Env& e = h.env;
+    const TyParseTables* t = e.ty_tables;
+    auto how = ty_apply_repair(e.ty_arena, e.ty_externs, t, keep, TyLrTrial{t}, TyRStack{e.ty_top.get()}, *e.ty_lookahead, tokens, ins);
+    if (!how) return std::nullopt;
     Env c = e;
-    if (h.error) {
-        SyntaxError info = *h.error;
-        if (keep) {
-            std::string del, add;
-            for (size_t k = 0; k < d; k++) del += (k ? " " : "") + ty_text(toks[k].kind == 0 ? "end of input" : t->term_names[toks[k].kind]);
-            for (int k : r.inserted) add += (add.empty() ? "" : " ") + ty_text(k >= 0 ? t->term_names[k] : t->nt_names[-k - 1]);
-            const std::string how = del.empty()   ? ty_msg("inserting {0}", {add})
-                                    : add.empty() ? ty_msg("deleting {0}", {del})
-                                                  : ty_msg("replacing {0} with {1}", {del, add});
-            info = ty_error(info.loc, ty_msg("{0} (repaired by {1})", {ty_said(info), how}), info.expected, info.found);
-        }
-        c.ty_errors = ty_errs_push(std::move(info), c.ty_errors);
-    }
+    if (h.error) c.ty_errors = ty_errs_push(ty_repaired(*h.error, keep, *how), c.ty_errors);
     c.ty_lookahead.reset();
     ty_cut(c, c.ty_top);
-    if (d == 0) tokens.buf.push_front(*e.ty_lookahead);
-    for (size_t k = 1; k < d; k++) tokens.buf.pop_front();
     return c;
 }
 
@@ -2384,15 +2416,40 @@ struct TyGEdge {
     long score;         // number of #[prefer] productions in the best reading (-1: not computed yet)
     size_t best, ties;  // the first of the best readings, and how many there are
     bool done;
+    bool is_void;  // no value: it has a token made up to find more errors, or its action failed
     StackValue value;
     Loc loc;
     uint32_t depth;  // of the value
 };
 
 struct TyGss {
-    std::vector<TyGNode> nodes;
-    std::vector<TyGEdge> edges;
+    std::vector<TyGNode> nodes = {};
+    std::vector<TyGEdge> edges = {};
     std::deque<Token> tokens = {};  // (the leaves point to them)
+
+    size_t node(size_t state, Pos end) {
+        nodes.push_back(TyGNode{state, end, {}, SIZE_MAX});
+        return nodes.size() - 1;
+    }
+
+    size_t edge(size_t above, size_t to, const Token* leaf, std::vector<TyGDeriv> derivs) {
+        size_t e = edges.size();
+        edges.push_back(TyGEdge{above, to, nodes[to].up, leaf, std::move(derivs), -1, 0, 0, false, false, StackValue(), NO_LOC, 0});
+        nodes[to].up = e;
+        nodes[above].edges.push_back(e);
+        return e;
+    }
+
+    /// Take back the edges made since there were `n`, and their nodes
+    void undo(size_t n) {
+        while (edges.size() > n) {
+            const size_t above = edges.back().above;
+            nodes[edges.back().to].up = edges.back().up;
+            edges.pop_back();
+            // (A node is made with its first edge)
+            if (nodes[above].edges[0] == edges.size()) nodes.erase(nodes.begin() + (std::ptrdiff_t)above, nodes.end());
+        }
+    }
 };
 
 static void ty_glr_actions(const TyParseTables* t, size_t state, int kind, std::vector<int32_t>& out) {
@@ -2413,14 +2470,22 @@ static void ty_glr_actions(const TyParseTables* t, size_t state, int kind, std::
 
 /// The search for the paths of a reduction: with `via`, only those through that edge. All edges are
 /// older than `bound`, so each path is found once, by its newest edge. `empty` has the edges made at
-/// this token that lead to a node of this token (readings of nothing).
+/// this token that lead to a node of this token (readings of nothing). `work` counts the reductions, of
+/// which there may be `max`.
 struct TyGWalk {
+    struct Job {
+        size_t node, prod, via, bound;
+    };
     const TyGss& g;
-    size_t via, bound;
+    uint64_t max = 0;
+    size_t via = 0, bound = 0;
     std::vector<size_t> empty = {};
     std::vector<size_t> kids = {};
+    /// Of ty_glr_reduce: the reductions to do, and the actions of a node
+    std::vector<Job> queue = {};
+    std::vector<int32_t> acts = {};
     std::vector<std::pair<size_t, std::vector<size_t>>> out = {};
-    uint64_t work = 0, max = 0;
+    uint64_t work = 0;
 
     void walk(size_t node, size_t k) {
         if (k == 0) {
@@ -2453,37 +2518,154 @@ struct TyGWalk {
     }
 };
 
-/// Whether a stack that ends in one of the nodes `from` takes terminal `kind`, as ty_feed. The
-/// reductions add nodes to the graph, each with one edge, which nothing leads to.
-static bool ty_glr_takes(const TyParseTables* t, TyGss& g, const std::vector<size_t>& from, int kind) {
-    std::vector<size_t> todo = from;
-    std::vector<int32_t> acts;
-    for (size_t i = 0; i < todo.size(); i++) {
-        ty_glr_actions(t, g.nodes[todo[i]].state, kind, acts);
-        for (int32_t code : acts) {
-            if (code >= -1) return true;
-            const TyProd* p = &t->prods[-code - 2];
-            std::vector<size_t> at{todo[i]};
-            for (int j = 0; j < p->n; j++) {
-                std::vector<size_t> below;
-                for (size_t n : at)
-                    for (size_t e : g.nodes[n].edges)
-                        if (std::find(below.begin(), below.end(), g.edges[e].to) == below.end()) below.push_back(g.edges[e].to);
-                at = std::move(below);
+/// Make every reduction that terminal `kind` allows on the stacks that end in the nodes `frontier`, and add the
+/// nodes they lead to. False if there are too many.
+static bool ty_glr_reduce(const TyParseTables* t, TyGss& g, TyGWalk& w, std::vector<size_t>& frontier, int kind) {
+    using Job = TyGWalk::Job;
+    std::vector<Job>& queue = w.queue;
+    std::vector<int32_t>& acts = w.acts;
+    queue.clear();
+    const size_t live = frontier.size();
+    const size_t old_nodes = frontier[0], old_edges = g.edges.size();  // what is older than this token
+    const Pos end = g.nodes[old_nodes].end;
+    w.empty.clear();
+    for (size_t n : frontier) {
+        ty_glr_actions(t, g.nodes[n].state, kind, acts);
+        for (int32_t code : acts)
+            if (code <= -2) queue.push_back(Job{n, (size_t)(-code - 2), SIZE_MAX, old_edges});
+    }
+    for (size_t qi = 0; qi < queue.size(); qi++) {
+        Job job = queue[qi];
+        const TyProd& pr = t->prods[job.prod];
+        w.via = job.via;
+        w.bound = job.bound;
+        w.out.clear();
+        if (job.via == SIZE_MAX) w.walk(job.node, (size_t)pr.n);
+        else w.find(job.node, (size_t)pr.n);
+        if (w.work > w.max) return false;
+        for (auto& [pred, pkids] : w.out) {
+            size_t s2 = ty_goto(t, g.nodes[pred].state, pr.lhs);
+            TyGDeriv d{job.prod, std::move(pkids), g.nodes[pred].end};
+            size_t m = SIZE_MAX;
+            // Not one of the first: if a repair inserted a nonterminal, that is a phrase of its own
+            for (size_t i = live; i < frontier.size(); i++)
+                if (g.nodes[frontier[i]].state == s2) {
+                    m = frontier[i];
+                    break;
+                }
+            if (m == SIZE_MAX) {
+                m = g.node(s2, end);
+                size_t e = g.edge(m, pred, nullptr, {std::move(d)});
+                if (pred >= old_nodes) w.empty.push_back(e);
+                frontier.push_back(m);
+                ty_glr_actions(t, s2, kind, acts);
+                for (int32_t code : acts)
+                    if (code <= -2) queue.push_back(Job{m, (size_t)(-code - 2), SIZE_MAX, e + 1});
+                continue;
             }
-            for (size_t to : at) {
-                size_t state = ty_goto(t, g.nodes[to].state, p->lhs);
-                if (std::any_of(todo.begin() + (std::ptrdiff_t)from.size(), todo.end(),
-                                [&](size_t n) { return g.nodes[n].state == state && g.edges[g.nodes[n].edges[0]].to == to; }))
-                    continue;
-                if (todo.size() - from.size() == (size_t)TY_TRIAL_STEPS) return true;
-                g.edges.push_back(TyGEdge{g.nodes.size(), to, SIZE_MAX, nullptr, {}, 0, 0, 0, false, StackValue(), NO_LOC, 0});
-                g.nodes.push_back(TyGNode{state, NO_LOC.end, {g.edges.size() - 1}, SIZE_MAX});
-                todo.push_back(g.nodes.size() - 1);
+            size_t old = g.nodes[pred].up;
+            while (old != SIZE_MAX && old >= old_edges && g.edges[old].above != m) old = g.edges[old].up;
+            if (old != SIZE_MAX && old >= old_edges) {
+                // Another reading of the same symbol over the same input
+                g.edges[old].derivs.push_back(std::move(d));
+                continue;
             }
+            size_t e = g.edge(m, pred, nullptr, {std::move(d)});
+            // Paths through the new edge may allow reductions already done elsewhere: from its
+            // node, and from those that readings of nothing lead there from
+            for (size_t xn : frontier) {
+                if (xn != m && w.empty.empty()) continue;
+                ty_glr_actions(t, g.nodes[xn].state, kind, acts);
+                for (int32_t code : acts)
+                    if (code <= -2 && t->prods[-code - 2].n > 0) queue.push_back(Job{xn, (size_t)(-code - 2), e, e + 1});
+            }
+            if (pred >= old_nodes) w.empty.push_back(e);
         }
     }
+    return true;
+}
+
+/// Push a symbol on the stacks that end in `n`: to its state in `next`, or into a new node there.
+static void ty_glr_push(TyGss& g, std::vector<size_t>& next, size_t n, size_t state, const Token* leaf, Pos end) {
+    size_t m = SIZE_MAX;
+    for (size_t xn : next)
+        if (g.nodes[xn].state == state) {
+            m = xn;
+            break;
+        }
+    if (m == SIZE_MAX) {
+        m = g.node(state, end);
+        next.push_back(m);
+    }
+    g.edge(m, n, leaf, {});
+}
+
+/// The nodes after a terminal, whose numbers follow each other: none if no stack takes it.
+static std::vector<size_t> ty_glr_shift(const TyParseTables* t, TyGss& g, std::vector<int32_t>& acts, const std::vector<size_t>& frontier, int kind, const Token* leaf, Pos end) {
+    std::vector<size_t> next;
+    for (size_t n : frontier) {
+        ty_glr_actions(t, g.nodes[n].state, kind, acts);
+        for (int32_t code : acts)
+            if (code >= 0) ty_glr_push(g, next, n, (size_t)code, leaf, end);
+    }
+    return next;
+}
+
+/// The same for a nonterminal.
+static std::vector<size_t> ty_glr_insert(const TyParseTables* t, TyGss& g, const std::vector<size_t>& frontier, int nt, const Token* leaf, Pos end) {
+    std::vector<size_t> next;
+    for (size_t n : frontier) {
+        int32_t to = ty_goto_opt(t, g.nodes[n].state, nt);
+        if (to >= 0) ty_glr_push(g, next, n, (size_t)to, leaf, end);
+    }
+    return next;
+}
+
+/// Whether one of the nodes accepts, or with `any` takes the terminal
+static bool ty_glr_has(const TyParseTables* t, const TyGss& g, const std::vector<size_t>& nodes, int kind, bool any) {
+    std::vector<int32_t> acts;
+    for (size_t n : nodes) {
+        ty_glr_actions(t, g.nodes[n].state, kind, acts);
+        for (int32_t code : acts)
+            if (code == -1 || (any && code >= 0)) return true;
+    }
     return false;
+}
+
+/// The stacks for a repair, in the graph itself: what is tried is taken back
+struct TyGlrTrial {
+    using Top = std::vector<size_t>;  // the nodes that the stacks end in
+    const TyParseTables* t;
+    TyGss* g;
+
+    int step(Top& s, int kind, long& budget) const {
+        if (--budget < 0) return 2;
+        TyGWalk w{*g, (uint64_t)budget};
+        const bool ok = ty_glr_reduce(t, *g, w, s, kind);
+        budget -= (long)w.work;
+        if (!ok) return 2;
+        if (ty_glr_has(t, *g, s, kind, false)) return 1;
+        s = ty_glr_shift(t, *g, w.acts, s, kind, nullptr, NO_LOC.end);
+        return s.empty() ? 2 : 0;
+    }
+    bool push(Top& s, int nt) const {
+        s = ty_glr_insert(t, *g, s, nt, nullptr, NO_LOC.end);
+        return !s.empty();
+    }
+    size_t mark() const { return g->edges.size(); }
+    void undo(size_t mark) const { g->undo(mark); }
+};
+
+/// Whether a stack that ends in one of the nodes `from` takes terminal `kind`. Nothing if this takes more than
+/// `steps` reductions, which are taken from it.
+static std::optional<bool> ty_glr_takes(const TyParseTables* t, TyGss& g, std::vector<size_t> from, int kind, long& steps) {
+    const size_t mark = g.edges.size();
+    TyGWalk w{g, (uint64_t)steps};
+    std::optional<bool> takes;
+    if (ty_glr_reduce(t, g, w, from, kind)) takes = ty_glr_has(t, g, from, kind, true);
+    steps -= (long)w.work;
+    g.undo(mark);
+    return takes;
 }
 
 /// The first `live` nodes of the frontier are those before the reductions that the token caused:
@@ -2501,13 +2683,14 @@ static SyntaxError ty_glr_syntax_error(const TyParseTables* t, TyGss& g, const s
     std::string found = kind == 0 ? "end of input" : t->term_names[kind];
     const std::vector<size_t> before(frontier.begin(), frontier.begin() + (std::ptrdiff_t)live);
     std::vector<int> kinds;
-    for (int k = 0; k < t->num_terms; k++)
-        if (k != 1 && ty_glr_takes(t, g, before, k)) kinds.push_back(k);
+    for (int k = 0; k < t->num_terms; k++) {
+        long steps = TY_TRIAL_STEPS;
+        if (k != 1 && ty_glr_takes(t, g, before, k, steps).value_or(true)) kinds.push_back(k);
+    }
     std::vector<size_t> at{s};
     for (size_t n : frontier) at.push_back(g.nodes[n].state);
     const std::string desc = ty_describe(t, at, kinds, kinds).first;
-    const char* ctx = t->errors[t->state_error[s]].ctx;
-    std::string msg = ty_unexpected(desc, ctx, ty_text(found));
+    std::string msg = ty_unexpected(desc, t->errors[t->state_error[s]].ctx, ty_text(found));
     return ty_error(tok.loc, std::move(msg), ty_names_of(t, kinds), std::move(found));
 }
 
@@ -2559,184 +2742,273 @@ static void ty_glr_scores(const TyParseTables* t, TyGss& g, size_t root) {
     }
 }
 
-static bool ty_glr_choose(const TyParseTables* t, const TyGss& g, size_t e, size_t& out, SyntaxError& err) {
-    out = g.edges[e].best;
-    size_t ties = g.edges[e].ties;
-    if (ties == 1) return true;
-    const char* name = t->nt_names[t->prods[g.edges[e].derivs[0].prod].lhs];
-    Loc loc{ty_glr_span_end(g, e, false), ty_glr_span_end(g, e, true)};
-    err = ty_error(loc, ty_msg("ambiguous input: {0} ways to read this as {1}", {std::to_string(ties), ty_text(name)}), {}, "");
-    return false;
-}
-
-static Result<StackValue, SyntaxError> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, uint32_t max_depth, const Externs* x) {
+/// Run the actions of the chosen readings, children first and left to right. What has no value because of an
+/// error is void, and so is what it is a part of, whose action does not run. `errors` gets the errors, up to `max`.
+static std::optional<StackValue> ty_glr_eval(Arena& arena, const TyParseTables* t, TyGss& g, size_t root, std::vector<SyntaxError>& errors, size_t max,
+                                             uint32_t max_depth, const Externs* x) {
+    // After a syntax error, only the input as repaired may be ambiguous: the first reading does
+    const bool first = !errors.empty();
     ty_glr_scores(t, g, root);
     std::vector<size_t> stack{root};
     TyCtx cx{&arena, x, {}, NO_LOC};
     while (!stack.empty()) {
-        size_t e = stack.back();
-        if (g.edges[e].done) {
+        TyGEdge& e = g.edges[stack.back()];
+        if (e.done) {
             stack.pop_back();
             continue;
         }
-        if (g.edges[e].leaf) {
-            g.edges[e].value = g.edges[e].leaf->value;
-            g.edges[e].loc = g.edges[e].leaf->loc;
-            g.edges[e].done = true;
+        if (e.leaf) {
+            e.value = e.leaf->value;
+            e.loc = e.leaf->loc;
+            e.done = true;
             stack.pop_back();
             continue;
         }
-        size_t di;
-        SyntaxError err;
-        if (!ty_glr_choose(t, g, e, di, err)) return Err<SyntaxError>{std::move(err)};
-        const TyGDeriv& d = g.edges[e].derivs[di];
-        bool waiting = false;
-        for (auto it = d.kids.rbegin(); it != d.kids.rend(); ++it) {
-            if (!g.edges[*it].done) {
-                stack.push_back(*it);
-                waiting = true;
+        const TyGDeriv& d = e.derivs[e.best];
+        if (e.ties > 1 && !first) {
+            e.loc = Loc{ty_glr_span_end(g, stack.back(), false), ty_glr_span_end(g, stack.back(), true)};
+            const char* name = t->nt_names[t->prods[d.prod].lhs];
+            errors.push_back(ty_error(e.loc, ty_msg("ambiguous input: {0} ways to read this as {1}", {std::to_string(e.ties), ty_text(name)}), {}, ""));
+            e.is_void = true;
+        } else {
+            bool waiting = false;
+            for (auto it = d.kids.rbegin(); it != d.kids.rend(); ++it) {
+                if (!g.edges[*it].done) {
+                    stack.push_back(*it);
+                    waiting = true;
+                }
+            }
+            if (waiting) continue;
+            size_t n = d.kids.size();
+            std::vector<StackValue> vals(n);
+            std::vector<Loc> locs(n);
+            for (size_t k = 0; k < n; k++) {
+                const TyGEdge& kid = g.edges[d.kids[k]];
+                vals[k] = kid.value;
+                locs[k] = kid.loc;
+                e.is_void = e.is_void || kid.is_void;
+            }
+            e.loc = n == 0 ? Loc{d.end, d.end} : Loc{locs[0].start, locs[n - 1].end};
+            const TyProd& p = t->prods[d.prod];
+            if (!e.is_void) e.depth = ty_depth(p, [&](size_t i) { return g.edges[d.kids[i]].depth; });
+            if (!e.is_void && (e.depth > max_depth ? !ty_nested_too_deep(cx, max_depth, e.loc) : !p.fn(cx, vals.data(), locs.data(), e.loc, e.value))) {
+                errors.push_back(ty_action_error(cx));
+                e.is_void = true;
+                e.depth = 0;
             }
         }
-        if (waiting) continue;
-        size_t n = d.kids.size();
-        std::vector<StackValue> vals(n);
-        std::vector<Loc> locs(n);
-        for (size_t k = 0; k < n; k++) {
-            vals[k] = g.edges[d.kids[k]].value;
-            locs[k] = g.edges[d.kids[k]].loc;
-        }
-        Loc loc = n == 0 ? Loc{d.end, d.end} : Loc{locs[0].start, locs[n - 1].end};
-        StackValue v;
-        const TyProd& p = t->prods[d.prod];
-        const uint32_t depth = ty_depth(p, [&](size_t i) { return g.edges[d.kids[i]].depth; });
-        if (depth > max_depth ? !ty_nested_too_deep(cx, max_depth, loc) : !p.fn(cx, vals.data(), locs.data(), loc, v)) return Err<SyntaxError>{ty_action_error(cx)};
-        g.edges[e].value = std::move(v);
-        g.edges[e].depth = depth;
-        g.edges[e].loc = loc;
-        g.edges[e].done = true;
+        if (errors.size() >= max && e.is_void) return std::nullopt;
+        e.done = true;
         stack.pop_back();
     }
+    if (g.edges[root].is_void) return std::nullopt;
     return std::move(g.edges[root].value);
 }
 
-static Result<StackValue, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables* t, size_t state, TySource& tokens, const Externs* x, size_t limit, uint32_t max_depth) {
-    TyGss g;
-    g.nodes.push_back(TyGNode{state, NO_LOC.end, {}, SIZE_MAX});
-    std::vector<size_t> frontier{0};
-    Pos end = NO_LOC.end;
-    std::vector<int32_t> acts;
-    auto new_edge = [&](size_t above, size_t to, const Token* leaf, std::vector<TyGDeriv> derivs) {
-        size_t e = g.edges.size();
-        g.edges.push_back(TyGEdge{above, to, g.nodes[to].up, leaf, std::move(derivs), -1, 0, 0, false, StackValue(), NO_LOC, 0});
-        g.nodes[to].up = e;
-        g.nodes[above].edges.push_back(e);
-        return e;
-    };
-    struct Job {
-        size_t node, prod, via, bound;
-    };
-    std::vector<Job> queue;
-    TyGWalk w{g, 0, 0};
-    for (uint64_t count = 1 + TY_GLR_TOKENS;; count++) {
-        g.tokens.push_back(tokens.next());
-        const Token& tok = g.tokens.back();
-        int kind = tok.kind;
-        if (kind == 1) return Err<SyntaxError>{ty_token_error(tok)};
-        const size_t live = frontier.size();
-        w.max = limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
-        w.empty.clear();
-        queue.clear();
-        size_t old_nodes = frontier[0], old_edges = g.edges.size();  // what is older than this token
-        for (size_t n : frontier) {
-            ty_glr_actions(t, g.nodes[n].state, kind, acts);
-            for (int32_t code : acts)
-                if (code <= -2) queue.push_back(Job{n, (size_t)(-code - 2), SIZE_MAX, old_edges});
-        }
-        for (size_t qi = 0; qi < queue.size(); qi++) {
-            Job job = queue[qi];
-            const TyProd& pr = t->prods[job.prod];
-            w.via = job.via;
-            w.bound = job.bound;
-            w.out.clear();
-            if (job.via == SIZE_MAX) w.walk(job.node, (size_t)pr.n);
-            else w.find(job.node, (size_t)pr.n);
-            if (w.work > w.max) return Err<SyntaxError>{ty_error(tok.loc, ty_msg("too ambiguous: gave up after {0} reductions", {std::to_string(w.max)}), {}, "")};
-            for (auto& [pred, pkids] : w.out) {
-                size_t s2 = ty_goto(t, g.nodes[pred].state, pr.lhs);
-                TyGDeriv d{job.prod, std::move(pkids), g.nodes[pred].end};
-                size_t m = SIZE_MAX;
-                for (size_t xn : frontier)
-                    if (g.nodes[xn].state == s2) {
-                        m = xn;
-                        break;
-                    }
-                if (m == SIZE_MAX) {
-                    m = g.nodes.size();
-                    g.nodes.push_back(TyGNode{s2, end, {}, SIZE_MAX});
-                    size_t e = new_edge(m, pred, nullptr, {std::move(d)});
-                    if (pred >= old_nodes) w.empty.push_back(e);
-                    frontier.push_back(m);
-                    ty_glr_actions(t, s2, kind, acts);
-                    for (int32_t code : acts)
-                        if (code <= -2) queue.push_back(Job{m, (size_t)(-code - 2), SIZE_MAX, e + 1});
-                    continue;
-                }
-                size_t old = g.nodes[pred].up;
-                while (old != SIZE_MAX && old >= old_edges && g.edges[old].above != m) old = g.edges[old].up;
-                if (old != SIZE_MAX && old >= old_edges) {
-                    // Another reading of the same symbol over the same input
-                    g.edges[old].derivs.push_back(std::move(d));
-                    continue;
-                }
-                size_t e = new_edge(m, pred, nullptr, {std::move(d)});
-                // Paths through the new edge may allow reductions already done elsewhere: from its
-                // node, and from those that readings of nothing lead there from
-                for (size_t xn : frontier) {
-                    if (xn != m && w.empty.empty()) continue;
-                    ty_glr_actions(t, g.nodes[xn].state, kind, acts);
-                    for (int32_t code : acts)
-                        if (code <= -2 && t->prods[-code - 2].n > 0) queue.push_back(Job{xn, (size_t)(-code - 2), e, e + 1});
-                }
-                if (pred >= old_nodes) w.empty.push_back(e);
+/// The GLR parser between two tokens
+struct TyGlr {
+    Arena& arena;
+    const TyParseTables* t;
+    TyGss g = {};
+    std::vector<size_t> frontier = {};  // the nodes that the stacks end in
+    /// The frontier after each symbol that was pushed: its first node, and how many there are. Nothing changes
+    /// these nodes, so the parser can go back to any of them.
+    std::vector<std::pair<size_t, size_t>> history = {};
+    /// For places in it, what error_place found from there (0: not looked at)
+    std::vector<size_t> error_places = {};
+    /// As in Env
+    size_t err_shifts = 0, nest = 0;
+
+    void advance(std::vector<size_t> next) {
+        history.emplace_back(next[0], next.size());
+        frontier = std::move(next);
+    }
+
+    std::vector<size_t> at(size_t place) const {
+        std::vector<size_t> nodes;
+        for (size_t i = 0; i < history[place].second; i++) nodes.push_back(history[place].first + i);
+        return nodes;
+    }
+
+    void back(size_t place) {
+        history.erase(history.begin() + (std::ptrdiff_t)place + 1, history.end());
+        if (error_places.size() > place + 1) error_places.resize(place + 1);
+        frontier = at(place);
+    }
+
+    /// 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0
+    int bracket(size_t place) const {
+        const int b = t->errors[t->state_error[g.nodes[history[place].first].state]].bracket;
+        return (b > 0) - (b < 0);
+    }
+
+    /// The last place where a stack takes the error symbol, and which is not within brackets that were closed
+    /// since. What is found is kept for the places that were looked at, so each is looked at once.
+    std::optional<size_t> error_place() {
+        error_places.resize(history.size());
+        std::vector<size_t> seen;
+        size_t found = 1;  // 2 more than the place, 1 if there is none
+        for (size_t i = history.size(); i-- > 0;) {
+            if (error_places[i]) {
+                found = error_places[i];
+                break;
             }
+            seen.push_back(i);
+            long steps = TY_TRIAL_STEPS;
+            if (ty_glr_takes(t, g, at(i), 1, steps).value_or(false)) {
+                found = i + 2;
+                break;
+            }
+            // Past the brackets that end here
+            for (int closed = std::min(bracket(i), 0); closed < 0 && i > 0;) closed += bracket(--i);
+        }
+        for (size_t i : seen) error_places[i] = found;
+        if (found == 1) return std::nullopt;
+        return found - 2;
+    }
+
+    /// The last place within the innermost open brackets where a stack takes terminal `kind`, which closes them.
+    std::optional<size_t> bracket_place(int kind) {
+        long steps = TY_TRIAL_STEPS;
+        int closed = 0;
+        for (size_t i = history.size(); i-- > 0;) {
+            if (closed == 0) {
+                std::optional<bool> takes = ty_glr_takes(t, g, at(i), kind, steps);
+                if (!takes) return std::nullopt;
+                if (*takes) return i;
+            }
+            closed += bracket(i);
+            if (--steps < 0 || closed > 0) return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
+    /// Go back to the last place that takes the error symbol, and shift it instead of what was read since and,
+    /// if it is discarded, the token. As ty_try_recover.
+    bool recover(const Token& tok, const SyntaxError& info, TyAhead& tokens) {
+        // Recovery just happened and this token still does not fit: discard it
+        const bool again = tok.kind != 1 && err_shifts == TY_ERR_SHIFTS;
+        if (again && tok.kind == 0) return false;
+        const std::optional<size_t> to = error_place();
+        if (!to) return false;
+        const int b = t->brackets[tok.kind];
+        if (!again) nest = 0;
+        else if (b == 1) nest++;
+        else if (b == -1 && nest) nest--;
+        Pos start = tok.loc.start;
+        if (*to + 1 < history.size()) start = g.edges[g.nodes[history[*to + 1].first].edges[0]].leaf->loc.start;
+        back(*to);
+        g.tokens.push_back(Token{1, StackValue(), Loc{start, tok.loc.end}, std::string_view()});
+        ty_put(arena, g.tokens.back().value, ErrorValue::of(arena, info));
+        const Token& error = g.tokens.back();
+        TyGWalk w{g, UINT64_MAX};
+        ty_glr_reduce(t, g, w, frontier, 1);
+        advance(ty_glr_shift(t, g, w.acts, frontier, 1, &error, error.loc.end));
+        err_shifts = TY_ERR_SHIFTS;
+        if (!again && tok.kind != 1) tokens.buf.push_front(tok);
+        return true;
+    }
+};
+
+/// Parse with the GLR parser, and go on after errors as ty_go_on, up to `max` of them. `limit`: reductions per
+/// token. (0: the default for both.)
+[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& src, const Externs* x, size_t max, size_t limit, size_t max_depth) {
+    if (!max) max = TY_MAX_ERRORS;
+    if (!limit) limit = TY_GLR_LIMIT;
+    TyGlr p{arena, t};
+    TyGss& g = p.g;
+    p.advance({g.node(state, NO_LOC.end)});
+    TyGWalk w{g};
+    TyAhead tokens{src};
+    // Symbols a repair inserts: offered before reading on
+    std::vector<TyInsert> ins;
+    size_t iins = 0;
+    std::vector<SyntaxError> errors;
+    // There is no value at the end
+    bool lost = false;
+    for (uint64_t count = TY_GLR_TOKENS;;) {
+        bool made = false;
+        if (iins < ins.size()) {
+            const TyInsert& s = ins[iins++];
+            g.tokens.push_back(s.tok);
+            if (s.nt >= 0) {
+                p.advance(ty_glr_insert(t, g, p.frontier, s.nt, &g.tokens.back(), s.tok.loc.end));
+                continue;
+            }
+            made = lost;
+        } else {
+            g.tokens.push_back(tokens.next());
+        }
+        const Token& tok = g.tokens.back();
+        const int kind = tok.kind;
+        if (kind == 1) {
+            // An error token from the lexer has already been diagnosed
+            errors.push_back(ty_token_error(tok));
+            if (errors.size() >= max) return TyOutcome{std::nullopt, std::move(errors)};
+            if (!t->recovers || !p.recover(tok, errors.back(), tokens)) {
+                // Leave it out
+                lost = true;
+                p.err_shifts = TY_ERR_SHIFTS;
+            }
+            continue;
+        }
+        count++;
+        w.max = limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
+        const size_t live = p.frontier.size(), mark = g.edges.size();
+        if (!ty_glr_reduce(t, g, w, p.frontier, kind)) {
+            errors.push_back(ty_error(tok.loc, ty_msg("too ambiguous: gave up after {0} reductions", {std::to_string(w.max)}), {}, ""));
+            return TyOutcome{std::nullopt, std::move(errors)};
         }
         if (kind == 0) {
-            for (size_t n : frontier) {
-                ty_glr_actions(t, g.nodes[n].state, 0, acts);
-                if (std::find(acts.begin(), acts.end(), -1) != acts.end()) return ty_glr_eval(arena, t, g, g.nodes[n].edges[0], max_depth, x);
+            for (size_t n : p.frontier) {
+                if (!ty_glr_has(t, g, {n}, 0, false)) continue;
+                std::optional<StackValue> value = ty_glr_eval(arena, t, g, g.nodes[n].edges[0], errors, max, ty_max_depth(max_depth), x);
+                if (lost) value.reset();
+                return TyOutcome{std::move(value), std::move(errors)};
             }
         }
-        std::vector<size_t> next;
-        for (size_t n : frontier) {
-            ty_glr_actions(t, g.nodes[n].state, kind, acts);
-            for (int32_t code : acts) {
-                if (code < 0) continue;
-                size_t m = SIZE_MAX;
-                for (size_t xn : next)
-                    if (g.nodes[xn].state == (size_t)code) {
-                        m = xn;
-                        break;
-                    }
-                if (m == SIZE_MAX) {
-                    g.nodes.push_back(TyGNode{(size_t)code, tok.loc.end, {}, SIZE_MAX});
-                    m = g.nodes.size() - 1;
-                    next.push_back(m);
-                }
-                new_edge(m, n, &tok, {});
+        const size_t shifted = g.edges.size();
+        std::vector<size_t> next = ty_glr_shift(t, g, w.acts, p.frontier, kind, &tok, tok.loc.end);
+        if (!next.empty()) {
+            for (size_t e = shifted; made && e < g.edges.size(); e++) g.edges[e].is_void = true;
+            p.advance(std::move(next));
+            if (p.err_shifts) p.err_shifts--;
+            continue;
+        }
+        // No stack takes the token. As in ty_go_on, right after an error this is not reported
+        std::optional<SyntaxError> error;
+        if (p.err_shifts == 0) error = ty_glr_syntax_error(t, g, p.frontier, live, tok);
+        g.undo(mark);
+        p.frontier.resize(live);
+        if (error && errors.size() + 1 >= max) {
+            errors.push_back(std::move(*error));
+            return TyOutcome{std::nullopt, std::move(errors)};
+        }
+        auto repair = [&](bool keep) {
+            iins = 0;
+            ins.clear();
+            auto how = ty_apply_repair(&arena, x, t, keep, TyGlrTrial{t, &g}, p.frontier, tok, tokens, ins);
+            g.undo(mark);
+            return how;
+        };
+        if (t->repair) {
+            if (auto how = repair(true)) {
+                if (error) errors.push_back(ty_repaired(std::move(*error), true, *how));
+                continue;
             }
         }
-        if (next.empty()) return Err<SyntaxError>{ty_glr_syntax_error(t, g, frontier, live, tok)};
-        frontier = std::move(next);
-        end = tok.loc.end;
+        if (error) errors.push_back(std::move(*error));
+        if (p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && t->brackets[kind] == -1) {
+            if (auto to = p.bracket_place(kind)) {
+                p.back(*to);
+                tokens.buf.push_front(tok);
+                continue;
+            }
+        }
+        if (t->recovers && p.recover(tok, errors.back(), tokens)) continue;
+        lost = true;
+        if (!repair(false)) return TyOutcome{std::nullopt, std::move(errors)};
     }
-}
-
-/// Parse with the GLR parser, which does not go on after an error. `limit`: reductions per token (0: the
-/// default).
-[[maybe_unused]] static TyOutcome ty_glr_run(Arena& arena, const TyParseTables* t, size_t state, TySource&& tokens, const Externs* x, size_t limit, size_t max_depth) {
-    Result<StackValue, SyntaxError> r = ty_glr_parse(arena, t, state, tokens, x, limit ? limit : TY_GLR_LIMIT, ty_max_depth(max_depth));
-    if (r) return TyOutcome{std::move(*r), {}};
-    return TyOutcome{std::nullopt, {r.error()}};
 }
 
 // ---------------- Actions for EBNF expansions ----------------

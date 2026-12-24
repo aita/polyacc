@@ -83,6 +83,18 @@ const GLR_KINDS: &[Kind] = &[
     kind("list with an empty end", "names", ["", "x ", "", "", ""]),
     kind("list", "turned", ["", "x; ", "x", "", ""]),
     kind("brackets", "letters", ["", "(", "", ")", ""]),
+    kind("errors", "items", ["", "t(x; 1 1; 1; 1; ", "", "", ""]),
+    // (Right after an error, others are not reported, so nothing limits their number)
+    kind("errors that are not reported", "items", [") ", "; ) ", "", "", ""]),
+    kind("dropped tokens", "items", ["", ") ", "", "", ";"]),
+    kind("error after a long phrase", "items", ["", "1+1 1", "", "", ";"]),
+    kind("lexical errors", "items", ["", "$; ", "", "", ""]),
+    kind("lexical errors without recovery", "names", ["", "$x ", "", "", ""]),
+    // (The stack gets as deep as the input is long. A token is tried for 1000 reductions at most, so the time
+    // for an error grows until then: a repetition is long enough to get there in the first measurement)
+    kind("errors without recovery", "names", ["", "x x x x x x x x x x x x ; ", "", "", ""]),
+    kind("error in a list", "turned", ["", "x; ", "x x ", "x; ", "x"]),
+    kind("error in brackets", "letters", ["", "(", "x", ")", ""]),
 ];
 
 /// What is known to grow faster: what the name of the driver starts with, the kind, and why

@@ -569,7 +569,7 @@ pub struct Category {
 /// What repairs and recovery need, shared by all configurations
 #[derive(Clone, Debug, Default)]
 pub struct RepairTables {
-    /// Empty with `#[glr]`. Per terminal: -1 a repair never inserts it, -2 it has no value, -3 it has one,
+    /// Per terminal: -1 a repair never inserts it, -2 it has no value, -3 it has one,
     /// which a repair that keeps the value cannot make up (since IR version 8), else the
     /// production (from a `#[missing]` rule, with no right-hand side) computing its value
     pub terminals: Vec<i64>,

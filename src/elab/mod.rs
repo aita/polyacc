@@ -416,7 +416,6 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         locales: vec![],
         expect: None,
         prefers: vec![],
-        error_uses: vec![],
         param_rules: HashMap::new(),
         u: Unifier::default(),
         deferred: vec![],
@@ -513,8 +512,6 @@ struct Elab<'d> {
     expect: Option<(usize, Span)>,
     /// `#[prefer]` attributes, checked once `#[glr]` is known
     prefers: Vec<Span>,
-    /// Where `error` is used
-    error_uses: Vec<Span>,
     /// Parameterized rules by name, with their number of parameters
     param_rules: HashMap<String, usize>,
     /// Type variables shared by all actions (rule result types are inferred)
@@ -697,30 +694,20 @@ impl<'d> Elab<'d> {
                 }
             }
         }
-        match (self.repair, self.glr) {
-            (Some(sp), Some(_)) => self.diags.push(
-                Diagnostic::error(sp, "a GLR parser does not repair errors").note("remove `#[repair]`, or `#[glr]`"),
-            ),
-            (None, _) => {
-                for d in &spec.decls {
-                    if let Decl::Missing(_, _, sp) = d {
-                        if spec.imported(*sp) {
-                            continue;
-                        }
-                        self.diags.warning(*sp, "`#[missing]` has no effect without `#[repair]`");
+        if self.repair.is_none() {
+            for d in &spec.decls {
+                if let Decl::Missing(_, _, sp) = d {
+                    if spec.imported(*sp) {
+                        continue;
                     }
+                    self.diags.warning(*sp, "`#[missing]` has no effect without `#[repair]`");
                 }
             }
-            _ => {}
         }
         if self.glr.is_none() {
             for sp in std::mem::take(&mut self.prefers) {
                 self.diags.warning(sp, "`#[prefer]` has no effect without `#[glr]`");
             }
-        } else if let Some(&sp) = self.error_uses.first() {
-            self.diags.push(
-                Diagnostic::error(sp, "a GLR parser does not recover from errors").note("remove `error` from the grammar, or `#[glr]`"),
-            );
         }
         // 9. Whole-grammar checks
         if !self.diags.has_errors() {
@@ -1424,10 +1411,7 @@ impl<'d> Elab<'d> {
             },
             // Expanded, unless an error was reported there
             SymbolKind::Group(_) => None,
-            SymbolKind::Error => {
-                self.error_uses.push(s.span);
-                Some((Sym::Error, Ty::Named(self.syntax_error_type)))
-            }
+            SymbolKind::Error => Some((Sym::Error, Ty::Named(self.syntax_error_type))),
             SymbolKind::Apply(name, args) => {
                 let Some(m) = Macro::from_name(&name.node) else {
                     if self.param_rules.contains_key(&name.node) || name.node.starts_with(|c: char| c.is_ascii_uppercase()) {

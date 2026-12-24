@@ -911,7 +911,7 @@ impl<'a> Emitter<'a> {
             let res = format!("Parsed<{}, {}>", rt, d);
             self.line("template <class Src>");
             self.line(format!("static {} {}(Arena& arena, Src&& tokens{}, const ParseOptions& options) {{", res, t_parse, externs));
-            let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
+            let (run, max) = if c.glr { ("ty_glr_run", "max_errors, options.glr_limit") } else { ("ty_run", "max_errors") };
             self.line(format!("    {} r;", res));
             let mut states = "";
             if c.has_effects() {

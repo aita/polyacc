@@ -22,6 +22,22 @@ starts = ["program"]
 vocab = ["T", "x", "f", "1", "0", "(", ")", ";", ",", "+", "-", "*", "{", "}", ":", "<", ">", "check"]
 configs = []
 
+[glr_recover]
+path = tests/cross/glr_recover.polypact
+inputs = tests/cross/glr_recover.inputs
+expected = tests/cross/glr_recover.expected
+starts = ["program"]
+vocab = ["T", "x", "f", "1", "0", "(", "(", ")", ")", ";", ";", ";", "+", "-", "{", "}", "fun", "end", "val", "check", "=", "$"]
+configs = []
+
+[glr_repair]
+path = tests/cross/glr_repair.polypact
+inputs = tests/cross/glr_repair.inputs
+expected = tests/cross/glr_repair.expected
+starts = ["program"]
+vocab = ["T", "x", "f", "1", "0", "(", "(", ")", ")", ";", ";", ",", "+", "-", "=", "{", "}", "let", "neg", "check", "$", "\"s\""]
+configs = []
+
 [dialects]
 path = tests/cross/dialects.polypact
 inputs = tests/cross/dialects.inputs

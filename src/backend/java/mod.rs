@@ -916,7 +916,7 @@ impl<'a> Emitter<'a> {
                 self.line(format!("/** parse{}{} with options. */", base, suffix));
                 self.line(format!("public static {} parse{}{}({}{}, ParseOptions options) {{", ret, base, suffix, param, x_param));
                 let tables = if multi { "tyTablesFor(options.features)" } else { "TyTab0.T" };
-                let (run, max) = if c.glr { ("tyGlrRun", "glrLimit") } else { ("tyRun", "maxErrors") };
+                let (run, max) = if c.glr { ("tyGlrRun", "maxErrors, options.glrLimit") } else { ("tyRun", "maxErrors") };
                 let check = match r.check {
                     Some(f) => format!("v -> {}", run_check(f, &format!("({}) v", retb), "options.levels")),
                     None => "null".into(),

@@ -699,7 +699,7 @@ impl<'a> Emitter<'a> {
             self.line(format!("func Parse{}Tokens(tokens []Token{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
             self.line("\to := tyOptions(opts)");
             let otables = if multi { "tyTablesFor(o.Features)" } else { "tyTables" };
-            let (run, max) = if c.glr { ("tyGlrRun", "o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
+            let (run, max) = if c.glr { ("tyGlrRun", "o.MaxErrors, o.GlrLimit") } else { ("tyRun", "o.MaxErrors") };
             if fx {
                 let failed = format!("return tyResult[{}](nil, false, []*SyntaxError{{err.(*SyntaxError)}}, nil, o.Reports)", ret);
                 self.host("o.States", ext_arg, &failed);

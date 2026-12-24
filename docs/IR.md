@@ -193,7 +193,7 @@ fn main() -> std::process::ExitCode {
 - **`repair_tables`.** What repairs and recovery need:
   - `terminals`: what a repair may insert: −2 for a terminal without a value, −3 for one with a value,
     which only a repair without a value can insert, else the `#[missing]` production that computes its
-    value. EOF, `error` and hidden terminals are never inserted (−1). Empty with `#[glr]`.
+    value. EOF, `error` and hidden terminals are never inserted (−1).
   - `nonterminals`: those a repair may insert, with their production.
   - `brackets`: per terminal 1 if it opens a bracket, −1 if it closes one, else 0.
 
@@ -302,7 +302,22 @@ to get wrong; the two Python runtimes named at the top are the precise reference
     once. With more than 200 * (n + 1000) of them after the reductions at the nth token, the parse
     ends at that token with the error `too ambiguous: gave up after <that number> reductions`. A
     parser should have a way to set another limit than 200.
-  - GLR parsers do not recover: the first error rejects the input.
+  - After an error the parser goes on by the rules of "Going on after an error", with all its stacks at
+    once (DESIGN §6.8). They are those from before the reductions of the wrong token.
+    - Repairs: a token fits if any stack takes it. A reduction costs a step for each path. An
+      inserted nonterminal is pushed on the stacks whose state has a goto for it; the node it leads
+      to is not merged with one that a reduction leads to.
+    - `error`: remember the nodes that the stacks end in after each symbol that is pushed. Go back to the
+      last such place where `error` can be shifted from those nodes, after reductions with it as the
+      lookahead, and do so. Between a closing bracket and its opening one there is no such place.
+      If this takes more than 1000 reductions at a place, it is none. Remember what was found from each
+      place, or n errors that find none take the time of n². The location runs from the first token after the
+      place to the end of the wrong one.
+    - A closing bracket right after an error: the same with the bracket in place of `error`, but
+      within the innermost open brackets, and with 1000 steps (one for each place, and the reductions).
+  - Actions run when the input is accepted, also after errors. What fails, or is ambiguous, is an error
+    and has no value; the parts that need its value do not run, the others do. These errors follow the
+    syntax errors. After a syntax error, a tie is no error: the derivation found first wins.
 - **Checks.**
   - After a successful parse, the start rule's `#[check]` function runs on the value and
     collects reports.

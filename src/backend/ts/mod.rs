@@ -579,7 +579,7 @@ impl<'a> Emitter<'a> {
         let ext_arg = if has_ext { "externs" } else { "null" };
         let tables = if multi { "$tables($BY_CONFIG[$config(options.features)]!)" } else { "$tables(0)" };
         let lex = if c.tokens_vary { "$lexer($LEX_BY_CONFIG[$config(options.features)]!)" } else { "$lexer(0)" };
-        let (run, max) = if c.glr { ("$glrRun", "options.glrLimit ?? 0") } else { ("$run", "options.maxErrors ?? 0") };
+        let (run, max) = if c.glr { ("$glrRun", "options.maxErrors ?? 0, options.glrLimit ?? 0") } else { ("$run", "options.maxErrors ?? 0") };
         let host = match (c.has_effects(), names.states.is_empty()) {
             (false, _) => ext_arg.to_string(),
             (true, true) => format!("$host({})", ext_arg),

@@ -2644,6 +2644,40 @@ fn cross_glr() {
     });
 }
 
+/// GLR parsers that go on after errors: with `error`
+#[test]
+fn cross_glr_recover() {
+    run_spec(&Spec {
+        path: "tests/cross/glr_recover.polypact",
+        starts: &[("program", "Program")],
+        vocab: &["T", "x", "f", "1", "0", "(", "(", ")", ")", ";", ";", ";", "+", "-", "{", "}", "fun", "end", "val", "check", "=", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// GLR parsers that go on after errors: with `error` and `#[repair]`
+#[test]
+fn cross_glr_repair() {
+    run_spec(&Spec {
+        path: "tests/cross/glr_repair.polypact",
+        starts: &[("program", "Program")],
+        vocab: &["T", "x", "f", "1", "0", "(", "(", ")", ")", ";", ";", ",", "+", "-", "=", "{", "}", "let", "neg", "check", "$", "\"s\""],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 #[test]
 fn cross_dialects() {
     run_spec(&Spec {

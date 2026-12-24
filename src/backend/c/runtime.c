@@ -2934,10 +2934,25 @@ static TyPToken ty_token_at(TyPTokens tokens, size_t p) {
     return (TyPToken){0, NULL, {end, end}, TY_STR("")};
 }
 
-/* The search. Its stacks are TyTrials: a step copies the states above the parser's stack, not the stack,
- * whose depth the input decides. */
+/* Growable array of pointers (malloc) */
+typedef struct {
+    void **p;
+    size_t len, cap;
+} TyVec;
+
+static void ty_vec_push(TyVec *v, void *x) {
+    if (v->len == v->cap) {
+        v->cap = v->cap ? v->cap * 2 : 16;
+        v->p = ty_realloc(v->p, v->cap, sizeof *v->p);
+    }
+    v->p[v->len++] = x;
+}
+
+/* The search. A step copies the states above the parser's stack, not the stack, whose depth the input
+ * decides. A GLR parser (glr) tries it on all stacks that are alive. */
 typedef struct {
     const TyParseTables *t;
+    struct TyGWalk *glr;
     const TyPToken *toks;
     size_t ntoks;
     int *cands;
@@ -2950,26 +2965,66 @@ typedef struct {
     int inserted[TY_REPAIR_COST], ninserted;
 } TyRepair;
 
-static void ty_rcopy(TyTrial *c, const TyTrial *s) {
-    c->base = s->base;
-    c->n = s->n;
-    c->st = c->buf;
-    c->cap = sizeof c->buf / sizeof *c->buf;
-    if (s->n > c->cap) c->st = ty_realloc(NULL, c->cap = 2 * s->n, sizeof *c->st);
-    if (s->n) memcpy(c->st, s->st, s->n * sizeof *c->st);
+/* One stack, or with glr the nodes that the stacks end in, and the edges made before it */
+typedef struct {
+    TyTrial lr;
+    TyVec nodes;
+    size_t mark;
+} TyStacks;
+
+static size_t ty_glr_mark(struct TyGWalk *w);
+static void ty_glr_undo(struct TyGWalk *w, size_t mark);
+static int ty_glr_step(const TyParseTables *t, struct TyGWalk *w, TyVec *nodes, int kind, long *budget);
+static bool ty_glr_goto(const TyParseTables *t, struct TyGWalk *w, TyVec *nodes, int nt);
+
+static void ty_rcopy(TyRepair *r, TyStacks *c, const TyStacks *s) {
+    if (r->glr) {
+        c->nodes = (TyVec){0};
+        for (size_t i = 0; i < s->nodes.len; i++) ty_vec_push(&c->nodes, s->nodes.p[i]);
+        c->mark = ty_glr_mark(r->glr);
+        return;
+    }
+    c->lr.base = s->lr.base;
+    c->lr.n = s->lr.n;
+    c->lr.st = c->lr.buf;
+    c->lr.cap = sizeof c->lr.buf / sizeof *c->lr.buf;
+    if (s->lr.n > c->lr.cap) c->lr.st = ty_realloc(NULL, c->lr.cap = 2 * s->lr.n, sizeof *c->lr.st);
+    if (s->lr.n) memcpy(c->lr.st, s->lr.st, s->lr.n * sizeof *c->lr.st);
+}
+
+static void ty_rfree(TyRepair *r, TyStacks *s) {
+    if (r->glr) {
+        ty_glr_undo(r->glr, s->mark);
+        free(s->nodes.p);
+    } else {
+        ty_trial_free(&s->lr);
+    }
+}
+
+/* Feed a terminal: 0 after a shift, 1 on accept, 2 on an error or without a budget */
+static int ty_rstep(TyRepair *r, TyStacks *s, int kind) {
+    return r->glr ? ty_glr_step(r->t, r->glr, &s->nodes, kind, &r->budget) : ty_repair_step(r->t, &s->lr, kind, &r->budget);
+}
+
+/* Push a nonterminal. False if it has no place there */
+static bool ty_rgoto(TyRepair *r, TyStacks *s, int nt) {
+    if (r->glr) return ty_glr_goto(r->t, r->glr, &s->nodes, nt);
+    int to = ty_goto_opt(r->t, ty_rtop(&s->lr), nt);
+    if (to >= 0) ty_trial_push(&s->lr, to);
+    return to >= 0;
 }
 
 //@fx
 /* The token that the parser gets to from token i, if a token is taken in any reading */
-static size_t ty_reach(TyRepair *r, const TyTrial *st, size_t i) {
+static size_t ty_reach(TyRepair *r, const TyStacks *st, size_t i) {
     if (i == r->ntoks) return i;
     size_t far = i, j = 0;
     for (int k; far < r->ntoks && (k = ty_reading(r->t, r->toks[i].kind, &j)) >= 0;) {
-        TyTrial s;
-        ty_rcopy(&s, st);
-        int res = ty_repair_step(r->t, &s, k, &r->budget);
+        TyStacks s;
+        ty_rcopy(r, &s, st);
+        int res = ty_rstep(r, &s, k);
         size_t to = res == 0 ? ty_reach(r, &s, i + 1) : res == 1 ? r->ntoks : i;
-        ty_trial_free(&s);
+        ty_rfree(r, &s);
         if (to > far) far = to;
     }
     return far;
@@ -2977,19 +3032,19 @@ static size_t ty_reach(TyRepair *r, const TyTrial *st, size_t i) {
 
 //@end
 /* Look at a repair, whose n insertions are in seq. True if none can be better */
-static bool ty_repair_check(TyRepair *r, const TyTrial *st, int n, size_t d) {
+static bool ty_repair_check(TyRepair *r, const TyStacks *st, int n, size_t d) {
     //@fx
     size_t i = ty_reach(r, st, d);
     //@plain
-    //- TyTrial s;
-    //- ty_rcopy(&s, st);
+    //- TyStacks s;
+    //- ty_rcopy(r, &s, st);
     //- size_t i = d;
     //- while (i < r->ntoks) {
-    //-     int res = ty_repair_step(r->t, &s, r->toks[i].kind, &r->budget);
+    //-     int res = ty_rstep(r, &s, r->toks[i].kind);
     //-     if (res == 2) break;
     //-     i = res == 1 ? r->ntoks : i + 1;
     //- }
-    //- ty_trial_free(&s);
+    //- ty_rfree(r, &s);
     //@end
     if ((i >= d + TY_REPAIR_CHECK || i == r->ntoks) && i > r->best) {
         r->best = i;
@@ -3001,39 +3056,35 @@ static bool ty_repair_check(TyRepair *r, const TyTrial *st, int n, size_t d) {
 }
 
 /* True if the search is over */
-static bool ty_repair_dfs(TyRepair *r, const TyTrial *st, int left, int at, size_t d) {
+static bool ty_repair_dfs(TyRepair *r, const TyStacks *st, int left, int at, size_t d) {
     if (left == 0) return ty_repair_check(r, st, at, d);
     bool over = false;
     for (int ci = 0; ci < r->ncands && !over; ci++) {
         if (r->budget <= 0) return true;
         int c = r->cands[ci];
-        TyTrial s;
-        ty_rcopy(&s, st);
-        bool ok = true;
+        TyStacks s;
+        ty_rcopy(r, &s, st);
+        bool ok;
         if (c >= 0) {
-            ok = ty_repair_step(r->t, &s, c, &r->budget) == 0;
+            ok = ty_rstep(r, &s, c) == 0;
         } else {
             r->budget--;
-            int to = ty_goto_opt(r->t, ty_rtop(&s), -c - 1);
-            if (to < 0) ok = false;
-            else ty_trial_push(&s, to);
+            ok = ty_rgoto(r, &s, -c - 1);
         }
         if (ok) {
             r->seq[at] = c;
             over = ty_repair_dfs(r, &s, left - 1, at + 1, d);
         }
-        ty_trial_free(&s);
+        ty_rfree(r, &s);
     }
     return over;
 }
 
-static void ty_repair_search(TyRepair *r, const TyFrame *top) {
-    TyTrial st;
-    ty_trial_init(&st, top);
+static void ty_repair_search(TyRepair *r, const TyStacks *st) {
     for (int cost = 1; cost <= TY_REPAIR_COST && r->best == 0; cost++) {
         for (int d = 0; d <= cost; d++) {
             if (d > 0 && ((size_t)d >= r->ntoks || r->toks[d - 1].kind == 0)) break;
-            if (ty_repair_dfs(r, &st, cost - d, 0, (size_t)d)) return;
+            if (ty_repair_dfs(r, st, cost - d, 0, (size_t)d)) return;
         }
     }
 }
@@ -3049,16 +3100,14 @@ static bool ty_unfit(const TyPEnv *env) {
     //@end
 }
 
-/* The parser after a repair of the error of h, or NULL (see _try_repair in the Python runtime). keep: the
- * value is kept. The lookahead is token *p - 1 (a repair is not tried while inserted symbols are pending);
- * *p moves to the first token not deleted. */
-static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens tokens, size_t *p, TyInsert *ins, size_t *nins) {
-    const TyPEnv *e = h->env;
-    const TyParseTables *t = e->tables;
-    TyPArena *a = e->arena;
+/* Look for a repair of a syntax error at token *p - 1, for the stacks st (glr: as in TyRepair). If there is
+ * one, ins gets what it inserts, and *p moves to the first token not deleted. If the value is kept (keep),
+ * info gets the message. */
+static bool ty_apply_repair(const TyParseTables *t, bool keep, struct TyGWalk *glr, const TyStacks *st, TyPTokens tokens, size_t *p, TyInsert *ins,
+                            size_t *nins, TyPSyntaxError *info, TyPArena *a, const TyPExterns *x) {
     TyPToken toks[TY_REPAIR_TOKENS];
     size_t ntoks = 1;
-    toks[0] = *e->lookahead;
+    toks[0] = ty_token_at(tokens, *p - 1);
     while (ntoks < TY_REPAIR_TOKENS && toks[ntoks - 1].kind != 0) {
         TyPToken tk = ty_token_at(tokens, *p - 1 + ntoks);
         if (tk.kind == 1) break;
@@ -3066,6 +3115,7 @@ static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens 
     }
     TyRepair r;
     r.t = t;
+    r.glr = glr;
     r.toks = toks;
     r.ntoks = ntoks;
     r.best = 0;
@@ -3075,16 +3125,16 @@ static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens 
     for (size_t k = 2; k < t->repair_terms_len; k++)
         if (t->repair_terms[k] != -1 && !(keep && t->repair_terms[k] == -3)) r.cands[r.ncands++] = (int)k;
     r.budget = TY_REPAIR_BUDGET;
-    ty_repair_search(&r, e->top);
+    ty_repair_search(&r, st);
     free(r.cands);
-    if (r.best == 0) return NULL;
+    if (r.best == 0) return false;
     size_t d = r.deleted;
     int n = r.ninserted;
     TyPPos at = toks[d].loc.start;
     TyPLoc loc = {at, at};
     for (int k = 0; k < n; k++) {
         int c = r.inserted[k];
-        TyCtx cx = TY_CTX(a, e->x, loc, NULL);
+        TyCtx cx = TY_CTX(a, x, loc, NULL);
         void *value = NULL;
         int prod = -1;
         if (c >= 0) {
@@ -3093,11 +3143,11 @@ static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens 
             for (size_t j = 0; j < t->repair_nts_len; j++)
                 if (t->repair_nts[2 * j] == -c - 1) prod = t->repair_nts[2 * j + 1];
         }
-        if (prod >= 0 && !ty_call(&t->prods[prod], &cx, NULL, NULL, &loc, &value)) return NULL;
+        if (prod >= 0 && !ty_call(&t->prods[prod], &cx, NULL, NULL, &loc, &value)) return false;
         ins[k] = (TyInsert){c >= 0 ? -1 : -c - 1, {c >= 0 ? c : 0, value, loc, TY_STR("")}};
     }
     *nins = (size_t)n;
-    TyPSyntaxError *info = h->error;
+    *p = *p - 1 + d;
     if (info && keep) {
         TyBuf del = {a, 0, 0, 0}, add = {a, 0, 0, 0};
         for (size_t k = 0; k < d; k++) {
@@ -3112,13 +3162,25 @@ static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens 
         tyP_str how = d == 0   ? ty_msg(a, "inserting {0}", TY_ARGS(ty_buf_done(&add)))
                       : n == 0 ? ty_msg(a, "deleting {0}", TY_ARGS(ty_buf_done(&del)))
                                : ty_msg(a, "replacing {0} with {1}", TY_ARGS(ty_buf_done(&del), ty_buf_done(&add)));
-        info = ty_error(a, info->loc, ty_msg(a, "{0} (repaired by {1})", TY_ARGS(ty_said(a, info), how)), info->expected, info->found);
+        *info = *ty_error(a, info->loc, ty_msg(a, "{0} (repaired by {1})", TY_ARGS(ty_said(a, info), how)), info->expected, info->found);
     }
+    return true;
+}
+
+/* The parser after a repair of the error of h, or NULL (see _try_repair in the Python runtime). keep: the
+ * value is kept. The lookahead is token *p - 1 (a repair is not tried while inserted symbols are pending);
+ * *p moves to the first token not deleted. */
+static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens tokens, size_t *p, TyInsert *ins, size_t *nins) {
+    const TyPEnv *e = h->env;
+    TyStacks st;
+    ty_trial_init(&st.lr, e->top);
+    TyPSyntaxError info = {0};
+    if (h->error) info = *h->error;
+    if (!ty_apply_repair(e->tables, keep, NULL, &st, tokens, p, ins, nins, h->error ? &info : NULL, e->arena, e->x)) return NULL;
     TyPEnv *c = ty_env_copy(e);
-    if (info) c->errors = ty_errs_push(a, info, c->errors);
+    if (h->error) c->errors = ty_errs_push(e->arena, ty_box(e->arena, &info, sizeof info), c->errors);
     c->lookahead = NULL;
     ty_cut(c, c->top);
-    *p = *p - 1 + d;
     return c;
 }
 
@@ -3312,25 +3374,12 @@ struct TyGEdge {
     TyGDeriv *best; /* the first of the best readings, and how many there are */
     size_t ties;
     bool done;
+    bool is_void; /* no value: it has a token made up to find more errors, or its action failed */
     uint32_t depth; /* of the value */
     void *value;
     TyPLoc loc;
     TyGEdge *next;
 };
-
-/* Growable array of pointers (malloc) */
-typedef struct {
-    void **p;
-    size_t len, cap;
-} TyVec;
-
-static void ty_vec_push(TyVec *v, void *x) {
-    if (v->len == v->cap) {
-        v->cap = v->cap ? v->cap * 2 : 16;
-        v->p = ty_realloc(v->p, v->cap, sizeof *v->p);
-    }
-    v->p[v->len++] = x;
-}
 
 /* Actions of (state, kind): the main one, then the extra ones. Returns how many (at most 64). */
 static int ty_glr_actions(const TyParseTables *t, int state, int kind, int32_t *out) {
@@ -3354,10 +3403,18 @@ typedef struct {
     TyGEdge **kids;
 } TyGPath;
 
+typedef struct {
+    TyGNode *n;
+    int prod;
+    TyGEdge *via;
+    size_t bound;
+} TyGItem;
+
 /* The search for the paths of a reduction: with via, only those through that edge. All edges are
  * numbered below bound, so each path is found once, by its newest edge. empty has the edges made at
- * this token that lead to a node of this token (readings of nothing). */
-typedef struct {
+ * this token that lead to a node of this token (readings of nothing). work counts the reductions, of which
+ * there may be max. */
+typedef struct TyGWalk {
     TyPArena *a;
     TyGEdge *via;
     size_t bound;
@@ -3368,6 +3425,11 @@ typedef struct {
     size_t len, cap;
     size_t edges; /* made so far */
     uint64_t work, max;
+    TyGItem *queue;
+    size_t qcap;
+    /* While something is only tried, a is the arena for that, and made has the edges */
+    TyPArena *arena, *trial;
+    TyVec made;
 } TyGWalk;
 
 static void ty_glr_walk(TyGWalk *w, TyGNode *node, int k) {
@@ -3405,7 +3467,7 @@ static void ty_glr_find(TyGWalk *w, TyGNode *node, int k) {
     }
 }
 
-static TyGNode *ty_glr_node(TyPArena *a, int state, TyPPos end, size_t at) {
+static inline TyGNode *ty_glr_node(TyPArena *a, int state, TyPPos end, size_t at) {
     TyGNode *n = tyP_arena_alloc(a, sizeof *n);
     n->state = state;
     n->end = end;
@@ -3413,7 +3475,7 @@ static TyGNode *ty_glr_node(TyPArena *a, int state, TyPPos end, size_t at) {
     return n;
 }
 
-static TyGEdge *ty_glr_edge(TyGWalk *w, TyGNode *m, TyGNode *to, const TyPToken *leaf, TyGDeriv *d) {
+static inline TyGEdge *ty_glr_edge(TyGWalk *w, TyGNode *m, TyGNode *to, const TyPToken *leaf, TyGDeriv *d) {
     TyGEdge *e = tyP_arena_alloc(w->a, sizeof *e);
     e->num = w->edges++;
     e->above = m;
@@ -3426,67 +3488,206 @@ static TyGEdge *ty_glr_edge(TyGWalk *w, TyGNode *m, TyGNode *to, const TyPToken 
     if (m->last_edge) m->last_edge->next = e;
     else m->edges = e;
     m->last_edge = e;
+    if (w->a != w->arena) ty_vec_push(&w->made, e);
     return e;
 }
 
-typedef struct {
-    TyGNode *n;
-    int prod;
-    TyGEdge *via;
-    size_t bound;
-} TyGItem;
+/* Begin to try something, and end it */
+static void ty_glr_try(TyGWalk *w) {
+    if (!w->trial) w->trial = tyP_arena_new();
+    w->a = w->trial;
+}
 
-/* Whether a stack that ends in one of the nodes from takes terminal kind, as ty_trial_feed. The nodes that
- * the reductions add have one edge. */
-static bool ty_glr_takes(const TyParseTables *t, TyGWalk *w, void **from, size_t nfrom, int kind) {
+static void ty_glr_tried(TyGWalk *w) {
+    ty_glr_undo(w, 0);
+    tyP_arena_reset(w->trial);
+    w->a = w->arena;
+}
+
+static size_t ty_glr_mark(TyGWalk *w) { return w->made.len; }
+
+/* Forget the edges tried since a mark */
+static void ty_glr_undo(TyGWalk *w, size_t mark) {
+    while (w->made.len > mark) {
+        TyGEdge *e = w->made.p[--w->made.len];
+        e->to->up = e->up;
+    }
+}
+
+static inline void ty_glr_queue(TyGWalk *w, size_t *len, TyGNode *n, int32_t code, TyGEdge *via) {
+    if (*len == w->qcap) {
+        w->qcap = w->qcap ? w->qcap * 2 : 64;
+        w->queue = ty_realloc(w->queue, w->qcap, sizeof *w->queue);
+    }
+    w->queue[(*len)++] = (TyGItem){n, -code - 2, via, w->edges};
+}
+
+/* Make every reduction that terminal kind allows on the stacks that end in the nodes frontier, and add the
+ * nodes they lead to. False if there are too many. */
+static bool ty_glr_reduce(const TyParseTables *t, TyGWalk *w, TyVec *frontier, int kind) {
     int32_t acts[64];
-    TyVec todo = {0}, at = {0}, below = {0};
-    bool ok = false;
-    for (size_t i = 0; i < nfrom; i++) ty_vec_push(&todo, from[i]);
-    for (size_t i = 0; i < todo.len; i++) {
-        int na = ty_glr_actions(t, ((TyGNode *)todo.p[i])->state, kind, acts);
-        for (int c = 0; c < na; c++) {
-            if (acts[c] >= -1) {
-                ok = true;
-                goto done;
-            }
-            const TyProd *p = &t->prods[-acts[c] - 2];
-            at.len = 0;
-            ty_vec_push(&at, todo.p[i]);
-            for (int d = 0; d < p->n; d++) {
-                below.len = 0;
-                for (size_t j = 0; j < at.len; j++)
-                    for (TyGEdge *e = ((TyGNode *)at.p[j])->edges; e; e = e->next) {
-                        size_t f = 0;
-                        while (f < below.len && below.p[f] != e->to) f++;
-                        if (f == below.len) ty_vec_push(&below, e->to);
-                    }
-                TyVec tmp = at;
-                at = below;
-                below = tmp;
-            }
-            for (size_t j = 0; j < at.len; j++) {
-                TyGNode *to = at.p[j];
-                int state = ty_goto(t, to->state, p->lhs);
-                size_t f = nfrom;
-                while (f < todo.len && !(((TyGNode *)todo.p[f])->state == state && ((TyGNode *)todo.p[f])->edges->to == to)) f++;
-                if (f < todo.len) continue;
-                if (todo.len - nfrom == TY_TRIAL_STEPS) {
-                    ok = true;
-                    goto done;
+    TyPArena *a = w->a;
+    size_t at = ((TyGNode *)frontier->p[0])->at;
+    TyPPos end = ((TyGNode *)frontier->p[0])->end;
+    w->empty.len = 0;
+    size_t first = w->edges; /* the first edge of this token */
+    size_t qlen = 0, live = frontier->len;
+    for (size_t f = 0; f < live; f++) {
+        TyGNode *n = frontier->p[f];
+        int na = ty_glr_actions(t, n->state, kind, acts);
+        for (int k = 0; k < na; k++)
+            if (acts[k] <= -2) ty_glr_queue(w, &qlen, n, acts[k], NULL);
+    }
+    for (size_t qi = 0; qi < qlen; qi++) {
+        TyGItem it = w->queue[qi];
+        const TyProd *p = &t->prods[it.prod];
+        TyGEdge *stackbuf[64];
+        w->via = it.via;
+        w->bound = it.bound;
+        w->stack = p->n <= 64 ? stackbuf : ty_alloc_n(a, (size_t)p->n, sizeof *w->stack);
+        w->size = p->n;
+        w->len = 0;
+        if (it.via) ty_glr_find(w, it.n, p->n);
+        else ty_glr_walk(w, it.n, p->n);
+        if (w->work > w->max) return false;
+        for (size_t pi = 0; pi < w->len; pi++) {
+            TyGNode *pred = w->out[pi].pred;
+            int s2 = ty_goto(t, pred->state, p->lhs);
+            TyGDeriv *d = ty_alloc(a, sizeof *d);
+            *d = (TyGDeriv){it.prod, p->n, w->out[pi].kids, pred->end, NULL};
+            TyGNode *m = NULL;
+            /* Not one of the first: if a repair inserted a nonterminal, that is a phrase of its own */
+            for (size_t f = live; f < frontier->len; f++)
+                if (((TyGNode *)frontier->p[f])->state == s2) {
+                    m = frontier->p[f];
+                    break;
                 }
-                TyGNode *m = tyP_arena_alloc(w->a, sizeof *m);
-                m->state = state;
-                ty_glr_edge(w, m, to, NULL, NULL);
-                ty_vec_push(&todo, m);
+            if (!m) {
+                m = ty_glr_node(a, s2, end, at);
+                TyGEdge *e = ty_glr_edge(w, m, pred, NULL, d);
+                if (pred->at == at) ty_vec_push(&w->empty, e);
+                ty_vec_push(frontier, m);
+                int na = ty_glr_actions(t, s2, kind, acts);
+                for (int k = 0; k < na; k++)
+                    if (acts[k] <= -2) ty_glr_queue(w, &qlen, m, acts[k], NULL);
+                continue;
             }
+            TyGEdge *old = pred->up;
+            while (old && old->num >= first && old->above != m) old = old->up;
+            if (old && old->num >= first) {
+                /* Another reading of the same symbol over the same input */
+                old->last_deriv->next = d;
+                old->last_deriv = d;
+                continue;
+            }
+            TyGEdge *e = ty_glr_edge(w, m, pred, NULL, d);
+            /* Paths through the new edge may allow reductions already done elsewhere: from its
+             * node, and from those that readings of nothing lead there from */
+            for (size_t f = 0; f < frontier->len; f++) {
+                TyGNode *xn = frontier->p[f];
+                if (xn != m && w->empty.len == 0) continue;
+                int na = ty_glr_actions(t, xn->state, kind, acts);
+                for (int k = 0; k < na; k++)
+                    if (acts[k] <= -2 && t->prods[-acts[k] - 2].n > 0) ty_glr_queue(w, &qlen, xn, acts[k], e);
+            }
+            if (pred->at == at) ty_vec_push(&w->empty, e);
         }
     }
-done:
-    free(todo.p);
-    free(at.p);
-    free(below.p);
-    return ok;
+    return true;
+}
+
+/* Push a symbol on the stacks that end in n: to its state in next, or into a new node there */
+static void ty_glr_push(TyGWalk *w, TyVec *next, TyGNode *n, int state, const TyPToken *leaf, TyPPos end) {
+    TyGNode *m = NULL;
+    for (size_t j = 0; j < next->len; j++)
+        if (((TyGNode *)next->p[j])->state == state) {
+            m = next->p[j];
+            break;
+        }
+    if (!m) {
+        m = ty_glr_node(w->a, state, end, n->at + 1);
+        ty_vec_push(next, m);
+    }
+    ty_glr_edge(w, m, n, leaf, NULL);
+}
+
+/* next gets the nodes after a terminal: none if no stack takes it */
+static void ty_glr_shift(const TyParseTables *t, TyGWalk *w, const TyVec *frontier, int kind, const TyPToken *leaf, TyPPos end, TyVec *next) {
+    int32_t acts[64];
+    next->len = 0;
+    for (size_t f = 0; f < frontier->len; f++) {
+        TyGNode *n = frontier->p[f];
+        int na = ty_glr_actions(t, n->state, kind, acts);
+        for (int k = 0; k < na; k++)
+            if (acts[k] >= 0) ty_glr_push(w, next, n, acts[k], leaf, end);
+    }
+}
+
+/* The same for a nonterminal */
+static void ty_glr_insert(const TyParseTables *t, TyGWalk *w, const TyVec *frontier, int nt, const TyPToken *leaf, TyPPos end, TyVec *next) {
+    next->len = 0;
+    for (size_t f = 0; f < frontier->len; f++) {
+        TyGNode *n = frontier->p[f];
+        int to = ty_goto_opt(t, n->state, nt);
+        if (to >= 0) ty_glr_push(w, next, n, to, leaf, end);
+    }
+}
+
+/* Whether one of the nodes accepts, or with any takes the terminal */
+static bool ty_glr_has(const TyParseTables *t, void *const *nodes, size_t n, int kind, bool any) {
+    int32_t acts[64];
+    for (size_t i = 0; i < n; i++) {
+        int na = ty_glr_actions(t, ((TyGNode *)nodes[i])->state, kind, acts);
+        for (int k = 0; k < na; k++)
+            if (acts[k] == -1 || (any && acts[k] >= 0)) return true;
+    }
+    return false;
+}
+
+static int ty_glr_step(const TyParseTables *t, TyGWalk *w, TyVec *nodes, int kind, long *budget) {
+    if (--*budget < 0) return 2;
+    uint64_t work = w->work, max = w->max;
+    w->work = 0;
+    w->max = (uint64_t)*budget;
+    bool ok = ty_glr_reduce(t, w, nodes, kind);
+    *budget -= (long)w->work;
+    w->work = work;
+    w->max = max;
+    if (!ok) return 2;
+    if (ty_glr_has(t, nodes->p, nodes->len, kind, false)) return 1;
+    TyVec next = {0};
+    TyPPos end = {0, 1, 1};
+    ty_glr_shift(t, w, nodes, kind, NULL, end, &next);
+    free(nodes->p);
+    *nodes = next;
+    return next.len ? 0 : 2;
+}
+
+static bool ty_glr_goto(const TyParseTables *t, TyGWalk *w, TyVec *nodes, int nt) {
+    TyVec next = {0};
+    TyPPos end = {0, 1, 1};
+    ty_glr_insert(t, w, nodes, nt, NULL, end, &next);
+    free(nodes->p);
+    *nodes = next;
+    return next.len > 0;
+}
+
+/* Whether a stack that ends in one of the nodes from takes terminal kind: 1 or 0, or -1 if this takes more
+ * than *steps reductions, which are taken from it. */
+static int ty_glr_takes(const TyParseTables *t, TyGWalk *w, void **from, size_t nfrom, int kind, long *steps) {
+    TyVec all = {0};
+    for (size_t i = 0; i < nfrom; i++) ty_vec_push(&all, from[i]);
+    uint64_t work = w->work, max = w->max;
+    w->work = 0;
+    w->max = (uint64_t)*steps;
+    ty_glr_try(w);
+    int takes = ty_glr_reduce(t, w, &all, kind) ? ty_glr_has(t, all.p, all.len, kind, true) : -1;
+    ty_glr_tried(w);
+    *steps -= (long)w->work;
+    w->work = work;
+    w->max = max;
+    free(all.p);
+    return takes;
 }
 
 /* The first live nodes of the frontier are those before the reductions that the token caused: what they
@@ -3504,7 +3705,10 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyGWalk *w, T
     int s = ((TyGNode *)d->p[0])->state;
     const char *found = kind == 0 ? "end of input" : t->term_names[kind];
     bool *kinds = ty_realloc(NULL, (size_t)t->num_terms, sizeof *kinds);
-    for (int k = 0; k < t->num_terms; k++) kinds[k] = k != 1 && ty_glr_takes(t, w, frontier->p, live, k);
+    for (int k = 0; k < t->num_terms; k++) {
+        long steps = TY_TRIAL_STEPS;
+        kinds[k] = k != 1 && ty_glr_takes(t, w, frontier->p, live, k, &steps) != 0;
+    }
     TyPList_str expected = ty_names_of(t, a, kinds);
     int *at = ty_realloc(NULL, frontier->len + 1, sizeof *at);
     at[0] = s;
@@ -3562,21 +3766,19 @@ static void ty_glr_scores(const TyParseTables *t, TyGEdge *root) {
     free(stack.p);
 }
 
-static TyGDeriv *ty_glr_choose(const TyParseTables *t, TyPArena *a, TyGEdge *e, TyPSyntaxError **err) {
-    if (e->ties == 1) return e->best;
-    tyP_str name = ty_name(a, t->nt_names[t->prods[e->best->prod].lhs]);
-    TyPLoc loc = {ty_glr_span_end(e, false), ty_glr_span_end(e, true)};
-    *err = ty_failure(a, loc, ty_msg(a, "ambiguous input: {0} ways to read this as {1}", TY_ARGS(ty_fmt_size(a, e->ties), name)), TY_STR(""));
-    return NULL;
-}
-
-static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x, TyGEdge *root, uint32_t max_depth, TyPSyntaxError **err) {
+/* Run the actions of the chosen readings, children first and left to right. What has no value because of an
+ * error is void, and so is what it is a part of, whose action does not run. Returns whether there is a
+ * value; errs gets the errors, up to max. */
+static bool ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x, TyGEdge *root, TyVec *errs, size_t max, uint32_t max_depth,
+                        void **value) {
+    /* After a syntax error, only the input as repaired may be ambiguous: the first reading does */
+    bool first = errs->len > 0;
     ty_glr_scores(t, root);
     TyVec stack = {0};
     ty_vec_push(&stack, root);
     void *vals[64];
     TyPLoc locs[64];
-    while (stack.len) {
+    while (stack.len && errs->len < max) {
         TyGEdge *e = stack.p[stack.len - 1];
         if (e->done) {
             stack.len--;
@@ -3589,202 +3791,307 @@ static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *
             stack.len--;
             continue;
         }
-        TyGDeriv *d = ty_glr_choose(t, a, e, err);
-        if (!d) {
-            free(stack.p);
-            return NULL;
-        }
-        bool pushed = false;
-        for (int k = d->nkids - 1; k >= 0; k--)
-            if (!d->kids[k]->done) {
-                ty_vec_push(&stack, d->kids[k]);
-                pushed = true;
-            }
-        if (pushed) continue;
-        void **v = d->nkids <= 64 ? vals : ty_alloc_n(a, (size_t)d->nkids, sizeof *v);
-        TyPLoc *l = d->nkids <= 64 ? locs : ty_alloc_n(a, (size_t)d->nkids, sizeof *l);
-        for (int k = 0; k < d->nkids; k++) {
-            v[k] = d->kids[k]->value;
-            l[k] = d->kids[k]->loc;
-        }
-        TyPLoc loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
-        TyCtx cx = TY_CTX(a, x, loc, NULL);
-        void *out = NULL;
-        const TyProd *p = &t->prods[d->prod];
-        if (!p->nesting) {
-            e->depth = d->nkids == 1 ? d->kids[0]->depth : 0;
+        TyGDeriv *d = e->best;
+        if (e->ties > 1 && !first) {
+            tyP_str name = ty_name(a, t->nt_names[t->prods[d->prod].lhs]);
+            e->loc = (TyPLoc){ty_glr_span_end(e, false), ty_glr_span_end(e, true)};
+            ty_vec_push(errs, ty_failure(a, e->loc, ty_msg(a, "ambiguous input: {0} ways to read this as {1}", TY_ARGS(ty_fmt_size(a, e->ties), name)), TY_STR("")));
+            e->is_void = true;
         } else {
-            for (int k = 0; k < p->nesting[1]; k++)
-                if (d->kids[p->nesting[2 + k]]->depth > e->depth) e->depth = d->kids[p->nesting[2 + k]]->depth;
-            e->depth += p->nesting[0];
+            bool pushed = false;
+            for (int k = d->nkids - 1; k >= 0; k--)
+                if (!d->kids[k]->done) {
+                    ty_vec_push(&stack, d->kids[k]);
+                    pushed = true;
+                }
+            if (pushed) continue;
+            void **v = d->nkids <= 64 ? vals : ty_alloc_n(a, (size_t)d->nkids, sizeof *v);
+            TyPLoc *l = d->nkids <= 64 ? locs : ty_alloc_n(a, (size_t)d->nkids, sizeof *l);
+            for (int k = 0; k < d->nkids; k++) {
+                v[k] = d->kids[k]->value;
+                l[k] = d->kids[k]->loc;
+                e->is_void = e->is_void || d->kids[k]->is_void;
+            }
+            e->loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
+            TyCtx cx = TY_CTX(a, x, e->loc, NULL);
+            const TyProd *p = &t->prods[d->prod];
+            if (e->is_void) {
+                e->depth = 0;
+            } else if (!p->nesting) {
+                e->depth = d->nkids == 1 ? d->kids[0]->depth : 0;
+            } else {
+                for (int k = 0; k < p->nesting[1]; k++)
+                    if (d->kids[p->nesting[2 + k]]->depth > e->depth) e->depth = d->kids[p->nesting[2 + k]]->depth;
+                e->depth += p->nesting[0];
+            }
+            if (!e->is_void && (e->depth > max_depth ? !ty_nested_too_deep(&cx, max_depth, e->loc) : !ty_call(p, &cx, v, l, &e->loc, &e->value))) {
+                ty_vec_push(errs, ty_failure(a, cx.err_loc, cx.err_msg, TY_STR("")));
+                e->is_void = true;
+                e->depth = 0;
+            }
         }
-        if (e->depth > max_depth ? !ty_nested_too_deep(&cx, max_depth, loc) : !ty_call(p, &cx, v, l, &loc, &out)) {
-            *err = ty_failure(a, cx.err_loc, cx.err_msg, TY_STR(""));
-            free(stack.p);
-            return NULL;
-        }
-        e->value = out;
-        e->loc = loc;
         e->done = true;
         stack.len--;
     }
+    bool all = stack.len == 0;
     free(stack.p);
-    return root->value;
+    *value = root->value;
+    return all && !root->is_void;
 }
 
-/* Parse with the GLR parser. On an error or unresolved ambiguity returns NULL with *err set. */
-static void *ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TyPTokens tokens, const TyPExterns *x, size_t limit, uint32_t max_depth, TyPSyntaxError **err) {
-    int32_t acts[64], acts2[64];
-    TyVec frontier = {0}, next = {0};
-    TyPPos end = {0, 1, 1};
-    ty_vec_push(&frontier, ty_glr_node(a, state, end, 0));
-    TyGItem *queue = NULL;
-    size_t qcap = 0;
-    TyGWalk w = {0};
-    w.a = a;
-    void *result = NULL;
-    for (size_t i = 0;; i++) {
-        const TyPToken *tok = &tokens.items[i < tokens.len ? i : tokens.len - 1];
+/* The GLR parser between two tokens */
+typedef struct {
+    const TyParseTables *t;
+    TyGWalk w;
+    TyVec frontier; /* the nodes that the stacks end in */
+    /* The frontiers after each symbol that was pushed, one after the other: nodes, and where each begins.
+     * Nothing changes them, so the parser can go back to any of them. */
+    TyVec nodes;
+    size_t *begin, places, cap;
+    /* What ty_glr_error_place found from the first `looked` places (0: it did not look at one) */
+    size_t *known, looked, known_cap;
+    /* As in TyPEnv */
+    size_t err_shifts, nest;
+} TyGlr;
+
+/* Go on with the nodes next, which gets the space of the old ones */
+static void ty_glr_advance(TyGlr *p, TyVec *next) {
+    if (p->places == p->cap) {
+        p->cap = p->cap ? p->cap * 2 : 64;
+        p->begin = ty_realloc(p->begin, p->cap, sizeof *p->begin);
+    }
+    p->begin[p->places++] = p->nodes.len;
+    for (size_t i = 0; i < next->len; i++) ty_vec_push(&p->nodes, next->p[i]);
+    TyVec tmp = p->frontier;
+    p->frontier = *next;
+    *next = tmp;
+}
+
+static void **ty_glr_at(const TyGlr *p, size_t place, size_t *n) {
+    *n = (place + 1 < p->places ? p->begin[place + 1] : p->nodes.len) - p->begin[place];
+    return p->nodes.p + p->begin[place];
+}
+
+static void ty_glr_back(TyGlr *p, size_t place) {
+    size_t n;
+    void **nodes = ty_glr_at(p, place, &n);
+    p->frontier.len = 0;
+    for (size_t i = 0; i < n; i++) ty_vec_push(&p->frontier, nodes[i]);
+    p->nodes.len = p->begin[place] + n;
+    p->places = place + 1;
+    if (p->looked > p->places) p->looked = p->places;
+}
+
+/* Whether a stack takes terminal kind at the place, as ty_glr_takes */
+static int ty_glr_takes_at(TyGlr *p, size_t place, int kind, long *steps) {
+    size_t n;
+    void **nodes = ty_glr_at(p, place, &n);
+    return ty_glr_takes(p->t, &p->w, nodes, n, kind, steps);
+}
+
+/* 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0 */
+static int ty_glr_bracket(const TyGlr *p, size_t place) {
+    size_t n;
+    int b = p->t->errors[p->t->state_error[((TyGNode *)ty_glr_at(p, place, &n)[0])->state]].bracket;
+    return (b > 0) - (b < 0);
+}
+
+/* The last place where a stack takes the error symbol, and which is not within brackets that were closed since.
+ * False if there is none. What is found is kept for the places that were looked at, so each is looked at
+ * once. */
+static bool ty_glr_error_place(TyGlr *p, size_t *place) {
+    if (p->places > p->known_cap) {
+        p->known_cap = p->cap;
+        p->known = ty_realloc(p->known, p->known_cap, sizeof *p->known);
+    }
+    for (; p->looked < p->places; p->looked++) p->known[p->looked] = 0;
+    size_t found = 1; /* 2 more than the place, 1 if there is none */
+    size_t end = 0;   /* where the search ended */
+    /* Those that were looked at are marked with SIZE_MAX until then */
+    for (size_t i = p->places; i-- > 0;) {
+        end = i;
+        if (p->known[i]) {
+            found = p->known[i];
+            break;
+        }
+        p->known[i] = SIZE_MAX;
+        long steps = TY_TRIAL_STEPS;
+        if (ty_glr_takes_at(p, i, 1, &steps) == 1) {
+            found = i + 2;
+            break;
+        }
+        /* Past the brackets that end here */
+        for (int closed = ty_glr_bracket(p, i) < 0 ? -1 : 0; closed < 0 && i > 0;) closed += ty_glr_bracket(p, --i);
+    }
+    for (size_t i = end; i < p->places; i++)
+        if (p->known[i] == SIZE_MAX) p->known[i] = found;
+    *place = found - 2;
+    return found > 1;
+}
+
+/* The last place within the innermost open brackets where a stack takes terminal kind, which closes them.
+ * False if there is none. */
+static bool ty_glr_bracket_place(TyGlr *p, int kind, size_t *place) {
+    long steps = TY_TRIAL_STEPS;
+    int closed = 0;
+    for (size_t i = p->places; i-- > 0;) {
+        int takes = closed == 0 ? ty_glr_takes_at(p, i, kind, &steps) : 0;
+        if (takes) {
+            *place = i;
+            return takes > 0;
+        }
+        closed += ty_glr_bracket(p, i);
+        if (--steps < 0 || closed > 0) return false;
+    }
+    return false;
+}
+
+/* Go back to the last place that takes the error symbol, and shift it instead of what was read since and, if
+ * it is discarded, the token. As ty_try_recover. *again: the token was not discarded. */
+static bool ty_glr_recover(TyGlr *p, const TyPToken *tok, TyPSyntaxError *info, TyVec *next, bool *again) {
+    const TyParseTables *t = p->t;
+    /* Recovery just happened and this token still does not fit: discard it */
+    bool discard = tok->kind != 1 && p->err_shifts == TY_ERR_SHIFTS;
+    size_t place, n;
+    if ((discard && tok->kind == 0) || !ty_glr_error_place(p, &place)) return false;
+    int b = t->brackets[tok->kind];
+    if (!discard) p->nest = 0;
+    else if (b == 1) p->nest++;
+    else if (b == -1 && p->nest) p->nest--;
+    TyPPos start = tok->loc.start;
+    if (place + 1 < p->places) start = ((TyGNode *)ty_glr_at(p, place + 1, &n)[0])->edges->leaf->loc.start;
+    ty_glr_back(p, place);
+    TyPToken *e = ty_alloc(p->w.a, sizeof *e);
+    *e = (TyPToken){1, ty_box(p->w.a, &info, sizeof info), {start, tok->loc.end}, TY_STR("")};
+    uint64_t work = p->w.work;
+    p->w.max = UINT64_MAX;
+    ty_glr_reduce(t, &p->w, &p->frontier, 1);
+    p->w.work = work;
+    ty_glr_shift(t, &p->w, &p->frontier, 1, e, e->loc.end, next);
+    ty_glr_advance(p, next);
+    p->err_shifts = TY_ERR_SHIFTS;
+    *again = !discard && tok->kind != 1;
+    return true;
+}
+
+static bool ty_glr_repair(TyGlr *p, bool keep, TyPTokens tokens, size_t *i, TyInsert *ins, size_t *nins, TyPSyntaxError *info, const TyPExterns *x) {
+    TyStacks st;
+    st.nodes = p->frontier;
+    st.mark = 0;
+    ty_glr_try(&p->w);
+    bool ok = ty_apply_repair(p->t, keep, &p->w, &st, tokens, i, ins, nins, info, p->w.arena, x);
+    ty_glr_tried(&p->w);
+    return ok;
+}
+
+/* Parse with the GLR parser, and go on after errors as ty_go_on, up to max of them. limit: reductions per
+ * token. (0: the default for both.) Returns whether there is a value. */
+static bool ty_glr_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, uint64_t limit, size_t max_depth, void **value,
+                       TyPErrors *errors) {
+    if (!max) max = TY_MAX_ERRORS;
+    if (!limit) limit = TY_GLR_LIMIT;
+    TyPTokens tokens = ty_all_tokens(src);
+    TyGlr p = {0};
+    p.t = t;
+    p.w.a = p.w.arena = a;
+    TyVec next = {0}, errs = {0};
+    ty_vec_push(&next, ty_glr_node(a, state, (TyPPos){0, 1, 1}, 0));
+    ty_glr_advance(&p, &next);
+    /* The next token to read, and symbols a repair inserts: offered before reading on */
+    size_t i = 0;
+    TyInsert ins[TY_REPAIR_COST];
+    size_t nins = 0, iins = 0;
+    uint64_t count = TY_GLR_TOKENS;
+    /* There is no value at the end */
+    bool lost = false, result = false;
+    for (;;) {
+        bool made = false, again;
+        const TyPToken *tok;
+        if (iins < nins) {
+            TyInsert *s = &ins[iins++];
+            tok = ty_box(a, &s->tok, sizeof s->tok);
+            if (s->nt >= 0) {
+                ty_glr_insert(t, &p.w, &p.frontier, s->nt, tok, tok->loc.end, &next);
+                ty_glr_advance(&p, &next);
+                continue;
+            }
+            made = lost;
+        } else {
+            tok = &tokens.items[i < tokens.len ? i : tokens.len - 1];
+            i++;
+        }
         int kind = tok->kind;
         if (kind == 1) {
-            *err = ty_token_error(a, tok);
-            goto done;
-        }
-        uint64_t count = (uint64_t)i + 1 + TY_GLR_TOKENS;
-        w.max = limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
-        w.empty.len = 0;
-        size_t first = w.edges; /* the first edge of this token */
-        size_t qlen = 0, live = frontier.len;
-#define TY_QPUSH(N, P, V)                                         \
-    do {                                                          \
-        if (qlen == qcap) {                                       \
-            qcap = qcap ? qcap * 2 : 64;                          \
-            queue = ty_realloc(queue, qcap, sizeof *queue);       \
-        }                                                         \
-        queue[qlen++] = (TyGItem){(N), (P), (V), w.edges};        \
-    } while (0)
-        for (size_t f = 0; f < frontier.len; f++) {
-            TyGNode *n = frontier.p[f];
-            int na = ty_glr_actions(t, n->state, kind, acts);
-            for (int k = 0; k < na; k++)
-                if (acts[k] <= -2) TY_QPUSH(n, -acts[k] - 2, NULL);
-        }
-        for (size_t qi = 0; qi < qlen; qi++) {
-            TyGItem it = queue[qi];
-            const TyProd *p = &t->prods[it.prod];
-            TyGEdge *stackbuf[64];
-            w.via = it.via;
-            w.bound = it.bound;
-            w.stack = p->n <= 64 ? stackbuf : ty_alloc_n(a, (size_t)p->n, sizeof *w.stack);
-            w.size = p->n;
-            w.len = 0;
-            if (it.via) ty_glr_find(&w, it.n, p->n);
-            else ty_glr_walk(&w, it.n, p->n);
-            if (w.work > w.max) {
-                char tmp[32];
-                snprintf(tmp, sizeof tmp, "%" PRIu64, w.max);
-                *err = ty_failure(a, tok->loc, ty_msg(a, "too ambiguous: gave up after {0} reductions", TY_ARGS(tyP_arena_strdup(a, tmp))), TY_STR(""));
-                goto done;
+            /* An error token from the lexer has already been diagnosed */
+            TyPSyntaxError *info = ty_token_error(a, tok);
+            ty_vec_push(&errs, info);
+            if (errs.len >= max) break;
+            if (!t->recovers || !ty_glr_recover(&p, tok, info, &next, &again)) {
+                /* Leave it out */
+                lost = true;
+                p.err_shifts = TY_ERR_SHIFTS;
             }
-            for (size_t pi = 0; pi < w.len; pi++) {
-                TyGNode *pred = w.out[pi].pred;
-                int s2 = ty_goto(t, pred->state, p->lhs);
-                TyGDeriv *d = ty_alloc(a, sizeof *d);
-                *d = (TyGDeriv){it.prod, p->n, w.out[pi].kids, pred->end, NULL};
-                TyGNode *m = NULL;
-                for (size_t f = 0; f < frontier.len; f++)
-                    if (((TyGNode *)frontier.p[f])->state == s2) {
-                        m = frontier.p[f];
-                        break;
-                    }
-                if (!m) {
-                    m = ty_glr_node(a, s2, end, i);
-                    TyGEdge *e = ty_glr_edge(&w, m, pred, NULL, d);
-                    if (pred->at == i) ty_vec_push(&w.empty, e);
-                    ty_vec_push(&frontier, m);
-                    int na = ty_glr_actions(t, s2, kind, acts);
-                    for (int k = 0; k < na; k++)
-                        if (acts[k] <= -2) TY_QPUSH(m, -acts[k] - 2, NULL);
-                    continue;
-                }
-                TyGEdge *old = pred->up;
-                while (old && old->num >= first && old->above != m) old = old->up;
-                if (old && old->num >= first) {
-                    /* Another reading of the same symbol over the same input */
-                    old->last_deriv->next = d;
-                    old->last_deriv = d;
-                    continue;
-                }
-                TyGEdge *e = ty_glr_edge(&w, m, pred, NULL, d);
-                /* Paths through the new edge may allow reductions already done elsewhere: from its
-                 * node, and from those that readings of nothing lead there from */
-                for (size_t f = 0; f < frontier.len; f++) {
-                    TyGNode *xn = frontier.p[f];
-                    if (xn != m && w.empty.len == 0) continue;
-                    int na = ty_glr_actions(t, xn->state, kind, acts);
-                    for (int k = 0; k < na; k++)
-                        if (acts[k] <= -2 && t->prods[-acts[k] - 2].n > 0) TY_QPUSH(xn, -acts[k] - 2, e);
-                }
-                if (pred->at == i) ty_vec_push(&w.empty, e);
-            }
+            continue;
         }
-#undef TY_QPUSH
-        if (kind == 0) {
-            for (size_t f = 0; f < frontier.len; f++) {
-                TyGNode *n = frontier.p[f];
-                int na = ty_glr_actions(t, n->state, 0, acts);
-                for (int k = 0; k < na; k++)
-                    if (acts[k] == -1) {
-                        result = ty_glr_eval(t, a, x, n->edges, max_depth, err);
-                        goto done;
-                    }
-            }
+        count++;
+        p.w.max = limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
+        size_t live = p.frontier.len;
+        if (!ty_glr_reduce(t, &p.w, &p.frontier, kind)) {
+            char tmp[32];
+            snprintf(tmp, sizeof tmp, "%" PRIu64, p.w.max);
+            ty_vec_push(&errs, ty_failure(a, tok->loc, ty_msg(a, "too ambiguous: gave up after {0} reductions", TY_ARGS(tyP_arena_strdup(a, tmp))), TY_STR("")));
+            break;
         }
-        next.len = 0;
-        for (size_t f = 0; f < frontier.len; f++) {
-            TyGNode *n = frontier.p[f];
-            int na = ty_glr_actions(t, n->state, kind, acts2);
-            for (int k = 0; k < na; k++) {
-                if (acts2[k] < 0) continue;
-                TyGNode *m = NULL;
-                for (size_t j = 0; j < next.len; j++)
-                    if (((TyGNode *)next.p[j])->state == acts2[k]) {
-                        m = next.p[j];
-                        break;
-                    }
-                if (!m) {
-                    m = ty_glr_node(a, acts2[k], tok->loc.end, i + 1);
-                    ty_vec_push(&next, m);
-                }
-                ty_glr_edge(&w, m, n, tok, NULL);
-            }
+        if (kind == 0 && ty_glr_has(t, p.frontier.p, p.frontier.len, 0, false)) {
+            size_t f = 0;
+            while (!ty_glr_has(t, p.frontier.p + f, 1, 0, false)) f++;
+            result = ty_glr_eval(t, a, x, ((TyGNode *)p.frontier.p[f])->edges, &errs, max, ty_max_depth(max_depth), value) && !lost;
+            break;
         }
-        if (next.len == 0) {
-            *err = ty_glr_syntax_error(t, &w, &frontier, live, tok);
-            goto done;
+        ty_glr_shift(t, &p.w, &p.frontier, kind, tok, tok->loc.end, &next);
+        if (next.len) {
+            for (size_t f = 0; made && f < next.len; f++)
+                for (TyGEdge *e = ((TyGNode *)next.p[f])->edges; e; e = e->next) e->is_void = true;
+            ty_glr_advance(&p, &next);
+            if (p.err_shifts) p.err_shifts--;
+            continue;
         }
-        TyVec tmp = frontier;
-        frontier = next;
-        next = tmp;
-        end = tok->loc.end;
+        /* No stack takes the token. As in ty_go_on, right after an error this is not reported */
+        TyPSyntaxError *error = p.err_shifts ? NULL : ty_glr_syntax_error(t, &p.w, &p.frontier, live, tok);
+        p.frontier.len = live;
+        if (error) ty_vec_push(&errs, error);
+        if (errs.len >= max) break;
+        if (t->repair && ty_glr_repair(&p, true, tokens, &i, ins, &nins, error, x)) {
+            iins = 0;
+            continue;
+        }
+        size_t place;
+        if (p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && t->brackets[kind] == -1 && ty_glr_bracket_place(&p, kind, &place)) {
+            ty_glr_back(&p, place);
+            i--;
+            continue;
+        }
+        if (t->recovers && ty_glr_recover(&p, tok, errs.p[errs.len - 1], &next, &again)) {
+            if (again) i--;
+            continue;
+        }
+        lost = true;
+        if (!ty_glr_repair(&p, false, tokens, &i, ins, &nins, NULL, x)) break;
+        iins = 0;
     }
-done:
-    free(frontier.p);
+    if (errs.len) *errors = (TyPErrors){errs.len, ty_box(a, errs.p, errs.len * sizeof *errs.p)};
+    free(errs.p);
     free(next.p);
-    free(queue);
-    free(w.empty.p);
-    free(w.out);
+    free(p.frontier.p);
+    free(p.nodes.p);
+    free(p.begin);
+    free(p.known);
+    free(p.w.queue);
+    free(p.w.empty.p);
+    free(p.w.out);
+    free(p.w.made.p);
+    tyP_arena_free(p.w.trial);
     return result;
-}
-
-/* Parse with the GLR parser, which does not go on after an error. limit: reductions per token (0: the
- * default). Returns whether there is a value. */
-static bool ty_glr_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t limit, size_t max_depth, void **value,
-                       TyPErrors *errors) {
-    TyPSyntaxError *err = NULL;
-    *value = ty_glr_parse(t, state, a, ty_all_tokens(src), x, limit ? limit : TY_GLR_LIMIT, ty_max_depth(max_depth), &err);
-    if (err) *errors = (TyPErrors){1, ty_box(a, &err, sizeof err)};
-    return !err;
 }
 
 /* ---------------- Actions for EBNF expansions ---------------- */

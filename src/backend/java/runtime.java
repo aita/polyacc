@@ -2150,7 +2150,7 @@
             || t.sh.brackets[e.lookahead.kind()] != -1) {
             return null;
         }
-        TyTrial trial = new TyTrial(t, TY_TRIAL_STEPS);
+        TyLrTrial trial = new TyLrTrial(t, TY_TRIAL_STEPS);
         ArrayDeque<Integer> closed = new ArrayDeque<>();
         for (TyFrame top = e.top.below; top != null && trial.budget > 0; top = top.below) {
             trial.budget--;
@@ -2894,12 +2894,15 @@
         //@end
     }
 
-    /** Shifts and reductions on states only, as many as the budget allows. */
-    static final class TyTrial {
+    /**
+     * The stacks that a repair is tried on, of which a {@code T} is one end: one stack, or with #[glr] all
+     * that are alive. Shifts and reductions on states only, as many as the budget allows.
+     */
+    abstract static class TyTrial<T> {
         final TyParseTables t;
         int budget;
         /** The stack after a step that shifted. */
-        TyFrame top;
+        T top;
 
         TyTrial(TyParseTables t, int budget) {
             this.t = t;
@@ -2907,6 +2910,25 @@
         }
 
         /** Feeds a terminal: 0 after a shift (the stack is in top), 1 on accept, 2 on an error or without a budget. */
+        abstract int step(T from, int kind);
+
+        /** Pushes a nonterminal; the stack is in top. False if it has no place there. */
+        abstract boolean push(T from, int nt);
+
+        int mark() {
+            return 0;
+        }
+
+        /** What was made since a mark is no longer used. */
+        void undo(int mark) {}
+    }
+
+    static final class TyLrTrial extends TyTrial<TyFrame> {
+        TyLrTrial(TyParseTables t, int budget) {
+            super(t, budget);
+        }
+
+        @Override
         int step(TyFrame from, int kind) {
             while (true) {
                 budget--;
@@ -2929,12 +2951,18 @@
                 from = new TyFrame(t.gotoOf(f.state, t.prodLhs(p)), null, f.loc, f);
             }
         }
+
+        @Override
+        boolean push(TyFrame from, int nt) {
+            int to = t.gotoOrNone(from.state, nt);
+            top = to < 0 ? null : new TyFrame(to, null, from.loc, from);
+            return to >= 0;
+        }
     }
 
-    static final class TyRepairSearch {
-        final TyParseTables t;
+    static final class TyRepairSearch<T> {
         final List<Token> toks;
-        final TyTrial trial;
+        final TyTrial<T> trial;
         /** What a repair may insert: a terminal k as k, a nonterminal n as -n - 1. */
         final ArrayList<Integer> cands = new ArrayList<>();
         /** The best repair so far: the token that it gets to, how many are deleted, and the symbols inserted (null: none). */
@@ -2943,10 +2971,10 @@
         List<Integer> inserted;
 
         /** {@code keep}: the value of the repair is kept. */
-        TyRepairSearch(TyParseTables t, boolean keep, List<Token> toks) {
-            this.t = t;
+        TyRepairSearch(TyTrial<T> trial, boolean keep, List<Token> toks) {
+            TyParseTables t = trial.t;
             this.toks = toks;
-            trial = new TyTrial(t, TY_REPAIR_BUDGET);
+            this.trial = trial;
             if (keep) {
                 for (int[] nt : t.sh.repairNts) {
                     cands.add(-nt[0] - 1);
@@ -2962,11 +2990,11 @@
 
         //@fx
         /** The token that the parser gets to from token i, if a token is taken in any reading. */
-        int reach(TyFrame fr, int i) {
+        int reach(T top, int i) {
             int n = toks.size(), far = i;
             if (i < n) {
-                for (int k : t.readings(toks.get(i).kind())) {
-                    int st = trial.step(fr, k);
+                for (int k : trial.t.readings(toks.get(i).kind())) {
+                    int st = trial.step(top, k);
                     if (st != 2) {
                         far = Math.max(far, st == 1 ? n : reach(trial.top, i + 1));
                     }
@@ -2980,19 +3008,19 @@
 
         //@end
         /** Looks at a repair. True if none can be better. */
-        boolean check(TyFrame fr, int d, ArrayList<Integer> seq) {
+        boolean check(T top, int d, ArrayList<Integer> seq) {
             int n = toks.size();
             //@fx
-            int i = reach(fr, d);
+            int i = reach(top, d);
             //@plain
             //- int i = d;
             //- while (i < n) {
-            //-     int st = trial.step(fr, toks.get(i).kind());
+            //-     int st = trial.step(top, toks.get(i).kind());
             //-     if (st == 2) {
             //-         break;
             //-     }
             //-     i = st == 1 ? n : i + 1;
-            //-     fr = trial.top;
+            //-     top = trial.top;
             //- }
             //@end
             if (i >= Math.min(n, d + TY_REPAIR_CHECK) && i > best) {
@@ -3003,39 +3031,38 @@
             return i == n;
         }
 
-        boolean dfs(TyFrame fr, int n, ArrayList<Integer> seq, int d) {
+        boolean dfs(T top, int n, ArrayList<Integer> seq, int d) {
+            int mark = trial.mark();
             if (n == 0) {
-                return check(fr, d, seq);
+                boolean end = check(top, d, seq);
+                trial.undo(mark);
+                return end;
             }
             for (int c : cands) {
                 if (trial.budget <= 0) {
                     return true;
                 }
-                TyFrame nf;
+                boolean fits;
                 if (c >= 0) {
-                    if (trial.step(fr, c) != 0) {
-                        continue;
-                    }
-                    nf = trial.top;
+                    fits = trial.step(top, c) == 0;
                 } else {
                     trial.budget--;
-                    int to = t.gotoOrNone(fr.state, -c - 1);
-                    if (to < 0) {
-                        continue;
+                    fits = trial.push(top, -c - 1);
+                }
+                if (fits) {
+                    seq.add(c);
+                    if (dfs(trial.top, n - 1, seq, d)) {
+                        return true;
                     }
-                    nf = new TyFrame(to, null, fr.loc, fr);
+                    seq.remove(seq.size() - 1);
                 }
-                seq.add(c);
-                if (dfs(nf, n - 1, seq, d)) {
-                    return true;
-                }
-                seq.remove(seq.size() - 1);
+                trial.undo(mark);
             }
             return false;
         }
 
         /** Looks for the best repair of the smallest cost. */
-        void run(TyFrame top) {
+        void run(T top) {
             for (int cost = 1; cost <= TY_REPAIR_COST && inserted == null; cost++) {
                 for (int d = 0; d <= cost; d++) {
                     if (d > 0 && (d >= toks.size() || toks.get(d - 1).kind() == 0)) {
@@ -3052,8 +3079,32 @@
     /** Repairs the error of h if possible (the same as every runtime), else null. {@code keep}: the value is kept. */
     static Env tyTryRepair(HandlingError h, boolean keep, ArrayDeque<TyInsert> pending, ArrayList<Token> buf, TyCursor cur) {
         Env e = h.env;
-        TyParseTables t = e.tables;
-        Token la = e.lookahead;
+        //@fx
+        TyHost x = new TyHost(e.externs, e.states);
+        //@plain
+        //- Externs x = e.externs;
+        //@end
+        String how = tyApplyRepair(new TyLrTrial(e.tables, TY_REPAIR_BUDGET), e.top, keep, e.lookahead, pending, buf, cur, x);
+        if (how == null) {
+            return null;
+        }
+        Env c = e.unread(e.top);
+        if (h.error.isPresent()) {
+            c = c.withErrors(new TyErrList(tyRepaired(h.error.get(), keep, how), c.errors));
+        }
+        return c.withLookahead(null);
+    }
+
+    static SyntaxError tyRepaired(SyntaxError info, boolean keep, String how) {
+        return keep ? tyError(info.loc(), tyMsg("{0} (repaired by {1})", tySaid(info), how), info.expected(), info.found()) : info;
+    }
+
+    /**
+     * Looks for a repair before the token la. If there is one, pending gets what it inserts, buf what is
+     * read after that, and the result says what it does. Else null.
+     */
+    static <T> String tyApplyRepair(TyTrial<T> stacks, T top, boolean keep, Token la, ArrayDeque<TyInsert> pending, ArrayList<Token> buf, TyCursor cur, TyCx externs) {
+        TyParseTables t = stacks.t;
         ArrayList<Token> toks = new ArrayList<>();
         toks.add(la);
         while (toks.size() < TY_REPAIR_TOKENS && toks.get(toks.size() - 1).kind() != 0) {
@@ -3066,8 +3117,8 @@
             }
             toks.add(buf.get(k));
         }
-        TyRepairSearch search = new TyRepairSearch(t, keep, toks);
-        search.run(e.top);
+        TyRepairSearch<T> search = new TyRepairSearch<>(stacks, keep, toks);
+        search.run(top);
         if (search.inserted == null) {
             return null;
         }
@@ -3076,27 +3127,22 @@
         Pos at = toks.get(d).loc().start();
         Loc loc = new Loc(at, at);
         ArrayList<TyInsert> inserted = new ArrayList<>();
-        //@fx
-        TyHost x = new TyHost(e.externs, e.states);
-        //@plain
-        //- Externs x = e.externs;
-        //@end
         try {
             for (int c : seq) {
                 if (c >= 0) {
                     int code = t.sh.repairTerms[c];
-                    Object v = code >= 0 && keep ? tyAction(code, null, null, 0, loc, x) : null;
+                    Object v = code >= 0 && keep ? tyAction(code, null, null, 0, loc, externs) : null;
                     inserted.add(new TyInsert(-1, new Token(c, v, loc, "")));
                 } else {
                     for (int[] nt : t.sh.repairNts) {
                         if (nt[0] == -c - 1) {
-                            Object v = tyAction(nt[1], null, null, 0, loc, x);
+                            Object v = tyAction(nt[1], null, null, 0, loc, externs);
                             inserted.add(new TyInsert(-c - 1, new Token(0, v, loc, "")));
                         }
                     }
                 }
             }
-        } catch (TyActionFailure | ActionError failed) {
+        } catch (TyActionFailure | ActionError x) {
             return null;
         }
         ArrayList<String> names = new ArrayList<>(), deleted = new ArrayList<>();
@@ -3106,29 +3152,19 @@
         for (Token tok : toks.subList(0, d)) {
             deleted.add(tyText(tok.kind() == 0 ? "end of input" : t.sh.termNames[tok.kind()]));
         }
-        String how;
-        if (deleted.isEmpty()) {
-            how = tyMsg("inserting {0}", String.join(" ", names));
-        } else if (names.isEmpty()) {
-            how = tyMsg("deleting {0}", String.join(" ", deleted));
-        } else {
-            how = tyMsg("replacing {0} with {1}", String.join(" ", deleted), String.join(" ", names));
-        }
-        Env c = e.unread(e.top);
-        if (h.error.isPresent()) {
-            SyntaxError info = h.error.get();
-            if (keep) {
-                info = tyError(info.loc(), tyMsg("{0} (repaired by {1})", tySaid(info), how), info.expected(), info.found());
-            }
-            c = c.withErrors(new TyErrList(info, c.errors));
-        }
         if (d > 0) {
             buf.subList(0, d - 1).clear();
         } else {
             buf.add(0, la);
         }
         pending.addAll(inserted);
-        return c.withLookahead(null);
+        if (deleted.isEmpty()) {
+            return tyMsg("inserting {0}", String.join(" ", names));
+        }
+        if (names.isEmpty()) {
+            return tyMsg("deleting {0}", String.join(" ", deleted));
+        }
+        return tyMsg("replacing {0} with {1}", String.join(" ", deleted), String.join(" ", names));
     }
 
     // ---------------- GLR ----------------
@@ -3170,6 +3206,7 @@
         TyGDeriv best; // the first of the best readings, and how many there are
         int ties;
         boolean done;
+        boolean isVoid; // no value: it has a token made up to find more errors, or its action failed
         Object value;
         Loc loc;
         int depth; // of the value
@@ -3219,8 +3256,13 @@
         final ArrayList<TyGEdge> empty = new ArrayList<>();
         TyGEdge[] kids;
         final ArrayList<TyGPath> out = new ArrayList<>();
+        /** The reductions so far, and how many there may be. */
         long work;
         long max;
+
+        TyGWalk(long max) {
+            this.max = max;
+        }
 
         void paths(TyGItem it, int size) {
             via = it.via();
@@ -3272,44 +3314,67 @@
 
     record TyGItem(TyGNode n, int p, TyGEdge via, int bound) {}
 
-    static TyGNode tyFindState(List<TyGNode> ns, int state) {
-        for (TyGNode n : ns) {
-            if (n.state == state) {
-                return n;
+    /** The first node with a state, from index {@code from} on. */
+    static TyGNode tyFindState(List<TyGNode> ns, int from, int state) {
+        for (int i = from; i < ns.size(); i++) {
+            if (ns.get(i).state == state) {
+                return ns.get(i);
             }
         }
         return null;
     }
 
-    /** Ends a GLR parse with an error. */
-    static final class TyGFailure extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-        final transient SyntaxError info;
-
-        TyGFailure(SyntaxError info) {
-            super(info.message(), null, false, false);
-            this.info = info;
+    /** Whether one of the nodes has an action from {@code least} on, up to {@code most}, for the terminal. */
+    static boolean tyGlrHas(TyParseTables t, List<TyGNode> nodes, int kind, int least, int most) {
+        for (TyGNode n : nodes) {
+            for (int code : tyGlrActions(t, n.state, kind)) {
+                if (code >= least && code <= most) {
+                    return true;
+                }
+            }
         }
+        return false;
     }
 
-    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, int maxDepth, TyCx x) {
-        ArrayList<TyGNode> frontier = new ArrayList<>();
-        frontier.add(new TyGNode(state, NO_LOC.end(), 0));
-        Pos end = NO_LOC.end();
-        int num = 0;
-        TyGWalk w = new TyGWalk();
-        for (int i = 0;; i++) {
-            Token tok = t.check(tokens.get(i));
-            int kind = tok.kind();
-            if (kind == 1) {
-                throw new TyGFailure(tyTokenError(tok));
+    /** Makes the edges. */
+    static final class TyGraph {
+        final TyParseTables t;
+        int num; // of edges
+        /** While something is only tried, the edges made for that. */
+        ArrayList<TyGEdge> made;
+
+        TyGraph(TyParseTables t) {
+            this.t = t;
+        }
+
+        TyGEdge edge(TyGNode above, TyGNode to, Token leaf, TyGDeriv d) {
+            TyGEdge e = new TyGEdge(num++, above, to, leaf, d);
+            if (made != null) {
+                made.add(e);
             }
-            List<TyGNode> live = List.copyOf(frontier);
-            w.max = (long) limit * ((long) i + 1 + TY_GLR_TOKENS);
+            return e;
+        }
+
+        /** Forgets the edges tried since there were {@code mark} of them. */
+        void undo(int mark) {
+            for (int i = made.size() - 1; i >= mark; i--) {
+                TyGEdge e = made.remove(i);
+                e.to.up = e.up;
+            }
+        }
+
+        /**
+         * Makes every reduction that terminal {@code kind} allows on the stacks that end in the nodes
+         * {@code live}: these and the nodes the reductions lead to, or null if there are too many.
+         */
+        ArrayList<TyGNode> reduce(TyGWalk w, List<TyGNode> live, int kind) {
+            ArrayList<TyGNode> frontier = new ArrayList<>(live);
+            int at = live.get(0).at;
+            Pos end = live.get(0).end;
             w.empty.clear();
             int first = num; // the first edge of this token
             ArrayList<TyGItem> queue = new ArrayList<>();
-            for (TyGNode n : frontier) {
+            for (TyGNode n : live) {
                 for (int code : tyGlrActions(t, n.state, kind)) {
                     if (code <= -2) {
                         queue.add(new TyGItem(n, -code - 2, null, num));
@@ -3321,17 +3386,18 @@
                 int lhs = t.prodLhs(it.p());
                 w.paths(it, t.prodLen(it.p()));
                 if (w.work > w.max) {
-                    throw new TyGFailure(tyError(tok.loc(), tyMsg("too ambiguous: gave up after {0} reductions", String.valueOf(w.max)), List.of(), ""));
+                    return null;
                 }
                 for (TyGPath path : w.out) {
                     TyGNode pred = path.pred();
                     int s2 = t.gotoOf(pred.state, lhs);
                     TyGDeriv d = new TyGDeriv(it.p(), path.kids(), pred.end);
-                    TyGNode m = tyFindState(frontier, s2);
+                    // Not one of live: if a repair inserted a nonterminal, that is a phrase of its own
+                    TyGNode m = tyFindState(frontier, live.size(), s2);
                     if (m == null) {
-                        m = new TyGNode(s2, end, i);
-                        TyGEdge e = new TyGEdge(num++, m, pred, null, d);
-                        if (pred.at == i) {
+                        m = new TyGNode(s2, end, at);
+                        TyGEdge e = edge(m, pred, null, d);
+                        if (pred.at == at) {
                             w.empty.add(e);
                         }
                         frontier.add(m);
@@ -3351,7 +3417,7 @@
                         old.derivs.add(d);
                         continue;
                     }
-                    TyGEdge e = new TyGEdge(num++, m, pred, null, d);
+                    TyGEdge e = edge(m, pred, null, d);
                     // Paths through the new edge may allow reductions already done elsewhere: from its
                     // node, and from those that readings of nothing lead there from
                     for (TyGNode xn : frontier) {
@@ -3364,88 +3430,113 @@
                             }
                         }
                     }
-                    if (pred.at == i) {
+                    if (pred.at == at) {
                         w.empty.add(e);
                     }
                 }
             }
-            if (kind == 0) {
-                for (TyGNode n : frontier) {
-                    for (int code : tyGlrActions(t, n.state, 0)) {
-                        if (code == -1) {
-                            return tyGlrEval(t, n.edges.get(0), maxDepth, x);
-                        }
-                    }
-                }
+            return frontier;
+        }
+
+        /** Pushes a symbol on the stacks that end in n: to its state in {@code next}, or into a new node there. */
+        private void push(List<TyGNode> next, TyGNode n, int state, Token leaf, Pos end) {
+            TyGNode m = tyFindState(next, 0, state);
+            if (m == null) {
+                m = new TyGNode(state, end, n.at + 1);
+                next.add(m);
             }
+            edge(m, n, leaf, null);
+        }
+
+        /** The nodes after a terminal: none if no stack takes it. */
+        ArrayList<TyGNode> shift(List<TyGNode> frontier, int kind, Token leaf, Pos end) {
             ArrayList<TyGNode> next = new ArrayList<>();
             for (TyGNode n : frontier) {
                 for (int code : tyGlrActions(t, n.state, kind)) {
                     if (code >= 0) {
-                        TyGNode m = tyFindState(next, code);
-                        if (m == null) {
-                            m = new TyGNode(code, tok.loc().end(), i + 1);
-                            next.add(m);
-                        }
-                        new TyGEdge(num++, m, n, tok, null);
+                        push(next, n, code, leaf, end);
                     }
                 }
             }
-            if (next.isEmpty()) {
-                throw new TyGFailure(tyGlrSyntaxError(t, frontier, live, tok));
+            return next;
+        }
+
+        /** The nodes after a nonterminal. */
+        ArrayList<TyGNode> insert(List<TyGNode> frontier, int nt, Token leaf, Pos end) {
+            ArrayList<TyGNode> next = new ArrayList<>();
+            for (TyGNode n : frontier) {
+                int to = t.gotoOrNone(n.state, nt);
+                if (to >= 0) {
+                    push(next, n, to, leaf, end);
+                }
             }
-            frontier = next;
-            end = tok.loc().end();
+            return next;
+        }
+
+        /**
+         * Whether a stack that ends in one of the nodes {@code live} takes terminal {@code kind}; null if this
+         * takes more reductions than w allows.
+         */
+        Boolean takes(TyGWalk w, List<TyGNode> live, int kind) {
+            made = new ArrayList<>();
+            ArrayList<TyGNode> all = reduce(w, live, kind);
+            undo(0);
+            made = null;
+            return all == null ? null : (Boolean) tyGlrHas(t, all, kind, -1, Integer.MAX_VALUE);
         }
     }
 
-    /** Whether a stack that ends in one of the nodes {@code from} takes a terminal, as tyFeed. */
-    static boolean tyGlrTakes(TyParseTables t, List<TyGNode> from, int kind) {
-        ArrayList<TyGNode> todo = new ArrayList<>(from);
-        int first = todo.size();
-        for (int i = 0; i < todo.size(); i++) {
-            for (int code : tyGlrActions(t, todo.get(i).state, kind)) {
-                if (code >= -1) {
-                    return true;
-                }
-                List<TyGNode> at = List.of(todo.get(i));
-                for (int j = t.prodLen(-code - 2); j > 0; j--) {
-                    ArrayList<TyGNode> below = new ArrayList<>();
-                    for (TyGNode n : at) {
-                        for (TyGEdge e : n.edges) {
-                            if (!below.contains(e.to)) {
-                                below.add(e.to);
-                            }
-                        }
-                    }
-                    at = below;
-                }
-                for (TyGNode to : at) {
-                    int state = t.gotoOf(to.state, t.prodLhs(-code - 2));
-                    boolean known = false;
-                    for (TyGNode n : todo.subList(first, todo.size())) {
-                        known |= n.state == state && n.edges.get(0).to == to;
-                    }
-                    if (known) {
-                        continue;
-                    }
-                    if (todo.size() - first == TY_TRIAL_STEPS) {
-                        return true;
-                    }
-                    TyGNode n = new TyGNode(state, NO_LOC.end(), 0);
-                    new TyGEdge(0, n, to, null, null);
-                    todo.add(n);
-                }
-            }
+    /** The stacks for a repair, in the graph itself: what is tried is taken back. */
+    static final class TyGlrTrial extends TyTrial<List<TyGNode>> {
+        final TyGraph g;
+
+        TyGlrTrial(TyGraph g, int budget) {
+            super(g.t, budget);
+            this.g = g;
         }
-        return false;
+
+        @Override
+        int step(List<TyGNode> from, int kind) {
+            budget--;
+            if (budget < 0) {
+                return 2;
+            }
+            TyGWalk w = new TyGWalk(budget);
+            ArrayList<TyGNode> all = g.reduce(w, from, kind);
+            budget -= (int) w.work;
+            if (all == null) {
+                return 2;
+            }
+            if (tyGlrHas(t, all, kind, -1, -1)) {
+                return 1;
+            }
+            top = g.shift(all, kind, null, NO_LOC.end());
+            return top.isEmpty() ? 2 : 0;
+        }
+
+        @Override
+        boolean push(List<TyGNode> from, int nt) {
+            top = g.insert(from, nt, null, NO_LOC.end());
+            return !top.isEmpty();
+        }
+
+        @Override
+        int mark() {
+            return g.made.size();
+        }
+
+        @Override
+        void undo(int mark) {
+            g.undo(mark);
+        }
     }
 
     /**
      * {@code live}: the nodes of the frontier before the reductions that the token caused. What they
      * take is expected. What was just read is that of the first stack that died.
      */
-    static SyntaxError tyGlrSyntaxError(TyParseTables t, List<TyGNode> frontier, List<TyGNode> live, Token tok) {
+    static SyntaxError tyGlrSyntaxError(TyGraph g, List<TyGNode> frontier, List<TyGNode> live, Token tok) {
+        TyParseTables t = g.t;
         int kind = tok.kind();
         ArrayList<TyGNode> dead = new ArrayList<>();
         for (TyGNode n : frontier) {
@@ -3460,7 +3551,7 @@
         String found = kind == 0 ? "end of input" : t.sh.termNames[kind];
         ArrayList<Integer> kinds = new ArrayList<>();
         for (int k = 0; k < t.nterms; k++) {
-            if (k != 1 && tyGlrTakes(t, live, k)) {
+            if (k != 1 && !Boolean.FALSE.equals(g.takes(new TyGWalk(TY_TRIAL_STEPS), live, k))) {
                 kinds.add(k);
             }
         }
@@ -3532,16 +3623,14 @@
         }
     }
 
-    static TyGDeriv tyGlrChoose(TyParseTables t, TyGEdge e) {
-        if (e.ties == 1) {
-            return e.best;
-        }
-        String name = t.sh.ntNames[t.prodLhs(e.best.prod())];
-        Loc loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
-        throw new TyGFailure(tyError(loc, tyMsg("ambiguous input: {0} ways to read this as {1}", String.valueOf(e.ties), tyText(name)), List.of(), ""));
-    }
-
-    static Object tyGlrEval(TyParseTables t, TyGEdge root, int maxDepth, TyCx x) {
+    /**
+     * Runs the actions of the chosen readings, children first and left to right. What has no value because
+     * of an error is void, and so is what it is a part of, whose action does not run. {@code errors} gets the
+     * errors, up to {@code max}. {@code lost}: there is no value in any case.
+     */
+    static TyParsed tyGlrEval(TyParseTables t, TyGEdge root, ArrayList<SyntaxError> errors, int max, int maxDepth, boolean lost, TyCx x) {
+        // After a syntax error, only the input as repaired may be ambiguous: the first reading does
+        boolean first = !errors.isEmpty();
         tyGlrScores(t, root);
         ArrayDeque<TyGEdge> stack = new ArrayDeque<>();
         stack.push(root);
@@ -3558,54 +3647,299 @@
                 stack.pop();
                 continue;
             }
-            TyGDeriv d = tyGlrChoose(t, e);
-            boolean pushed = false;
-            for (int k = d.kids().length - 1; k >= 0; k--) {
-                if (!d.kids()[k].done) {
-                    stack.push(d.kids()[k]);
-                    pushed = true;
+            TyGDeriv d = e.best;
+            SyntaxError info = null;
+            if (e.ties > 1 && !first) {
+                e.loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
+                String name = t.sh.ntNames[t.prodLhs(d.prod())];
+                info = tyError(e.loc, tyMsg("ambiguous input: {0} ways to read this as {1}", String.valueOf(e.ties), tyText(name)), List.of(), "");
+            } else {
+                boolean pushed = false;
+                for (int k = d.kids().length - 1; k >= 0; k--) {
+                    if (!d.kids()[k].done) {
+                        stack.push(d.kids()[k]);
+                        pushed = true;
+                    }
+                }
+                if (pushed) {
+                    continue;
+                }
+                int n = d.kids().length;
+                Object[] vals = new Object[n];
+                Loc[] locs = new Loc[n];
+                int[] depths = new int[n];
+                for (int k = 0; k < n; k++) {
+                    vals[k] = d.kids()[k].value;
+                    locs[k] = d.kids()[k].loc;
+                    depths[k] = d.kids()[k].depth;
+                    e.isVoid |= d.kids()[k].isVoid;
+                }
+                e.loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(d.end(), d.end());
+                if (!e.isVoid) {
+                    try {
+                        e.depth = tyDepth(t, d.prod(), depths, 0);
+                        if (e.depth > maxDepth) {
+                            throw tyNestedTooDeep(maxDepth, e.loc);
+                        }
+                        e.value = tyAction(d.prod(), vals, locs, 0, e.loc, x);
+                    } catch (TyActionFailure f) {
+                        info = tyError(f.loc, f.getMessage(), List.of(), "");
+                    } catch (ActionError f) {
+                        info = tyError(e.loc, tyText(f.getMessage()), List.of(), "");
+                    }
                 }
             }
-            if (pushed) {
-                continue;
-            }
-            int n = d.kids().length;
-            Object[] vals = new Object[n];
-            Loc[] locs = new Loc[n];
-            int[] depths = new int[n];
-            for (int k = 0; k < n; k++) {
-                vals[k] = d.kids()[k].value;
-                locs[k] = d.kids()[k].loc;
-                depths[k] = d.kids()[k].depth;
-            }
-            Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(d.end(), d.end());
-            try {
-                e.depth = tyDepth(t, d.prod(), depths, 0);
-                if (e.depth > maxDepth) {
-                    throw tyNestedTooDeep(maxDepth, loc);
+            if (info != null) {
+                e.isVoid = true;
+                e.depth = 0;
+                errors.add(info);
+                if (errors.size() >= max) {
+                    return new TyParsed(null, false, errors);
                 }
-                e.value = tyAction(d.prod(), vals, locs, 0, loc, x);
-            } catch (TyActionFailure f) {
-                throw new TyGFailure(tyError(f.loc, f.getMessage(), List.of(), ""));
-            } catch (ActionError f) {
-                throw new TyGFailure(tyError(loc, tyText(f.getMessage()), List.of(), ""));
             }
-            e.loc = loc;
             e.done = true;
             stack.pop();
         }
-        return root.value;
+        boolean none = lost || root.isVoid;
+        return new TyParsed(none ? null : root.value, !none, errors);
+    }
+
+    /** The GLR parser between two tokens. */
+    static final class TyGlr {
+        final TyParseTables t;
+        final TyGraph g;
+        /**
+         * The nodes that the stacks end in after each symbol that was pushed. Nothing changes them, so the
+         * parser can go back to any of them.
+         */
+        final ArrayList<List<TyGNode>> history = new ArrayList<>();
+        /** For places in it, what errorPlace found from there (null: not looked at). */
+        final ArrayList<Integer> errorPlaces = new ArrayList<>();
+        /** As in Env. */
+        int errShifts;
+        int nest;
+        /** Repairs, as in tyGoOn. */
+        final ArrayDeque<TyInsert> pending = new ArrayDeque<>();
+        final ArrayList<Token> buf = new ArrayList<>();
+
+        TyGlr(TyParseTables t, int state) {
+            this.t = t;
+            g = new TyGraph(t);
+            history.add(List.of(new TyGNode(state, NO_LOC.end(), 0)));
+        }
+
+        List<TyGNode> live() {
+            return history.get(history.size() - 1);
+        }
+
+        void back(int place) {
+            history.subList(place + 1, history.size()).clear();
+            if (errorPlaces.size() > place + 1) {
+                errorPlaces.subList(place + 1, errorPlaces.size()).clear();
+            }
+        }
+
+        /** 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0. */
+        int bracket(int place) {
+            return Integer.signum(t.sh.errBracket[t.error[history.get(place).get(0).state]]);
+        }
+
+        /**
+         * The last place where a stack takes the error symbol, and which is not within brackets that were closed
+         * since, or -1. What is found is kept for the places that were looked at, so each is looked at once.
+         */
+        int errorPlace() {
+            while (errorPlaces.size() < history.size()) {
+                errorPlaces.add(null);
+            }
+            ArrayList<Integer> seen = new ArrayList<>();
+            int found = -1;
+            for (int i = history.size() - 1; i >= 0; i--) {
+                if (errorPlaces.get(i) != null) {
+                    found = errorPlaces.get(i);
+                    break;
+                }
+                seen.add(i);
+                if (Boolean.TRUE.equals(g.takes(new TyGWalk(TY_TRIAL_STEPS), history.get(i), 1))) {
+                    found = i;
+                    break;
+                }
+                // Past the brackets that end here
+                int closed = Math.min(bracket(i), 0);
+                while (closed < 0 && i > 0) {
+                    closed += bracket(--i);
+                }
+            }
+            for (int i : seen) {
+                errorPlaces.set(i, found);
+            }
+            return found;
+        }
+
+        /**
+         * The last place within the innermost open brackets where a stack takes terminal {@code kind}, which
+         * closes them, or -1.
+         */
+        int bracketPlace(int kind) {
+            TyGWalk w = new TyGWalk(TY_TRIAL_STEPS);
+            int closed = 0;
+            for (int i = history.size() - 1; i >= 0; i--) {
+                if (closed == 0) {
+                    Boolean takes = g.takes(w, history.get(i), kind);
+                    if (takes == null) {
+                        return -1;
+                    }
+                    if (takes) {
+                        return i;
+                    }
+                }
+                closed += bracket(i);
+                if (++w.work > w.max || closed > 0) {
+                    return -1;
+                }
+            }
+            return -1;
+        }
+
+        /**
+         * Goes back to the last place that takes the error symbol, and shifts it instead of what was read
+         * since and, if it is discarded, the token. As tyTryRecover.
+         */
+        boolean recover(Token tok, SyntaxError info) {
+            // Recovery just happened and this token still does not fit: discard it
+            boolean again = tok.kind() != 1 && errShifts == TY_ERR_SHIFTS;
+            if (again && tok.kind() == 0) {
+                return false;
+            }
+            int place = errorPlace();
+            if (place < 0) {
+                return false;
+            }
+            nest = again ? Math.max(nest + t.sh.brackets[tok.kind()], 0) : 0;
+            Pos start = place + 1 < history.size() ? history.get(place + 1).get(0).edges.get(0).leaf.loc().start() : tok.loc().start();
+            back(place);
+            Token error = new Token(1, info, new Loc(start, tok.loc().end()), "");
+            history.add(g.shift(g.reduce(new TyGWalk(Long.MAX_VALUE), live(), 1), 1, error, error.loc().end()));
+            errShifts = TY_ERR_SHIFTS;
+            if (!again && tok.kind() != 1) {
+                buf.add(0, tok);
+            }
+            return true;
+        }
+
+        String repair(boolean keep, Token tok, TyCursor cur, TyCx x) {
+            g.made = new ArrayList<>();
+            String how = tyApplyRepair(new TyGlrTrial(g, TY_REPAIR_BUDGET), live(), keep, tok, pending, buf, cur, x);
+            g.undo(0);
+            g.made = null;
+            return how;
+        }
     }
 
     /**
-     * Parses with the GLR parser, which does not go on after an error.
-     * {@code limit}: reductions per token (0: the default).
+     * Parses with the GLR parser, and goes on after errors as tyGoOn, up to {@code max} of them.
+     * {@code limit}: reductions per token. (0: the default for both.)
      */
-    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, int maxDepth, TyCx x) {
-        try {
-            return new TyParsed(tyGlrParse(t, state, tyEnded(tokens), limit > 0 ? limit : TY_GLR_LIMIT, maxDepth > 0 ? maxDepth : TY_MAX_DEPTH, x), true, List.of());
-        } catch (TyGFailure e) {
-            return new TyParsed(null, false, List.of(e.info));
+    static TyParsed tyGlrRun(TyParseTables t, int state, List<Token> tokens, int max, int limit, int maxDepth, TyCx x) {
+        max = max > 0 ? max : TY_MAX_ERRORS;
+        limit = limit > 0 ? limit : TY_GLR_LIMIT;
+        maxDepth = maxDepth > 0 ? maxDepth : TY_MAX_DEPTH;
+        TyCursor cur = new TyCursor(t, tokens);
+        TyGlr p = new TyGlr(t, state);
+        TyGraph g = p.g;
+        ArrayList<SyntaxError> errors = new ArrayList<>();
+        TyGWalk w = new TyGWalk(0);
+        long count = TY_GLR_TOKENS;
+        // There is no value at the end
+        boolean lost = false;
+        while (true) {
+            boolean made = false;
+            Token tok;
+            if (!p.pending.isEmpty()) {
+                TyInsert ins = p.pending.poll();
+                tok = ins.tok();
+                if (ins.nt() >= 0) {
+                    p.history.add(g.insert(p.live(), ins.nt(), tok, tok.loc().end()));
+                    continue;
+                }
+                made = lost;
+            } else {
+                tok = p.buf.isEmpty() ? cur.nextOrEnd() : p.buf.remove(0);
+            }
+            int kind = tok.kind();
+            if (kind == 1) {
+                // An error token from the lexer has already been diagnosed
+                SyntaxError info = tyTokenError(tok);
+                errors.add(info);
+                if (errors.size() >= max) {
+                    return new TyParsed(null, false, errors);
+                }
+                if (!t.sh.recovers || !p.recover(tok, info)) {
+                    // Leave it out
+                    lost = true;
+                    p.errShifts = TY_ERR_SHIFTS;
+                }
+                continue;
+            }
+            w.max = limit * ++count;
+            ArrayList<TyGNode> frontier = g.reduce(w, p.live(), kind);
+            if (frontier == null) {
+                errors.add(tyError(tok.loc(), tyMsg("too ambiguous: gave up after {0} reductions", String.valueOf(w.max)), List.of(), ""));
+                return new TyParsed(null, false, errors);
+            }
+            if (kind == 0) {
+                for (TyGNode n : frontier) {
+                    if (tyGlrHas(t, List.of(n), 0, -1, -1)) {
+                        return tyGlrEval(t, n.edges.get(0), errors, max, maxDepth, lost, x);
+                    }
+                }
+            }
+            ArrayList<TyGNode> next = g.shift(frontier, kind, tok, tok.loc().end());
+            if (!next.isEmpty()) {
+                if (made) {
+                    for (TyGNode n : next) {
+                        for (TyGEdge e : n.edges) {
+                            e.isVoid = true;
+                        }
+                    }
+                }
+                p.history.add(next);
+                p.errShifts = Math.max(p.errShifts, 1) - 1;
+                continue;
+            }
+            // No stack takes the token. As in tyGoOn, right after an error this is not reported
+            SyntaxError error = p.errShifts == 0 ? tyGlrSyntaxError(g, frontier, p.live(), tok) : null;
+            if (error != null && errors.size() + 1 >= max) {
+                errors.add(error);
+                return new TyParsed(null, false, errors);
+            }
+            if (t.sh.repair) {
+                String how = p.repair(true, tok, cur, x);
+                if (how != null) {
+                    if (error != null) {
+                        errors.add(tyRepaired(error, true, how));
+                    }
+                    continue;
+                }
+            }
+            if (error != null) {
+                errors.add(error);
+            }
+            if (p.errShifts == TY_ERR_SHIFTS && p.nest == 0 && t.sh.brackets[kind] == -1) {
+                int place = p.bracketPlace(kind);
+                if (place >= 0) {
+                    p.back(place);
+                    p.buf.add(0, tok);
+                    continue;
+                }
+            }
+            if (t.sh.recovers && p.recover(tok, errors.get(errors.size() - 1))) {
+                continue;
+            }
+            lost = true;
+            if (p.repair(false, tok, cur, x) == null) {
+                return new TyParsed(null, false, errors);
+            }
         }
     }
 

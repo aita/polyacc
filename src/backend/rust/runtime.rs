@@ -2342,8 +2342,40 @@ fn ty_repair_step<'a>(t: &TyParseTables, mut top: TyRc<TyFrame<'a>>, kind: usize
 /// How many tokens are deleted, and the symbols inserted (a terminal k as k, a nonterminal n as -n - 1)
 type TyEdits = (usize, Vec<i64>);
 
-struct TyRepairSearch<'t, 'a> {
+/// The stacks that a repair is tried on: one, or with #[glr] all that are alive. Nothing but states
+trait TyTrial {
+    type Top: Clone;
+    /// Feed a terminal: 0 after a shift, 1 on accept, 2 on an error or without a budget
+    fn step(&mut self, top: &Self::Top, kind: usize, budget: &mut i64) -> (u8, Self::Top);
+    /// Push a nonterminal
+    fn goto(&mut self, top: &Self::Top, nt: usize) -> Option<Self::Top>;
+    /// What was made since a mark is no longer used
+    fn mark(&self) -> usize {
+        0
+    }
+    fn undo(&mut self, _mark: usize) {}
+}
+
+struct TyLrTrial<'t, 'a> {
     t: &'t TyParseTables,
+    of: std::marker::PhantomData<TyRc<TyFrame<'a>>>,
+}
+
+impl<'a> TyTrial for TyLrTrial<'_, 'a> {
+    type Top = TyRc<TyFrame<'a>>;
+    fn step(&mut self, top: &Self::Top, kind: usize, budget: &mut i64) -> (u8, Self::Top) {
+        ty_repair_step(self.t, top.clone(), kind, budget)
+    }
+    fn goto(&mut self, top: &Self::Top, nt: usize) -> Option<Self::Top> {
+        self.t.goto_opt(top.state, nt).map(|to| ty_repair_frame(to, top.clone()))
+    }
+}
+
+struct TyRepairSearch<'t, 'a, S: TyTrial> {
+    //@fx
+    t: &'t TyParseTables,
+    //@end
+    s: S,
     toks: &'t [Token<'a>],
     cands: Vec<i64>,
     budget: i64,
@@ -2351,18 +2383,18 @@ struct TyRepairSearch<'t, 'a> {
     best: Option<(usize, TyEdits)>,
 }
 
-impl<'a> TyRepairSearch<'_, 'a> {
+impl<S: TyTrial> TyRepairSearch<'_, '_, S> {
     //@fx
     /// The token that the parser gets to from token i, if a token is taken in any reading
-    fn reach(&mut self, fr: TyRc<TyFrame<'a>>, i: usize) -> usize {
+    fn reach(&mut self, top: S::Top, i: usize) -> usize {
         let (t, n) = (self.t, self.toks.len());
         let mut far = i;
         if i < n {
             for k in t.readings(self.toks[i].kind) {
-                far = far.max(match ty_repair_step(t, fr.clone(), k, &mut self.budget) {
+                far = far.max(match self.s.step(&top, k, &mut self.budget) {
                     (2, _) => i,
                     (1, _) => n,
-                    (_, nf) => self.reach(nf, i + 1),
+                    (_, next) => self.reach(next, i + 1),
                 });
                 if far == n {
                     break;
@@ -2374,15 +2406,15 @@ impl<'a> TyRepairSearch<'_, 'a> {
 
     //@end
     /// Look at a repair. True if none can be better
-    fn check(&mut self, mut fr: TyRc<TyFrame<'a>>, d: usize, seq: &[i64]) -> bool {
+    fn check(&mut self, top: S::Top, d: usize, seq: &[i64]) -> bool {
         let n = self.toks.len();
         //@fx
-        let i = self.reach(fr, d);
+        let i = self.reach(top, d);
         //@plain
-        //- let mut i = d;
+        //- let (mut top, mut i) = (top, d);
         //- while i < n {
-        //-     let (st, nf) = ty_repair_step(self.t, fr, self.toks[i].kind, &mut self.budget);
-        //-     fr = nf;
+        //-     let (st, next) = self.s.step(&top, self.toks[i].kind, &mut self.budget);
+        //-     top = next;
         //-     match st {
         //-         0 => i += 1,
         //-         1 => i = n,
@@ -2396,33 +2428,33 @@ impl<'a> TyRepairSearch<'_, 'a> {
         i == n
     }
 
-    fn dfs(&mut self, fr: TyRc<TyFrame<'a>>, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
+    fn dfs(&mut self, top: &S::Top, n: usize, seq: &mut Vec<i64>, d: usize) -> bool {
+        let mark = self.s.mark();
         if n == 0 {
-            return self.check(fr, d, seq);
+            let end = self.check(top.clone(), d, seq);
+            self.s.undo(mark);
+            return end;
         }
         for ci in 0..self.cands.len() {
             if self.budget <= 0 {
                 return true;
             }
             let c = self.cands[ci];
-            let nf = if c >= 0 {
-                let (st, nf) = ty_repair_step(self.t, fr.clone(), c as usize, &mut self.budget);
-                if st != 0 {
-                    continue;
-                }
-                nf
+            let next = if c >= 0 {
+                let (st, next) = self.s.step(top, c as usize, &mut self.budget);
+                (st == 0).then_some(next)
             } else {
                 self.budget -= 1;
-                match self.t.goto_opt(fr.state, (-c - 1) as usize) {
-                    None => continue,
-                    Some(to) => ty_repair_frame(to, fr.clone()),
-                }
+                self.s.goto(top, (-c - 1) as usize)
             };
-            seq.push(c);
-            if self.dfs(nf, n - 1, seq, d) {
-                return true;
+            if let Some(next) = next {
+                seq.push(c);
+                if self.dfs(&next, n - 1, seq, d) {
+                    return true;
+                }
+                seq.pop();
             }
-            seq.pop();
+            self.s.undo(mark);
         }
         false
     }
@@ -2435,15 +2467,24 @@ fn ty_repair_cands(t: &TyParseTables, keep: bool) -> Vec<i64> {
     cands
 }
 
-fn ty_repair_search<'a>(t: &TyParseTables, keep: bool, top: &TyRc<TyFrame<'a>>, toks: &[Token<'a>]) -> Option<TyEdits> {
+fn ty_repair_search<S: TyTrial>(t: &TyParseTables, keep: bool, stacks: S, top: &S::Top, toks: &[Token<'_>]) -> Option<TyEdits> {
     let cands = ty_repair_cands(t, keep);
-    let mut s = TyRepairSearch { t, toks, cands, budget: TY_REPAIR_BUDGET, best: None };
+    let mut s = TyRepairSearch {
+        //@fx
+        t,
+        //@end
+        s: stacks,
+        toks,
+        cands,
+        budget: TY_REPAIR_BUDGET,
+        best: None,
+    };
     for cost in 1..=TY_REPAIR_COST {
         for d in 0..=cost {
             if d > 0 && (d >= toks.len() || toks[d - 1].kind == 0) {
                 break;
             }
-            if s.dfs(top.clone(), cost - d, &mut Vec::new(), d) {
+            if s.dfs(top, cost - d, &mut Vec::new(), d) {
                 return s.best.map(|b| b.1);
             }
         }
@@ -2474,8 +2515,41 @@ fn ty_try_repair<'a>(
     next: &mut dyn FnMut() -> Token<'a>,
 ) -> Option<Env<'a>> {
     let e = &h.env;
-    let t = e.tables;
-    let la = e.lookahead.clone().unwrap();
+    let stacks = TyLrTrial { t: e.tables, of: std::marker::PhantomData };
+    let how = ty_apply_repair(e.tables, keep, stacks, &e.top, e.lookahead.as_ref().unwrap(), pending, buf, next, e.cx)?;
+    let mut c = e.clone();
+    if let Some(err) = &h.error {
+        c.errors = ty_add_err(c.errors.take(), ty_repaired(err, keep, &how));
+    }
+    c.lookahead = None;
+    //@fx
+    ty_unread(&mut c);
+    //@end
+    Some(c)
+}
+
+fn ty_repaired(err: &SyntaxError, keep: bool, how: &str) -> SyntaxError {
+    if keep {
+        ty_error(err.loc, ty_msg("{0} (repaired by {1})", &[&ty_said(err), how]), err.expected.clone(), err.found.clone())
+    } else {
+        err.clone()
+    }
+}
+
+/// Look for a repair before the token `la`. If there is one, `pending` gets what it inserts, `buf` what
+/// is read after that, and the result says what it does.
+#[allow(clippy::too_many_arguments)]
+fn ty_apply_repair<'a, S: TyTrial>(
+    t: &TyParseTables,
+    keep: bool,
+    stacks: S,
+    top: &S::Top,
+    la: &Token<'a>,
+    pending: &mut std::collections::VecDeque<TyInsert<'a>>,
+    buf: &mut std::collections::VecDeque<Token<'a>>,
+    next: &mut dyn FnMut() -> Token<'a>,
+    x: TyCx<'a>,
+) -> Option<String> {
     let mut toks = vec![la.clone()];
     while toks.len() < TY_REPAIR_TOKENS && toks.last().unwrap().kind != 0 {
         let k = toks.len() - 1;
@@ -2487,50 +2561,37 @@ fn ty_try_repair<'a>(
         }
         toks.push(buf[k].clone());
     }
-    let (d, seq) = ty_repair_search(t, keep, &e.top, &toks)?;
+    let (d, seq) = ty_repair_search(t, keep, stacks, top, &toks)?;
     let at = toks[d].loc.start;
     let loc = Loc { start: at, end: at };
     let mut inserted = Vec::new();
     for &c in &seq {
         if c >= 0 {
             let code = t.repair_terms[c as usize];
-            let value = if code < 0 || !keep { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, e.cx).ok()? };
+            let value = if code < 0 || !keep { ty_unit() } else { (t.prods[code as usize].2)(&[], &[], loc, x).ok()? };
             inserted.push(TyInsert { nt: None, tok: Token { kind: c as usize, value, loc, text: "" } });
         } else {
             let nt = (-c - 1) as usize;
             let p = t.repair_nts.iter().find(|x| x.0 == nt).unwrap().1;
-            let value = (t.prods[p].2)(&[], &[], loc, e.cx).ok()?;
+            let value = (t.prods[p].2)(&[], &[], loc, x).ok()?;
             inserted.push(TyInsert { nt: Some(nt), tok: Token { kind: 0, value, loc, text: "" } });
         }
     }
     let names: Vec<String> = seq.iter().map(|&c| ty_text(if c >= 0 { t.term_names[c as usize] } else { t.nt_names[(-c - 1) as usize] })).collect();
     let deleted: Vec<String> = toks[..d].iter().map(|tok| ty_text(if tok.kind == 0 { "end of input" } else { t.term_names[tok.kind] })).collect();
-    let how = if deleted.is_empty() {
+    if d > 0 {
+        buf.drain(..d - 1);
+    } else {
+        buf.push_front(la.clone());
+    }
+    pending.extend(inserted);
+    Some(if deleted.is_empty() {
         ty_msg("inserting {0}", &[&names.join(" ")])
     } else if names.is_empty() {
         ty_msg("deleting {0}", &[&deleted.join(" ")])
     } else {
         ty_msg("replacing {0} with {1}", &[&deleted.join(" "), &names.join(" ")])
-    };
-    let mut c = e.clone();
-    if let Some(err) = &h.error {
-        let mut info = err.clone();
-        if keep {
-            info = ty_error(info.loc, ty_msg("{0} (repaired by {1})", &[&ty_said(&info), &how]), info.expected, info.found);
-        }
-        c.errors = ty_add_err(c.errors.take(), info);
-    }
-    if d > 0 {
-        buf.drain(..d - 1);
-    } else {
-        buf.push_front(la);
-    }
-    pending.extend(inserted);
-    c.lookahead = None;
-    //@fx
-    ty_unread(&mut c);
-    //@end
-    Some(c)
+    })
 }
 
 // ---------------- GLR ----------------
@@ -2570,7 +2631,10 @@ struct TyGEdge<'a> {
     /// The first of the best readings, and how many there are
     best: usize,
     ties: usize,
+    /// With its location, and how deep it is nested
     value: Option<(TyV<'a>, Loc, u32)>,
+    /// There is no value: it has a token made up to find more errors, or its action failed
+    void: bool,
 }
 
 struct TyGss<'a> {
@@ -2587,9 +2651,19 @@ impl<'a> TyGss<'a> {
     fn edge(&mut self, from: usize, to: usize, leaf: Option<Token<'a>>, derivs: Vec<TyGDeriv>) -> usize {
         let e = self.edges.len();
         let up = self.nodes[to].up.replace(e);
-        self.edges.push(TyGEdge { from, to, up, leaf, derivs, score: -1, best: 0, ties: 0, value: None });
+        self.edges.push(TyGEdge { from, to, up, leaf, derivs, score: -1, best: 0, ties: 0, value: None, void: false });
         self.nodes[from].edges.push(e);
         e
+    }
+
+    /// Take back the nodes and edges made since there were `edges` edges
+    fn undo(&mut self, edges: usize) {
+        while self.edges.len() > edges {
+            let e = self.edges.pop().unwrap();
+            self.nodes[e.to].up = e.up;
+            // Edges are only added to nodes made with them or before them
+            self.nodes.truncate(if self.nodes[e.from].edges[0] == self.edges.len() { e.from } else { self.nodes.len() });
+        }
     }
 }
 
@@ -2665,164 +2739,175 @@ impl TyGWalk<'_, '_> {
     }
 }
 
-fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<Item = Token<'a>>, limit: usize, max_depth: u32, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
-    let mut g = TyGss { nodes: vec![], edges: vec![] };
-    let mut end = NO_LOC.end;
-    let mut frontier: Vec<usize> = vec![g.node(state, end)];
-    let mut queue: Vec<TyGItem> = Vec::new();
-    let mut empty: Vec<usize> = Vec::new();
-    // Reductions so far, and how many the tokens so far may take
-    let mut work = 0;
-    let mut count = TY_GLR_TOKENS;
-    loop {
-        let tok = tokens.next().expect("polypact: token sequence must end with EOF");
-        let kind = tok.kind;
-        if kind == 1 {
-            return Err(ty_token_error(&tok));
-        }
-        let live = frontier.len();
-        count += 1;
-        let max = count.saturating_mul(limit as u64);
-        // What is older than this token
-        let (old_nodes, old_edges) = (frontier[0], g.edges.len());
-        queue.clear();
-        empty.clear();
-        for &n in &frontier {
-            for code in ty_glr_actions(t, g.nodes[n].state, kind) {
-                if code <= -2 {
-                    queue.push(TyGItem { n, prod: (-code - 2) as usize, via: None, bound: old_edges });
-                }
-            }
-        }
-        let mut qi = 0;
-        while qi < queue.len() {
-            let TyGItem { n, prod, via, bound } = queue[qi];
-            qi += 1;
-            let (lhs, size, ..) = t.prods[prod];
-            let mut w = TyGWalk { g: &g, empty: &empty, via: via.unwrap_or(0), bound, kids: Vec::with_capacity(size), out: vec![], work, max };
-            w.walk(n, size, via.is_none());
-            work = w.work;
-            let paths = w.out;
-            if work > max {
-                let message = ty_msg("too ambiguous: gave up after {0} reductions", &[&max.to_string()]);
-                return Err(ty_error(tok.loc, message, vec![], String::new()));
-            }
-            for (pred, kids) in paths {
-                let s2 = t.goto(g.nodes[pred].state, lhs);
-                let d = TyGDeriv { prod, kids, end: g.nodes[pred].end };
-                let Some(m) = frontier.iter().copied().find(|&x| g.nodes[x].state == s2) else {
-                    let m = g.node(s2, end);
-                    let e = g.edge(m, pred, None, vec![d]);
-                    if pred >= old_nodes {
-                        empty.push(e);
-                    }
-                    frontier.push(m);
-                    for code in ty_glr_actions(t, s2, kind) {
-                        if code <= -2 {
-                            queue.push(TyGItem { n: m, prod: (-code - 2) as usize, via: None, bound: e + 1 });
-                        }
-                    }
-                    continue;
-                };
-                let mut old = g.nodes[pred].up.filter(|&e| e >= old_edges);
-                while let Some(e) = old {
-                    if g.edges[e].from == m {
-                        break;
-                    }
-                    old = g.edges[e].up.filter(|&e| e >= old_edges);
-                }
-                if let Some(old) = old {
-                    // Another reading of the same symbol over the same input
-                    g.edges[old].derivs.push(d);
-                    continue;
-                }
-                let e = g.edge(m, pred, None, vec![d]);
-                // Paths through the new edge may allow reductions already done elsewhere: from its
-                // node, and from those that readings of nothing lead there from
-                for &xn in &frontier {
-                    if xn != m && empty.is_empty() {
-                        continue;
-                    }
-                    for code in ty_glr_actions(t, g.nodes[xn].state, kind) {
-                        if code <= -2 && t.prods[(-code - 2) as usize].1 > 0 {
-                            queue.push(TyGItem { n: xn, prod: (-code - 2) as usize, via: Some(e), bound: e + 1 });
-                        }
-                    }
-                }
-                if pred >= old_nodes {
-                    empty.push(e);
-                }
-            }
-        }
-        if kind == 0 {
-            for &n in &frontier {
-                if ty_glr_actions(t, g.nodes[n].state, 0).any(|c| c == -1) {
-                    let root = g.nodes[n].edges[0];
-                    return ty_glr_eval(t, &mut g, root, max_depth, x);
-                }
-            }
-        }
-        let mut next: Vec<usize> = Vec::new();
-        for &n in &frontier {
-            for code in ty_glr_actions(t, g.nodes[n].state, kind) {
-                if code >= 0 {
-                    let m = match next.iter().copied().find(|&x| g.nodes[x].state == code as usize) {
-                        Some(m) => m,
-                        None => {
-                            next.push(g.node(code as usize, tok.loc.end));
-                            next[next.len() - 1]
-                        }
-                    };
-                    g.edge(m, n, Some(tok.clone()), vec![]);
-                }
-            }
-        }
-        if next.is_empty() {
-            return Err(ty_glr_syntax_error(t, &mut g, &frontier, live, &tok));
-        }
-        frontier = next;
-        end = tok.loc.end;
+/// The reductions that a terminal causes: how far they are, how many there may be, and lists that are
+/// only used during them
+struct TyGWork {
+    work: u64,
+    max: u64,
+    queue: Vec<TyGItem>,
+    empty: Vec<usize>,
+}
+
+impl TyGWork {
+    fn new(max: u64) -> Self {
+        TyGWork { work: 0, max, queue: vec![], empty: vec![] }
     }
 }
 
-/// Whether a stack that ends in one of the nodes `from` takes terminal `kind`, as `ty_feed`. The
-/// reductions add nodes to the graph, each with one edge, which nothing leads to.
-fn ty_glr_takes(t: &TyParseTables, g: &mut TyGss<'_>, from: &[usize], kind: usize) -> bool {
-    let mut todo = from.to_vec();
-    let mut i = 0;
-    while i < todo.len() {
-        let n = todo[i];
-        i += 1;
+/// Make every reduction that terminal `kind` allows on the stacks that end in the nodes `frontier`, and add
+/// the nodes they lead to. False if there are too many.
+fn ty_glr_reduce(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &mut Vec<usize>, kind: usize, w: &mut TyGWork) -> bool {
+    let live = frontier.len();
+    let TyGWork { work, max, queue, empty } = w;
+    // What is older than this token
+    let (old_nodes, old_edges) = (frontier[0], g.edges.len());
+    let end = g.nodes[old_nodes].end;
+    queue.clear();
+    empty.clear();
+    for &n in frontier.iter() {
         for code in ty_glr_actions(t, g.nodes[n].state, kind) {
-            if code >= -1 {
-                return true;
-            }
-            let (lhs, size, ..) = t.prods[(-code - 2) as usize];
-            let mut at = vec![n];
-            for _ in 0..size {
-                let mut below = Vec::new();
-                for &e in at.iter().flat_map(|&x| &g.nodes[x].edges) {
-                    if !below.contains(&g.edges[e].to) {
-                        below.push(g.edges[e].to);
-                    }
-                }
-                at = below;
-            }
-            for to in at {
-                let state = t.goto(g.nodes[to].state, lhs);
-                if todo[from.len()..].iter().any(|&x| g.nodes[x].state == state && g.edges[g.nodes[x].edges[0]].to == to) {
-                    continue;
-                }
-                if todo.len() - from.len() == TY_TRIAL_STEPS {
-                    return true;
-                }
-                let m = g.node(state, NO_LOC.end);
-                g.edge(m, to, None, vec![]);
-                todo.push(m);
+            if code <= -2 {
+                queue.push(TyGItem { n, prod: (-code - 2) as usize, via: None, bound: old_edges });
             }
         }
     }
-    false
+    let mut qi = 0;
+    while qi < queue.len() {
+        let TyGItem { n, prod, via, bound } = queue[qi];
+        qi += 1;
+        let (lhs, size, ..) = t.prods[prod];
+        let mut walk = TyGWalk { g, empty, via: via.unwrap_or(0), bound, kids: Vec::with_capacity(size), out: vec![], work: *work, max: *max };
+        walk.walk(n, size, via.is_none());
+        *work = walk.work;
+        let paths = walk.out;
+        if *work > *max {
+            return false;
+        }
+        for (pred, kids) in paths {
+            let s2 = t.goto(g.nodes[pred].state, lhs);
+            let d = TyGDeriv { prod, kids, end: g.nodes[pred].end };
+            // Not one of the first: if a repair inserted a nonterminal, that is a phrase of its own
+            let Some(m) = frontier[live..].iter().copied().find(|&x| g.nodes[x].state == s2) else {
+                let m = g.node(s2, end);
+                let e = g.edge(m, pred, None, vec![d]);
+                if pred >= old_nodes {
+                    empty.push(e);
+                }
+                frontier.push(m);
+                for code in ty_glr_actions(t, s2, kind) {
+                    if code <= -2 {
+                        queue.push(TyGItem { n: m, prod: (-code - 2) as usize, via: None, bound: e + 1 });
+                    }
+                }
+                continue;
+            };
+            let mut old = g.nodes[pred].up.filter(|&e| e >= old_edges);
+            while let Some(e) = old {
+                if g.edges[e].from == m {
+                    break;
+                }
+                old = g.edges[e].up.filter(|&e| e >= old_edges);
+            }
+            if let Some(old) = old {
+                // Another reading of the same symbol over the same input
+                g.edges[old].derivs.push(d);
+                continue;
+            }
+            let e = g.edge(m, pred, None, vec![d]);
+            // Paths through the new edge may allow reductions already done elsewhere: from its
+            // node, and from those that readings of nothing lead there from
+            for &xn in frontier.iter() {
+                if xn != m && empty.is_empty() {
+                    continue;
+                }
+                for code in ty_glr_actions(t, g.nodes[xn].state, kind) {
+                    if code <= -2 && t.prods[(-code - 2) as usize].1 > 0 {
+                        queue.push(TyGItem { n: xn, prod: (-code - 2) as usize, via: Some(e), bound: e + 1 });
+                    }
+                }
+            }
+            if pred >= old_nodes {
+                empty.push(e);
+            }
+        }
+    }
+    true
+}
+
+/// Push a symbol on the stacks: `to` has the states that it leads to from a state. The result is the
+/// nodes there, whose numbers follow each other, or none if no stack takes the symbol.
+fn ty_glr_push<'a, I: Iterator<Item = usize>>(g: &mut TyGss<'a>, frontier: &[usize], to: impl Fn(usize) -> I, leaf: Option<&Token<'a>>, end: Pos) -> Vec<usize> {
+    let mut next: Vec<usize> = Vec::new();
+    for &n in frontier {
+        for s in to(g.nodes[n].state) {
+            let m = match next.iter().copied().find(|&x| g.nodes[x].state == s) {
+                Some(m) => m,
+                None => {
+                    next.push(g.node(s, end));
+                    next[next.len() - 1]
+                }
+            };
+            g.edge(m, n, leaf.cloned(), vec![]);
+        }
+    }
+    next
+}
+
+/// The state that an action shifts to
+fn ty_glr_shift(code: i32) -> Option<usize> {
+    usize::try_from(code).ok()
+}
+
+/// The stacks for a repair, in the graph itself: what is tried is taken back
+struct TyGlrTrial<'t, 'a> {
+    t: &'t TyParseTables,
+    g: &'t mut TyGss<'a>,
+}
+
+impl TyTrial for TyGlrTrial<'_, '_> {
+    /// The nodes that the stacks end in
+    type Top = Vec<usize>;
+    fn step(&mut self, top: &Self::Top, kind: usize, budget: &mut i64) -> (u8, Self::Top) {
+        *budget -= 1;
+        if *budget < 0 {
+            return (2, vec![]);
+        }
+        let mut w = TyGWork::new(*budget as u64);
+        let mut all = top.clone();
+        let done = ty_glr_reduce(self.t, self.g, &mut all, kind, &mut w);
+        *budget -= w.work as i64;
+        if !done {
+            return (2, vec![]);
+        }
+        if all.iter().any(|&n| ty_glr_actions(self.t, self.g.nodes[n].state, kind).any(|c| c == -1)) {
+            return (1, all);
+        }
+        let next = ty_glr_push(self.g, &all, |s| ty_glr_actions(self.t, s, kind).filter_map(ty_glr_shift), None, NO_LOC.end);
+        (if next.is_empty() { 2 } else { 0 }, next)
+    }
+    fn goto(&mut self, top: &Self::Top, nt: usize) -> Option<Self::Top> {
+        let next = ty_glr_push(self.g, top, |s| self.t.goto_opt(s, nt).into_iter(), None, NO_LOC.end);
+        (!next.is_empty()).then_some(next)
+    }
+    fn mark(&self) -> usize {
+        self.g.edges.len()
+    }
+    fn undo(&mut self, mark: usize) {
+        self.g.undo(mark);
+    }
+}
+
+/// Whether a stack that ends in one of the nodes `from` takes terminal `kind`. None if this takes more
+/// than `steps` reductions, which are taken from it.
+fn ty_glr_takes(t: &TyParseTables, g: &mut TyGss<'_>, from: &[usize], kind: usize, steps: &mut u64) -> Option<bool> {
+    let mark = g.edges.len();
+    let mut all = from.to_vec();
+    let mut w = TyGWork::new(*steps);
+    let done = ty_glr_reduce(t, g, &mut all, kind, &mut w);
+    *steps = steps.saturating_sub(w.work);
+    let takes = done.then(|| all.iter().any(|&n| ty_glr_actions(t, g.nodes[n].state, kind).any(|c| c >= -1)));
+    g.undo(mark);
+    takes
 }
 
 /// The first `live` nodes of the frontier are those before the reductions that the token caused:
@@ -2835,7 +2920,8 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &[usize],
     }
     let s = g.nodes[dead[0]].state;
     let found = if kind == 0 { "end of input".to_string() } else { t.term_names[kind].to_string() };
-    let kinds: Vec<usize> = (0..t.term_names.len()).filter(|&k| k != 1 && ty_glr_takes(t, g, &frontier[..live], k)).collect();
+    let takes = |g: &mut TyGss<'_>, k| ty_glr_takes(t, g, &frontier[..live], k, &mut (TY_TRIAL_STEPS as u64)) != Some(false);
+    let kinds: Vec<usize> = (0..t.term_names.len()).filter(|&k| k != 1 && takes(g, k)).collect();
     let expected: Vec<String> = kinds.iter().map(|&k| t.term_names[k].to_string()).collect();
     let at: Vec<usize> = dead[..1].iter().chain(frontier).map(|&n| g.nodes[n].state).collect();
     let (desc, _) = ty_describe(t, &at, &kinds, &kinds);
@@ -2891,58 +2977,291 @@ fn ty_glr_scores(t: &TyParseTables, g: &mut TyGss<'_>, root: usize) {
     }
 }
 
-fn ty_glr_choose(t: &TyParseTables, g: &TyGss<'_>, e: usize) -> Result<usize, SyntaxError> {
-    let edge = &g.edges[e];
-    if edge.ties == 1 {
-        return Ok(edge.best);
-    }
-    let name = t.nt_names[t.prods[edge.derivs[0].prod].0];
-    let loc = Loc { start: ty_glr_span_end(g, e, false), end: ty_glr_span_end(g, e, true) };
-    // (The names of symbols that are no words are in backquotes)
-    Err(ty_error(loc, ty_msg("ambiguous input: {0} ways to read this as {1}", &[&edge.ties.to_string(), &ty_text(name)]), vec![], String::new()))
-}
-
-fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, max_depth: u32, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+/// Run the actions of the chosen readings, children first and left to right. What has no value because
+/// of an error is void, and so is what it is a part of, whose action does not run.
+fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &mut Vec<SyntaxError>, max: usize, max_depth: u32, x: TyCx<'a>) -> Option<TyV<'a>> {
+    // After a syntax error, only the input as repaired may be ambiguous: the first reading does
+    let first = !errors.is_empty();
     ty_glr_scores(t, g, root);
     let mut stack = vec![root];
     while let Some(&e) = stack.last() {
-        if g.edges[e].value.is_some() {
+        let edge = &g.edges[e];
+        if edge.value.is_some() {
             stack.pop();
             continue;
         }
-        if let Some(tok) = &g.edges[e].leaf {
+        if let Some(tok) = &edge.leaf {
             g.edges[e].value = Some((tok.value.clone(), tok.loc, 0));
             stack.pop();
             continue;
         }
-        let di = ty_glr_choose(t, g, e)?;
-        let d = &g.edges[e].derivs[di];
-        let pending: Vec<usize> = d.kids.iter().rev().copied().filter(|&k| g.edges[k].value.is_none()).collect();
-        if !pending.is_empty() {
-            stack.extend(pending);
-            continue;
+        let d = &edge.derivs[edge.best];
+        let result = if edge.ties > 1 && !first {
+            let name = t.nt_names[t.prods[d.prod].0];
+            let loc = Loc { start: ty_glr_span_end(g, e, false), end: ty_glr_span_end(g, e, true) };
+            // (The names of symbols that are no words are in backquotes)
+            let message = ty_msg("ambiguous input: {0} ways to read this as {1}", &[&edge.ties.to_string(), &ty_text(name)]);
+            Err((ty_error(loc, message, vec![], String::new()), loc))
+        } else {
+            let pending: Vec<usize> = d.kids.iter().rev().copied().filter(|&k| g.edges[k].value.is_none()).collect();
+            if !pending.is_empty() {
+                stack.extend(pending);
+                continue;
+            }
+            let vals: Vec<TyV<'a>> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().0.clone()).collect();
+            let locs: Vec<Loc> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().1).collect();
+            let loc = if locs.is_empty() { Loc { start: d.end, end: d.end } } else { Loc { start: locs[0].start, end: locs[locs.len() - 1].end } };
+            if d.kids.iter().any(|&k| g.edges[k].void) {
+                Ok((None, loc, 0))
+            } else {
+                let (_, _, fun, nesting) = t.prods[d.prod];
+                let depth = ty_depth(nesting, d.kids.len(), |i| g.edges[d.kids[i]].value.as_ref().unwrap().2);
+                match if depth > max_depth { Err(ty_nested_too_deep(max_depth, loc)) } else { fun(&vals, &locs, loc, x) } {
+                    Ok(v) => Ok((Some(v), loc, depth)),
+                    Err(e) => Err((ty_action_error(e), loc)),
+                }
+            }
+        };
+        let (value, loc, depth) = result.unwrap_or_else(|(error, loc)| {
+            errors.push(error);
+            (None, loc, 0)
+        });
+        if errors.len() >= max {
+            return None;
         }
-        let vals: Vec<TyV<'a>> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().0.clone()).collect();
-        let locs: Vec<Loc> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().1).collect();
-        let loc = if locs.is_empty() { Loc { start: d.end, end: d.end } } else { Loc { start: locs[0].start, end: locs[locs.len() - 1].end } };
-        let (_, _, fun, nesting) = t.prods[d.prod];
-        let depth = ty_depth(nesting, d.kids.len(), |i| g.edges[d.kids[i]].value.as_ref().unwrap().2);
-        match if depth > max_depth { Err(ty_nested_too_deep(max_depth, loc)) } else { fun(&vals, &locs, loc, x) } {
-            Ok(v) => g.edges[e].value = Some((v, loc, depth)),
-            Err(err) => return Err(ty_action_error(err)),
-        }
+        let edge = &mut g.edges[e];
+        edge.void = value.is_none();
+        edge.value = Some((value.unwrap_or_else(ty_unit), loc, depth));
         stack.pop();
     }
-    Ok(g.edges[root].value.take().unwrap().0)
+    let root = &mut g.edges[root];
+    if root.void { None } else { root.value.take().map(|v| v.0) }
 }
 
-/// Parse with the GLR parser, which does not go on after an error. `limit`: reductions per token
-/// (0: the default).
-fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, limit: usize, max_depth: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+/// The GLR parser between two tokens
+struct TyGlr<'a> {
+    g: TyGss<'a>,
+    /// The nodes that the stacks end in
+    frontier: Vec<usize>,
+    /// The frontier after each symbol that was pushed: its first node and how many there are. Nothing
+    /// changes these nodes, so the parser can go back to any of them.
+    history: Vec<(usize, usize)>,
+    /// For places in it, what `error_place` found from there, if it looked at them
+    error_places: Vec<Option<Option<usize>>>,
+    /// As in Env
+    err_shifts: usize,
+    nest: usize,
+    /// Repairs, as in ty_go_on
+    pending: std::collections::VecDeque<TyInsert<'a>>,
+    buf: std::collections::VecDeque<Token<'a>>,
+}
+
+impl<'a> TyGlr<'a> {
+    fn go(&mut self, next: Vec<usize>) {
+        self.history.push((next[0], next.len()));
+        self.frontier = next;
+    }
+
+    /// The last place where a stack takes the error symbol, and which is not within brackets that were
+    /// closed since. What is found is kept for the places that were looked at, so each is looked at once.
+    fn error_place(&mut self, t: &TyParseTables) -> Option<usize> {
+        self.error_places.resize(self.history.len(), None);
+        let mut seen = Vec::new();
+        let mut from = self.history.len();
+        let found = loop {
+            let Some(p) = from.checked_sub(1) else { break None };
+            if let Some(found) = self.error_places[p] {
+                break found;
+            }
+            seen.push(p);
+            if self.takes(t, p, 1, &mut (TY_TRIAL_STEPS as u64)) == Some(true) {
+                break Some(p);
+            }
+            // Past the brackets that end here
+            from = p;
+            let mut closed = self.bracket(t, p).min(0);
+            while closed < 0 && from > 0 {
+                from -= 1;
+                closed += self.bracket(t, from);
+            }
+        };
+        for p in seen {
+            self.error_places[p] = Some(found);
+        }
+        found
+    }
+
+    /// The last place within the innermost open brackets where a stack takes terminal `kind`, which closes them
+    fn bracket_place(&mut self, t: &TyParseTables, kind: usize) -> Option<usize> {
+        let mut steps = TY_TRIAL_STEPS as u64;
+        let mut closed = 0;
+        for p in (0..self.history.len()).rev() {
+            if closed == 0 && self.takes(t, p, kind, &mut steps)? {
+                return Some(p);
+            }
+            steps = steps.checked_sub(1)?;
+            closed += self.bracket(t, p);
+            if closed > 0 {
+                return None;
+            }
+        }
+        None
+    }
+
+    fn takes(&mut self, t: &TyParseTables, place: usize, kind: usize, steps: &mut u64) -> Option<bool> {
+        let (first, n) = self.history[place];
+        let from: Vec<usize> = (first..first + n).collect();
+        ty_glr_takes(t, &mut self.g, &from, kind, steps)
+    }
+
+    /// 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0
+    fn bracket(&self, t: &TyParseTables, place: usize) -> i32 {
+        t.error(self.g.nodes[self.history[place].0].state).bracket.signum()
+    }
+
+    fn back(&mut self, place: usize) {
+        self.history.truncate(place + 1);
+        self.error_places.truncate(place + 1);
+        let (first, n) = self.history[place];
+        self.frontier = (first..first + n).collect();
+    }
+
+    /// Go back to the last place that takes the error symbol, and shift it instead of what was read since
+    /// and, if it is discarded, the token. As `ty_try_recover`.
+    fn recover(&mut self, t: &TyParseTables, tok: &Token<'a>, info: &SyntaxError, x: TyCx<'a>) -> bool {
+        // Recovery just happened and this token still does not fit: discard it
+        let again = tok.kind != 1 && self.err_shifts == TY_ERR_SHIFTS;
+        if again && tok.kind == 0 {
+            return false;
+        }
+        let Some(place) = self.error_place(t) else { return false };
+        self.nest = match t.brackets[tok.kind] {
+            1 if again => self.nest + 1,
+            -1 if again => self.nest.saturating_sub(1),
+            _ if again => self.nest,
+            _ => 0,
+        };
+        let start = match self.history.get(place + 1) {
+            Some(&(dropped, _)) => self.g.edges[self.g.nodes[dropped].edges[0]].leaf.as_ref().unwrap().loc.start,
+            None => tok.loc.start,
+        };
+        self.back(place);
+        let error = Token { kind: 1, value: ty_err_val(x, info), loc: Loc { start, end: tok.loc.end }, text: "" };
+        ty_glr_reduce(t, &mut self.g, &mut self.frontier, 1, &mut TyGWork::new(u64::MAX));
+        let next = ty_glr_push(&mut self.g, &self.frontier, |s| ty_glr_actions(t, s, 1).filter_map(ty_glr_shift), Some(&error), error.loc.end);
+        self.go(next);
+        self.err_shifts = TY_ERR_SHIFTS;
+        if !again && tok.kind != 1 {
+            self.buf.push_front(tok.clone());
+        }
+        true
+    }
+}
+
+/// Parse with the GLR parser, and go on after errors as `ty_go_on`, up to `max` of them. `limit`: reductions
+/// per token. (0: the default for both.)
+fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, max: usize, limit: usize, max_depth: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
     let limit = if limit == 0 { TY_GLR_LIMIT } else { limit };
-    match ty_glr_parse(t, state, &mut tokens, limit, ty_max_depth(max_depth), x) {
-        Ok(v) => (Some(v), vec![]),
-        Err(e) => (None, vec![e]),
+    let max = if max == 0 { TY_MAX_ERRORS } else { max };
+    let mut next = move || tokens.next().expect("polypact: token sequence must end with EOF");
+    let mut p = TyGlr { g: TyGss { nodes: vec![], edges: vec![] }, frontier: vec![], history: vec![], error_places: vec![], err_shifts: 0, nest: 0, pending: Default::default(), buf: Default::default() };
+    let start = p.g.node(state, NO_LOC.end);
+    p.go(vec![start]);
+    let mut errors: Vec<SyntaxError> = Vec::new();
+    // Reductions so far, and how many the tokens so far may take
+    let mut w = TyGWork::new(0);
+    let mut count = TY_GLR_TOKENS;
+    // There is no value at the end
+    let mut lost = false;
+    loop {
+        let mut made = false;
+        let tok = match p.pending.pop_front() {
+            Some(TyInsert { nt: Some(nt), tok }) => {
+                let to = ty_glr_push(&mut p.g, &p.frontier, |s| t.goto_opt(s, nt).into_iter(), Some(&tok), tok.loc.end);
+                p.go(to);
+                continue;
+            }
+            Some(TyInsert { nt: None, tok }) => {
+                made = lost;
+                tok
+            }
+            None => p.buf.pop_front().unwrap_or_else(&mut next),
+        };
+        let kind = tok.kind;
+        if kind == 1 {
+            // An error token from the lexer has already been diagnosed
+            let info = ty_token_error(&tok);
+            errors.push(info.clone());
+            if errors.len() >= max {
+                return (None, errors);
+            }
+            if !(t.recovers && p.recover(t, &tok, &info, x)) {
+                // Leave it out
+                lost = true;
+                p.err_shifts = TY_ERR_SHIFTS;
+            }
+            continue;
+        }
+        count += 1;
+        w.max = count.saturating_mul(limit as u64);
+        let (live, mark) = (p.frontier.len(), p.g.edges.len());
+        if !ty_glr_reduce(t, &mut p.g, &mut p.frontier, kind, &mut w) {
+            let message = ty_msg("too ambiguous: gave up after {0} reductions", &[&w.max.to_string()]);
+            errors.push(ty_error(tok.loc, message, vec![], String::new()));
+            return (None, errors);
+        }
+        if kind == 0 {
+            if let Some(&n) = p.frontier.iter().find(|&&n| ty_glr_actions(t, p.g.nodes[n].state, 0).any(|c| c == -1)) {
+                let root = p.g.nodes[n].edges[0];
+                let value = ty_glr_eval(t, &mut p.g, root, &mut errors, max, ty_max_depth(max_depth), x);
+                return (value.filter(|_| !lost), errors);
+            }
+        }
+        let shifted = p.g.edges.len();
+        let to = ty_glr_push(&mut p.g, &p.frontier, |s| ty_glr_actions(t, s, kind).filter_map(ty_glr_shift), Some(&tok), tok.loc.end);
+        if !to.is_empty() {
+            for e in &mut p.g.edges[shifted..] {
+                e.void = made;
+            }
+            p.go(to);
+            p.err_shifts = p.err_shifts.saturating_sub(1);
+            continue;
+        }
+        // No stack takes the token. As in ty_go_on, right after an error this is not reported
+        let info = (p.err_shifts == 0).then(|| ty_glr_syntax_error(t, &mut p.g, &p.frontier, live, &tok));
+        p.g.undo(mark);
+        p.frontier.truncate(live);
+        if errors.len() + usize::from(info.is_some()) >= max {
+            errors.extend(info);
+            return (None, errors);
+        }
+        let mut repair = |p: &mut TyGlr<'a>, keep| {
+            let how = ty_apply_repair(t, keep, TyGlrTrial { t, g: &mut p.g }, &p.frontier, &tok, &mut p.pending, &mut p.buf, &mut next, x);
+            p.g.undo(mark);
+            how
+        };
+        if t.repair {
+            if let Some(how) = repair(&mut p, true) {
+                errors.extend(info.map(|e| ty_repaired(&e, true, &how)));
+                continue;
+            }
+        }
+        errors.extend(info);
+        if p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && t.brackets[kind] == -1 {
+            if let Some(place) = p.bracket_place(t, kind) {
+                p.back(place);
+                p.buf.push_front(tok);
+                continue;
+            }
+        }
+        let last = errors.last().unwrap().clone();
+        if t.recovers && p.recover(t, &tok, &last, x) {
+            continue;
+        }
+        lost = true;
+        if repair(&mut p, false).is_none() {
+            return (None, errors);
+        }
     }
 }
 

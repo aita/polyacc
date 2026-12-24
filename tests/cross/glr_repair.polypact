@@ -1,0 +1,87 @@
+// glr_repair.polypact: repairs in a GLR parser (#[repair]). A repair is tried on all the stacks alive at the error.
+// Inserted rules (#[missing]) are pushed on every stack that has a place for them; what makes a value
+// may fail. The messages are translated too. What no repair fixes falls back to `error`, and then to going on without a value.
+
+#[glr]
+#[expect(6)]
+#[repair]
+grammar GlrRepair
+
+type Expr =
+  | Var(string)
+  | Num(int)
+  | Call(Expr, List<Expr>)
+  | Add(Expr, Expr)
+  | Neg(Expr)
+  | Cast(string, Expr)
+  | Missing(loc)
+
+type Stmt =
+  | Decl(string, string)
+  | Do(Expr)
+  | Set(string, Expr)
+  | Block(List<Stmt>)
+  | Bad(string)
+
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
+#[missing = "_"]
+token IDENT(string) = /[a-zA-Z]+/
+#[missing = fail("no string")]
+token STR(string)   = /"[a-z]*"/
+token "(" ")" "{" "}" ";" "," "+" "-" "=" "let" "neg" "check"
+skip /[ \t\r\n]+/
+
+// Arguments change places, and names are translated inside other messages
+locale x =
+  | "expected {0}, found {1}" -> "<{1}: not {0}>"
+  | "expected {0} after {1}, found {2}" -> "<{2} after {1}: not {0}>"
+  | "unexpected {0}" -> "<{0}>"
+  | "unexpected {0} after {1}" -> "<{0} after {1}>"
+  | "{0}, {1}" -> "{0} / {1}"
+  | "{0} or {1}" -> "{0} // {1}"
+  | "end of input" -> "END"
+  | "{0} (and 1 more error)" -> "{0} +1"
+  | "{0} (and {1} more errors)" -> "{0} +{1}"
+  | "ambiguous input: {0} ways to read this as {1}" -> "{1}: {0} readings"
+  | "too ambiguous: gave up after {0} reductions" -> "more than {0} reductions"
+  | "nested too deeply: more than {0} levels" -> "deeper than {0}"
+  | "unexpected character {0}" -> "character {0}"
+  | "{0} (repaired by {1})" -> "{1} for {0}"
+  | "inserting {0}" -> "+[{0}]"
+  | "deleting {0}" -> "-[{0}]"
+  | "replacing {0} with {1}" -> "+[{1}] -[{0}]"
+  | "parse_int: invalid integer {0}" -> "no integer: {0}"
+  | "parse_int: integer out of range {0}" -> "large integer: {0}"
+  | "an expr" -> "EXPR"
+  | "a stmt" -> "STMT"
+  | "a program" -> "PROGRAM"
+  | "NUM" -> "number"
+  | "IDENT" -> "name"
+  | "STR" -> "text"
+  | "no string" -> "NO STRING"
+  | "check failed" -> "CHECK"
+
+start program
+
+rule program =
+  | ss=stmt* -> ss
+
+rule stmt =
+  | #[prefer] t=IDENT "(" x=IDENT ")" ";" -> Decl(t, x)
+  | e=expr ";"                            -> Do(e)
+  | "let" x=IDENT "=" e=expr ";"          -> Set(x, e)
+  | "let" x=STR "=" e=expr ";"            -> Set(x, e)
+  | "{" ss=stmt* "}"                      -> Block(ss)
+  | e=error ";"                           -> Bad(e.message)
+
+#[missing = Missing($loc)]
+rule expr =
+  | x=IDENT                                     -> Var(x)
+  | n=NUM                                       -> Num(n)
+  | f=expr "(" xs=separated_list(",", expr) ")" -> Call(f, xs)
+  | "(" e=expr ")"                              -> e
+  | #[prefer] "(" t=IDENT ")" e=expr            -> Cast(t, e)
+  | a=expr "+" b=expr                           -> Add(a, b)
+  | "-" e=expr                                  -> Neg(e)
+  | "neg" e=expr                                -> Neg(e)
+  | "check" n=NUM                               -> if n == 0 then fail("check failed") else Num(n)

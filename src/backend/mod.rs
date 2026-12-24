@@ -364,7 +364,7 @@ pub fn feature_strides(c: &Checked) -> Vec<usize> {
 /// What repairs and recovery need, shared by all configurations
 pub struct RepairTables {
     /// For each terminal, -1 if a repair never inserts it, -2 if it has no value, -3 if it has one,
-    /// which a repair with a value cannot make up, else the production computing its value. Empty with `#[glr]`: such a parser makes no repairs
+    /// which a repair with a value cannot make up, else the production computing its value.
     pub terms: Vec<i64>,
     /// The nonterminals a repair may insert, with their value's production
     pub nts: Vec<(usize, usize)>,
@@ -382,9 +382,6 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> RepairTables {
     for (open, close) in crate::grammar::errors::bracket_pairs(g) {
         brackets[open] = 1;
         brackets[close] = -1;
-    }
-    if c.glr {
-        return RepairTables { terms: vec![], nts: vec![], keep: false, recovers, brackets };
     }
     // Hidden terminals stand for tokens that pass a guard, which a repair cannot promise
     let mut terms: Vec<i64> = g.terminals.iter().map(|t| if t.guarded.is_some() { -1 } else if t.has_value { -3 } else { -2 }).collect();

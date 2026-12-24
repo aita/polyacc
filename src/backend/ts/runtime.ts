@@ -2604,11 +2604,29 @@ function $repairCands(t: $Tables, keep: boolean): number[] {
   return cands;
 }
 
+/** The stacks that a repair is tried on, of which a T is one end: one stack, or with #[glr] all that are alive. Nothing but states. */
+interface $Trial<T> {
+  /** Feed a terminal: [0, end] after a shift, [1, end] on accept, [2, end] on an error or without a budget. */
+  step(top: T, kind: number, budget: $Budget): [number, T];
+  /** Push a nonterminal. Null if it has no place there. */
+  goto(top: T, nt: number): T | null;
+}
+
+function $lrTrial(t: $Tables): $Trial<$Frame> {
+  return {
+    step: (top, kind, budget) => $repairStep(t, top, kind, budget),
+    goto: (top, nt) => {
+      const to = $goto(t, top.state, nt);
+      return to < 0 ? null : new $Frame(to, null, NO_LOC, top);
+    },
+  };
+}
+
 /**
  * The repair at the error: [number of tokens deleted, symbols inserted, as in $repairCands], or null.
  * toks are the erroneous token and the ones after it.
  */
-function $repairSearch(t: $Tables, keep: boolean, top: $Frame, toks: readonly Token[]): [number, number[]] | null {
+function $repairSearch<T>(t: $Tables, keep: boolean, stacks: $Trial<T>, top: T, toks: readonly Token[]): [number, number[]] | null {
   const cands = $repairCands(t, keep);
   const budget: $Budget = { left: $REPAIR_BUDGET };
   // The best repair so far, and the token that it gets to
@@ -2616,27 +2634,27 @@ function $repairSearch(t: $Tables, keep: boolean, top: $Frame, toks: readonly To
   let far = -1;
   //@fx
   // The token that the parser gets to from token i, if a token is taken in any reading
-  const reach = (fr: $Frame, i: number): number => {
+  const reach = (top: T, i: number): number => {
     let end = i;
     if (i === toks.length) return end;
     for (const k of $readings(t, toks[i]!.kind)) {
-      const [st, nf] = $repairStep(t, fr, k, budget);
-      if (st !== 2) end = Math.max(end, st === 1 ? toks.length : reach(nf, i + 1));
+      const [st, next] = stacks.step(top, k, budget);
+      if (st !== 2) end = Math.max(end, st === 1 ? toks.length : reach(next, i + 1));
       if (end === toks.length) break;
     }
     return end;
   };
   //@end
   // Look at a repair. True if none can be better
-  const check = (fr: $Frame, d: number, seq: readonly number[]): boolean => {
+  const check = (top: T, d: number, seq: readonly number[]): boolean => {
     //@fx
-    const i = reach(fr, d);
+    const i = reach(top, d);
     //@plain
     //- let i = d;
     //- while (i < toks.length) {
-    //-   const [st, nf] = $repairStep(t, fr, toks[i]!.kind, budget);
+    //-   const [st, next] = stacks.step(top, toks[i]!.kind, budget);
     //-   if (st === 2) break;
-    //-   fr = nf;
+    //-   top = next;
     //-   i = st === 1 ? toks.length : i + 1;
     //- }
     //@end
@@ -2647,23 +2665,23 @@ function $repairSearch(t: $Tables, keep: boolean, top: $Frame, toks: readonly To
     return i === toks.length;
   };
   // True if the search is over
-  const dfs = (fr: $Frame, n: number, seq: number[], d: number): boolean => {
-    if (n === 0) return check(fr, d, seq);
+  const dfs = (top: T, n: number, seq: number[], d: number): boolean => {
+    if (n === 0) return check(top, d, seq);
     for (const c of cands) {
       if (budget.left <= 0) return true;
-      let nf: $Frame;
+      let next: T;
       if (c >= 0) {
-        const [st, f2] = $repairStep(t, fr, c, budget);
+        const [st, to] = stacks.step(top, c, budget);
         if (st !== 0) continue;
-        nf = f2;
+        next = to;
       } else {
         budget.left--;
-        const to = $goto(t, fr.state, -c - 1);
-        if (to < 0) continue;
-        nf = new $Frame(to, null, NO_LOC, fr);
+        const to = stacks.goto(top, -c - 1);
+        if (to === null) continue;
+        next = to;
       }
       seq.push(c);
-      if (dfs(nf, n - 1, seq, d)) return true;
+      if (dfs(next, n - 1, seq, d)) return true;
       seq.pop();
     }
     return false;
@@ -2690,16 +2708,42 @@ function $unfit(env: Env): boolean {
   //@end
 }
 
-/**
- * Repair the error of h if possible: record it, drop the deleted tokens (the lookahead and the first
- * ones of buf, which holds tokens read ahead) and queue the inserted symbols in pending. The parser then
- * needs input. Null if there is no repair. The tokens looked at end at the end of input or before a lexer
- * error token. keep: the value is kept; if not, the inserted symbols have none.
- */
+/** Repair the error of h if possible: record it and drop the lookahead, see $applyRepair. The parser then needs input. */
 function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | $Insert)[], buf: Token[], next: () => Token): Env | null {
   const e = h.env;
   const t = e.$t;
-  const la = e.$la!;
+  //@fx
+  const x = e.$host();
+  //@plain
+  //- const x = e.$x;
+  //@end
+  const how = $applyRepair(t, keep, $lrTrial(t), e.$top, e.$la!, pending, buf, next, x);
+  if (how === null) return null;
+  const errors = h.error === null ? e.$errors : $addErr(e.$errors, $repaired(h.error, keep, how));
+  return e.$unread(e.$top).$with(e.$top, null, e.$errShifts, e.$nest, errors);
+}
+
+function $repaired(e: SyntaxErrorInfo, keep: boolean, how: string): SyntaxErrorInfo {
+  return keep ? $syntaxError(e.loc, $msg("{0} (repaired by {1})", $said(e), how), e.expected, e.found) : e;
+}
+
+/**
+ * Look for a repair before the token la. If there is one, drop the deleted tokens (la and the first ones
+ * of buf, which holds tokens read ahead), queue the inserted symbols in pending, and say what it does.
+ * Null if there is no repair. The tokens looked at end at the end of input or before a lexer error token.
+ * keep: the value is kept; if not, the inserted symbols have none.
+ */
+function $applyRepair<T>(
+  t: $Tables,
+  keep: boolean,
+  stacks: $Trial<T>,
+  top: T,
+  la: Token,
+  pending: (Token | $Insert)[],
+  buf: Token[],
+  next: () => Token,
+  x: $Cx,
+): string | null {
   const toks: Token[] = [la];
   while (toks.length < $REPAIR_TOKENS && toks[toks.length - 1]!.kind !== 0) {
     const k = toks.length - 1;
@@ -2707,17 +2751,12 @@ function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | 
     if (buf[k]!.kind === 1) break;
     toks.push(buf[k]!);
   }
-  const found = $repairSearch(t, keep, e.$top, toks);
+  const found = $repairSearch(t, keep, stacks, top, toks);
   if (found === null) return null;
   const [d, seq] = found;
   const at = toks[d]!.loc.start;
   const loc = new Loc(at, at);
   const inserted: (Token | $Insert)[] = [];
-  //@fx
-  const x = e.$host();
-  //@plain
-  //- const x = e.$x;
-  //@end
   try {
     for (const c of seq) {
       if (c >= 0) {
@@ -2735,19 +2774,6 @@ function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | 
   }
   const names = seq.map((c) => $text(c >= 0 ? t.termNames[c]! : t.ntNames[-c - 1]!));
   const deleted = toks.slice(0, d).map((tok) => $text(tok.kind !== 0 ? t.termNames[tok.kind]! : "end of input"));
-  let how: string;
-  if (deleted.length === 0) {
-    how = $msg("inserting {0}", names.join(" "));
-  } else if (names.length === 0) {
-    how = $msg("deleting {0}", deleted.join(" "));
-  } else {
-    how = $msg("replacing {0} with {1}", deleted.join(" "), names.join(" "));
-  }
-  let errors = e.$errors;
-  if (h.error !== null) {
-    const er = h.error;
-    errors = $addErr(errors, keep ? $syntaxError(er.loc, $msg("{0} (repaired by {1})", $said(er), how), er.expected, er.found) : er);
-  }
   // The deleted tokens: the lookahead and the first d - 1 read-ahead tokens
   if (d > 0) {
     buf.splice(0, d - 1);
@@ -2755,7 +2781,9 @@ function $tryRepair(h: HandlingError<unknown>, keep: boolean, pending: (Token | 
     buf.unshift(la);
   }
   pending.push(...inserted);
-  return e.$unread(e.$top).$with(e.$top, null, e.$errShifts, e.$nest, errors);
+  if (deleted.length === 0) return $msg("inserting {0}", names.join(" "));
+  if (names.length === 0) return $msg("deleting {0}", deleted.join(" "));
+  return $msg("replacing {0} with {1}", deleted.join(" "), names.join(" "));
 }
 
 // ---------------- GLR ----------------
@@ -2822,6 +2850,8 @@ class $GEdge {
   best: $GDeriv | null = null;
   ties: number = 0;
   done: boolean = false;
+  /** There is no value: it has a token made up to find more errors, or its action failed */
+  void: boolean = false;
   value: unknown = null;
   /** Of the value */
   depth: number = 0;
@@ -2836,18 +2866,11 @@ class $GEdge {
   }
 }
 
-/** Reductions so far, and how many there may be */
+/** Reductions so far, how many there may be, and the number of edges */
 interface $GWork {
   done: number;
   max: number;
-}
-
-class $GlrFail {
-  readonly info: SyntaxErrorInfo;
-
-  constructor(info: SyntaxErrorInfo) {
-    this.info = info;
-  }
+  num: number;
 }
 
 function $glrActions(t: $Tables, state: number, kind: number): readonly number[] {
@@ -2896,9 +2919,9 @@ function $glrPaths(n: $GNode, k: number, via: $GEdge | null, bound: number, empt
     return out;
   }
   // Only an edge made at this token leads to a node that via may start from. (A state has one node for
-  // each token.)
+  // each token, besides those that a symbol was pushed on for, which have no such edge.)
   const find = (node: $GNode, k: number): void => {
-    if (k === 0) return;
+    if (k === 0 || (node.edges.length > 0 && node.edges[0]!.leaf !== null)) return;
     for (const e of empty) {
       if (e.num >= via.num || work.done > work.max) break;
       if (e.state === node.state) {
@@ -2917,122 +2940,133 @@ function $glrPaths(n: $GNode, k: number, via: $GEdge | null, bound: number, empt
   return out;
 }
 
-/** Parse with a GSS; throws $GlrFail on a syntax error, an ambiguity or an action error. */
-function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, maxDepth: number, x: $Cx): unknown {
-  const next = $source(t, tokens);
-  let frontier: $GNode[] = [new $GNode(state, NO_LOC.end, 0)];
-  let end = NO_LOC.end;
-  let num = 0;
-  const work: $GWork = { done: 0, max: 0 };
-  for (let at = 0; ; at++) {
-    const tok = next();
-    const kind = tok.kind;
-    if (kind === 1) throw new $GlrFail($tokenError(tok));
-    // Reductions, until no node at this position can reduce any more
-    const live = [...frontier];
-    const queue: [$GNode, number, $GEdge | null, number][] = [];
-    const empty: $GEdge[] = [];
-    work.max = limit * (at + 1 + $GLR_TOKENS);
-    for (const n of frontier) {
-      for (const code of $glrActions(t, n.state, kind)) {
-        if (code <= -2) queue.push([n, -code - 2, null, num]);
-      }
+/**
+ * Make every reduction that terminal kind allows on the stacks that end in the nodes live. These and the
+ * nodes the reductions lead to, or null if there are too many.
+ */
+function $glrReduce(t: $Tables, live: readonly $GNode[], kind: number, work: $GWork): $GNode[] | null {
+  const frontier = [...live];
+  const { at, end } = live[0]!;
+  const queue: [$GNode, number, $GEdge | null, number][] = [];
+  const empty: $GEdge[] = [];
+  for (const n of live) {
+    for (const code of $glrActions(t, n.state, kind)) {
+      if (code <= -2) queue.push([n, -code - 2, null, work.num]);
     }
-    for (let qi = 0; qi < queue.length; qi++) {
-      const [n, p, via, bound] = queue[qi]!;
-      const [lhs, size] = t.prods[p]!;
-      const paths = $glrPaths(n, size, via, bound, empty, work);
-      if (work.done > work.max) throw new $GlrFail($syntaxError(tok.loc, $msg("too ambiguous: gave up after {0} reductions", String(work.max)), [], ""));
-      for (const [pred, kids] of paths) {
-        const s2 = $goto(t, pred.state, lhs);
-        const d: $GDeriv = { prod: p, kids, end: pred.end };
-        const m = frontier.find((y) => y.state === s2);
-        if (m === undefined) {
-          const nm = new $GNode(s2, end, at);
-          const e = new $GEdge(num++, s2, pred, null, [d]);
-          nm.add(e);
-          if (pred.at === at) empty.push(e);
-          frontier.push(nm);
-          for (const code of $glrActions(t, s2, kind)) {
-            if (code <= -2) queue.push([nm, -code - 2, null, num]);
-          }
-          continue;
-        }
-        const old = m.edgeTo(pred);
-        if (old !== undefined) {
-          // Another reading of the same symbol over the same input
-          old.derivs.push(d);
-          continue;
-        }
-        const e = new $GEdge(num++, s2, pred, null, [d]);
-        m.add(e);
-        // Paths through the new edge may allow reductions already done elsewhere: from its node, and
-        // from those that readings of nothing lead there from
-        for (const y of empty.length > 0 ? frontier : [m]) {
-          for (const code of $glrActions(t, y.state, kind)) {
-            if (code <= -2 && t.prods[-code - 2]![1] > 0) queue.push([y, -code - 2, e, num]);
-          }
-        }
-        if (pred.at === at) empty.push(e);
-      }
-    }
-    if (kind === 0) {
-      for (const n of frontier) {
-        if ($glrActions(t, n.state, 0).includes(-1)) return $glrEval(t, n.edges[0]!, maxDepth, x);
-      }
-    }
-    // Shift
-    const nxt: $GNode[] = [];
-    for (const n of frontier) {
-      for (const code of $glrActions(t, n.state, kind)) {
-        if (code >= 0) {
-          let m = nxt.find((y) => y.state === code);
-          if (m === undefined) {
-            m = new $GNode(code, tok.loc.end, at + 1);
-            nxt.push(m);
-          }
-          m.add(new $GEdge(num++, code, n, tok, []));
-        }
-      }
-    }
-    if (nxt.length === 0) throw new $GlrFail($glrSyntaxError(t, frontier, live, tok));
-    frontier = nxt;
-    end = tok.loc.end;
   }
+  for (let qi = 0; qi < queue.length; qi++) {
+    const [n, p, via, bound] = queue[qi]!;
+    const [lhs, size] = t.prods[p]!;
+    const paths = $glrPaths(n, size, via, bound, empty, work);
+    if (work.done > work.max) return null;
+    for (const [pred, kids] of paths) {
+      const s2 = $goto(t, pred.state, lhs);
+      const d: $GDeriv = { prod: p, kids, end: pred.end };
+      // Not one of live: if a repair inserted a nonterminal, that is a phrase of its own
+      let i = live.length;
+      while (i < frontier.length && frontier[i]!.state !== s2) i++;
+      if (i === frontier.length) {
+        const m = new $GNode(s2, end, at);
+        const e = new $GEdge(work.num++, s2, pred, null, [d]);
+        m.add(e);
+        if (pred.at === at) empty.push(e);
+        frontier.push(m);
+        for (const code of $glrActions(t, s2, kind)) {
+          if (code <= -2) queue.push([m, -code - 2, null, work.num]);
+        }
+        continue;
+      }
+      const m = frontier[i]!;
+      const old = m.edgeTo(pred);
+      if (old !== undefined) {
+        // Another reading of the same symbol over the same input
+        old.derivs.push(d);
+        continue;
+      }
+      const e = new $GEdge(work.num++, s2, pred, null, [d]);
+      m.add(e);
+      // Paths through the new edge may allow reductions already done elsewhere: from its node, and
+      // from those that readings of nothing lead there from
+      for (const y of empty.length > 0 ? frontier : [m]) {
+        for (const code of $glrActions(t, y.state, kind)) {
+          if (code <= -2 && t.prods[-code - 2]![1] > 0) queue.push([y, -code - 2, e, work.num]);
+        }
+      }
+      if (pred.at === at) empty.push(e);
+    }
+  }
+  return frontier;
 }
 
-/** Whether a stack that ends in one of the nodes from takes terminal kind, as $feed. */
-function $glrTakes(t: $Tables, from: readonly $GNode[], kind: number): boolean {
-  const todo = [...from];
-  const first = todo.length;
-  for (let i = 0; i < todo.length; i++) {
-    for (const code of $glrActions(t, todo[i]!.state, kind)) {
-      if (code >= -1) return true;
-      const [lhs, size] = t.prods[-code - 2]!;
-      let at = new Set([todo[i]!]);
-      for (let j = 0; j < size; j++) {
-        const below = new Set<$GNode>();
-        for (const n of at) for (const e of n.edges) below.add(e.to);
-        at = below;
-      }
-      for (const to of at) {
-        const state = $goto(t, to.state, lhs);
-        if (todo.some((n, j) => j >= first && n.state === state && n.edges[0]!.to === to)) continue;
-        if (todo.length - first === $TRIAL_STEPS) return true;
-        const n = new $GNode(state, NO_LOC.end, 0);
-        n.add(new $GEdge(0, state, to, null, []));
-        todo.push(n);
-      }
+/** Push a symbol on the stacks that end in n: to its state in to, or into a new node there. */
+function $glrPush(to: $GNode[], n: $GNode, state: number, tok: Token, work: $GWork): void {
+  let m = to.find((y) => y.state === state);
+  if (m === undefined) {
+    m = new $GNode(state, tok.loc.end, n.at + 1);
+    to.push(m);
+  }
+  m.add(new $GEdge(work.num++, state, n, tok, []));
+}
+
+/** The nodes after a terminal: none if no stack takes it. */
+function $glrShift(t: $Tables, frontier: readonly $GNode[], tok: Token, work: $GWork): $GNode[] {
+  const to: $GNode[] = [];
+  for (const n of frontier) {
+    for (const code of $glrActions(t, n.state, tok.kind)) {
+      if (code >= 0) $glrPush(to, n, code, tok, work);
     }
   }
-  return false;
+  return to;
+}
+
+/** The nodes after a nonterminal, whose value is in tok. */
+function $glrInsert(t: $Tables, frontier: readonly $GNode[], nt: number, tok: Token, work: $GWork): $GNode[] {
+  const to: $GNode[] = [];
+  for (const n of frontier) {
+    const state = $goto(t, n.state, nt);
+    if (state >= 0) $glrPush(to, n, state, tok, work);
+  }
+  return to;
+}
+
+/**
+ * The stacks for a repair: the nodes they end in. What is added to the graph for this leads to its nodes,
+ * but nothing there leads to it.
+ */
+function $glrTrial(t: $Tables, num: number): $Trial<$GNode[]> {
+  const work: $GWork = { done: 0, max: 0, num };
+  const tok = (kind: number): Token => ({ kind, value: null, loc: NO_LOC, text: "" });
+  return {
+    step: (top, kind, budget) => {
+      budget.left--;
+      if (budget.left < 0) return [2, top];
+      work.done = 0;
+      work.max = budget.left;
+      const nodes = $glrReduce(t, top, kind, work);
+      budget.left -= work.done;
+      if (nodes === null) return [2, top];
+      if (nodes.some((n) => $glrActions(t, n.state, kind).includes(-1))) return [1, nodes];
+      const to = $glrShift(t, nodes, tok(kind), work);
+      return [to.length > 0 ? 0 : 2, to];
+    },
+    goto: (top, nt) => {
+      const to = $glrInsert(t, top, nt, tok(0), work);
+      return to.length > 0 ? to : null;
+    },
+  };
+}
+
+/** Whether a stack that ends in one of the nodes live takes terminal kind. Null if this takes more reductions than there may be. */
+function $glrTakes(t: $Tables, live: readonly $GNode[], kind: number, work: $GWork): boolean | null {
+  const nodes = $glrReduce(t, live, kind, work);
+  return nodes && nodes.some((n) => $glrActions(t, n.state, kind).some((code) => code >= -1));
 }
 
 /**
  * live: the nodes of the frontier before the reductions that the token caused. What they take is
  * expected. What was just read is that of the first stack that died.
  */
-function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly $GNode[], tok: Token): SyntaxErrorInfo {
+function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly $GNode[], tok: Token, num: number): SyntaxErrorInfo {
   const kind = tok.kind;
   let dead = frontier.filter((n) => $glrActions(t, n.state, kind).length === 0);
   if (dead.length === 0) dead = [...frontier];
@@ -3040,7 +3074,7 @@ function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly
   const found = kind === 0 ? "end of input" : t.termNames[kind]!;
   const kinds: number[] = [];
   for (let k = 0; k < t.nTerms; k++) {
-    if (k !== 1 && $glrTakes(t, live, k)) kinds.push(k);
+    if (k !== 1 && $glrTakes(t, live, k, { done: 0, max: $TRIAL_STEPS, num }) !== false) kinds.push(k);
   }
   const [desc] = $describe(t, [dead[0]!, ...frontier].map((n) => n.state), kinds, kinds);
   return $syntaxError(tok.loc, $unexpected(desc, t.errCtx[r]!, $text(found)), kinds.map((k) => t.termNames[k]!), found);
@@ -3096,15 +3130,14 @@ function $glrScores(t: $Tables, root: $GEdge): void {
   }
 }
 
-function $glrChoose(t: $Tables, e: $GEdge): $GDeriv {
-  const d = e.best!;
-  if (e.ties === 1) return d;
-  const name = t.ntNames[t.prods[d.prod]![0]];
-  throw new $GlrFail($syntaxError($glrSpan(e), $msg("ambiguous input: {0} ways to read this as {1}", String(e.ties), $text(name!)), [], ""));
-}
-
-/** Run the actions of the chosen readings, children first and left to right (as an LR parser would). */
-function $glrEval(t: $Tables, root: $GEdge, maxDepth: number, x: $Cx): unknown {
+/**
+ * Run the actions of the chosen readings, children first and left to right (as an LR parser would). What
+ * has no value because of an error is void, and so is what it is a part of, whose action does not run. The
+ * value ($VOID: none); errors gets the errors, up to max.
+ */
+function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: number, maxDepth: number, x: $Cx): unknown {
+  // After a syntax error, only the input as repaired may be ambiguous: the first reading does
+  const first = errors.length > 0;
   $glrScores(t, root);
   const stack: $GEdge[] = [root];
   while (stack.length > 0) {
@@ -3120,38 +3153,241 @@ function $glrEval(t: $Tables, root: $GEdge, maxDepth: number, x: $Cx): unknown {
       stack.pop();
       continue;
     }
-    const d = $glrChoose(t, e);
-    const pending = d.kids.filter((k) => !k.done);
-    if (pending.length > 0) {
-      stack.push(...pending.reverse());
-      continue;
+    const d = e.best!;
+    let info: SyntaxErrorInfo | null = null;
+    if (e.ties > 1 && !first) {
+      e.loc = $glrSpan(e);
+      const name = t.ntNames[t.prods[d.prod]![0]];
+      info = $syntaxError(e.loc, $msg("ambiguous input: {0} ways to read this as {1}", String(e.ties), $text(name!)), [], "");
+    } else {
+      const pending = d.kids.filter((k) => !k.done);
+      if (pending.length > 0) {
+        stack.push(...pending.reverse());
+        continue;
+      }
+      const locs = d.kids.map((k) => k.loc);
+      e.loc = locs.length > 0 ? new Loc(locs[0]!.start, locs[locs.length - 1]!.end) : new Loc(d.end, d.end);
+      if (d.kids.some((k) => k.void)) {
+        e.void = true;
+      } else {
+        const vals = d.kids.map((k) => k.value);
+        try {
+          const [, , fn, nesting] = t.prods[d.prod]!;
+          e.depth = $depth(nesting, d.kids.length, d.kids.map((k) => k.depth), 0);
+          if (e.depth > maxDepth) throw $nestedTooDeep(maxDepth, e.loc);
+          e.value = fn(vals, locs, e.loc, x);
+        } catch (ex) {
+          const ae = $asActionError(ex, e.loc);
+          info = $syntaxError(ae.loc, ae.message, [], "");
+        }
+      }
     }
-    const vals = d.kids.map((k) => k.value);
-    const locs = d.kids.map((k) => k.loc);
-    const loc = locs.length > 0 ? new Loc(locs[0]!.start, locs[locs.length - 1]!.end) : new Loc(d.end, d.end);
-    try {
-      const [, , fn, nesting] = t.prods[d.prod]!;
-      e.depth = $depth(nesting, d.kids.length, d.kids.map((k) => k.depth), 0);
-      if (e.depth > maxDepth) throw $nestedTooDeep(maxDepth, loc);
-      e.value = fn(vals, locs, loc, x);
-    } catch (ex) {
-      const ae = $asActionError(ex, loc);
-      throw new $GlrFail($syntaxError(ae.loc, ae.message, [], ""));
+    if (info !== null) {
+      e.void = true;
+      e.depth = 0;
+      errors.push(info);
+      if (errors.length >= max) return $VOID;
     }
-    e.loc = loc;
     e.done = true;
     stack.pop();
   }
-  return root.value;
+  return root.void ? $VOID : root.value;
 }
 
-/** Parse with the GLR parser, which does not go on after an error. limit: reductions per token (0: the default). */
-function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, maxDepth: number, x: $Cx): $Parsed {
-  try {
-    return { value: $glrParse(t, state, tokens, limit > 0 ? limit : $GLR_LIMIT, maxDepth > 0 ? maxDepth : $MAX_DEPTH, x), errors: [] };
-  } catch (e) {
-    if (e instanceof $GlrFail) return { value: $VOID, errors: [e.info] };
-    throw e;
+/** The GLR parser between two tokens */
+class $Glr {
+  readonly t: $Tables;
+  readonly work: $GWork = { done: 0, max: 0, num: 0 };
+  /**
+   * The nodes that the stacks end in after each symbol that was pushed. Nothing changes them, so the parser
+   * can go back to any of them.
+   */
+  readonly history: $GNode[][];
+  /** For places in it, what errorPlace found from there */
+  readonly errorPlaces: (number | undefined)[] = [];
+  /** As in Env */
+  errShifts: number = 0;
+  nest: number = 0;
+  /** Repairs, as in $goOn */
+  readonly pending: (Token | $Insert)[] = [];
+  readonly buf: Token[] = [];
+
+  constructor(t: $Tables, state: number) {
+    this.t = t;
+    this.history = [[new $GNode(state, NO_LOC.end, 0)]];
+  }
+
+  /**
+   * The last place where a stack takes the error symbol, and which is not within brackets that were closed
+   * since, or -1. What is found is kept for the places that were looked at, so each is looked at once.
+   */
+  errorPlace(): number {
+    const known = this.errorPlaces;
+    const seen: number[] = [];
+    let found = -1;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      if (known[i] !== undefined) {
+        found = known[i]!;
+        break;
+      }
+      seen.push(i);
+      if ($glrTakes(this.t, this.history[i]!, 1, this.limited())) {
+        found = i;
+        break;
+      }
+      // Past the brackets that end here
+      let closed = Math.min(this.bracket(i), 0);
+      while (closed < 0 && i > 0) closed += this.bracket(--i);
+    }
+    for (const i of seen) known[i] = found;
+    return found;
+  }
+
+  /** The last place within the innermost open brackets where a stack takes terminal kind, which closes them, or -1. */
+  bracketPlace(kind: number): number {
+    const work = this.limited();
+    let closed = 0;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      if (closed === 0) {
+        const takes = $glrTakes(this.t, this.history[i]!, kind, work);
+        if (takes === null) return -1;
+        if (takes) return i;
+      }
+      closed += this.bracket(i);
+      if (++work.done > work.max || closed > 0) return -1;
+    }
+    return -1;
+  }
+
+  /** For what is only tried */
+  private limited(): $GWork {
+    return { done: 0, max: $TRIAL_STEPS, num: this.work.num };
+  }
+
+  /** 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0 */
+  private bracket(place: number): number {
+    return Math.sign(this.t.errBracket[this.t.stateError[this.history[place]![0]!.state]!]!);
+  }
+
+  back(place: number): void {
+    this.history.length = place + 1;
+    if (this.errorPlaces.length > place + 1) this.errorPlaces.length = place + 1;
+  }
+
+  /**
+   * Go back to the last place that takes the error symbol, and shift it instead of what was read since and,
+   * if it is discarded, the token. As $tryRecover.
+   */
+  recover(tok: Token, info: SyntaxErrorInfo): boolean {
+    // Recovery just happened and this token still does not fit: discard it
+    const again = tok.kind !== 1 && this.errShifts === $ERR_SHIFTS;
+    if (again && tok.kind === 0) return false;
+    const place = this.errorPlace();
+    if (place < 0) return false;
+    this.nest = again ? Math.max(this.nest + this.t.brackets[tok.kind]!, 0) : 0;
+    const start = place + 1 < this.history.length ? this.history[place + 1]![0]!.edges[0]!.leaf!.loc.start : tok.loc.start;
+    this.back(place);
+    const work: $GWork = { done: 0, max: Infinity, num: this.work.num };
+    const nodes = $glrReduce(this.t, this.history[place]!, 1, work)!;
+    this.history.push($glrShift(this.t, nodes, { kind: 1, value: info, loc: new Loc(start, tok.loc.end), text: "" }, work));
+    this.work.num = work.num;
+    this.errShifts = $ERR_SHIFTS;
+    if (!again && tok.kind !== 1) this.buf.unshift(tok);
+    return true;
+  }
+}
+
+/**
+ * Parse with a GSS, and go on after errors as $goOn, up to max of them. limit: reductions per token. (0: the
+ * default for both.)
+ */
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, max: number, limit: number, maxDepth: number, x: $Cx): $Parsed {
+  const next = $source(t, tokens);
+  const p = new $Glr(t, state);
+  const { work, history, pending, buf } = p;
+  const errors: SyntaxErrorInfo[] = [];
+  if (!(max > 0)) max = $MAX_ERRORS;
+  if (!(limit > 0)) limit = $GLR_LIMIT;
+  if (!(maxDepth > 0)) maxDepth = $MAX_DEPTH;
+  let count = $GLR_TOKENS;
+  // There is no value at the end
+  let lost = false;
+  for (;;) {
+    const live = history[history.length - 1]!;
+    let made = false;
+    let tok: Token;
+    if (pending.length > 0) {
+      const ins = pending.shift()!;
+      if ("nt" in ins) {
+        history.push($glrInsert(t, live, ins.nt, { kind: 0, value: ins.value, loc: ins.loc, text: "" }, work));
+        continue;
+      }
+      tok = ins;
+      made = lost;
+    } else {
+      tok = buf.length > 0 ? buf.shift()! : next();
+    }
+    const kind = tok.kind;
+    if (kind === 1) {
+      // An error token from the lexer has already been diagnosed
+      const info = $tokenError(tok);
+      errors.push(info);
+      if (errors.length >= max) return { value: $VOID, errors };
+      if (!t.recovers || !p.recover(tok, info)) {
+        // Leave it out
+        lost = true;
+        p.errShifts = $ERR_SHIFTS;
+      }
+      continue;
+    }
+    work.max = limit * ++count;
+    const nodes = $glrReduce(t, live, kind, work);
+    if (nodes === null) {
+      errors.push($syntaxError(tok.loc, $msg("too ambiguous: gave up after {0} reductions", String(work.max)), [], ""));
+      return { value: $VOID, errors };
+    }
+    if (kind === 0) {
+      for (const n of nodes) {
+        if ($glrActions(t, n.state, 0).includes(-1)) {
+          const value = $glrEval(t, n.edges[0]!, errors, max, maxDepth, x);
+          return { value: lost ? $VOID : value, errors };
+        }
+      }
+    }
+    const to = $glrShift(t, nodes, tok, work);
+    if (to.length > 0) {
+      if (made) {
+        for (const n of to) for (const e of n.edges) e.void = true;
+      }
+      history.push(to);
+      if (p.errShifts > 0) p.errShifts--;
+      continue;
+    }
+    // No stack takes the token. As in $goOn, right after an error this is not reported
+    const error = p.errShifts === 0 ? $glrSyntaxError(t, nodes, live, tok, work.num) : null;
+    if (error !== null && errors.length + 1 >= max) {
+      errors.push(error);
+      return { value: $VOID, errors };
+    }
+    if (t.repair) {
+      const how = $applyRepair(t, true, $glrTrial(t, work.num), live, tok, pending, buf, next, x);
+      if (how !== null) {
+        if (error !== null) errors.push($repaired(error, true, how));
+        continue;
+      }
+    }
+    if (error !== null) errors.push(error);
+    if (p.errShifts === $ERR_SHIFTS && p.nest === 0 && t.brackets[kind] === -1) {
+      const place = p.bracketPlace(kind);
+      if (place >= 0) {
+        p.back(place);
+        buf.unshift(tok);
+        continue;
+      }
+    }
+    if (t.recovers && p.recover(tok, errors[errors.length - 1]!)) continue;
+    lost = true;
+    if ($applyRepair(t, false, $glrTrial(t, work.num), live, tok, pending, buf, next, x) === null) return { value: $VOID, errors };
   }
 }
 

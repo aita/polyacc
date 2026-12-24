@@ -70,7 +70,7 @@ const RESERVED_TYPES: &[&str] = &[
 const RESERVED_CTORS: &[&str] = &[
     "Some", "None", "Ok", "Error", "true", "false", "Not_found", "Failure", "Exit", "Invalid_argument", "End_of_file",
     "Division_by_zero", "Match_failure", "Assert_failure", "Stack_overflow", "Out_of_memory", "Sys_error", "Sys_blocked_io",
-    "Undefined_recursive_module", "Parse_error", "Action_error", "Ty_error", "Ty_syntax_error", "InputNeeded", "Shifting", "AboutToReduce",
+    "Undefined_recursive_module", "Parse_error", "Action_error", "Ty_error", "InputNeeded", "Shifting", "AboutToReduce",
     "HandlingError", "Accepted", "Rejected", "Fast_accepted", "Fast_stopped", "Level",
 ];
 
@@ -984,7 +984,7 @@ impl<'a> Emitter<'a> {
             let ret = x.ml(ty);
             let state = self.v.tables[0].1.start_states[k];
             let base = &x.p.names.starts[k].base;
-            let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
+            let (run, max) = if c.glr { ("ty_glr_run", "max_errors glr_limit") } else { ("ty_run", "max_errors") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
             self.line(format!("let ty_parse_{}{}{} (input : {}) : {} =", base, params, xparam, src_ty, ret));
