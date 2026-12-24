@@ -10,6 +10,8 @@ fn strings(lists: &[&[&str]]) -> Vec<String> {
 pub struct PythonStyle {
     /// Whether the runtime has the class `Some`
     pub some: bool,
+    /// A plain module (see `plain`), with the wrappers `V_...`
+    pub plain: bool,
 }
 
 impl Style for PythonStyle {
@@ -43,13 +45,16 @@ impl Style for PythonStyle {
 
     fn reserved(&self, scope: Scope) -> Vec<String> {
         match scope {
-            Scope::Module => strings(&[RESERVED, KEYWORDS, if self.some { &["Some"] } else { &[] }]),
+            Scope::Module => strings(&[RESERVED, KEYWORDS, if self.some { &["Some"] } else { &[] }, if self.plain { &["Value"] } else { &[] }]),
             Scope::LevelFields => strings(&[&["get", "set"]]),
             _ => vec![],
         }
     }
 
     fn is_legal(&self, scope: Scope, name: &str) -> bool {
+        if self.plain && matches!(scope, Scope::Module) && (name.starts_with("V_") || name.starts_with("_p_")) {
+            return false;
+        }
         !matches!(scope, Scope::Terminals | Scope::Values) || enum_member(name)
     }
 

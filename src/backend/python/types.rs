@@ -1,6 +1,7 @@
 //! Types in Python: annotations, the classes of the grammar, the descriptions with which the runtime
 //! prints values, and the setters that make them.
 
+use super::plain::Plain;
 use super::{py_float, py_str, tuple_body, Emitter, KEYWORDS, RESERVED};
 use crate::emit::Program;
 use crate::ir::code::*;
@@ -25,6 +26,8 @@ pub struct Cx<'a> {
     pub open: Vec<bool>,
     /// The constructors, and the records (constructor 0), that actions and functions make
     pub made: RefCell<BTreeSet<(usize, usize)>>,
+    /// For a plain module
+    pub plain: Option<Plain>,
 }
 
 impl<'a> Cx<'a> {
@@ -42,7 +45,7 @@ impl<'a> Cx<'a> {
             taken.extend(t.ctors.iter().chain([&t.record]).flat_map(|c| c.parts.values().cloned()));
         }
         taken.extend(n.funs.iter().chain([&n.features, &n.levels]).chain(n.feature.iter().map(|f| &f.ty)).cloned());
-        Cx { p, taken, deep: deep(&p.code), has_some: has_some(p), open: open(p), made: Default::default() }
+        Cx { p, taken, deep: deep(&p.code), has_some: has_some(p), open: open(p), made: Default::default(), plain: None }
     }
 
     /// The name of a function: a `fn` of the spec, or a clause or the initial state of a handler
@@ -87,7 +90,7 @@ impl<'a> Cx<'a> {
             Type::Loc => "Loc".into(),
             Type::Unit => "tuple[()]".into(),
             Type::Named(d) => self.p.names.types[*d].name.clone(),
-            Type::List(x) => format!("FrozenList[{}]", self.ann(*x)),
+            Type::List(x) => format!("{}[{}]", if self.plain.is_some() { "list" } else { "FrozenList" }, self.ann(*x)),
             Type::Map(k, v) => format!("Map[{}, {}]", self.ann(*k), self.ann(*v)),
             Type::Option(x) if self.wraps(t) => format!("Some[{}] | None", self.ann(*x)),
             Type::Option(x) => format!("{} | None", self.ann(*x)),
@@ -216,7 +219,7 @@ pub const BUILTINS: &[&str] = &["int", "float", "bool", "str", "tuple"];
 /// `ann` where these names stand for something else than the built-in types
 pub fn beside(ann: &str, members: &[String]) -> String {
     let mut out = ann.to_string();
-    for &t in BUILTINS {
+    for &t in BUILTINS.iter().chain(&["list"]) {
         if members.iter().any(|m| m == t) {
             let words = out.split_inclusive(|c: char| !(c.is_alphanumeric() || c == '_'));
             out = words.map(|w| if w.trim_end_matches(|c: char| !(c.is_alphanumeric() || c == '_')) == t { format!("_builtins.{}", w) } else { w.to_string() }).collect();
@@ -228,6 +231,7 @@ pub fn beside(ann: &str, members: &[String]) -> String {
 impl Emitter<'_> {
     pub(super) fn types(&mut self) {
         let x = self.x;
+        let dataclass = if x.plain.is_some() { "@_dc.dataclass" } else { "@_dc.dataclass(frozen=True, slots=True)" };
         for (i, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[i];
             let cls = &names.name;
@@ -246,7 +250,9 @@ impl Emitter<'_> {
                     self.line(format!("class {}:", cls));
                     self.line(format!("    \"\"\"Common base class for the constructors of `{}`.\"\"\"", d.name));
                     self.line("");
-                    self.line("    __slots__ = ()");
+                    if x.plain.is_none() {
+                        self.line("    __slots__ = ()");
+                    }
                     // If every constructor has `loc: Loc`, expose it on the base class type as well
                     if names.ctors.iter().all(|c| c.auto_loc.as_deref().is_none_or(|l| l == "loc")) {
                         self.line("    loc: Loc");
@@ -254,12 +260,14 @@ impl Emitter<'_> {
                     self.line("");
                     self.line("");
                     for (c, n) in cs.iter().zip(&names.ctors) {
-                        self.line("@_dc.dataclass(frozen=True, slots=True)");
+                        self.line(dataclass);
                         self.line(format!("class {}({}):", n.name, cls));
                         for (f, fd) in n.fields.iter().zip(&c.fields) {
                             self.line(format!("    {}: {}", f, x.ann_beside(fd.ty, &n.fields)));
                         }
-                        if let Some(lf) = &n.auto_loc {
+                        if let (Some(lf), Some(_)) = (&n.auto_loc, &x.plain) {
+                            self.line(format!("    {}: Loc = _dc.field(compare=False, repr=False)", lf));
+                        } else if let Some(lf) = &n.auto_loc {
                             self.line(format!("    {}: Loc = _dc.field(default=NO_LOC, compare=False, repr=False, kw_only=True)", lf));
                         } else if n.fields.is_empty() {
                             self.line("    pass");
@@ -267,13 +275,16 @@ impl Emitter<'_> {
                         self.line("");
                         self.line("");
                     }
+                    if x.plain.is_some() {
+                        continue;
+                    }
                     let ctors: Vec<&str> = names.ctors.iter().map(|c| c.name.as_str()).collect();
                     self.line(format!("_ctors({})", ctors.join(", ")));
                     self.line("");
                     self.line("");
                 }
                 TypeDefKind::Record(fs) => {
-                    self.line("@_dc.dataclass(frozen=True, slots=True)");
+                    self.line(dataclass);
                     self.line(format!("class {}:", cls));
                     for (f, fd) in names.record.fields.iter().zip(fs) {
                         self.line(format!("    {}: {}", f, x.ann_beside(fd.ty, &names.record.fields)));

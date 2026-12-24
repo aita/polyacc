@@ -1,0 +1,281 @@
+# ---------------------------------------------------------------------------
+# polypact runtime (Python, plain). Generated code; do not edit.
+# ---------------------------------------------------------------------------
+
+
+@_dc.dataclass
+class Pos:
+    """A source position. offset is an index into the text, a str; line / col are 1-based (col counts characters)."""
+
+    offset: int
+    line: int
+    col: int
+
+
+@_dc.dataclass
+class Loc:
+    """Half-open range [start, end)."""
+
+    start: Pos
+    end: Pos
+
+
+START_POS = Pos(0, 1, 1)
+NO_LOC = Loc(START_POS, START_POS)
+
+
+@_dc.dataclass
+class SyntaxErrorInfo:
+    """One lexical, syntax or action error."""
+
+    loc: Loc
+    message: str
+    expected: list[str]
+    found: str
+
+
+class ParseError(Exception):
+    """Raised by the parse functions, for the first error."""
+
+    def __init__(self, error: SyntaxErrorInfo) -> None:
+        p = error.loc.start
+        super().__init__(f"{p.line}:{p.col}: {error.message}")
+        self.error = error
+
+
+class ActionError(Exception):
+    """Raised by extern implementations to report an error at the current rule (or token)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class _ActionError(Exception):
+    """An error of an action, at a location."""
+
+    def __init__(self, message: str, loc: Loc) -> None:
+        super().__init__(message)
+        self.message = message
+        self.loc = loc
+
+
+class Value:
+    """A value on the parser's stack. There is a class `V_...` for each type, with the value in `v`. The value of
+    a token that has none is `Value()`."""
+
+
+@_dc.dataclass
+class V_SyntaxErrorInfo(Value):
+    v: SyntaxErrorInfo
+
+
+@_dc.dataclass
+class Token:
+    kind: int
+    value: Value
+    loc: Loc
+    text: str
+
+#@@SHARED@@
+#@@PARSER@@
+# ---------------- Lexing ----------------
+
+
+def _advance(data: bytes, pos: Pos, start: int, end: int) -> Pos:
+    """The position of data[end], if pos is that of data[start]."""
+    offset, line, col = pos.offset, pos.line, pos.col
+    for i in range(start, end):
+        b = data[i]
+        if b & 0xC0 != 0x80:
+            offset += 1
+            col += 1
+            if b == 10:
+                line += 1
+                col = 1
+    return Pos(offset, line, col)
+
+
+def _lex(text: str, externs: Externs) -> list[Token]:
+    """The tokens of text. The last one is EOF."""
+    data, raw = _encode(text)
+    n = len(data)
+    out: list[Token] = []
+    pos = START_POS
+    end = 0
+    while end < n:
+        start = i = end
+        state = _LEX_START
+        kind = 0
+        while i < n:
+            state = _LEX_TRANS[state][_LEX_CLASS[data[i]]]
+            if state == 0:
+                break
+            i += 1
+            if _LEX_ACCEPT[state] != 0:
+                kind = _LEX_ACCEPT[state]
+                end = i
+        if kind == 0:
+            # Lexical error: skip one character and hand an error token to the parser
+            ch, width = _bad_char(raw, start)
+            end = start + width
+            loc = Loc(pos, _advance(data, pos, start, end))
+            out.append(Token(1, _error(loc, f"unexpected character {_py_repr(ch)}", _py_repr(ch)), loc, ch))
+        else:
+            loc = Loc(pos, _advance(data, pos, start, end))
+            if kind > 1:
+                lexeme = raw[start:end].decode("utf-8", "surrogatepass")
+                try:
+                    out.append(Token(kind, _convert(kind, lexeme, loc, externs), loc, lexeme))
+                except ActionError as e:
+                    out.append(Token(1, _error(loc, e.message, _py_repr(lexeme)), loc, lexeme))
+                except _ActionError as e:
+                    out.append(Token(1, _error(e.loc, e.message, _py_repr(lexeme)), loc, lexeme))
+        pos = loc.end
+    out.append(Token(0, Value(), Loc(pos, pos), ""))
+    return out
+
+
+#@@PARSER@@
+# ---------------- Parsing ----------------
+
+
+def _error(loc: Loc, message: str, found: str) -> V_SyntaxErrorInfo:
+    return V_SyntaxErrorInfo(SyntaxErrorInfo(loc, message, [], found))
+
+
+def _feed(states: list[int], kind: int) -> list[int]:
+    """The states after the terminal is shifted, with the reductions it causes, or [] if it is an error. A
+    terminal that causes very many reductions counts as taken."""
+    states = states[:]
+    for _ in range(1000):
+        code = _ACTIONS[_ACTION_ROW[states[-1]]].get(kind, _NO_ACTION)
+        if code == _NO_ACTION:
+            return []
+        if code == -1:
+            return states
+        if code >= 0:
+            states.append(code)
+            return states
+        p = -code - 2
+        if _PROD_LEN[p] > 0:
+            del states[-_PROD_LEN[p] :]
+        states.append(_GOTOS[_GOTO_ROW[states[-1]]][_PROD_LHS[p]])
+    return states
+
+
+def _describe(state: int, kinds: list[int]) -> tuple[str, bool]:
+    """What a message says that the state expects, whose terminals are kinds ("": nothing), and whether that is
+    a single category. A category stands for its terminals only if all of them are in kinds."""
+    names: list[str] = []
+    rest = kinds
+    for c in _EXPECTS[_ERROR_ROW[state]]:
+        name, terms = _CATEGORIES[c]
+        if all(k in kinds for k in terms) and any(k in rest for k in terms):
+            rest = [k for k in rest if k not in terms]
+            if name not in names:
+                names.append(name)
+    single = len(names) == 1 and len(rest) == 0
+    names = names + [_TERM_NAMES[k] for k in rest]
+    if len(names) == 0 or len(names) > 8:
+        return "", False
+    if len(names) == 1:
+        return names[0], single
+    return ", ".join(names[:-1]) + " or " + names[-1], single
+
+
+def _syntax_error(states: list[int], locs: list[Loc], tok: Token) -> SyntaxErrorInfo:
+    """The error that the token does not fit."""
+    state = states[-1]
+    found = _TERM_NAMES[tok.kind]
+    kinds = [k for k in sorted(_ACTIONS[_ACTION_ROW[state]]) if k != 1 and len(_feed(states, k)) > 0]
+    # Tokens whose insertion would let the parser take this one
+    fits: list[int] = []
+    for k in kinds:
+        if k > 1 and len(_feed(_feed(states, k), tok.kind)) > 0:
+            fits.append(k)
+    desc, single = _describe(state, kinds)
+    before = _CONTEXTS[_ERROR_ROW[state]]
+    ctx = f" after {before}" if before != "" else ""
+    if not single and len(fits) == 1:
+        msg = f"expected {_TERM_NAMES[fits[0]]} " + ("at end of input" if tok.kind == 0 else f"before {found}")
+    elif desc != "":
+        msg = f"expected {desc}{ctx}, found {found}"
+    else:
+        msg = f"unexpected {found}{ctx}"
+    # The innermost unclosed bracket, if inserting its closing bracket would fix the error
+    pending: list[int] = []
+    for i in range(len(states) - 1, 0, -1):
+        b = _BRACKETS[_ERROR_ROW[states[i]]]
+        if b < 0:
+            pending.append(-b)
+        elif b > 0:
+            if len(pending) == 0:
+                if b in fits:
+                    p = locs[i].start
+                    msg += f"; {_OPENING[states[i]]} at {p.line}:{p.col} has no matching {_TERM_NAMES[b]}"
+                break
+            if pending.pop() != b:
+                break
+    return SyntaxErrorInfo(tok.loc, msg, [_TERM_NAMES[k] for k in kinds], found)
+
+
+def _parse(tokens: list[Token], state: int, max_depth: int, externs: Externs) -> Value:
+    """The value of the start rule that begins in the state. It stops at the first error."""
+    states = [state]
+    values = [Value()]
+    locs = [NO_LOC]
+    # How deep the values are nested
+    depths = [0]
+    end = tokens[-1].loc.end if len(tokens) > 0 else START_POS
+    eof = Token(0, Value(), Loc(end, end), "")
+    at = 0
+    while True:
+        if state >= _REDUCING:
+            # The state only reduces: that needs no token
+            p = _REDUCE[state - _REDUCING]
+        else:
+            tok = tokens[at] if at < len(tokens) else eof
+            if tok.kind < 0 or tok.kind >= len(_TERM_NAMES):
+                raise ParseError(SyntaxErrorInfo(tok.loc, f"unknown token kind {tok.kind}", [], _py_repr(tok.text)))
+            if tok.kind == 1:
+                found = tok.value
+                raise ParseError(found.v if isinstance(found, V_SyntaxErrorInfo) else SyntaxErrorInfo(tok.loc, "invalid token", [], _py_repr(tok.text)))
+            code = _ACTIONS[_ACTION_ROW[state]].get(tok.kind, _NO_ACTION)
+            if code == _NO_ACTION:
+                raise ParseError(_syntax_error(states, locs, tok))
+            if code >= 0:
+                state = code
+                states.append(state)
+                values.append(tok.value)
+                locs.append(tok.loc)
+                depths.append(0)
+                at += 1
+                continue
+            if code == -1:
+                return values[-1]
+            p = -code - 2
+        n = _PROD_LEN[p]
+        base = len(states) - n
+        if n > 0:
+            loc = Loc(locs[base].start, locs[-1].end)
+        else:
+            loc = Loc(locs[-1].end, locs[-1].end)
+        depth = 0
+        for k in _PROD_NESTED[p]:
+            depth = max(depth, depths[k])
+        depth += _PROD_LEVELS[p]
+        if depth > max_depth:
+            raise ParseError(SyntaxErrorInfo(loc, f"nested too deeply: more than {max_depth} levels", [], ""))
+        try:
+            value = _ACTION_FNS[p](values[base:], locs[base:], loc, externs)
+        except ActionError as e:
+            raise ParseError(SyntaxErrorInfo(loc, e.message, [], "")) from None
+        except _ActionError as e:
+            raise ParseError(SyntaxErrorInfo(e.loc, e.message, [], "")) from None
+        del states[base:], values[base:], locs[base:], depths[base:]
+        state = _GOTOS[_GOTO_ROW[states[-1]]][_PROD_LHS[p]]
+        states.append(state)
+        values.append(value)
+        locs.append(loc)
+        depths.append(depth)

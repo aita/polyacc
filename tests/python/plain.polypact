@@ -1,0 +1,63 @@
+// `--opt style=plain`: what the specs of the cross tests that it supports do not have
+// (tests/python/test_plain.py)
+
+grammar PlainTest
+
+type Color = Red | Green
+
+// `loc_of` is a field of its own in one, and the automatic one has another name in another
+type E =
+  | Num(int)
+  | Own { value: int, loc: loc }
+  | Named { loc: string }
+  | Paint(Color, E)
+  | Sum(List<E>)
+
+extern check(int) -> int
+extern paint(string) -> Color
+
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token NAME(string) = /[a-z]+/ -> $text
+token "(" ")" "+" "!" "[" "]" "@" "%"
+skip /[ \n]+/
+
+start main
+
+rule main = | e=sum -> e
+
+rule sum =
+  | e=item           -> e
+  | e=sum "+" i=item -> push(e, i)
+
+rule item =
+  | "!" n=checked         -> Num(n)
+  | "@" n=twice           -> Own { value: n, loc: $loc }
+  | n=NUM                 -> Num(n)
+  | x=NAME                -> Named { loc: x }
+  | c=color "[" e=sum "]" -> Paint(c, flip(e))
+  | "(" e=sum ")"         -> at($loc, e)
+
+// Errors of the externs are at these, not at the rules that they are in
+#[inline]
+rule checked = | n=NUM -> check(n)
+
+#[inline]
+rule twice = | a=NUM b=NUM -> both(a, b)
+
+rule color = | "%" x=NAME -> paint(x)
+
+fn both(a: int, b: int) -> int = check(a) * check(b)
+
+fn push(e: E, i: E) -> E =
+  match e with
+  | Sum(xs) -> at(loc_of(i), Sum(xs ++ [i]))
+  | _ -> Sum([e, i])
+
+fn flip(e: E) -> E =
+  match e with
+  | Paint(Red, x) -> Paint(Green, x)
+  | Paint(Green, Paint(c, x)) -> Paint(c, Paint(Green, flip(x)))
+  | Sum([Num(0), ..rest]) -> Sum(reverse(rest))
+  | Sum([a, Num(n)]) if n > 1 -> Sum([a, Num(n % 7 - 1 << 2)])
+  | Named { loc: "x" | "y" } -> Num(char_code("x"))
+  | _ -> e

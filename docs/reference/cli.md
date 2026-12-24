@@ -304,7 +304,7 @@ wrote sums/sums.go (28 states in 2 tables, 10 productions)
 | `--target <target>`, `-t` | `python`, `go`, `rust`, `c`, `cpp`, `ocaml`, `ts` or `java`. One for each run |
 | `-o <dir>` | The directory for the files. Default: the current one. It is created if it does not exist |
 | `--cython` | Python only: also write [an extension module](python.md#a-faster-parser-with-cython) |
-| `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)) |
+| `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)), Python `style=full` and `style=plain` ([a module for compilers of typed Python](python.md#a-module-for-compilers-of-typed-python)) |
 
 The files are named after the grammar: `calc.py`, `calc.go`, `calc.rs`, `calc.h` and `calc.c`,
 `calc.hpp` and `calc.cpp`, `calc.ml`, `calc.ts`, `calc/Calc.java`. Files that exist are overwritten.

@@ -263,6 +263,31 @@ fn python_wrong_externs() {
     run_case(&spec, "test_externs.py", true);
 }
 
+/// `--opt style=plain` (tests/python/test_plain.py). Most of its tests are in tests/cross.rs
+#[test]
+fn python_plain() {
+    if !have("python") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (spec, script) = (root.join("tests/python/plain.polypact"), "test_plain.py");
+    let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-py-{}-plain", std::process::id())).unwrap();
+    let src = std::fs::read_to_string(&spec).unwrap();
+    std::fs::create_dir_all(dir.join("plain")).unwrap();
+    for (generate, at) in [(polypact::compile_python as fn(&str, &str) -> _, dir.clone()), (polypact::compile_python_plain, dir.join("plain"))] {
+        let out = generate(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        std::fs::write(at.join(&out.path), &out.contents).unwrap();
+    }
+    std::fs::copy(root.join("tests/python").join(script), dir.join(script)).unwrap();
+    let r = Command::new("python3").arg(script).current_dir(&dir).run();
+    assert!(r.status.success(), "{} failed:\n{}", script, String::from_utf8_lossy(&r.stderr));
+    if have("mypy") {
+        let r = Command::new("mypy").args(["--strict", "--no-incremental", "plain/plain_test.py"]).current_dir(&dir).run();
+        assert!(r.status.success(), "mypy --strict:\n{}", String::from_utf8_lossy(&r.stdout));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Tokens of kinds that the grammar has not, from a lexer of the user's own: an error like one of the
 /// lexer, at the token (tests/python/test_kinds.py)
 #[test]

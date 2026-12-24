@@ -241,6 +241,11 @@ pub fn compile_rust(name: &str, src: &str) -> Result<backend::OutputFile, Vec<St
     compile(name, src, backend::rust::unsupported, backend::rust::generate)
 }
 
+/// Generate a plain Python module (`--opt style=plain`). On error, return the diagnostics in one-line format.
+pub fn compile_python_plain(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
+    compile(name, src, backend::python::plain_unsupported, backend::python::generate_plain)
+}
+
 /// Generate an OCaml parser module from a spec. On error, return the diagnostics in one-line format.
 pub fn compile_ocaml(name: &str, src: &str) -> Result<backend::OutputFile, Vec<String>> {
     compile(name, src, backend::ocaml::unsupported, backend::ocaml::generate)

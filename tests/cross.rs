@@ -145,6 +145,65 @@ for i, line in enumerate(open(sys.argv[1], encoding="utf-8")):
     emit(start, src)
 "##;
 
+/// For a plain module (`--opt style=plain`), after the functions of `PY_DRIVER`: the first error, the result with
+/// `max_errors=1`, and the tokens. Its values are printed as those of the full module, of which they have
+/// the names.
+const PY_PLAIN: &str = r##"
+import dataclasses, enum, importlib.util
+
+sys.setrecursionlimit(200000)
+spec = importlib.util.spec_from_file_location("plain_MODULE", "plain/MODULE.py")
+p = importlib.util.module_from_spec(spec)
+sys.modules["plain_MODULE"] = p
+spec.loader.exec_module(p)
+
+def class_of(v: object, to: object) -> object:
+    # (A name that only the plain module has makes one of the spec longer there)
+    name = type(v).__name__
+    while not hasattr(to, name):
+        name = name.removesuffix("_")
+    return getattr(to, name)
+
+def convert(v: object, to: object) -> object:
+    if isinstance(v, enum.Enum):
+        return class_of(v, to)[v.name]
+    if isinstance(v, tuple) and hasattr(v, "_fields"):
+        return class_of(v, to)(*(convert(x, to) for x in v))
+    if isinstance(v, tuple):
+        return tuple(convert(x, to) for x in v)
+    if isinstance(v, (list, m.FrozenList)):
+        return [convert(x, to) for x in v] if to is p else m.FrozenList(convert(x, to) for x in v)
+    if dataclasses.is_dataclass(v):
+        return class_of(v, to)(**{f.name: convert(getattr(v, f.name), to) for f in dataclasses.fields(v)})
+    return v
+
+def extern(f: object) -> object:
+    def call(_self: object, *args: object) -> object:
+        try:
+            return convert(f(*(convert(a, m) for a in args)), p)
+        except m.ActionError as e:
+            raise p.ActionError(e.message)
+    return call
+
+names = [n for n in vars(p.Externs) if n[:2] != "__"]
+Y = tuple(type("E", (p.Externs,), {n: extern(getattr(x, n)) for n in names})() for x in X)
+
+def at(q: object) -> str:
+    return f"{q.start.line}:{q.start.col}-{q.end.line}:{q.end.col}"
+
+def emit(start: str, src: str) -> None:
+    try:
+        v = getattr(p, "parse_" + start)(src, *Y)
+        print("strict ok " + sexp(convert(v, m)))
+    except p.ParseError as e:
+        print("error " + sexp(convert(e.error, m)))
+        print("strict error " + plain(str(e)))
+    toks = p.tokenize(src, *Y)
+    print("tokens " + " ".join(f"{t.kind}:{at(t.loc)}" for t in toks))
+    for t in toks:
+        assert src[t.loc.start.offset : t.loc.end.offset] == t.text, t
+"##;
+
 const GO_DRIVER: &str = r##"package main
 
 import (
@@ -1965,6 +2024,74 @@ fn check_python(cx: &Cx) {
     if common::install_extension(Path::new(cx.spec.path), module, dir) {
         cx.check("Python with Cython", Command::new("python3").arg("driver.py").current_dir(dir));
         cx.check_surrogates("Python with Cython", Command::new("python3").arg("driver.py").current_dir(dir));
+    }
+    check_python_plain(cx, dir, &std::fs::read_to_string(dir.join("driver.py")).unwrap());
+}
+
+/// `--opt style=plain`, for the specs that it supports
+fn check_python_plain(cx: &Cx, dir: &Path, driver: &str) {
+    let py = match polypact::compile_python_plain(cx.spec.path, cx.src) {
+        Ok(py) => py,
+        Err(e) => {
+            assert!(e.iter().all(|e| e.contains("`--opt style=plain`")), "{}", e.join("\n"));
+            return;
+        }
+    };
+    std::fs::create_dir_all(dir.join("plain")).unwrap();
+    std::fs::write(dir.join("plain").join(&py.path), &py.contents).unwrap();
+    let (head, main) = driver.split_at(driver.find("\nfor i, line in").unwrap());
+    std::fs::write(dir.join("plain.py"), format!("{}{}{}", head, PY_PLAIN.replace("MODULE", py.path.trim_end_matches(".py")), main)).unwrap();
+    let run = |inputs: &Path| {
+        let r = Command::new("python3").arg("plain.py").arg(inputs).env("POLYPACT_NO_SPEEDUPS", "1").current_dir(dir).run();
+        assert!(r.status.success(), "{}: the driver of the plain Python module failed:\n{}", cx.name, String::from_utf8_lossy(&r.stderr));
+        String::from_utf8(r.stdout).unwrap()
+    };
+    // Of the full output what such a parser gives
+    let part = |out: &str| {
+        let mut failed = false;
+        let mut lines = String::new();
+        for l in out.lines() {
+            // It repairs nothing
+            let l = &match l.split_once(" (repaired by ") {
+                Some((l, rest)) => format!("{}{}", l, rest.find(")\" :expected").map_or("", |i| &rest[i + 1..])),
+                None => l.to_string(),
+            };
+            let error = l.starts_with("error ");
+            if l.starts_with("# ") {
+                failed = false;
+            }
+            if l.starts_with("# ") || l.starts_with("strict ") || l.starts_with("tokens") || error && !failed {
+                lines += &format!("{}\n", l);
+            }
+            failed |= error;
+        }
+        lines
+    };
+    // A list of 100,000 elements would take minutes: `[x, ..rest]` is a copy there (docs/reference/python.md)
+    let long = |c: &(String, String)| cx.name == "stacks" && c.1.len() > 100_000;
+    if !cx.cases.iter().any(long) {
+        compare(cx.name, "plain Python", cx.cases, &part(cx.want), &run(cx.inputs));
+    } else {
+        let cases: Vec<_> = cx.cases.iter().filter(|c| !long(c)).cloned().collect();
+        let inputs = dir.join("plain.jsonl");
+        std::fs::write(&inputs, cases.iter().map(|(s, t)| format!("[{}, {}]\n", json_str(s), json_str(t))).collect::<String>()).unwrap();
+        let want = big_stack(&|| interpret(cx.spec, cx.src, &cases));
+        compare(cx.name, "plain Python", &cases, &part(&want), &run(&inputs));
+    }
+    if !cx.surrogates_cases.is_empty() {
+        let cases: Vec<_> = cx.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, "\u{fffd}"))).collect();
+        let want = big_stack(&|| interpret(cx.spec, cx.src, &cases));
+        compare(cx.name, "plain Python (surrogates)", &cases, &part(&want), &run(cx.surrogates));
+    }
+    // (Names of that spec are any of the host's)
+    if cx.name != "reserved" {
+        for word in ["Any", "cast(", "getattr(", "__new__", "frozen"] {
+            assert!(!py.contents.contains(word), "{}: `{}` in the plain Python module", cx.name, word);
+        }
+    }
+    if have("mypy") {
+        let r = Command::new("mypy").args(["--strict", "--no-incremental"]).arg(Path::new("plain").join(&py.path)).current_dir(dir).run();
+        assert!(r.status.success(), "{}: mypy --strict of the plain Python module:\n{}", cx.name, String::from_utf8_lossy(&r.stdout));
     }
 }
 

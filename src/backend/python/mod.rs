@@ -20,6 +20,7 @@ pub use body::{CYTHON, POLICY};
 use types::{beside, Cx, BUILTINS};
 
 mod cython;
+mod plain;
 pub(crate) mod deflate;
 
 const RUNTIME: &str = include_str!("runtime.py");
@@ -43,6 +44,28 @@ const RESERVED: &[&str] = &[
     "tokenize", "to_sexp", "diagnostic_info", "LOCALES", "initial_states",
 ];
 
+/// Options of the Python generator (`polypact build -t python --opt style=plain`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PythonOptions {
+    /// A module for compilers of a typed subset of Python (docs/DESIGN.md §6.3)
+    pub plain: bool,
+}
+
+impl PythonOptions {
+    /// Set an option from `--opt key=value`
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), String> {
+        match (key, value) {
+            ("style", "full") => self.plain = false,
+            ("style", "plain") => self.plain = true,
+            ("style", v) => return Err(format!("unknown value `{}` for the Python option `style` (full or plain)", v)),
+            (k, _) => return Err(format!("unknown Python option `{}` (the options are: style=full|plain)", k)),
+        }
+        Ok(())
+    }
+}
+
+pub use plain::{generate as generate_plain, unsupported as plain_unsupported};
+
 /// There is nothing in a spec that Python cannot have, other than effects
 pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
     vec![]
@@ -50,10 +73,10 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 
 /// The names and the lowered code
 fn program<'a>(c: &'a Checked, g: &'a Grammar) -> Program<'a> {
-    let p = Program::new(c, g, &style::PythonStyle { some: false });
+    let p = Program::new(c, g, &style::PythonStyle { some: false, plain: false });
     if types::has_some(&p) {
         // The runtime then has a public class of that name
-        return Program::new(c, g, &style::PythonStyle { some: true });
+        return Program::new(c, g, &style::PythonStyle { some: true, plain: false });
     }
     p
 }
@@ -189,6 +212,19 @@ impl<'a> Emitter<'a> {
         o
     }
 
+    /// Whether a class has members with the names of these built-in types (see `beside`)
+    fn hides(&self, builtins: &[&str]) -> bool {
+        let c = self.c;
+        let fields = c.types.decls.iter().flat_map(|d| match &d.kind {
+            TypeKind::Record(fs) => fs.iter().collect(),
+            TypeKind::Variant(cs) => cs.iter().flat_map(|k| if let Payload::Record(fs) = &k.payload { &fs[..] } else { &[] }).collect::<Vec<_>>(),
+            TypeKind::Pending => vec![],
+        });
+        let members = fields.map(|f| &f.name).chain(c.externs.iter().map(|x| &x.name)).chain(c.features.iter().map(|f| &f.name));
+        let hides = members.chain(&self.n.level_fields).any(|m| builtins.contains(&m.as_str()));
+        hides
+    }
+
     fn emit_all(&mut self) {
         let c = self.c;
         self.line(crate::emit::line_header(&c.name, "# "));
@@ -202,15 +238,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.line("import array as _array");
         self.line("import binascii as _binascii");
-        // (See `beside`)
-        let c = self.c;
-        let fields = c.types.decls.iter().flat_map(|d| match &d.kind {
-            TypeKind::Record(fs) => fs.iter().collect(),
-            TypeKind::Variant(cs) => cs.iter().flat_map(|k| if let Payload::Record(fs) = &k.payload { &fs[..] } else { &[] }).collect::<Vec<_>>(),
-            TypeKind::Pending => vec![],
-        });
-        let members = fields.map(|f| &f.name).chain(c.externs.iter().map(|x| &x.name)).chain(c.features.iter().map(|f| &f.name));
-        if members.chain(&self.n.level_fields).any(|m| BUILTINS.contains(&m.as_str())) {
+        if self.hides(BUILTINS) {
             self.line("import builtins as _builtins");
         }
         self.line("import collections.abc as _abc");

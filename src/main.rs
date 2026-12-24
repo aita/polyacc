@@ -92,7 +92,8 @@ usage:
   polypact build  <spec> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
                                            Generate a parser (for one target; run it again for another)
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
-                                           overflow is an error) or int=int64
+                                           overflow is an error) or int=int64; Python:
+                                           style=full (default) or style=plain
                  [--cython]                Python: also write _polypact_<module>.pyx, the parser and
                                            its AST classes for Cython (cythonize -i), which the
                                            module uses when built beside it
@@ -565,15 +566,31 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                         }
                         return ExitCode::from(1);
                     }
-                    // --opt key=value: options of the target's generator (only OCaml has some)
+                    // --opt key=value: options of the target's generator (only OCaml and Python have some)
                     let mut ml_opts = polypact::backend::ocaml::OcamlOptions::default();
-                    let accept = |k: &str, v: &str| if matches!(tgt, "ocaml" | "ml") { ml_opts.set(k, v) } else { Err(polypact::plugin::unknown_option(k, tgt)) };
+                    let mut py_opts = polypact::backend::python::PythonOptions::default();
+                    let accept = |k: &str, v: &str| match tgt {
+                        "ocaml" | "ml" => ml_opts.set(k, v),
+                        "python" | "py" => py_opts.set(k, v),
+                        _ => Err(polypact::plugin::unknown_option(k, tgt)),
+                    };
                     if let Err(e) = polypact::plugin::parse_opts(&backend_opts, accept) {
                         polypact::report!("error: {}", e);
                         return ExitCode::from(2);
                     }
                     let mut files = if matches!(tgt, "ocaml" | "ml") {
                         vec![polypact::backend::ocaml::generate_with(&checked, &g, &tables, &ml_opts)]
+                    } else if py_opts.plain {
+                        let problems = polypact::backend::python::plain_unsupported(&checked, &g);
+                        if !problems.is_empty() {
+                            problems.iter().for_each(|p| polypact::report!("error: {}", p));
+                            return ExitCode::from(1);
+                        }
+                        if cython {
+                            polypact::report!("error: --cython is not for --opt style=plain");
+                            return ExitCode::from(2);
+                        }
+                        vec![polypact::backend::python::generate_plain(&checked, &g, &tables)]
                     } else {
                         f(&checked, &g, &tables)
                     };

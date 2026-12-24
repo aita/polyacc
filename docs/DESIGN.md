@@ -869,6 +869,17 @@ In TypeScript the user sees arrays, which cannot share elements. There the list 
 - The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
 - The tables are ints of 8, 16 or 32 bits in the layout of §6.7, compressed (base64 of a zlib stream, which the module decodes into `array`s with the standard library); strings in them are indexes into one tuple. This keeps the file small (the C grammar's parser is 0.9 MB) and the import fast. With features, the shared rows, each configuration's tables and the lexer are loaded when first used; the rows of a state are made when a parse first comes to it.
 
+#### A plain module: `--opt style=plain`
+
+For compilers of a statically typed subset of Python (mypyc, Snakehead), which refuse or slow down what the usual module does to be fast in the interpreter. `plain.rs` writes it, with a runtime of its own, `plain.py` (270 lines): the lexer, the parsing loop and the message of the first error, all over plain lists of `int`. The functions that both runtimes have (`_int_of_string`, `_int_div`, `_py_repr`, ...) are taken from `runtime.py` by name.
+
+- **Values on the stack** are in a dataclass for each type, `V_list_Expr(Value)`; an action takes a list of them and returns one. `_p_get_list_Expr` takes the value out and checks the class.
+- **Types and actions** are printed by the same `types.rs` and `body.rs`; where `Cx::plain` is set, the printer writes for each step into a value what a type checker can follow, as it does for Cython: a function that checks the class (`_p_as_Num(e)._0`) or that an option is not None (`_p_some_opt_int`), so nothing depends on how far a type checker narrows types. Only the helpers that the code needs are written.
+- **Lists** are `list`s, and those under construction are the lists themselves, as only one stack entry has them. The rest of a list is a copy, so a `fn` that walks a list takes quadratic time (0.2 s for 10,000 elements); a list with shared tails, like `FrozenList`, would avoid it, but it would be another generic class for the compiler, and no `list` for the user.
+- **Left out**, to keep it small: everything after the first error, the checkpoint API, `to_sexp`, and with an error message from `polypact build` features, `#[check]` and reports, maps, options in options, GLR, effects, guarded terminals, lexical contexts, named skips and locales. The lexer does not note where long scans were in vain (§6.7).
+- mypyc compiles it. For 57,000 tokens of calc, parsing takes 0.24 s with the usual module, 0.38 s with the plain one and 0.19 s with that compiled by mypyc.
+- The cross tests run it on all inputs of the specs that it supports (24 of the repository's) and compare the value or the first error and the tokens with the interpreter's; each module passes `mypy --strict`, and has no `Any`, `cast`, `getattr`, `__new__` or `frozen`.
+
 #### Compiled with Cython
 
 `polypact build calc.polypact --target python --cython -o out/` also writes `out/_polypact_calc.pyx`, an extension module for this grammar (`_polypact_<module>`, one per parser). Built in the same directory, `calc.py` uses it; nothing else changes:

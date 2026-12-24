@@ -187,6 +187,61 @@ $ python3 main.py
   with a `RuntimeWarning`.
 - With `POLYPACT_NO_SPEEDUPS=1` in the environment, the extension is not used.
 
+## A module for compilers of typed Python
+
+Compilers such as mypyc translate a statically typed part of Python to machine code. `--opt
+style=plain` writes a smaller module for them, in simple Python: no `Any`, casts, `getattr` or
+`object.__new__`, the tables as lists and dicts, dataclasses that are not frozen, and lists as
+`list`.
+
+```python file=plain_main.py
+import plain.notes as notes
+
+
+class Externs(notes.Externs):
+    def unquote(self, a0: str) -> str:
+        if a0 == '""':
+            raise notes.ActionError("empty text")
+        return a0[1:-1]
+
+
+for text in ['note "milk" ! due 12/24;', "note due;"]:
+    try:
+        for note in notes.parse_notes(text, Externs()):
+            print(note.title, note.priority.name, note.due)
+    except notes.ParseError as error:
+        print(error)
+```
+
+```console
+$ polypact build notes.polypact --target python --opt style=plain -o plain
+wrote plain/notes.py (28 states, 20 productions)
+$ mypy --strict plain/notes.py
+Success: no issues found in 1 source file
+$ python3 plain_main.py
+milk High (12, 24)
+1:6: expected STRING before "due"
+```
+
+What is different:
+
+- The parser stops at the first error, as with `max_errors=1`. `ParseError` has it as `error`. There
+  are no repairs, no checkpoints and no `to_sexp`. The only option is
+  [`max_depth`](api.md#the-limit-of-nesting).
+- A location is the last argument of a constructor, and has to be given: `notes.Line(loc)`.
+- `Externs` is a class to derive from.
+- A token holds its value in a class for its type: `Token(TokenKind.STRING, V_str("milk"), loc,
+  text)`, and `Value()` if it has none.
+- Specs with [features](spec.md#feature), [`#[check]`](expressions.md#checks), maps, options in
+  options, [`#[glr]`](rules.md#glr-parsers), effects, guarded terminals, lexical contexts, skips with
+  a name, or locales are refused.
+- The rest of a list, `[x, ..rest]`, is a copy, and so is `[x, ..xs]`. The time of a function that goes
+  through a list in this way grows with the square of its length: 0.2 seconds for 10,000 elements,
+  4 seconds for 30,000. Lists that rules make, such as `stmt*`, are not affected.
+- A text with many comments or strings that are never closed is slow to split into tokens.
+
+Without a compiler such a module is slower than the usual one, by about half.
+
 ## Deep nesting
 
 Reading a deeply nested input needs no deep recursion, but walking the tree does, in your own code
