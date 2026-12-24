@@ -16,7 +16,7 @@ token IDENT(string) = /[a-z]+/
 token "*" "+" "(" ")" ":" ";"
 #[when(ext)]
 token "lambda"
-#[when(level = full)]
+#[when(level == full)]
 token "**"
 skip /[ \t\n]+/
 #[when(ext)]

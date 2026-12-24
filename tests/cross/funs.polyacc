@@ -200,7 +200,7 @@ fn op(w: string, a: int, b: int) -> int =
   | "shl" -> a << b
   | "shr" -> a >> -b
   | "divmin" -> (-9223372036854775807 - 1) / -b
-  | _ -> (match a with 0 -> a | 1 | 2 -> (a | b) | _ -> a ^ b)
+  | _ -> match a with 0 -> a | 1 | 2 -> (a | b) | _ -> a ^ b
 
 fn codes(cs: List<string>) -> List<string> =
   match cs with

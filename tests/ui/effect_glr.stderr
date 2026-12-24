@@ -1,4 +1,4 @@
 effect_glr.polyacc:5:8: error: a GLR parser cannot have effects
   note: a GLR parser follows several readings of the input at once, and runs actions only when one is chosen; remove `#[glr]`
-effect_glr.polyacc:17:14: error: a GLR parser cannot have guarded terminals
+effect_glr.polyacc:16:14: error: a GLR parser cannot have guarded terminals
   note: a GLR parser follows several readings of the input at once, and runs actions only when one is chosen; remove `#[glr]`

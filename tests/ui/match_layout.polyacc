@@ -1,0 +1,25 @@
+// Nested `match`es whose arms are not in the columns that tell them apart
+grammar MatchLayout
+
+fn f(a: Option<int>, b: Option<int>) -> int =
+  match a with
+    | Some(x) ->
+      match b with
+        | Some(y) -> x + y
+      | None -> x
+    | None -> 0
+
+fn g(a: Option<int>, b: Option<int>) -> int =
+  match a with
+  | None -> 0
+  | Some(x) -> match b with
+  | Some(y) -> x + y
+  | None -> x
+
+fn h(a: Option<int>, b: Option<int>) -> int =
+  match a with Some(x) -> match b with Some(y) -> x + y | None -> x
+  | None -> 0
+
+token NUM(int) = /[0-9]+/
+start s
+rule s = | n=NUM { f(Some(n), None) + g(None, Some(n)) }

@@ -380,9 +380,9 @@ impl<'a> Printer<'a> {
             if k > a {
                 let p = &self.toks[k - 1];
                 let space = !(matches!(t.tok, Tok::RParen | Tok::RBracket | Tok::Comma)
-                    || matches!(p.tok, Tok::LParen | Tok::LBracket | Tok::Hash)
+                    || matches!(p.tok, Tok::LParen | Tok::LBracket | Tok::Hash | Tok::Bang)
                     || (t.tok == Tok::LParen && matches!(p.tok, Tok::LIdent(_) | Tok::UIdent(_)))
-                    || (is_op_tok(&p.tok) && is_op_tok(&t.tok) && p.span.hi == t.span.lo));
+                    || (is_op_tok(&p.tok) && is_op_tok(&t.tok) && t.tok != Tok::Bang && p.span.hi == t.span.lo));
                 if space {
                     s.push(' ');
                 }
@@ -519,6 +519,7 @@ impl<'a> Printer<'a> {
             for t in &tops[i..j] {
                 if let TopKind::Decl(Decl::Tokens(ts)) = t.kind {
                     if let Some((head, tail)) = self.token_head_tail(ts) {
+                        // The value goes on the next line if it does not fit
                         let h = width(&head) + 1;
                         if h <= self.cap && h + width(&tail) + 2 <= self.width {
                             col = col.max(h);
@@ -826,7 +827,7 @@ impl<'a> Printer<'a> {
         }
     }
 
-    /// `NAME(T) "lit"` and `/re/ => f` (the part after `=`, if any)
+    /// `NAME(T)` and `"lit" | /re/`, the part after `=` without the value
     fn token_parts(&self, t: &TokenDecl) -> (String, Option<String>) {
         let mut head = String::new();
         if let Some(n) = &t.name {
@@ -835,23 +836,11 @@ impl<'a> Printer<'a> {
                 head.push_str(&format!("({})", self.ty(ty)));
             }
         }
-        if let Some(l) = &t.literal {
-            if !head.is_empty() {
-                head.push(' ');
-            }
-            head.push_str(self.slice(l.span));
+        let spellings = t.pattern.iter().chain(&t.others).map(|p| self.slice(p.span)).collect::<Vec<_>>().join(" | ");
+        if t.name.is_none() {
+            return (spellings, None);
         }
-        let tail = match (&t.name, &t.pattern) {
-            (Some(_), Some(p)) if t.literal.as_ref().is_none_or(|l| l.span != p.span) => {
-                let mut s = self.slice(p.span).to_string();
-                if let Some(f) = &t.convert {
-                    s.push_str(&format!(" => {}", f.node));
-                }
-                Some(s)
-            }
-            _ => None,
-        };
-        (head, tail)
+        (head, t.pattern.as_ref().map(|_| spellings))
     }
 
     /// For a `token` line declaring one token with a pattern: `token NAME(T)` and the pattern
@@ -861,14 +850,29 @@ impl<'a> Printer<'a> {
         Some((format!("token {}", head), tail?))
     }
 
-    fn tokens(&mut self, ts: &[TokenDecl], eq_col: usize) -> Doc {
+    /// `{ hex($text) }`
+    fn token_value(&mut self, t: &'a TokenDecl) -> Option<Doc> {
+        let e = t.convert.as_ref()?;
+        let body = self.expr(e);
+        Some(concat(vec![text("{ "), align(body), text(" }")]))
+    }
+
+    fn tokens(&mut self, ts: &'a [TokenDecl], eq_col: usize) -> Doc {
         if let Some((head, tail)) = self.token_head_tail(ts) {
             let h = width(&head);
             let col = if h < eq_col { eq_col } else { h + 1 };
             if col + 2 + width(&tail) <= self.width {
-                return concat(vec![text(head), Doc::PadTo(col), text(format!("= {}", tail))]);
+                let start = concat(vec![text(head), Doc::PadTo(col), text(format!("= {}", tail))]);
+                return match self.token_value(&ts[0]) {
+                    Some(v) => match v.flat_text() {
+                        Some(v) if col + 3 + width(&tail) + width(&v) <= self.width => concat(vec![start, text(format!(" {}", v))]),
+                        _ => concat(vec![start, nest(4, concat(vec![Doc::HardLine, v]))]),
+                    },
+                    None => start,
+                };
             }
-            return concat(vec![text(format!("{} =", head)), nest(2, concat(vec![Doc::HardLine, text(tail)]))]);
+            let value = self.token_value(&ts[0]).map_or(Doc::Nil, |v| concat(vec![Doc::HardLine, v]));
+            return concat(vec![text(format!("{} =", head)), nest(2, concat(vec![Doc::HardLine, text(tail), value]))]);
         }
         let words: Vec<String> = ts.iter().map(|t| self.token_item(t)).collect();
         self.fill("token ", &words)
@@ -1061,21 +1065,17 @@ impl<'a> Printer<'a> {
         concat(out)
     }
 
-    /// The state and each clause on lines of their own, the clauses' arrows aligned
+    /// Each clause on a line of its own, their arrows aligned
     fn handler(&mut self, h: &'a HandlerDecl) -> Doc {
         let block = self.new_block();
-        let lead = concat(self.leading_inner(h.effect.span.hi as usize));
-        let mut out = vec![lead, text(format!("handler {} : {}", h.name.node, h.effect.node)), self.trailing(h.effect.span.hi as usize, block)];
+        let eq = self.toks[self.tok_idx(h.effect.span.hi as usize)].span.hi as usize;
+        // Comments in the head go before it
+        let lead = concat(self.leading_inner(eq));
         let (name, ty, init) = &h.state;
-        let lead = self.leading_inner(self.toks[self.tok_idx(name.span.lo as usize) - 1].span.lo as usize);
-        out.push(Doc::HardLine);
-        out.extend(indent_comments(lead, 2));
-        let inner = self.leading_inner(init.span.lo as usize);
-        out.extend(indent_comments(inner, 2));
         let e = self.expr(init);
-        out.push(text(format!("  state {}: {} =", name.node, self.ty(ty))));
-        out.push(group(nest(4, concat(vec![Doc::Line, e]))));
-        out.push(self.trailing(init.span.hi as usize, block));
+        let state = group(concat(vec![text(format!("{}: {} =", name.node, self.ty(ty))), nest(2, concat(vec![Doc::Line, e]))]));
+        let head = brackets(&format!("handler {}(", h.name.node), vec![state], &format!(") : {} =", h.effect.node));
+        let mut out = vec![lead, head, self.trailing(eq, block)];
         let heads: Vec<String> =
             h.clauses.iter().map(|c| format!("  | {}({})", c.op.node, c.params.iter().map(|p| p.node.clone()).collect::<Vec<_>>().join(", "))).collect();
         let col = heads.iter().map(|s| width(s)).filter(|w| *w < self.cap).max().unwrap_or(0);
@@ -1702,6 +1702,12 @@ impl<'a> Printer<'a> {
                 let ds: Vec<Doc> = ops.into_iter().map(|o| self.expr(o)).collect();
                 group(join(ds, concat(vec![text(";"), Doc::Line])))
             }
+            ExprKind::Assign(x, v) => {
+                // What ends in a bracket of its own closes it under the name
+                let bracketed = matches!(v.kind, ExprKind::CtorRecord(..) | ExprKind::Update(..) | ExprKind::List(_) | ExprKind::Cons(..) | ExprKind::Call(..) | ExprKind::Ctor(..));
+                let v = self.expr(v);
+                concat(vec![text(format!("{} := ", x.node)), if bracketed { v } else { nest(2, v) }])
+            }
             ExprKind::Loc(None) => text("$loc"),
             ExprKind::Loc(Some(x)) => text(format!("$loc({})", x.node)),
             ExprKind::Let(p, ty, v, body) => {
@@ -1728,7 +1734,9 @@ impl<'a> Printer<'a> {
             }
             ExprKind::Match(scrut, arms) => {
                 // A `match` written over several lines stays so
-                let force = !self.flat && (self.break_matches || self.has_newline(core.lo as usize, core.hi as usize));
+                // On one line, a `match` in an arm would take the arms after it
+                let nested = arms[..arms.len() - 1].iter().any(|a| self.ends_in_match(&a.body));
+                let force = !self.flat && (self.break_matches || nested || self.has_newline(core.lo as usize, core.hi as usize));
                 let s = self.expr(scrut);
                 let mut parts = vec![text("match "), s, text(" with")];
                 let block = self.new_block();
@@ -1744,12 +1752,28 @@ impl<'a> Printer<'a> {
                         parts.push(g);
                     }
                     parts.push(text(" ->"));
-                    let b = self.expr(&arm.body);
+                    let mut b = self.expr(&arm.body);
+                    if self.flat && i + 1 < arms.len() && self.ends_in_match(&arm.body) {
+                        b = concat(vec![text("("), b, text(")")]);
+                    }
                     parts.push(group(nest(4, concat(vec![Doc::Line, b]))));
                     parts.push(self.trailing(arm.body.span.hi as usize, block));
                 }
                 group(concat(parts))
             }
+        }
+    }
+
+    /// Whether `e` ends with a `match` that is not in brackets
+    fn ends_in_match(&self, e: &Expr) -> bool {
+        if self.parenthesized(e.span) {
+            return false;
+        }
+        match &e.kind {
+            ExprKind::Match(..) => true,
+            ExprKind::Let(_, _, _, r) | ExprKind::If(_, _, r) | ExprKind::Seq(_, r) | ExprKind::Assign(_, r) => self.ends_in_match(r),
+            ExprKind::Binary(_, _, r) | ExprKind::Append(_, r) | ExprKind::Not(r) | ExprKind::Unary(_, r) => self.ends_in_match(r),
+            _ => false,
         }
     }
 

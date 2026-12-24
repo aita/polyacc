@@ -317,6 +317,7 @@ pub fn to_tree(ir: &Ir) -> Tree {
                                     Convert::Identity => var("Identity", vec![]),
                                     Convert::Builtin(n) => var("Builtin", vec![("name", s(n))]),
                                     Convert::Extern(i) => var("Extern", vec![("id", int(*i))]),
+                                    Convert::Expr(e) => var("Expr", vec![("expr", expr(e))]),
                                 }),
                             ),
                             ("external", Tree::Bool(t.external)),

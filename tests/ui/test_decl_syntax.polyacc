@@ -2,7 +2,7 @@ grammar T
 
 type E = | N(int)
 
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 
 start e
 

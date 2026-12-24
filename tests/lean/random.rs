@@ -213,7 +213,8 @@ impl Gen<'_> {
         // Sometimes a name that hides another
         if !env.is_empty() && self.rng.once(8) {
             let x = self.rng.pick(env).name.clone();
-            if !taken.iter().any(|v| v.name == x) {
+            // (not the state of the handler)
+            if x != "st" && !taken.iter().any(|v| v.name == x) {
                 return x;
             }
         }
@@ -804,7 +805,7 @@ pub fn spec(rng: &mut Rng) -> String {
     let pure = At { fun: None, reports: false, action: false, ops: false, total: false };
     g.calls = 2;
     let init = g.expr(&state, 2, &[], pure);
-    out += &format!("handler Hx : Fx\n  state st: {} = {}\n", g.show(&state), init);
+    out += &format!("handler Hx(st: {} = {}) : Fx =\n", g.show(&state), init);
     let mut order: Vec<usize> = (0..ops.len()).collect();
     order.reverse();
     for i in order {
@@ -812,7 +813,14 @@ pub fn spec(rng: &mut Rng) -> String {
         let mut env = vec![Var { name: "st".into(), ty: state.clone(), size: None, slot: false }];
         env.extend(params.iter().enumerate().map(|(j, t)| Var { name: format!("a{}", j), ty: t.clone(), size: None, slot: false }));
         g.calls = 2;
-        let body = g.expr(&T::Tup(vec![ret.clone(), state.clone()]), 3, &env, pure);
+        // The result, with none, one or two changes of the state before it, or one in a branch
+        let result = g.expr(ret, 3, &env, pure);
+        let body = match g.rng.below(5) {
+            0 => format!("({})", result),
+            1 | 2 => format!("st := ({}); ({})", g.expr(&state, 3, &env, pure), result),
+            3 => format!("st := ({}); st := ({}); ({})", g.expr(&state, 2, &env, pure), g.expr(&state, 2, &env, pure), result),
+            _ => format!("(if {} then st := ({}) else ()); ({})", g.expr(&T::Bool, 2, &env, pure), g.expr(&state, 2, &env, pure), result),
+        };
         out += &format!("  | o{}({}) -> {}\n", i, commas(&env[1..].iter().map(|v| v.name.clone()).collect::<Vec<_>>()), body);
     }
     g.ops = ops;

@@ -952,6 +952,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "tyIntOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "tyFloatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!("x.{}(s)", self.n.externs[i]),
             };
             self.line(format!("        case {} -> {}; // {}", k + FIRST_TOKEN, body, comment(&tok.display())));

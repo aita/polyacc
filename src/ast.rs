@@ -43,7 +43,7 @@ pub enum Decl {
     Diagnostic(DiagnosticDecl),
     /// `effect E = | op(T, ...) -> R | ...`
     Effect(EffectDecl),
-    /// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+    /// `handler H(x: T = e) : E = | op(a, ...) -> x := e; r | ...`
     Handler(HandlerDecl),
     Rule(RuleDecl),
     Feature(FeatureDecl),
@@ -136,10 +136,12 @@ pub struct TokenDecl {
     pub name: Option<Name>,
     pub literal: Option<Spanned<String>>,
     pub ty: Option<TypeExpr>,
-    /// `= /re/` or `= "lit"`
+    /// `= /re/`, or the literal
     pub pattern: Option<Spanned<PatternSrc>>,
-    /// `=> f`
-    pub convert: Option<Name>,
+    /// `| "<:" | /re/` after a literal: other spellings
+    pub others: Vec<Spanned<PatternSrc>>,
+    /// `{ hex($text) }`: the value, with `$text` as a variable
+    pub convert: Option<Expr>,
     pub span: Span,
 }
 
@@ -235,9 +237,9 @@ pub struct OpDecl {
     pub span: Span,
 }
 
-/// `handler Scopes : Scope state scopes: T = e | declare(n, t) -> (r, s) | ...`: the meaning of
+/// `handler Scopes(scopes: T = e) : Scope = | declare(n, t) -> scopes := e; r | ...`: the meaning of
 /// an effect's operations, as functions from their arguments and the state to a pair of their
-/// result and the new state
+/// result, and may change the state with `x := e`
 #[derive(Debug, Clone)]
 pub struct HandlerDecl {
     pub name: Name,
@@ -289,6 +291,8 @@ pub struct FeatureDecl {
     pub name: Name,
     /// Empty for a boolean feature
     pub values: Vec<Name>,
+    /// `#[default(c17)]`; without it, the first value is the default
+    pub default: Option<Name>,
     pub span: Span,
 }
 
@@ -305,7 +309,7 @@ pub enum CondOp {
 impl CondOp {
     pub fn as_str(self) -> &'static str {
         match self {
-            CondOp::Eq => "=",
+            CondOp::Eq => "==",
             CondOp::Ne => "!=",
             CondOp::Lt => "<",
             CondOp::Le => "<=",
@@ -322,9 +326,11 @@ pub enum Cond {
     Feature(Name),
     /// `std >= c17`
     Compare(Name, CondOp, Name),
-    All(Vec<Cond>, Span),
-    Any(Vec<Cond>, Span),
-    Not(Box<Cond>, Span),
+    /// `a && b && ...`
+    All(Vec<Cond>),
+    /// `a || b || ...`
+    Any(Vec<Cond>),
+    Not(Box<Cond>),
 }
 
 #[derive(Debug, Clone)]
@@ -482,6 +488,8 @@ pub enum ExprKind {
     Fail(Box<Expr>, Option<Box<Expr>>),
     /// `e1; e2`
     Seq(Box<Expr>, Box<Expr>),
+    /// `x := e`, a step of a handler's clause: the new state
+    Assign(Name, Box<Expr>),
     /// `$loc` / `$loc(x)`
     Loc(Option<Name>),
 }

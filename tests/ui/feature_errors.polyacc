@@ -11,11 +11,11 @@ start s
 rule s =
   | #[when(msvc)] "x" { A }
   | #[when(std)] "y" { A }
-  | #[when(gnu = c11)] "z" { A }
+  | #[when(gnu == c11)] "z" { A }
   | #[when(std >= c99)] "x" "x" { A }
-  | #[when(gnu)] #[when(std = c17)] "y" "y" { A }
+  | #[when(gnu)] #[when(std == c17)] "y" "y" { A }
   | #[when] "z" "z" { A }
   | #[name = "a pair"] "x" "y" { A }
-  | #[when(all(gnu, not(std < c17)))] "y" "x" { B }
+  | #[when(gnu && !(std < c17))] "y" "x" { B }
 #[when = "gnu"]
 rule t = | "x" { A }

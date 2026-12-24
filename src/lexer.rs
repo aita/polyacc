@@ -74,6 +74,8 @@ pub enum Tok {
     AndAnd,
     OrOr,
     Colon,
+    /// `:=`
+    ColonEq,
     Semi,
     Comma,
     Dot,
@@ -133,6 +135,7 @@ fn punct_str(t: &Tok) -> &'static str {
         Tok::AndAnd => "&&",
         Tok::OrOr => "||",
         Tok::Colon => ":",
+        Tok::ColonEq => ":=",
         Tok::DotDot => "..",
         Tok::Bang => "!",
         Tok::Lt => "<",
@@ -170,6 +173,8 @@ pub struct Token {
     pub span: Span,
     /// Whether it is the first of its line
     pub first: bool,
+    /// Its column, from 0 (a tab goes to the next multiple of 8)
+    pub col: u32,
 }
 
 pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
@@ -236,7 +241,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             }
             continue;
         }
-        let push = |out: &mut Vec<Token>, tok: Tok, end: usize| out.push(Token { tok, span: Span::new(start, end), first: false });
+        let push = |out: &mut Vec<Token>, tok: Tok, end: usize| out.push(Token { tok, span: Span::new(start, end), first: false, col: 0 });
 
         if c.is_ascii_alphabetic() || c == b'_' {
             while i < b.len() && is_ident(b[i]) {
@@ -335,7 +340,7 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             && (src[i + 1..].starts_with("prec") || src[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()));
         if (c == b'/' || c == b'%') && after_operand(&out) && !directive {
             let tok = if c == b'/' { Tok::Slash } else { Tok::Percent };
-            out.push(Token { tok, span: Span::new(start, start + 1), first: false });
+            out.push(Token { tok, span: Span::new(start, start + 1), first: false, col: 0 });
             i += 1;
             continue;
         }
@@ -391,7 +396,9 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
             continue;
         }
         let two = |a: u8, bb: u8| c == a && b.get(i + 1) == Some(&bb);
-        let (tok, len) = if two(b'=', b'=') {
+        let (tok, len) = if two(b':', b'=') {
+            (Tok::ColonEq, 2)
+        } else if two(b'=', b'=') {
             (Tok::EqEq, 2)
         } else if two(b'!', b'=') {
             (Tok::NotEq, 2)
@@ -445,9 +452,18 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
         i += len;
         push(&mut out, tok, i);
     }
-    out.push(Token { tok: Tok::Eof, span: Span::new(b.len(), b.len()), first: false });
+    out.push(Token { tok: Tok::Eof, span: Span::new(b.len(), b.len()), first: false, col: 0 });
     let mut end = 0;
+    let (mut at, mut col) = (0, 0);
     for (i, t) in out.iter_mut().enumerate() {
+        for c in src[at..t.span.lo as usize].chars() {
+            col = match c {
+                '\n' => 0,
+                '\t' => (col / 8 + 1) * 8,
+                _ => col + 1,
+            };
+        }
+        (at, t.col) = (t.span.lo as usize, col);
         t.first = i == 0 || b[end..t.span.lo as usize].contains(&b'\n');
         end = t.span.hi as usize;
     }

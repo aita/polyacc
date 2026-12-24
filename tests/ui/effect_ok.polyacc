@@ -5,9 +5,8 @@ type P = { state: int, effect: int }
 
 effect Count = | next() -> int
 
-handler Counter : Count
-  state state: int = 0
-  | next() -> (state, state + 1)
+handler Counter(state: int = 0) : Count =
+  | next() -> let old = state in state := state + 1; old
 
 token NUM(int) = /[0-9]+/
 token ";"

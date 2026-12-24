@@ -8,7 +8,7 @@ start s
 rule s =
   | "y" { B }
   | #[when(gnu)] a=s "x" b=s { A(a, b) }
-  | #[when(all(gnu, std = c23))] "z" t { C }
+  | #[when(gnu && std == c23)] "z" t { C }
   | "z" u { C }
 rule t = | "y" { B }
 #[when(std != c11)]

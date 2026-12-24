@@ -1,6 +1,6 @@
 // A diagnostic code is letters followed by digits
 grammar DiagDigits
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 start e
 diagnostic(0105) Digits
 rule e = | n=NUM { n }

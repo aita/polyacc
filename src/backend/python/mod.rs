@@ -945,6 +945,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "_conv_int".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "lambda s, l, x: _float_of_string(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", self.n.public.externs[i]),
             };
             let _ = writeln!(convert, "    {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());

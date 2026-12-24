@@ -280,18 +280,20 @@ impl Gen {
         self.env.clear();
         self.calls = 1;
         let init = self.expr(&st, 1);
-        let mut out = format!("\neffect Eff = | ask(int) -> int | tell(string) -> () | look({}) -> bool\n\nhandler H : Eff\n  state st: {} = {}\n", T::V, st, init);
+        let mut out = format!("\neffect Eff = | ask(int) -> int | tell(string) -> () | look({}) -> bool\n\nhandler H(st: {} = {}) : Eff =\n", T::V, st, init);
         for (op, param, ret) in [("ask", T::Int, T::Int), ("tell", T::Str, T::Unit), ("look", T::V, T::Bool)] {
             self.env = vec![("st".into(), st.clone()), ("x".into(), param)];
             self.calls = 2;
-            // Also clauses that only read the state
+            // Also clauses that only read the state, or change it in one branch, or twice
+            let result = self.expr(&ret, 2);
             let body = match self.r.below(5) {
-                4 if ret == st => format!("(st, {})", self.expr(&st, 2)),
-                0 => format!("({}, st)", self.expr(&ret, 2)),
-                1 => format!("({}, {})", self.expr(&ret, 2), self.expr(&st, 2)),
-                _ => self.expr(&T::Tup(vec![ret, st.clone()]), 3),
+                4 if ret == st => format!("let old = st in st := ({}); old", self.expr(&st, 2)),
+                0 => result,
+                1 => format!("(if {} then st := ({}) else ()); ({})", self.expr(&T::Bool, 1), self.expr(&st, 2), result),
+                2 => format!("st := ({}); st := ({}); ({})", self.expr(&st, 1), self.expr(&st, 1), result),
+                _ => format!("st := ({}); ({})", self.expr(&st, 2), result),
             };
-            out.push_str(&format!("  | {}(x) -> ({})\n", op, body));
+            out.push_str(&format!("  | {}(x) -> {}\n", op, body));
         }
         out
     }

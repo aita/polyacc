@@ -1076,6 +1076,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "Some(ty_int_of_string(s, l).map(|v| Value::new(cx.a, v)))".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "Some(ty_float_of_string(s, l).map(|v| Value::new(cx.a, v)))".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!(
                     "Some(cx.x.{}(cx.a, s).map_err(|m| ty_err(&m, l)).map(|v| Value::new(cx.a, v)))",
                     self.n.public.externs[i]

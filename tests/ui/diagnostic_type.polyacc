@@ -1,7 +1,7 @@
 // The type name `Diagnostic` is the built-in one's when the spec declares diagnostics
 grammar DiagType
 type Diagnostic = | D(int)
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 start e
 diagnostic Bad
 #[check(f)]

@@ -250,7 +250,7 @@ type Part =
 
 extern unquote(string) -> string
 
-token STRING(string) = /"[^"\n]*"/ => unquote
+token STRING(string) = /"[^"\n]*"/ { unquote($text) }
 token NUM(int)       = /[0-9]+/
 token "note" "!" "due" "/" "link" "as" "line" ";"
 skip /[ \n]+/

@@ -1,0 +1,21 @@
+// The value of a token is an expression
+grammar TokenValues
+
+effect Count = | next() -> int
+handler Counter(n: int = 0) : Count =
+  | next() -> n := n + 1; n
+
+diagnostic Bad(string)
+
+token A(int) = /a+/ { len($text) }
+token B(int) = /b+/ { next() }
+token C(string) = /c+/ { n }
+token D = /d/ { $text }
+token E(string) = /e+/ { 1 }
+token F(string) = /f+/ { error(Bad($text), "bad"); $text }
+token G(Option<string>) = /g+/ { if $text == "g" then None else Some($text) }
+token H(string) = /h+/ { "h" ++ $text }
+token I(loc) = /i+/ { $loc }
+token J(Option<int>) = /j+/
+start s
+rule s = | A B C D E F G H I J { () }

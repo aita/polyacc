@@ -8,7 +8,7 @@ type Q = R | Q { a: int }
 token T
 token T
 token "+"
-token PLUS "+"
+token PLUS = "+"
 extern reverse(int) -> int
 extern f(int) -> int
 extern f(int) -> int

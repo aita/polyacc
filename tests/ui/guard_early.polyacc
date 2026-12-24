@@ -3,10 +3,9 @@ grammar GuardEarly
 
 effect Seen = | see(string) -> () | seen(string) -> bool
 
-handler Names : Seen
-  state names: List<string> = []
-  | see(n)  -> ((), [n, ..names])
-  | seen(n) -> (has(names, n), names)
+handler Names(names: List<string> = []) : Seen =
+  | see(n)  -> names := [n, ..names]
+  | seen(n) -> has(names, n)
 
 fn has(ns: List<string>, n: string) -> bool =
   match ns with | [] -> false | [m, ..r] -> m == n || has(r, n)

@@ -16,21 +16,19 @@ effect Scope =
 
 type State = { scopes: List<Map<string, bool>>, ticks: int }
 
-handler Scopes : Scope
-  state s: State = State { scopes: [map_set(map_empty(), "T", true)], ticks: 0 }
+handler Scopes(s: State = State { scopes: [map_set(map_empty(), "T", true)], ticks: 0 }) : Scope =
   | declare(n, t) ->
-      (
-        (),
-        (match s.scopes with [top, ..up] -> { s with scopes: [map_set(top, n, t), ..up] } | [] -> s)
-      )
-  | enter()       -> ((), { s with scopes: [map_empty(), ..s.scopes] })
-  | leave()       -> ((), (match s.scopes with [_, ..up] -> { s with scopes: up } | [] -> s))
-  | is_type(n)    -> (lookup(s.scopes, n), s)
-  | tick()        -> (s.ticks, { s with ticks: s.ticks + 1 })
+      match s.scopes with
+      | [top, ..up] -> s := { s with scopes: [map_set(top, n, t), ..up] }
+      | [] -> ()
+  | enter()       -> s := { s with scopes: [map_empty(), ..s.scopes] }
+  | leave()       -> s := match s.scopes with [_, ..up] -> { s with scopes: up } | [] -> s
+  | is_type(n)    -> lookup(s.scopes, n)
+  | tick()        -> let old = s.ticks in s := { s with ticks: s.ticks + 1 }; old
 
 fn lookup(scopes: List<Map<string, bool>>, n: string) -> bool =
   match scopes with
-  | [s, ..up] -> (match map_get(s, n) with Some(t) -> t | None -> lookup(up, n))
+  | [s, ..up] -> match map_get(s, n) with Some(t) -> t | None -> lookup(up, n)
   | [] -> false
 
 #[missing = "_"]

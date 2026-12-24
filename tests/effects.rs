@@ -113,10 +113,9 @@ fn fail_takes_a_location() {
 grammar G
 type E = Name(string)
 effect Names = | add(string, loc) -> () | known(string, loc) -> bool
-handler H : Names
-  state names: List<string> = []
-  | add(n, l)   -> if n == "x" then fail("no x", loc: l) else ((), [n, ..names])
-  | known(n, l) -> (allowed(n, l), names)
+handler H(names: List<string> = []) : Names =
+  | add(n, l)   -> if n == "x" then fail("no x", loc: l) else names := [n, ..names]
+  | known(n, l) -> allowed(n, l)
 fn allowed(n: string, l: loc) -> bool = if n == "bad" then fail("not " ++ n, loc: l) else n == "ok"
 token NAME(string) = /[a-z]+/
 token "," "!"
@@ -139,7 +138,7 @@ fn backends_refuse() {
     let effects = dir.join("e.polyacc");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(&guards, "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" { x }\n").unwrap();
-    std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H : N\n  state n: int = 0\n  | next() -> (n, n + 1)\ntoken \"a\"\nstart s\nrule s = | \"a\" { next() }\n").unwrap();
+    std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" { next() }\n").unwrap();
     let out_dir = dir.join("out");
     for (target, name) in [("python", "Python"), ("go", "Go"), ("rust", "Rust"), ("c", "C"), ("cpp", "C++"), ("ocaml", "OCaml"), ("ts", "TypeScript"), ("java", "Java")] {
         for (spec, what) in [("tests/cross/effects.polyacc", "effects and guarded terminals are"), (guards.to_str().unwrap(), "guarded terminals are"), (effects.to_str().unwrap(), "effects are")] {
@@ -156,10 +155,9 @@ const TYPES: &str = r#"
 grammar T
 
 effect Types = | declare(string) -> () | is_type(string) -> bool
-handler Names : Types
-  state names: Map<string, bool> = map_set(map_empty(), "T", true)
-  | declare(n) -> ((), map_set(names, n, true))
-  | is_type(n) -> (match map_get(names, n) with Some(b) -> b | None -> false, names)
+handler Names(names: Map<string, bool> = map_set(map_empty(), "T", true)) : Types =
+  | declare(n) -> names := map_set(names, n, true)
+  | is_type(n) -> match map_get(names, n) with Some(b) -> b | None -> false
 
 token IDENT(string) = /[a-zA-Z]+/
 token "*" ";" "type"
@@ -218,10 +216,9 @@ fn recovery_classifies_again() {
     let src = r#"
 grammar R
 effect Types = | hide(string) -> () | is_type(string) -> bool
-handler Names : Types
-  state types: List<string> = ["T"]
-  | hide(n)    -> ((), without(types, n))
-  | is_type(n) -> (has(types, n), types)
+handler Names(types: List<string> = ["T"]) : Types =
+  | hide(n)    -> types := without(types, n)
+  | is_type(n) -> has(types, n)
 fn has(xs: List<string>, n: string) -> bool = match xs with [] -> false | [x, ..r] -> x == n || has(r, n)
 fn without(xs: List<string>, n: string) -> List<string> =
   match xs with [] -> [] | [x, ..r] -> if x == n then without(r, n) else [x, ..without(r, n)]
@@ -266,9 +263,8 @@ fn effects_before_the_next_token() {
 grammar Early
 effect Log =
   | note(string) -> ()
-handler Seen : Log
-  state names: List<string> = []
-  | note(n) -> ((), [n, ..names])
+handler Seen(names: List<string> = []) : Log =
+  | note(n) -> names := [n, ..names]
 token NAME(string) = /[a-z]+/
 token "{" "}" ";" "#"
 skip /[ \n]+/

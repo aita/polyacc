@@ -1,7 +1,7 @@
-//! Features (`feature gnu`, `feature std = | c11 | c17`) and the `#[when(...)]` conditions on rules and alternatives.
+//! Features (`feature gnu`, `#[default(c17)] feature std = | c11 | c17`) and the `#[when(...)]` conditions on rules and alternatives.
 //!
 //! A configuration gives every feature a value: a boolean feature is 0 (off) or 1 (on), an enumerated feature
-//! is the index of its value. Configurations are numbered in mixed radix, the first declared feature most
+//! is the index of its value, with the default moved to the front: 0 is always the default. Configurations are numbered in mixed radix, the first declared feature most
 //! significant, and the generated parsers compute the same number from their `Features` value.
 
 use crate::ast::CondOp;
@@ -9,8 +9,11 @@ use crate::ast::CondOp;
 #[derive(Debug, Clone)]
 pub struct FeatureInfo {
     pub name: String,
-    /// Values of an enumerated feature, in declaration order; empty for a boolean feature
+    /// Values of an enumerated feature, the default first and the others in the order of their
+    /// declaration; empty for a boolean feature
     pub values: Vec<String>,
+    /// Where the default is in the declaration
+    pub default: usize,
 }
 
 impl FeatureInfo {
@@ -25,6 +28,16 @@ impl FeatureInfo {
             self.values.len()
         }
     }
+    /// The indices of the values in the order of the declaration, which is that of `<`
+    pub fn declared(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = (1..self.values.len()).collect();
+        out.insert(self.default, 0);
+        out
+    }
+    /// The names of the values in this order
+    pub fn listed(&self) -> Vec<&str> {
+        self.declared().into_iter().map(|v| self.values[v].as_str()).collect()
+    }
 }
 
 /// A resolved `#[when(...)]` condition
@@ -32,28 +45,33 @@ impl FeatureInfo {
 pub enum When {
     /// Boolean feature is on
     On(usize),
-    /// Enumerated feature compared with the index of one of its values
-    Cmp(usize, CondOp, usize),
+    /// Enumerated feature has one of these values
+    In(usize, Vec<usize>),
     All(Vec<When>),
     Any(Vec<When>),
     Not(Box<When>),
 }
 
 impl When {
+    /// `std >= c17`, for value v
+    pub fn compare(features: &[FeatureInfo], f: usize, op: CondOp, v: usize) -> When {
+        let order = features[f].declared();
+        let at = order.iter().position(|&x| x == v).unwrap();
+        let holds = |x: usize| match op {
+            CondOp::Eq => x == at,
+            CondOp::Ne => x != at,
+            CondOp::Lt => x < at,
+            CondOp::Le => x <= at,
+            CondOp::Gt => x > at,
+            CondOp::Ge => x >= at,
+        };
+        When::In(f, (0..order.len()).filter(|&x| holds(x)).map(|x| order[x]).collect())
+    }
+
     pub fn eval(&self, config: &[usize]) -> bool {
         match self {
             When::On(f) => config[*f] == 1,
-            When::Cmp(f, op, v) => {
-                let x = config[*f];
-                match op {
-                    CondOp::Eq => x == *v,
-                    CondOp::Ne => x != *v,
-                    CondOp::Lt => x < *v,
-                    CondOp::Le => x <= *v,
-                    CondOp::Gt => x > *v,
-                    CondOp::Ge => x >= *v,
-                }
-            }
+            When::In(f, vs) => vs.contains(&config[*f]),
             When::All(xs) => xs.iter().all(|w| w.eval(config)),
             When::Any(xs) => xs.iter().any(|w| w.eval(config)),
             When::Not(w) => !w.eval(config),

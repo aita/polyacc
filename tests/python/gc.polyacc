@@ -22,8 +22,8 @@ extern box(string) -> Box
 extern name(string) -> string
 
 token ID(string)   = /[a-z]+/
-token NAME(string) = /[A-Z]+/ => name
-token BOX(Box)     = /#[a-z]+/ => box
+token NAME(string) = /[A-Z]+/ { name($text) }
+token BOX(Box)     = /#[a-z]+/ { box($text) }
 token "(" ")" "," "[" "]" ";"
 skip /[ \n]+/
 

@@ -404,6 +404,13 @@ impl<'a> ExprChecker<'a> {
                     self.check_call(span, name.node.as_str(), name.span, args, exp)
                 }
             },
+            // Those of a clause are gone (see `effects::clause_body`)
+            ExprKind::Assign(x, _) => {
+                self.diags.push(Diagnostic::error(span, format!("`{} := ...` cannot be used here", x.node)).note(
+                    "it changes the state of a handler: it is a step of a clause of the handler, as in `| next() -> n := n + 1; n`, also in the branches of `if` and `match`, and has no value",
+                ));
+                self.err_expr(span)
+            }
             ExprKind::Seq(first, rest) => {
                 let a = self.check(first, &Ty::Unit);
                 let b = self.check(rest, exp);
@@ -1133,7 +1140,7 @@ pub fn children(e: &Expr) -> Vec<&Expr> {
         K::Var(_) | K::Loc(_) | K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit => vec![],
         K::CtorRecord(_, fs) => fs.iter().map(|(_, e)| e).collect(),
         K::Update(r, fs) => std::iter::once(&**r).chain(fs.iter().map(|(_, e)| e)).collect(),
-        K::Field(e, _) | K::Not(e) | K::Unary(_, e) => vec![e],
+        K::Assign(_, e) | K::Field(e, _) | K::Not(e) | K::Unary(_, e) => vec![e],
         K::Fail(m, l) => std::iter::once(&**m).chain(l.as_deref()).collect(),
         K::Call(_, es, kw) => es.iter().chain(kw.iter().map(|(_, e)| e)).collect(),
         K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().collect(),

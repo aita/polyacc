@@ -317,12 +317,12 @@ token "_Bool" "_Complex" "_Imaginary" "__func__" "_Pragma" "_Alignas" "_Alignof"
 // The others come with their edition
 #[when(std >= c99)]
 token "restrict"
-#[when(any(std >= c99, gnu))]
+#[when(std >= c99 || gnu)]
 token "inline"
 #[when(std >= c23)]
 token "alignas" "alignof" "bool" "constexpr" "false" "nullptr" "static_assert" "thread_local" "true"
       "typeof_unqual"
-#[when(any(std >= c23, gnu))]
+#[when(std >= c23 || gnu)]
 token "typeof" "_BitInt"
 // Extended floating types (C23 Annex H, TS 18661): reserved names, which GCC knows in every mode
 token "_Decimal32" "_Decimal64" "_Decimal128" "_Float16" "_Float32" "_Float64" "_Float128"
@@ -339,21 +339,21 @@ token "__asm" "__asm__" "__attribute" "__attribute__" "__extension__" "__inline"
 token "asm"
 
 // Punctuators; the digraphs <: :> <% %> spell [ ] { }
-token LBRACKET "[" = /\[|<:/
-token RBRACKET "]" = /\]|:>/
-token LBRACE "{"   = /\{|<%/
-token RBRACE "}"   = /\}|%>/
+token LBRACKET = "[" | "<:"
+token RBRACKET = "]" | ":>"
+token LBRACE   = "{" | "<%"
+token RBRACE   = "}" | "%>"
 token "(" ")" "." "->" "++" "--" "&" "*" "+" "-" "~" "!" "/" "%" "<<" ">>" "<" ">" "<=" ">=" "=="
       "!=" "^" "|" "&&" "||" "?" ":" ";" "..." "=" "*=" "/=" "%=" "+=" "-=" "<<=" ">>=" "&=" "^="
       "|=" ","
 // `[[` starts a standard attribute (GCC accepts them before c23 too, as an extension)
-#[when(any(std >= c23, gnu))]
+#[when(std >= c23 || gnu)]
 token "[[" "::"
 
 skip /[ \t\r\n\x0b\x0c]+/
 skip /\\\n/  // line continuations
 skip /\/\*([^*]|\*+[^*\/])*\*+\//
-#[when(any(std >= c99, gnu))]
+#[when(std >= c99 || gnu)]
 skip /\/\/([^\n\\]|\\[^\n]|\\\n)*/
 
 // ---------- Precedence: only for the conflicts C's grammar has ----------
@@ -424,7 +424,7 @@ rule postfix_expression =
   | a=postfix_expression "->" x=member_name    { PtrMember(a, x) }
   | a=postfix_expression "++"                  { PostInc(a) }
   | a=postfix_expression "--"                  { PostDec(a) }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     "(" t=type_name ")" is=braced_initializers { CompoundLit { storage: [], ty: t, inits: is } }
   | #[when(std >= c23)]
     "(" ss=compound_literal_storage+ t=type_name ")" is=braced_initializers
@@ -453,7 +453,7 @@ rule unary_expression =
   | gnu_alignof e=unary_expression               { AlignofExpr(e) }
   | "&&" x=member_name                           { LabelAddr(x) }
   | "__extension__" e=cast_expression            { e }
-  | #[when(not(gnu))]  // strict modes: a statement expression needs __extension__
+  | #[when(!gnu)]  // strict modes: a statement expression needs __extension__
     "__extension__" "(" b=compound_statement ")" { StmtExpr(b) }
 
 #[inline]
@@ -726,9 +726,9 @@ rule declaration_specifiers_ext =
 rule declaration_specifiers =
   | xs=decl_specs_typedef_rev { reverse(xs) }
   | xs=decl_specs_type_rev    { reverse(xs) }
-  | #[when(any(std = c89, gnu))]         // implicit int: `static x;`
+  | #[when(std == c89 || gnu)]         // implicit int: `static x;`
     xs=decl_prefix_rev        { reverse(xs) }
-  | #[when(any(std = c89, std >= c23))]  // c23 infers the type with `auto`
+  | #[when(std == c89 || std >= c23)]  // c23 infers the type with `auto`
     xs=decl_prefix_auto_rev   { reverse(xs) }
 
 // Non-type specifiers, not starting with an attribute, without `auto` ...
@@ -936,7 +936,7 @@ rule enum_type_specifier =
 #[name = "an enumerator"]
 rule enumerators =
   | es=enumerator_rev     { reverse(es) }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     es=enumerator_rev "," { reverse(es) }
 
 // Lists that allow a trailing comma are written out by hand (reversed, then reversed back):
@@ -1017,7 +1017,7 @@ rule direct_declarator =
   | #[when(std <= c17)]
     d=direct_declarator "(" xs=separated_list(",", IDENT) ")"
                                                        { DOldFunc(d, xs) }
-  | #[when(all(std >= c23, gnu))]  // GCC keeps K&R definitions in gnu23 (`()` is `(void)`)
+  | #[when(std >= c23 && gnu)]  // GCC keeps K&R definitions in gnu23 (`()` is `(void)`)
     d=direct_declarator "(" xs=separated_nonempty_list(",", IDENT) ")"
                                                        { DOldFunc(d, xs) }
   | #[when(std >= c23)]
@@ -1030,21 +1030,21 @@ rule direct_declarator =
 rule array_bound =
   |                                  { ArrayBound { quals: [], static: false, size: NoSize } }
   | e=assignment_expression          { ArrayBound { quals: [], static: false, size: Size(e) } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     "*"                              { ArrayBound { quals: [], static: false, size: VarSize } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     qs=type_qualifier_list           { ArrayBound { quals: qs, static: false, size: NoSize } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     qs=type_qualifier_list "*"       { ArrayBound { quals: qs, static: false, size: VarSize } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     qs=type_qualifier_list e=assignment_expression
                                      { ArrayBound { quals: qs, static: false, size: Size(e) } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     "static" e=assignment_expression { ArrayBound { quals: [], static: true, size: Size(e) } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     "static" qs=type_qualifier_list e=assignment_expression
                                      { ArrayBound { quals: qs, static: true, size: Size(e) } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     qs=type_qualifier_list "static" e=assignment_expression
                                      { ArrayBound { quals: qs, static: true, size: Size(e) } }
 
@@ -1119,9 +1119,9 @@ rule initializer =
 
 #[name = "an initializer"]
 rule braced_initializers =
-  | "{" is=initializer_rev "}"            { reverse(is) }
-  | "{" is=initializer_rev "," "}"        { reverse(is) }
-  | #[when(any(std >= c23, gnu))] "{" "}" { [] }
+  | "{" is=initializer_rev "}"         { reverse(is) }
+  | "{" is=initializer_rev "," "}"     { reverse(is) }
+  | #[when(std >= c23 || gnu)] "{" "}" { [] }
 
 #[name = "an initializer"]
 rule initializer_rev =
@@ -1131,7 +1131,7 @@ rule initializer_rev =
 #[name = "an initializer"]
 rule designated_initializer =
   | v=initializer                    { Init { designators: [], value: v } }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     ds=designator+ "=" v=initializer { Init { designators: ds, value: v } }
   | #[when(gnu)]  // obsolete GNU forms: `[2] v` and `x: v`
     ds=designator+ v=initializer     { Init { designators: ds, value: v } }
@@ -1150,7 +1150,7 @@ rule designator =
 rule static_assert_declaration =
   | static_assert_keyword "(" e=constant_expression "," ss=strings ")" ";"
       { StaticAssert { cond: e, message: Some(ss) } }
-  | #[when(any(std >= c23, gnu))]
+  | #[when(std >= c23 || gnu)]
     static_assert_keyword "(" e=constant_expression ")" ";"
       { StaticAssert { cond: e, message: None } }
 
@@ -1217,9 +1217,9 @@ rule for_declaration =
 
 #[name = "a block"]
 rule compound_statement =
-  | #[when(all(std = c89, not(gnu)))]  // C90: declarations first
+  | #[when(std == c89 && !gnu)]  // C90: declarations first
     "{" p=c89_items "}"    { let (xs, _) = p in reverse(xs) }
-  | #[when(any(std >= c99, gnu))]
+  | #[when(std >= c99 || gnu)]
     "{" bs=block_item* "}" { bs }
 
 // The items of a C90 block, reversed, and whether a statement has been seen. Declarations and
@@ -1239,11 +1239,11 @@ rule c89_items =
 rule block_item =
   | d=declaration                                          { BDecl(d) }
   | d=directive                                            { BDirective(d) }
-  | #[when(all(std <= c17, not(gnu)))]
+  | #[when(std <= c17 && !gnu)]
     s=statement                                            { BStmt(s) }
-  | #[when(any(std >= c23, gnu))]  // a label is an item of its own
+  | #[when(std >= c23 || gnu)]  // a label is an item of its own
     a=leading l=label ":"                                  { BLabel { attrs: a, label: l } }
-  | #[when(any(std >= c23, gnu))]
+  | #[when(std >= c23 || gnu)]
     a=leading s=unlabeled_statement
       { BStmt(match a with [] -> s | _ -> Attributed(a, s)) }
   | #[when(gnu)]
@@ -1301,28 +1301,28 @@ rule translation_unit =
 // The features as a value: an empty rule with one alternative per configuration (exactly one is
 // left in each), so the parser reduces it before the first token, without conflicts
 rule dialect =
-  | #[when(all(std = c89, not(gnu)))] { Dialect { std: C89, gnu: false } }
-  | #[when(all(std = c99, not(gnu)))] { Dialect { std: C99, gnu: false } }
-  | #[when(all(std = c11, not(gnu)))] { Dialect { std: C11, gnu: false } }
-  | #[when(all(std = c17, not(gnu)))] { Dialect { std: C17, gnu: false } }
-  | #[when(all(std = c23, not(gnu)))] { Dialect { std: C23, gnu: false } }
-  | #[when(all(std = c89, gnu))]      { Dialect { std: C89, gnu: true } }
-  | #[when(all(std = c99, gnu))]      { Dialect { std: C99, gnu: true } }
-  | #[when(all(std = c11, gnu))]      { Dialect { std: C11, gnu: true } }
-  | #[when(all(std = c17, gnu))]      { Dialect { std: C17, gnu: true } }
-  | #[when(all(std = c23, gnu))]      { Dialect { std: C23, gnu: true } }
+  | #[when(std == c89 && !gnu)] { Dialect { std: C89, gnu: false } }
+  | #[when(std == c99 && !gnu)] { Dialect { std: C99, gnu: false } }
+  | #[when(std == c11 && !gnu)] { Dialect { std: C11, gnu: false } }
+  | #[when(std == c17 && !gnu)] { Dialect { std: C17, gnu: false } }
+  | #[when(std == c23 && !gnu)] { Dialect { std: C23, gnu: false } }
+  | #[when(std == c89 && gnu)]  { Dialect { std: C89, gnu: true } }
+  | #[when(std == c99 && gnu)]  { Dialect { std: C99, gnu: true } }
+  | #[when(std == c11 && gnu)]  { Dialect { std: C11, gnu: true } }
+  | #[when(std == c17 && gnu)]  { Dialect { std: C17, gnu: true } }
+  | #[when(std == c23 && gnu)]  { Dialect { std: C23, gnu: true } }
 
 #[name = "a declaration"]
 rule external_declaration =
   | f=function_definition              { FuncDef(f) }
   | f=implicit_int_function_definition { FuncDef(f) }
   | d=declaration                      { TopDecl(d) }
-  | #[when(gnu)]                   // GNU: `x, y = 1;` at file scope declares ints
+  | #[when(gnu)]                // GNU: `x, y = 1;` at file scope declares ints
     a=leading is=init_declarator_list ";"
       { TopDecl(Declaration { attrs: a, specs: [], inits: is, extension: false, loc: $loc }) }
   | d=directive                        { TopDirective(d) }
   | asm_keyword "(" ss=strings ")" ";" { TopAsm(ss) }
-  | #[when(any(std >= c23, gnu))]  // C23 attribute declaration; GNU stray `;`
+  | #[when(std >= c23 || gnu)]  // C23 attribute declaration; GNU stray `;`
     a=leading ";"                      { match a with [] -> EmptyDecl | _ -> TopDecl(AttrDecl(a)) }
 
 #[name = "a function definition"]
@@ -1362,14 +1362,14 @@ rule function_head =
 // Implicit int at file scope: `main() { ... }` (c89, and with gnu as GCC 13 accepts it)
 #[name = "a declaration"]
 rule implicit_int_function_head =
-  | #[when(any(std = c89, gnu))]
+  | #[when(std == c89 || gnu)]
     a=leading d=declarator k=kr_declarations { (a, false, [], d, k) }
 
 // K&R parameter declarations (up to c17, and with gnu)
 #[name = "a parameter declaration"]
 rule kr_declarations =
-  | #[when(any(std <= c17, gnu))] ds=kr_declaration* { ds }
-  | #[when(all(std >= c23, not(gnu)))]               { [] }
+  | #[when(std <= c17 || gnu)] ds=kr_declaration* { ds }
+  | #[when(std >= c23 && !gnu)]                   { [] }
 
 #[name = "a parameter declaration"]
 rule kr_declaration =

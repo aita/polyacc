@@ -35,7 +35,7 @@ rule expr =
   | a=expr o=addop b=expr        { Bin { op: o, lhs: a, rhs: b } }
   | #[when(level >= middle)]
     a=expr "*" b=expr            { Bin { op: "*", lhs: a, rhs: b } }
-  | #[when(level = full)]
+  | #[when(level == full)]
     a=expr "**" b=expr           { Bin { op: "**", lhs: a, rhs: b } }
   | #[prec("?")] #[when(ext)]
     c=expr "?" t=expr ":" e=expr { Cond { test: c, yes: t, no: e } }
@@ -56,6 +56,6 @@ rule atom =
   | c=call         { c }
 
 // A whole rule: without it, `f(x)` is a syntax error
-#[when(any(ext, level = full))]
+#[when(ext || level == full)]
 rule call =
   | f=IDENT "(" xs=separated_list(",", expr) ")" { Call { fn: f, args: xs } }

@@ -1,0 +1,14 @@
+// The types of the steps of a handler's clause
+grammar HandlerTypes
+
+effect Count = | next() -> int | put(string) -> () | tell() -> () | get() -> int
+
+handler Counter(n: int = 0) : Count =
+  | next() -> n := n + 1
+  | put(s) -> n := s
+  | tell() -> n; ()
+  | get()  -> let x = (n := 1) in n
+
+token NUM(int) = /[0-9]+/
+start s
+rule s = | n=NUM { put("a"); tell(); next() + get() }

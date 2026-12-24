@@ -10,7 +10,7 @@ type V =
   | Pair((float, Option<float>))
   | S(string)
 
-token FLOAT(float) = /[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?/ => parse_float
+token FLOAT(float) = /[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?/ { parse_float($text) }
 token STR(string)  = /'[^']*'/
 token "=" "lit" "(" ")" ","
 skip /[ \t\n]+/

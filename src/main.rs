@@ -19,7 +19,7 @@ usage:
                                            without generating code, and print the value of the
                                            start rule as an S-expression and the errors
                  [--start <rule>]          Start rule (default: the first)
-                 [-F <feature>[=<value>]]  Set a feature (repeatable); others take their first value
+                 [-F <feature>[=<value>]]  Set a feature (repeatable); others take their default
                  [--strict]                Stop at the first error instead of recovering
                  [--tokens]                Print the tokens instead of parsing, and exit with 1 on
                                            a lexical error: a list of

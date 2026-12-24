@@ -45,12 +45,14 @@ impl TyId {
 pub struct Code {
     pub types: Types,
     /// The `fn` declarations, in order, then the clauses and initial states of the handlers, the
-    /// actions, the guards and the tests. (A `fn` has the same number here as in the spec.)
+    /// actions, the guards, the tokens and the tests. (A `fn` has the same number here as in the spec.)
     pub funs: Vec<Fun>,
     pub externs: Vec<Extern>,
     pub handlers: Vec<Handler>,
     /// The guards of the hidden terminals, by the number of the guard
     pub guards: Vec<FunId>,
+    /// The values of the tokens that have an expression, by its number
+    pub tokens: Vec<FunId>,
     /// What each production computes
     pub actions: Vec<ProdAction>,
     /// The `#[check]` function of each start rule
@@ -278,6 +280,8 @@ pub enum FunKind {
     Action,
     /// The condition of a guarded terminal, on the value of the token (`Rhs(0)`); it returns a bool
     Guard,
+    /// The value of a token, from its text (`Rhs(0)`, a string)
+    Token,
     /// Operation `op` of the effect of a handler. Its result is that of the operation, or the new
     /// state, or the pair of both
     Clause { handler: usize, op: usize, gives: Gives },

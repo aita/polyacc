@@ -1,0 +1,6 @@
+feature_syntax.polyacc:6:15: error: a feature has one default value
+feature_syntax.polyacc:8:1: error: this attribute applies only to rules
+feature_syntax.polyacc:10:1: error: `#[default(...)]` applies only to features
+feature_syntax.polyacc:16:12: error: conditions have no `all(...)`; write `a && b`
+feature_syntax.polyacc:17:12: error: conditions have no `not(...)`; write `!a`
+feature_syntax.polyacc:18:16: error: write `==` to compare a feature, e.g. `std == c17`

@@ -226,7 +226,7 @@ extern _0(int) -> int
 extern str(int) -> string
 extern int(string) -> int
 
-token NUM(int) = /[0-9]+/ => int
+token NUM(int) = /[0-9]+/ { int($text) }
 token STR(string) = /[a-z]+/
 token "a" "b"
 skip / /

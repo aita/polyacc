@@ -32,7 +32,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 6;
+pub const IR_VERSION: u32 = 7;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -195,7 +195,7 @@ pub struct Terminal {
 }
 
 /// The conversion of a token's text into its value
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum Convert {
     /// The text itself (a `String`)
     Identity,
@@ -203,6 +203,8 @@ pub enum Convert {
     Builtin(String),
     /// An extern function on the text
     Extern(usize),
+    /// An expression, with the text as its slot 0
+    Expr(Expr),
 }
 
 #[derive(Clone, Debug)]
@@ -437,7 +439,7 @@ pub struct Operation {
     pub ret: Type,
 }
 
-/// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+/// `handler H(x: T = e) : E = | op(a, ...) -> x := e; r | ...`
 #[derive(Clone, Debug)]
 pub struct Handler {
     pub name: String,
@@ -835,6 +837,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
                         crate::elab::Convert::Identity => Convert::Identity,
                         crate::elab::Convert::Builtin(b) => Convert::Builtin(b.name().to_string()),
                         crate::elab::Convert::Extern(e) => Convert::Extern(e),
+                        crate::elab::Convert::Expr(k) => Convert::Expr(expr(&c.token_values[k])),
                     })
                 }),
                 external: tok.is_some_and(|(_, tk)| tk.pattern.is_none()),

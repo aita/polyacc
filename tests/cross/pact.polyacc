@@ -115,7 +115,7 @@ fn e_(s: string) -> int = fail(s)
 fn errs(n: int) -> int =
   match n with
   | 0 -> len([e_("a"), e_("b")])
-  | 1 -> (match (e_("a"), e_("b")) with _ -> 0)
+  | 1 -> match (e_("a"), e_("b")) with _ -> 0
   | 2 -> len([e_("h"), ..[e_("t")]])
   | 3 -> len([e_("a")] ++ [e_("b")])
   | 4 -> if e_("a") == e_("b") then 1 else 0
@@ -124,10 +124,10 @@ fn errs(n: int) -> int =
       { (if n == 6 then fail("base") else R { x: 1, y: 2, s: "" }) with y: e_("y"), x: e_("x") }.x
   | 7 -> { R { x: 1, y: 2, s: "" } with y: e_("y"), x: e_("x") }.x
   | 8 -> { R { x: 1, y: 2, s: "" } with s: fail("s"), y: e_("y") }.x
-  | 9 -> (match n with k if e_("guard") == k -> 1 | _ -> 2)
-  | 10 -> (match e_("scrut") with k if e_("guard") == k -> 1 | _ -> 2)
+  | 9 -> match n with k if e_("guard") == k -> 1 | _ -> 2
+  | 10 -> match e_("scrut") with k if e_("guard") == k -> 1 | _ -> 2
   | 11 -> R { s: fail("s"), y: e_("y"), x: e_("x") }.x
-  | 12 -> (match C(A(e_("l")), A(e_("r"))) with _ -> 0)
+  | 12 -> match C(A(e_("l")), A(e_("r"))) with _ -> 0
   | 13 -> if n == 13 && e_("and") == 1 || e_("or") == 1 then 1 else 0
   | 14 -> let (a, b) = (e_("a"), e_("b")) in func(a, b)
   | _ -> len(locs(C(mk_a(e_("mk")), A(e_("A")))))
@@ -142,7 +142,7 @@ fn g1(t: T) -> int =
   | A(n) | C(A(n), _) | C(_, A(n)) if n == 1 || n == 2 -> n
   | A(n) | C(A(n), _) if (match n with 0 -> true | k if k == 5 -> true | _ -> false) -> 100
   | C(l, r) if (match l with
-                | B(s) if s == "x" -> (match r with B(u) if u == s -> true | _ -> false)
+                | B(s) if s == "x" -> match r with B(u) if u == s -> true | _ -> false
                 | _ -> false) -> 200
   | B(s) if trace(s == "boom") -> trace(fail(trace("boom guard")))
   | B(s) if (if s == "err" then fail("in guard") else false) -> 1

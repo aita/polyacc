@@ -15,7 +15,7 @@ type V =
 type Info = { name: string, size: int }
 
 token N(int)    = /[0-9]+/
-token HEX(int)  = /0x[0-9a-f]+/ => hex
+token HEX(int)  = /0x[0-9a-f]+/ { hex($text) }
 token FL(float) = /[0-9]+\.[0-9]+/
 token W(string) = /[a-z]+/
 token "," "(" ")" "[" "]" "!" "?" "#" "@" "~"

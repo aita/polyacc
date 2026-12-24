@@ -27,10 +27,10 @@ skip /[ \t\r\n]+/
 #[when(power)]
 token "**"
 
-#[when(comments = hash)]
+#[when(comments == hash)]
 skip /#[^\n]*/
 
-#[when(comments = slashes)]
+#[when(comments == slashes)]
 skip /\/\/[^\n]*/
 
 precedence {
@@ -78,9 +78,9 @@ fn check_stmts(ss: List<Stmt>, defined: Map<string, bool>) -> () =
 fn check_expr(e: Expr, defined: Map<string, bool>) -> () =
   match e with
   | Var(x) ->
-      (match map_get(defined, x) with
-       | Some(_) -> ()
-       | None -> error(UndefinedName(x), "`" ++ x ++ "` is not defined", loc: loc_of(e)))
+      match map_get(defined, x) with
+      | Some(_) -> ()
+      | None -> error(UndefinedName(x), "`" ++ x ++ "` is not defined", loc: loc_of(e))
   | Neg(a) -> check_expr(a, defined)
   | Bin { op, lhs, rhs } ->
       check_expr(lhs, defined);

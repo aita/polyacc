@@ -411,9 +411,9 @@ fn walk(xs: List<Item>, s: List<int>, h: int) -> int =
   | [] -> ints_hash(s, h)
   | [I(0), ..rest] -> walk(rest, ints_pop(ints_pop(s)), mix(h, len(s)))
   | [I(x), ..rest] if x % 2 == 1 ->
-      (match s with
-       | [y, ..up] -> walk(rest, [y + x, ..up], h)
-       | [] -> walk(rest, [x], h))
+      match s with
+      | [y, ..up] -> walk(rest, [y + x, ..up], h)
+      | [] -> walk(rest, [x], h)
   | [I(x), ..rest] -> walk(rest, [x, ..s], mix(h, ints_hash([x + 1, ..s], 0)))
 
 // More stacks at the same time than a target may keep track of

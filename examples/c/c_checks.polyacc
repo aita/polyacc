@@ -362,7 +362,7 @@ fn fold(e: Expr) -> CkVal =
 fn fold_unary(op: UnOp, v: CkVal) -> CkVal =
   match v with
   | CUnknown -> CUnknown
-  | CFloat -> (match op with Neg | Pos -> CFloat | _ -> CUnknown)
+  | CFloat -> match op with Neg | Pos -> CFloat | _ -> CUnknown
   | CInt(n) ->
       match op with
       | Neg -> in_range(-n)
@@ -379,7 +379,7 @@ fn fold_binary(op: BinOp, a: CkVal, b: CkVal) -> CkVal =
   | (LogAnd, CInt(_), _) | (LogOr, CInt(_), _) -> CUnknown
   | (_, CUnknown, _) | (_, _, CUnknown) -> CUnknown
   | (_, CInt(x), CInt(y)) -> fold_ints(op, x, y)
-  | _ -> (match op with Add | Sub | Mul | Div -> CFloat | _ -> CUnknown)
+  | _ -> match op with Add | Sub | Mul | Div -> CFloat | _ -> CUnknown
 
 fn fold_ints(op: BinOp, x: int, y: int) -> CkVal =
   match op with
@@ -585,9 +585,9 @@ fn char_constant(s: string) -> CkVal =
               | _ -> None) in
   match body with
   | Some(cs) ->
-      (match char_values(cs) with
-       | Some([v]) -> if v <= 127 then CInt(v) else CUnknown
-       | _ -> CUnknown)
+      match char_values(cs) with
+      | Some([v]) -> if v <= 127 then CInt(v) else CUnknown
+      | _ -> CUnknown
   | None -> CUnknown
 
 // The message of a failed static assertion as GCC prints it: printable ASCII, other bytes in octal
@@ -672,13 +672,13 @@ fn direct_deriv(dd: Direct) -> (CkDeriv, bool) =
   | DParen(d) -> deriv(d)
   | DAttrs(inner, _) -> direct_deriv(inner)
   | DArray(inner, ArrayBound { size, .. }) ->
-      (match direct_deriv(inner) with
-       | (DvNone, _) -> (DvArray, (match size with NoSize -> true | _ -> false))
-       | r -> r)
+      match direct_deriv(inner) with
+      | (DvNone, _) -> (DvArray, (match size with NoSize -> true | _ -> false))
+      | r -> r
   | DFunc(inner, _) | DOldFunc(inner, _) ->
-      (match direct_deriv(inner) with
-       | (DvNone, _) -> (DvFunc, false)
-       | r -> r)
+      match direct_deriv(inner) with
+      | (DvNone, _) -> (DvFunc, false)
+      | r -> r
   | _ -> (DvNone, false)
 
 fn oderiv(o: Option<Declarator>) -> (CkDeriv, bool) =
@@ -1198,7 +1198,7 @@ fn lookup_tag(ss: CkScopes, n: string) -> Option<CkTag> =
   match ss with
   | NoScope -> None
   | InScope(s, outer) ->
-      (match map_get(s.tags, n) with Some(t) -> Some(t) | None -> lookup_tag(outer, n))
+      match map_get(s.tags, n) with Some(t) -> Some(t) | None -> lookup_tag(outer, n)
 
 fn tag_defined(o: Option<CkTag>) -> bool = match o with Some(t) -> t.tdefined | None -> false
 
@@ -2064,17 +2064,17 @@ fn case_values(lo: CkVal, hi: CkVal, range: bool, pos: loc, st: CkState) -> CkSt
   | (CFloat, _) | (_, CFloat) ->
       warning(CaseNotInteger, "case label does not reduce to an integer constant", loc: pos); st
   | (CInt(a), CInt(b)) if a <= b ->
-      (match st.fun with
-       | Some(f @ CkFn { switches: [sw, ..sws], .. }) ->
-           if taken(sw, a, b, range) then
-             ((if range then
-                 warning(OverlappingCase(a, b), "duplicate (or overlapping) case value", loc: pos)
-               else
-                 warning(DuplicateCase(a), "duplicate case value", loc: pos));
-              st)
-           else
-             set_fun(st, { f with switches: [add_case(sw, a, b, range), ..sws] })
-       | _ -> st)
+      match st.fun with
+      | Some(f @ CkFn { switches: [sw, ..sws], .. }) ->
+          if taken(sw, a, b, range) then
+            ((if range then
+                warning(OverlappingCase(a, b), "duplicate (or overlapping) case value", loc: pos)
+              else
+                warning(DuplicateCase(a), "duplicate case value", loc: pos));
+             st)
+          else
+            set_fun(st, { f with switches: [add_case(sw, a, b, range), ..sws] })
+      | _ -> st
   | _ -> st
 
 fn pop_switch(st: CkState) -> CkState =
@@ -2592,15 +2592,15 @@ fn static_assert(sa: StaticAssert, pos: loc, st: CkState) -> CkState =
       let st1 = expr(cond, st) in
       (match fold(cond) with
        | CInt(0) ->
-           (match message with
-            | None -> warning(StaticAssertFailed(None), "static assertion failed", loc: pos)
-            | Some(ss) ->
-                let t = assert_text(ss) in
-                warning(
-                  StaticAssertFailed(Some(t)),
-                  "static assertion failed: \"" ++ t ++ "\"",
-                  loc: pos
-                ))
+           match message with
+           | None -> warning(StaticAssertFailed(None), "static assertion failed", loc: pos)
+           | Some(ss) ->
+               let t = assert_text(ss) in
+               warning(
+                 StaticAssertFailed(Some(t)),
+                 "static assertion failed: \"" ++ t ++ "\"",
+                 loc: pos
+               )
        | _ -> ());
       st1
 
@@ -2859,10 +2859,10 @@ fn expr(e: Expr, st: CkState) -> CkState =
   | SizeofType(tn) | AlignofType(tn) -> type_name(tn, st)
   | CompoundLit { ty, inits, .. } -> init_list(inits, type_name(ty, st))
   | StmtExpr(items) ->
-      (match st.fun with
-       | None -> st  // at file scope: GCC rejects it ("braced-group within expression allowed only inside a function")
-       | Some(_) ->
-           pop_sx(close_block(fun_labels(st), item_list(items, open_block(items, push_sx(st))))))
+      match st.fun with
+      | None -> st  // at file scope: GCC rejects it ("braced-group within expression allowed only inside a function")
+      | Some(_) ->
+          pop_sx(close_block(fun_labels(st), item_list(items, open_block(items, push_sx(st)))))
   | LabelAddr(n) -> label_use(n, loc_of(e), false, st)
   | VaArg(a, tn) | ConvertVector(a, tn) -> expr(a, type_name(tn, st))
   | Offsetof(tn, parts) -> offsetof_parts(parts, type_name(tn, st))

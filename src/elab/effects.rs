@@ -6,7 +6,7 @@ use super::expr::{self, ExprChecker};
 use super::texpr::{Callee, TExpr, TExprKind, VarRef};
 use super::types::{Builtin, Ty};
 use super::{Elab, Sym, TokenInfo};
-use crate::ast::{self, SymbolKind};
+use crate::ast::{self, ExprKind, SymbolKind};
 use crate::diag::Diagnostic;
 use crate::span::Span;
 use std::collections::{HashMap, HashSet};
@@ -29,7 +29,7 @@ pub struct OpInfo {
     pub span: Span,
 }
 
-/// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+/// `handler H(x: T = e) : E = | op(a, ...) -> x := e; r | ...`
 #[derive(Debug, Clone)]
 pub struct HandlerInfo {
     pub name: String,
@@ -59,6 +59,114 @@ impl HandlerInfo {
         }
         tail(&self.clauses[op].body, &self.state)
     }
+}
+
+/// Whether `x := e` is a step of `e` (elsewhere it is an error)
+fn assigns(e: &ast::Expr) -> bool {
+    match &e.kind {
+        ExprKind::Assign(..) => true,
+        ExprKind::Seq(a, b) | ExprKind::If(_, a, b) => assigns(a) || assigns(b),
+        ExprKind::Let(_, _, _, b) => assigns(b),
+        ExprKind::Match(_, arms) => arms.iter().any(|a| assigns(&a.body)),
+        _ => false,
+    }
+}
+
+/// What is wrong with a clause of a handler with state `state`, before its types are checked.
+/// `tuple`: the operation gives a tuple.
+fn clause_problem(e: &ast::Expr, state: &str, tuple: bool) -> Option<Diagnostic> {
+    fn binder<'p>(p: &'p ast::Pat, x: &str) -> Option<&'p ast::Pat> {
+        use ast::PatKind as P;
+        match &p.kind {
+            P::Var(v) => (v == x).then_some(p),
+            P::Ctor(_, ps) | P::Tuple(ps) | P::List(ps) | P::Or(ps) => ps.iter().find_map(|p| binder(p, x)),
+            P::CtorRecord(_, fs, _) => fs.iter().find_map(|(_, p)| binder(p, x)),
+            P::Cons(a, b) => binder(a, x).or_else(|| binder(b, x)),
+            P::As(v, q) => (v.node == x).then_some(p).or_else(|| binder(q, x)),
+            _ => None,
+        }
+    }
+    let pats: Vec<&ast::Pat> = match &e.kind {
+        ExprKind::Let(p, ..) => vec![p],
+        ExprKind::Match(_, arms) => arms.iter().map(|a| &a.pat).collect(),
+        _ => vec![],
+    };
+    if let Some(p) = pats.into_iter().find_map(|p| binder(p, state)) {
+        return Some(Diagnostic::error(p.span, format!("`{}` is the handler's state", state)).note("give the variable another name"));
+    }
+    match &e.kind {
+        ExprKind::Assign(x, _) if x.node != state => {
+            return Some(
+                Diagnostic::error(x.span, format!("`:=` changes the state of the handler, `{}`, and `{}` is not that", state, x.node)).note("name other values with `let x = e in ...`"),
+            );
+        }
+        // How clauses were written once
+        ExprKind::Tuple(es) if es.len() == 2 && !tuple => {
+            return Some(
+                Diagnostic::error(e.span, "a clause gives the result of the operation, not a pair with the new state").note(format!("write `{0} := e; result` to change the state, and only the result to keep it", state)),
+            );
+        }
+        _ => {}
+    }
+    // The parts whose value is that of the clause, or a step
+    let parts: Vec<&ast::Expr> = match &e.kind {
+        ExprKind::Seq(a, b) | ExprKind::If(_, a, b) => vec![a, b],
+        ExprKind::Let(_, _, _, b) => vec![b],
+        ExprKind::Match(_, arms) => arms.iter().map(|a| &a.body).collect(),
+        _ => vec![],
+    };
+    parts.into_iter().find_map(|e| clause_problem(e, state, tuple))
+}
+
+/// The body of a clause as an expression without `:=`: the pair of the operation's result and the
+/// new state. After `x := e` a new `x` stands for the state.
+fn clause_body(e: &ast::Expr, state: &ast::Name, ty: &ast::TypeExpr) -> ast::Expr {
+    struct Steps<'a>(&'a ast::Name, &'a ast::TypeExpr);
+    impl Steps<'_> {
+        fn state(&self, span: Span) -> ast::Expr {
+            ast::Expr { kind: ExprKind::Var(self.0.node.clone()), span }
+        }
+
+        /// `e` with `tail` applied to the ends of its branches. A step that changes the state
+        /// becomes a `let` of the state after it.
+        fn walk(&self, e: &ast::Expr, tail: &dyn Fn(&ast::Expr) -> ast::Expr) -> ast::Expr {
+            if !assigns(e) {
+                return tail(e);
+            }
+            let next = |e: &ast::Expr| Box::new(self.walk(e, tail));
+            let kind = match &e.kind {
+                ExprKind::Seq(a, b) if assigns(a) => {
+                    let pat = ast::Pat { kind: ast::PatKind::Var(self.0.node.clone()), span: a.span };
+                    ExprKind::Let(pat, Some(self.1.clone()), Box::new(self.after(a)), next(b))
+                }
+                ExprKind::Seq(a, b) => ExprKind::Seq(a.clone(), next(b)),
+                ExprKind::If(c, a, b) => ExprKind::If(c.clone(), next(a), next(b)),
+                ExprKind::Let(p, t, v, b) => ExprKind::Let(p.clone(), t.clone(), v.clone(), next(b)),
+                ExprKind::Match(x, arms) => {
+                    ExprKind::Match(x.clone(), arms.iter().map(|a| ast::Arm { pat: a.pat.clone(), guard: a.guard.clone(), body: *next(&a.body) }).collect())
+                }
+                _ => return tail(e),
+            };
+            ast::Expr { kind, span: e.span }
+        }
+
+        /// The state after step `e`
+        fn after(&self, e: &ast::Expr) -> ast::Expr {
+            self.walk(e, &|e| match &e.kind {
+                ExprKind::Assign(_, v) => (**v).clone(),
+                ExprKind::Unit => self.state(e.span),
+                _ => ast::Expr { kind: ExprKind::Seq(Box::new(e.clone()), Box::new(self.state(e.span))), span: e.span },
+            })
+        }
+    }
+    let s = Steps(state, ty);
+    s.walk(e, &|e| {
+        let (result, state) = match &e.kind {
+            ExprKind::Assign(_, v) => (ast::Expr { kind: ExprKind::Unit, span: e.span }, (**v).clone()),
+            _ => (e.clone(), s.state(e.span)),
+        };
+        ast::Expr { kind: ExprKind::Tuple(vec![result, state]), span: e.span }
+    })
 }
 
 /// The effects whose state an expression may change (sorted)
@@ -208,7 +316,13 @@ impl<'d> Elab<'d> {
                 params.push((p.node.clone(), t.clone()));
             }
             let pair = Ty::Tuple(vec![op.ret.clone(), ty.clone()]);
-            let body = self.pure_expr(&c.body, &pair, &params);
+            if let Some(d) = clause_problem(&c.body, &state.node, matches!(op.ret, Ty::Tuple(_))) {
+                self.diags.push(d);
+                clauses[k] = Some(ClauseInfo { params: vec![], body: init.clone(), span: c.op.span });
+                had_errors = true;
+                continue;
+            }
+            let body = self.pure_expr(&clause_body(&c.body, state, sty), &pair, &params);
             clauses[k] = Some(ClauseInfo { params: c.params.iter().map(|p| p.node.clone()).collect(), body, span: c.op.span });
         }
         let missing: Vec<String> = ops.iter().zip(&clauses).filter(|(_, c)| c.is_none()).map(|(o, _)| format!("`{}`", o.name)).collect();
@@ -263,20 +377,24 @@ impl<'d> Elab<'d> {
     pub(super) fn zonk_effects(&mut self, had_errors: bool) {
         let mut raw = std::mem::take(&mut self.raw_guards);
         let mut handlers = std::mem::take(&mut self.handlers);
-        let exprs = raw.iter_mut().map(|g| &mut g.expr).chain(handlers.iter_mut().flat_map(|h| std::iter::once(&mut h.init).chain(h.clauses.iter_mut().map(|c| &mut c.body))));
+        let mut values = std::mem::take(&mut self.token_values);
+        let exprs = raw.iter_mut().map(|g| &mut g.expr).chain(handlers.iter_mut().flat_map(|h| std::iter::once(&mut h.init).chain(h.clauses.iter_mut().map(|c| &mut c.body)))).chain(&mut values);
         for e in exprs {
             let mut reported = had_errors;
             expr::zonk_expr(&self.u, &self.types, self.diags, e, &mut reported);
         }
         self.raw_guards = raw;
         self.handlers = handlers;
+        self.token_values = values;
     }
 
-    /// The expressions outside functions and actions: guards, clauses and initial states, with
-    /// whether they are guards
-    pub(super) fn effect_exprs(&self) -> Vec<(&TExpr, bool)> {
+    /// The expressions outside functions and actions, with what they belong to
+    pub(super) fn effect_exprs(&self) -> Vec<(&TExpr, &'static str)> {
         let clauses = self.handlers.iter().flat_map(|h| std::iter::once(&h.init).chain(h.clauses.iter().map(|c| &c.body)));
-        self.raw_guards.iter().map(|g| (&g.expr, true)).chain(clauses.map(|e| (e, false))).collect()
+        self.raw_guards.iter().map(|g| (&g.expr, "a guard cannot report diagnostics"))
+            .chain(clauses.map(|e| (e, "a handler cannot report diagnostics")))
+            .chain(self.token_values.iter().map(|e| (e, "the value of a token cannot report diagnostics")))
+            .collect()
     }
 
     /// Infer the effects of actions and guards, and check that they are handled and used.
@@ -321,7 +439,7 @@ impl<'d> Elab<'d> {
                 Some(sp) if e.handler.is_none() => self.diags.push(
                     Diagnostic::error(e.span, format!("effect `{}` has no handler", e.name))
                         .label(sp, "used here")
-                        .note(format!("declare one with `handler Name : {} state x: T = initial | op(...) -> (result, new_state)`", e.name)),
+                        .note(format!("declare one with `handler Name(x: T = initial) : {} = | op(...) -> result`", e.name)),
                 ),
                 None if self.spec.imported(e.span) => {}
                 None => self.diags.warning(e.span, format!("effect `{}` is never used", e.name)),
@@ -394,8 +512,7 @@ impl<'d> Elab<'d> {
 
     /// Guards and handlers cannot report diagnostics (`reports[f]`: function f does).
     pub(super) fn effect_reports(&self, reports: &[bool], bad: &mut Vec<(Span, &'static str)>) {
-        for (e, guard) in self.effect_exprs() {
-            let msg = if guard { "a guard cannot report diagnostics" } else { "a handler cannot report diagnostics" };
+        for (e, msg) in self.effect_exprs() {
             bad.extend(reporting_call(e, reports, false).map(|sp| (sp, msg)));
         }
     }
@@ -468,5 +585,7 @@ pub(super) const NO_OPS_IN_TEST: (&str, &str) = ("a test's expected value cannot
 pub(super) const NO_OPS_IN_MISSING: (&str, &str) = ("a `#[missing]` value cannot call operations", "a repair computes it without running effects");
 pub(super) const NO_OPS_IN_FUN: (&str, &str) =
     ("a function cannot call operations", "the value of a function depends only on its arguments, so that handlers, repairs and tests can call it too; call the operation in the rule's action or guard, and pass its result to the function");
+pub(super) const NO_OPS_IN_TOKEN: (&str, &str) =
+    ("the value of a token cannot call operations", "the lexer can be ahead of the parser; call the operation in the rule's action or guard");
 const NO_OPS_IN_HANDLER: (&str, &str) =
     ("a handler cannot call operations", "its clauses compute an operation's result and the new state from the arguments and the state");

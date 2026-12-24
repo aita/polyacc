@@ -1252,6 +1252,7 @@ impl<'a> Emitter<'a> {
                     self.line("        out.emplace<double>(r);");
                 }
                 Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
+                Convert::Expr(_) => unreachable!("rejected"),
                 Convert::Extern(i) => {
                     let x = &self.c.externs[*i];
                     self.line(format!("        auto r = cx.x->{}(*cx.a, s);", n.externs[*i]));

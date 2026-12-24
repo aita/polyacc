@@ -1,0 +1,18 @@
+// Attributes on features and the conditions of `#[when(...)]`
+grammar FeatureSyntax
+
+feature std = c89 | c99 | c17
+feature gnu
+#[default(a)] #[default(b)]
+feature three = a | b
+#[name = "x"]
+feature four = a | b
+#[default(a)]
+token A = "a"
+
+start s
+rule s =
+  | A { () }
+  | #[when(all(gnu, std = c17))] A A A { () }
+  | #[when(not(gnu))] A A A A { () }
+  | #[when(std = c17)] A A A A A { () }

@@ -71,9 +71,9 @@ fn go(
         [k ++ "@prev=" ++ show(prev(hist, k)), k ++ "=" ++ show(map_get(m, k)), ..log]
       )
   | [Undo, ..rest] ->
-      (match hist with
-       | [] -> go(rest, m, hist, cs, ["nothing to undo", ..log])
-       | [h, ..hs] -> go(rest, h, hs, cs, log))
+      match hist with
+      | [] -> go(rest, m, hist, cs, ["nothing to undo", ..log])
+      | [h, ..hs] -> go(rest, h, hs, cs, log)
   | [Paint(c, n), ..rest] ->
       let old = map_get(cs, c) in
       go(

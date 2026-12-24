@@ -919,6 +919,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "return tyIntOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "return tyFloatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!("return x.{}(s)", self.n.public.externs[i]),
             };
             self.line(format!("\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));

@@ -7,7 +7,12 @@ diagnostic Twice(string)
 
 token "123" "1a" "é" "日本" "class" "Class" "CLASS" "error" "eof" "None" "a b" "A_U20_B"
 token "_x" "_x_" "__y__" "__z" "__" "/*" "*/" "*)" "\\" "\""
-token True "yes" None "no" Num "num" NUM "NUM!" PLUS "add" "+"
+token True = "yes"
+token None = "no"
+token Num  = "num"
+token NUM  = "NUM!"
+token PLUS = "add"
+token "+"
 skip / /
 
 start checked

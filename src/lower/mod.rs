@@ -58,6 +58,18 @@ pub fn lower(c: &Checked, g: &Grammar, interpreter: bool) -> Code {
         let fun = b.finish(FunKind::Guard, g.terminals[x.hidden + grammar::FIRST_TOKEN].name.clone(), &Ty::Bool, block);
         guards.push(l.add(fun));
     }
+    let mut tokens = Vec::new();
+    for (k, e) in c.token_values.iter().enumerate() {
+        let token = c.tokens.iter().find(|t| t.convert == Some(crate::elab::Convert::Expr(k))).expect("the token of a value");
+        let mut b = Body::new(&mut l, None);
+        let v = b.var("text", &Ty::String);
+        b.param(v, ParamSource::Rhs(0));
+        b.slots = vec![b.atom_of(v)];
+        b.locs = vec![Atom::Here];
+        let block = b.block(e, Dest::Fun);
+        let fun = b.finish(FunKind::Token, token.display(), &token.ty, block);
+        tokens.push(l.add(fun));
+    }
     let mut tests = Vec::new();
     for t in c.tests.iter().filter(|_| interpreter) {
         tests.push(match &t.expect {
@@ -67,7 +79,7 @@ pub fn lower(c: &Checked, g: &Grammar, interpreter: bool) -> Code {
     }
     let checks = g.starts.iter().map(|&(r, _)| c.rules[r].check.map(|f| FunId(f as u32))).collect();
     let Lower { types, funs, externs, handlers, .. } = l;
-    let mut code = Code { types, funs, externs, handlers, guards, actions, checks, tests };
+    let mut code = Code { types, funs, externs, handlers, guards, tokens, actions, checks, tests };
     clean::clean(&mut code);
     share(&mut code);
     if cfg!(any(debug_assertions, test)) {
@@ -153,7 +165,7 @@ fn share(code: &mut Code) {
             *a = picks.get(f).map_or_else(|| ProdAction::Run(to[f.index()]), |j| ProdAction::Pick(*j));
         }
     }
-    for f in code.guards.iter_mut().chain(code.tests.iter_mut().flatten()) {
+    for f in code.guards.iter_mut().chain(&mut code.tokens).chain(code.tests.iter_mut().flatten()) {
         *f = to[f.index()];
     }
 }

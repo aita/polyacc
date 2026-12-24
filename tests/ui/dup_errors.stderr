@@ -19,7 +19,7 @@ dup_errors.polyacc:7:10: error: constructor `R` is defined more than once
   note: constructor names must be unique in the whole specification
 dup_errors.polyacc:9:7: error: token `T` is declared more than once
   8:7: first declared here
-dup_errors.polyacc:11:12: error: token literal "+" is declared more than once
+dup_errors.polyacc:11:14: error: token literal "+" is declared more than once
   10:7: first declared here
 dup_errors.polyacc:12:8: error: `reverse` is a built-in function and cannot be redeclared
 dup_errors.polyacc:14:8: error: extern `f` is declared more than once

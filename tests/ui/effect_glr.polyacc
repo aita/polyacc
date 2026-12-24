@@ -4,9 +4,8 @@ grammar EffectGlr
 
 effect A = | get() -> int
 
-handler H : A
-  state n: int = 0
-  | get() -> (n, n + 1)
+handler H(n: int = 0) : A =
+  | get() -> let old = n in n := n + 1; old
 
 token NUM(int) = /[0-9]+/
 token "+"

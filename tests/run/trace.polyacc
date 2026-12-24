@@ -1,7 +1,7 @@
 // `trace(e)` (tests/run.rs)
 grammar Tr
 type E = N(int) | Add(E, E)
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 token "+"
 skip /[ ]+/
 precedence { left "+" }

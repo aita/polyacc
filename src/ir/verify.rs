@@ -35,9 +35,10 @@ pub fn verify(c: &Code) -> Result<(), String> {
     let kind = |f: &FunId, want: fn(&FunKind) -> bool| c.funs.get(f.index()).is_some_and(|f| want(&f.kind));
     let runs_actions = c.actions.iter().all(|a| !matches!(a, ProdAction::Run(f) if !kind(f, |k| *k == FunKind::Action)));
     let guards = c.guards.iter().all(|f| kind(f, |k| *k == FunKind::Guard));
+    let tokens = c.tokens.iter().all(|f| kind(f, |k| *k == FunKind::Token));
     let checks = c.checks.iter().flatten().all(|f| kind(f, |k| *k == FunKind::User));
-    if !(runs_actions && guards && checks) {
-        return Err("a production, a guard or a check runs a function of another kind".into());
+    if !(runs_actions && guards && tokens && checks) {
+        return Err("a production, a guard, a token or a check runs a function of another kind".into());
     }
     for (k, h) in c.handlers.iter().enumerate() {
         let init = c.fun(h.init);
@@ -159,7 +160,7 @@ impl Verify<'_> {
             let ok = match (p.source, f.kind) {
                 (ParamSource::Arg, FunKind::User | FunKind::Clause { .. }) => true,
                 (ParamSource::Rhs(j), FunKind::Action) => rhs.insert(j),
-                (ParamSource::Rhs(j), FunKind::Guard) => j == 0 && rhs.insert(j),
+                (ParamSource::Rhs(j), FunKind::Guard | FunKind::Token) => j == 0 && rhs.insert(j),
                 (ParamSource::State, FunKind::Clause { handler, .. }) => i == 0 && self.c.handlers[handler].state == self.ty(p.var),
                 _ => false,
             };

@@ -57,6 +57,8 @@ pub enum Convert {
     Identity,
     Builtin(Builtin),
     Extern(usize),
+    /// An expression, `Checked::token_values`
+    Expr(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -267,6 +269,8 @@ pub struct Checked {
     pub handlers: Vec<HandlerInfo>,
     /// The distinct guarded occurrences of tokens, in the order of the spec
     pub guards: Vec<GuardInfo>,
+    /// The values of tokens (`Convert::Expr`); the text is their slot 0
+    pub token_values: Vec<TExpr>,
     pub rules: Vec<RuleInfo>,
     /// `feature` declarations, in order
     pub features: Vec<FeatureInfo>,
@@ -375,6 +379,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         handlers: vec![],
         guards: vec![],
         raw_guards: vec![],
+        token_values: vec![],
         first_guard: None,
         rules: vec![],
         rule_by_name: HashMap::new(),
@@ -416,6 +421,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         effects: e.effects,
         handlers: e.handlers,
         guards: e.guards,
+        token_values: e.token_values,
         rules: e.rules,
         features: e.features,
         glr: e.glr.is_some(),
@@ -453,6 +459,7 @@ struct Elab<'d> {
     effects: Vec<EffectInfo>,
     handlers: Vec<HandlerInfo>,
     guards: Vec<GuardInfo>,
+    token_values: Vec<TExpr>,
     /// Guards as written, until they become `guards`
     raw_guards: Vec<effects::RawGuard>,
     first_guard: Option<Span>,
@@ -901,15 +908,9 @@ impl<'d> Elab<'d> {
         // Pattern
         let (pattern, is_lit) = match &t.pattern {
             None => (None, false),
-            Some(p) => match &p.node {
-                PatternSrc::Literal(s) => {
-                    if s.is_empty() {
-                        self.diags.error(p.span, "a token literal must not be empty");
-                    }
-                    (Some(Re::literal(s)), true)
-                }
-                PatternSrc::Regex(r) => (self.parse_regex(r, p.span), false),
-            },
+            Some(p) if t.others.is_empty() => (self.token_pattern(p), matches!(p.node, PatternSrc::Literal(_))),
+            // All spellings of a literal win over patterns, as the literal does
+            Some(p) => (std::iter::once(p).chain(&t.others).map(|p| self.token_pattern(p)).collect::<Option<_>>().map(Re::Alt), true),
         };
         // Value type and conversion
         let (ty, has_value) = match &t.ty {
@@ -924,28 +925,10 @@ impl<'d> Elab<'d> {
         if let Some(l) = &t.literal {
             self.token_by_lit.insert(l.node.clone(), idx);
         }
-        // Make `token PLUS = "+"` also resolvable by its literal
-        if let (None, Some(p)) = (&t.literal, &t.pattern) {
-            if let PatternSrc::Literal(s) = &p.node {
-                if let Some(&prev) = self.token_by_lit.get(s) {
-                    let d = Diagnostic::error(p.span, format!("token literal {:?} is declared more than once", s)).label(self.tokens[prev].span, "first declared here");
-                    self.diags.push(d);
-                } else {
-                    self.token_by_lit.insert(s.clone(), idx);
-                }
-            }
-        }
-        let literal = t.literal.as_ref().map(|l| l.node.clone()).or_else(|| match &t.pattern {
-            Some(p) => match &p.node {
-                PatternSrc::Literal(s) => Some(s.clone()),
-                _ => None,
-            },
-            None => None,
-        });
         let has_pattern = pattern.is_some();
         self.tokens.push(TokenInfo {
             name: t.name.as_ref().map(|n| n.node.clone()),
-            literal,
+            literal: t.literal.as_ref().map(|l| l.node.clone()),
             ty,
             has_value,
             pattern,
@@ -960,35 +943,55 @@ impl<'d> Elab<'d> {
         }
     }
 
+    /// `{ e }` after a token's pattern. The conversions that need no code of their own are told
+    /// apart here.
+    fn token_value(&mut self, e: &ast::Expr, ty: &Ty) -> Convert {
+        let is_text = |e: &ast::Expr| matches!(&e.kind, ast::ExprKind::Var(x) if x == "$text");
+        if is_text(e) && *ty == Ty::String {
+            return Convert::Identity;
+        }
+        if let ast::ExprKind::Call(f, args, kwargs) = &e.kind {
+            if kwargs.is_empty() && matches!(&args[..], [a] if is_text(a)) {
+                match (Builtin::from_name(&f.node), ty) {
+                    (Some(b @ Builtin::IntOfString), Ty::Int) | (Some(b @ Builtin::FloatOfString), Ty::Float) => return Convert::Builtin(b),
+                    _ => {}
+                }
+                if let Some(i) = self.externs.iter().position(|x| x.name == f.node && x.params == [Ty::String] && x.ret == *ty) {
+                    return Convert::Extern(i);
+                }
+            }
+        }
+        let mut ck = expr::ExprChecker::new(&self.types, &self.externs, &self.funs, self.diags, &mut self.u, &mut self.deferred);
+        ck.effects = &self.effects;
+        ck.no_ops = Some(effects::NO_OPS_IN_TOKEN);
+        let value = ck.check_action(e, ty, &[(Some("$text".to_string()), Ty::String)]);
+        self.token_values.push(value);
+        Convert::Expr(self.token_values.len() - 1)
+    }
+
+    fn token_pattern(&mut self, p: &crate::span::Spanned<PatternSrc>) -> Option<Re> {
+        match &p.node {
+            PatternSrc::Literal(s) => {
+                if s.is_empty() {
+                    self.diags.error(p.span, "a token literal must not be empty");
+                }
+                Some(Re::literal(s))
+            }
+            PatternSrc::Regex(r) => self.parse_regex(r, p.span),
+        }
+    }
+
     fn token_convert(&mut self, t: &ast::TokenDecl, ty: &Ty, has_value: bool, has_pattern: bool) -> Option<Convert> {
-        if let Some(f) = &t.convert {
+        if let Some(e) = &t.convert {
             if !has_value {
                 let name = t.name.as_ref().map_or("NAME", |n| n.node.as_str());
                 self.diags.error(
-                    f.span,
-                    format!("this token has no type, so there is no value to convert; write its type in parentheses, e.g. `{}(string)`", name),
+                    e.span,
+                    format!("this token has no type, so it has no value; write its type in parentheses, e.g. `{}(string)`", name),
                 );
                 return None;
             }
-            let ok_sig = |params: &[Ty], ret: &Ty| params == [Ty::String] && ret == ty;
-            if let Some(b) = Builtin::from_name(&f.node) {
-                let mut u = Unifier::default();
-                let (p, r) = b.signature(&mut u);
-                if ok_sig(&p, &r) {
-                    return Some(Convert::Builtin(b));
-                }
-            } else if let Some(i) = self.externs.iter().position(|x| x.name == f.node) {
-                let x = &self.externs[i];
-                if ok_sig(&x.params, &x.ret) {
-                    return Some(Convert::Extern(i));
-                }
-            } else {
-                self.diags.push(Diagnostic::error(f.span, format!("unknown function `{}`", f.node)).note("declare it with `extern name(string) -> T`"));
-                return None;
-            }
-            let want = format!("(string) -> {}", self.types.show(ty));
-            self.diags.error(f.span, format!("conversion function `{}` must have type `{}`", f.node, want));
-            return None;
+            return Some(self.token_value(e, ty));
         }
         if !has_value || !has_pattern || ty.is_error() {
             return None;
@@ -1000,7 +1003,7 @@ impl<'d> Elab<'d> {
             _ => {
                 let span = t.ty.as_ref().map(|t| t.span).unwrap_or(t.span);
                 let d = Diagnostic::error(span, format!("no default conversion from the matched text to `{}`", self.types.show(ty)))
-                    .note(format!("add `=> f` after the pattern, with `extern f(string) -> {}`", self.types.show(ty)));
+                    .note(format!("write its value after the pattern, e.g. `{{ f($text) }}` with `extern f(string) -> {}`", self.types.show(ty)));
                 self.diags.push(d);
                 None
             }
@@ -1094,7 +1097,24 @@ impl<'d> Elab<'d> {
             );
             return;
         }
-        let info = FeatureInfo { name: f.name.node.clone(), values };
+        let default = match &f.default {
+            None => 0,
+            Some(v) if values.is_empty() => {
+                let d = Diagnostic::error(v.span, format!("feature `{}` is on or off and has no values", f.name.node));
+                self.diags.push(d.note("it is off by default"));
+                0
+            }
+            Some(v) => values.iter().position(|x| *x == v.node).unwrap_or_else(|| {
+                let vals: Vec<String> = values.iter().map(|x| format!("`{}`", x)).collect();
+                let d = Diagnostic::error(v.span, format!("`{}` is not a value of feature `{}`", v.node, f.name.node));
+                self.diags.push(d.note(format!("its values are {}", vals.join(", "))));
+                0
+            }),
+        };
+        if default > 0 {
+            values[..=default].rotate_right(1);
+        }
+        let info = FeatureInfo { name: f.name.node.clone(), values, default };
         let total: usize = self.features.iter().map(|x| x.arity()).product::<usize>() * info.arity();
         if total > features::MAX_CONFIGS {
             self.diags.push(
@@ -1112,10 +1132,10 @@ impl<'d> Elab<'d> {
             ast::Cond::Feature(n) => {
                 let f = self.feature_index(n)?;
                 if !self.features[f].is_bool() {
-                    let first = self.features[f].values[0].clone();
+                    let first = self.features[f].listed()[0].to_string();
                     self.diags.push(
                         Diagnostic::error(n.span, format!("feature `{}` has values; compare it with one", n.node))
-                            .note(format!("e.g. `#[when({} = {})]` or `#[when({} >= {})]`", n.node, first, n.node, first)),
+                            .note(format!("e.g. `#[when({} == {})]` or `#[when({} >= {})]`", n.node, first, n.node, first)),
                     );
                     return None;
                 }
@@ -1126,21 +1146,21 @@ impl<'d> Elab<'d> {
                 if self.features[f].is_bool() {
                     self.diags.push(
                         Diagnostic::error(n.span, format!("feature `{}` is on or off and has no values", n.node))
-                            .note(format!("write `#[when({})]` or `#[when(not({}))]`", n.node, n.node)),
+                            .note(format!("write `#[when({})]` or `#[when(!{})]`", n.node, n.node)),
                     );
                     return None;
                 }
                 let Some(i) = self.features[f].values.iter().position(|x| *x == v.node) else {
-                    let vals: Vec<String> = self.features[f].values.iter().map(|x| format!("`{}`", x)).collect();
+                    let vals: Vec<String> = self.features[f].listed().iter().map(|x| format!("`{}`", x)).collect();
                     self.diags.push(
                         Diagnostic::error(v.span, format!("`{}` is not a value of feature `{}`", v.node, n.node))
                             .note(format!("its values are {}", vals.join(", "))),
                     );
                     return None;
                 };
-                Some(When::Cmp(f, *op, i))
+                Some(When::compare(&self.features, f, *op, i))
             }
-            ast::Cond::All(xs, _) | ast::Cond::Any(xs, _) => {
+            ast::Cond::All(xs) | ast::Cond::Any(xs) => {
                 let mut out = Vec::new();
                 let mut ok = true;
                 for x in xs {
@@ -1154,7 +1174,7 @@ impl<'d> Elab<'d> {
                 }
                 Some(if matches!(c, ast::Cond::All(..)) { When::All(out) } else { When::Any(out) })
             }
-            ast::Cond::Not(x, _) => self.resolve_when(x).map(|w| When::Not(Box::new(w))),
+            ast::Cond::Not(x) => self.resolve_when(x).map(|w| When::Not(Box::new(w))),
         }
     }
 
@@ -1179,7 +1199,7 @@ impl<'d> Elab<'d> {
         if prev.is_some() {
             self.diags.push(
                 Diagnostic::error(a.span, format!("{} already has a `#[when]`", what))
-                    .note("combine the conditions with `all(...)` or `any(...)`"),
+                    .note("combine the conditions with `&&` or `||`"),
             );
             return None;
         }
@@ -1586,7 +1606,7 @@ impl<'d> Elab<'d> {
                     ok = false;
                 }
                 (false, None) => {
-                    let msg = format!("give feature `{}` a value: {}", f.node, fi.values.join(" | "));
+                    let msg = format!("give feature `{}` a value: {}", f.node, fi.listed().join(" | "));
                     self.diags.error(f.span, msg);
                     ok = false;
                 }
@@ -1594,7 +1614,7 @@ impl<'d> Elab<'d> {
                     Some(k) => config[i] = k,
                     None => {
                         let msg = format!("feature `{}` has no value `{}`", f.node, v.node);
-                        self.diags.push(Diagnostic::error(v.span, msg).note(format!("its values are {}", fi.values.join(" | "))));
+                        self.diags.push(Diagnostic::error(v.span, msg).note(format!("its values are {}", fi.listed().join(" | "))));
                         ok = false;
                     }
                 },

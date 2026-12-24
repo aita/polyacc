@@ -1,0 +1,30 @@
+// `:=` in the clauses of a handler
+grammar HandlerSteps
+
+effect Count =
+  | next() -> int
+  | skip_to(int) -> ()
+  | pair() -> (int, int)
+  | reset(bool) -> int
+  | peek(Option<int>) -> int
+  | odd(int) -> int
+  | bad(int) -> int
+  | last() -> int
+
+handler Counter(n: int = 0) : Count =
+  | next()     -> n := n + 1; n
+  | skip_to(k) -> if k > n then n := k else ()
+  | pair()     -> n := n + 1; n := n * 2; (n, n)
+  | reset(b)   -> (if b then n := 0 else ()); let old = n in n := old + 1; old
+  | peek(n1)   -> match n1 with Some(n) -> n | None -> 0
+  | odd(k)     -> m := k; n
+  | bad(k)     -> (n, n + k)
+  | last()     -> 1 + (n := 2)
+
+fn f(x: int) -> int = x := 1; x
+
+token NUM(int) = /[0-9]+/
+skip / +/
+start s
+rule s =
+  | n=NUM { skip_to(n); next() + reset(true) + peek(None) + odd(1) + bad(1) + last() + f(1) + (match pair() with (a, _) -> a) }

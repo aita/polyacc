@@ -1,7 +1,7 @@
 // `diagnostic` declarations: elaboration errors, and a diagnostic that is never reported
 grammar Diags
 type E = | N(int) | Clash
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 start e
 diagnostic(PC0101) Storage(string, string)
 diagnostic(PC0101) Again

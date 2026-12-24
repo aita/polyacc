@@ -2,7 +2,7 @@
 // implementation of it, and that is not the error the test expects
 grammar Ext
 type E = N(int)
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 skip /[ ]+/
 extern twice(int) -> int
 start e

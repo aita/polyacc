@@ -768,6 +768,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "(s, l) => $intOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "(s, l) => $floatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!("(s, _l, x) => (x as Externs).{}(s)", self.n.public.externs[i]),
             };
             convs.push(format!("{}: {}", k + FIRST_TOKEN, conv));

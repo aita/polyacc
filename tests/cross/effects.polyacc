@@ -34,39 +34,36 @@ effect Count = | fresh() -> int | peek() -> int
 
 effect Labels = | label(string) -> () | is_label(string) -> bool
 
-handler Counter : Count
-  state n: int = 1
-  | peek()  -> (n, n)
-  | fresh() -> (n, n + 1)
+handler Counter(n: int = 1) : Count =
+  | peek()  -> n
+  | fresh() -> let old = n in n := n + 1; old
 
 type Names = { scopes: List<Map<string, bool>>, asked: int }
 
-handler Scopes : Scope
-  state s: Names = Names { scopes: [map_set(map_empty(), "T", true)], asked: 0 }
-  | is_type(n)    -> let known = lookup(s.scopes, n) in (known, { s with asked: s.asked + 1 })
-  | enter()       -> ((), { s with scopes: [map_empty(), ..s.scopes] })
+handler Scopes(s: Names = Names { scopes: [map_set(map_empty(), "T", true)], asked: 0 }) : Scope =
+  | is_type(n)    -> s := { s with asked: s.asked + 1 }; lookup(s.scopes, n)
+  | enter()       -> s := { s with scopes: [map_empty(), ..s.scopes] }
   | leave()       ->
-      (match s.scopes with
-       | [_, up, ..rest] -> ((), { s with scopes: [up, ..rest] })
-       | _ -> fail("no scope to leave"))
+      match s.scopes with
+      | [_, up, ..rest] -> s := { s with scopes: [up, ..rest] }
+      | _ -> fail("no scope to leave")
   | declare(n, t) ->
       if n == "nameless" then
         fail("cannot declare " ++ n)
       else
         match s.scopes with
-        | [top, ..up] -> (size(up), { s with scopes: [map_set(top, n, t), ..up] })
-        | [] -> (0, s)
+        | [top, ..up] -> s := { s with scopes: [map_set(top, n, t), ..up] }; size(up)
+        | [] -> 0
 
-handler Marks : Labels
-  state labels: List<string> = []
-  | label(x)    -> ((), [x, ..labels])
-  | is_label(x) -> (has(labels, x), labels)
+handler Marks(labels: List<string> = []) : Labels =
+  | label(x)    -> labels := [x, ..labels]
+  | is_label(x) -> has(labels, x)
 
 fn size(xs: List<Map<string, bool>>) -> int = match xs with [] -> 0 | [_, ..r] -> 1 + size(r)
 
 fn lookup(scopes: List<Map<string, bool>>, n: string) -> bool =
   match scopes with
-  | [s, ..up] -> (match map_get(s, n) with Some(t) -> t | None -> lookup(up, n))
+  | [s, ..up] -> match map_get(s, n) with Some(t) -> t | None -> lookup(up, n)
   | [] -> false
 
 fn has(xs: List<string>, x: string) -> bool =

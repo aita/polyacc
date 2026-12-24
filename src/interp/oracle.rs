@@ -267,6 +267,12 @@ impl Model {
         Ok(matches!(self.eval(&self.c.guards[k].expr, &cx, &mut Vec::new())?, Val::Bool(true)))
     }
 
+    /// The value of a token, from its text
+    pub(super) fn oracle_token(&self, k: usize, text: &str, loc: Loc) -> Res<Val> {
+        let cx = Cx { slots: vec![Val::str(text)], locs: vec![loc], loc };
+        self.eval(&self.c.token_values[k], &cx, &mut Vec::new())
+    }
+
     /// The value of the spec's function `f`
     pub(super) fn oracle_check(&self, f: usize, v: &Val) -> Res<Val> {
         self.call(Callee::Fun(f), std::slice::from_ref(v), rt::NO_LOC)

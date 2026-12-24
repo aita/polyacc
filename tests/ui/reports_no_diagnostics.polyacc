@@ -1,6 +1,6 @@
 // Reports in a spec that declares no diagnostics: only messages
 grammar NoDiags
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 start e
 #[check(f)]
 rule e = | n=NUM { n }

@@ -9,7 +9,7 @@ token "c"
 #[when(nope)]
 token "d"
 #[when(ext)]
-#[when(not(ext))]
+#[when(!ext)]
 token "e"
 #[when(ext)]
 skip /[ ]+/

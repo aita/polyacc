@@ -23,7 +23,7 @@ diagnostic Odd
 diagnostic(PC0102) Named { what: string, n: int }
 
 #[missing = 0]
-token N(int)    = /[0-9]+/ => parse_int
+token N(int)    = /[0-9]+/ { parse_int($text) }
 token W(string) = /[a-z]+/  // words
 token Q(string) = /"[^"\n]*"/
 token RE        = /a\/\/b{2,3}/
@@ -132,15 +132,13 @@ effect Count =
   | tick(List<Map<string, int>>, (int, string)) -> int
   | reset() -> ()
 
-handler Scopes : Scope
-  state names: Map<string, bool> = map_empty()
-  | declare(n, t) -> ((), map_set(names, n, t))
-  | is_type(n)    -> (match map_get(names, n) with Some(t) -> t | None -> false, names)
+handler Scopes(names: Map<string, bool> = map_empty()) : Scope =
+  | declare(n, t) -> names := map_set(names, n, t)
+  | is_type(n)    -> match map_get(names, n) with Some(t) -> t | None -> false
 
-handler Counter : Count
-  state n: int = 0
-  | tick(_, p) -> let (a, _) = p in (a, n + a)
-  | reset()    -> ((), 0)
+handler Counter(n: int = 0) : Count =
+  | tick(_, p) -> let (a, _) = p in n := n + a; a
+  | reset()    -> n := 0
 
 rule guarded =
   | n=W if is_type(n)                                      { S(n) }
@@ -153,7 +151,7 @@ rule sugar =
   | xs=("," x=N? { x } | "*" { Some(1) })* "?" { L([I(len(xs))]) }
   | #[when(gnu)] y=(n=N if n > 1 "!" { n } | ("*" | "#") { 2 })+ Q?
                                                { let _ = y in Nil }
-  | #[when(not(gnu))]
+  | #[when(!gnu)]
     xs=delimited("(", trailing_list(",", separated_pair(item, ("#" | "//"), pair(sign, W))), ")")+
                                                { L([I(len(xs))]) }
 
@@ -166,3 +164,11 @@ rule passed =
   | n=N if n > 1 "!"
   | x=W { S(x) }
 fn after_plain(n: int) -> int = n
+
+// Nested `match`es with and without parentheses
+fn nested(a: Option<int>, b: Option<int>) -> int = match a with
+  | Some(x) ->
+    match b with Some(y) -> x + y | None -> x
+  | None -> match b with | Some(y) -> y
+                         | None -> 0
+fn nested2(a: Option<int>, b: Option<int>) -> int = match a with Some(x) -> (match b with Some(y) -> x + y | None -> x) | None -> match b with Some(y) -> y | None -> 0

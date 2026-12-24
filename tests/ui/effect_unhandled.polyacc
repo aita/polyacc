@@ -5,10 +5,9 @@ effect A = | get() -> int | put(int) -> ()
 effect B = | tick() -> int | tock() -> int
 effect C = | never() -> ()
 
-handler Hb : B
-  state n: int = 0
-  | tick() -> (n, n + 1)
-  | tock() -> (n, n)
+handler Hb(n: int = 0) : B =
+  | tick() -> let old = n in n := n + 1; old
+  | tock() -> n
 
 token NUM(int) = /[0-9]+/
 skip / +/

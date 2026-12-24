@@ -288,16 +288,17 @@ pub fn repair_tables(c: &Checked, g: &Grammar) -> (Vec<i64>, Vec<(usize, usize)>
     (terms, nts)
 }
 
-/// Why a built-in backend refuses a spec with effects or guarded terminals: none generates code for
-/// them yet (`polyacc run` runs them).
+/// Why a built-in backend refuses a spec with effects, guarded terminals or tokens whose value is an
+/// expression: none generates code for them yet (`polyacc run` runs them).
 pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
     let what = match (c.effects.is_empty(), c.guards.is_empty()) {
-        (false, true) => "effects are",
-        (true, false) => "guarded terminals are",
-        (false, false) => "effects and guarded terminals are",
-        (true, true) => return vec![],
+        (false, true) => Some("effects are"),
+        (true, false) => Some("guarded terminals are"),
+        (false, false) => Some("effects and guarded terminals are"),
+        (true, true) => None,
     };
-    vec![format!("{} not supported by the {} backend yet", what, backend)]
+    let values = (!c.token_values.is_empty()).then_some("token values other than `{ f($text) }`, with an extern `f`, are");
+    what.into_iter().chain(values).map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
 }
 
 /// Per-state syntax error message data (see `grammar::errors`). Shared by all languages.

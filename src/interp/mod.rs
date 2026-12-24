@@ -326,6 +326,15 @@ impl Model {
         Ok(matches!(self.run(proc, self.rhs(proc, std::slice::from_ref(v)), loc, &[])?, Val::Bool(true)))
     }
 
+    /// The value that expression `k` of a token gives its text
+    fn token_value(&self, k: usize, text: &str, loc: Loc) -> Res<Val> {
+        #[cfg(test)]
+        if self.oracle.get() {
+            return self.oracle_token(k, text, loc);
+        }
+        self.run(&self.procs[self.code.tokens[k].index()], [Val::str(text)], loc, &[])
+    }
+
     /// The value of the spec's function `f` (a `#[check]` function) on `v`
     fn check(&self, f: usize, v: &Val) -> Res<Val> {
         #[cfg(test)]
@@ -411,6 +420,7 @@ impl Model {
             Convert::Builtin(Builtin::FloatOfString) => rt::float_of_string(text, loc).map(Val::Float),
             Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
             Convert::Extern(i) => self.call_extern(*i, &[Val::str(text)], loc),
+            Convert::Expr(k) => self.token_value(*k, text, loc),
         };
         Some(v.map(rt::value))
     }
@@ -609,7 +619,7 @@ pub struct Outcome {
 }
 
 /// The configuration number of feature settings `name` / `name=value`; unset features take
-/// their first value (booleans: off).
+/// their default (booleans: off).
 pub fn config(c: &Checked, settings: &[String]) -> Result<usize, String> {
     let fs = &c.features;
     let mut vals = vec![0; fs.len()];
@@ -631,10 +641,10 @@ pub fn config(c: &Checked, settings: &[String]) -> Result<usize, String> {
                 Some(v) => return Err(format!("`{}` is a boolean feature, not `{}`", name, v)),
             }
         } else {
-            let Some(v) = value else { return Err(format!("give feature `{}` a value: {}", name, f.values.join(" | "))) };
+            let Some(v) = value else { return Err(format!("give feature `{}` a value: {}", name, f.listed().join(" | "))) };
             match f.values.iter().position(|x| x == v) {
                 Some(k) => k,
-                None => return Err(format!("feature `{}` has no value `{}` (values: {})", name, v, f.values.join(" | "))),
+                None => return Err(format!("feature `{}` has no value `{}` (values: {})", name, v, f.listed().join(" | "))),
             }
         };
     }
@@ -800,7 +810,7 @@ impl Interp {
     }
 
     /// The configuration number of feature settings `name` / `name=value`; unset features take
-    /// their first value (booleans: off).
+    /// their default (booleans: off).
     pub fn config(&self, settings: &[String]) -> Result<usize, String> {
         config(&self.m.c, settings)
     }

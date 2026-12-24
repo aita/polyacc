@@ -1,0 +1,4 @@
+feature_default.polyacc:6:11: error: `c23` is not a value of feature `two`
+  note: its values are `c89`, `c99`
+feature_default.polyacc:8:11: error: feature `gnu` is on or off and has no values
+  note: it is off by default

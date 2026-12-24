@@ -207,14 +207,14 @@ The pages of the targets say what each becomes in [C](c.md#types), [C++](cpp.md#
 ```pact file=tokens.polyacc
 grammar Tokens
 
-token NUM(int)     = /[0-9]+/              // a pattern, and a value made from the text
+token NUM(int)     = /[0-9]+/                      // a pattern, and a value made from the text
 token RATIO(float) = /[0-9]+\.[0-9]+/
 token NAME(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
-token HEX(int)     = /0x[0-9a-f]+/ => hex  // the value is made by the function `hex`
-token ELLIPSIS     = /\.\.+/               // no value
-token "let" "=" ";"                        // literals
-token ARROW "->"                           // a literal with a name
-token LBRACKET "[" = /\[|<:/               // a literal with a pattern
+token HEX(int)     = /0x[0-9a-f]+/ { hex($text) }  // the value is made by the function `hex`
+token ELLIPSIS     = /\.\.+/                       // no value
+token "let" "=" ";"                                // literals
+token ARROW        = "->"                          // a literal with a name
+token LBRACKET     = "[" | "<:"                    // a literal with another spelling
 token "]"
 
 skip /[ \t\n]+/
@@ -248,12 +248,13 @@ $ polyacc run tokens.polyacc --tokens --table -e 'let letter = <: 1.5 -> ... ]'
   `(T)` is the type of its value, which is made from the text. Without `(T)` it has no value.
 - `token "text"` declares a token that is always spelled the same. One `token` can declare several
   of these.
-- A literal can have a name too: `token ARROW "->"`. Rules may use the one or the other. Error
+- A literal can have a name too: `token ARROW = "->"`. Rules may use the one or the other. Error
   messages show the literal, and the generated code has a constant with the name (`TokenKind.ARROW`
   in Python). Literals without a name get one made from their characters (`MINUS_GT` for `"->"`,
   `T_123` for `"123"`).
-- A literal can have a pattern: `token LBRACKET "[" = /\[|<:/` is written `"["` in rules and
-  messages, and matches `[` and `<:`.
+- A literal with a name can have other spellings, literals or patterns, after a `|`:
+  `token LBRACKET = "[" | "<:"`. Rules and messages use the first one, here `"["`.
+- A declaration with `=` is for one token. There is no `=` or `|` after a literal without a name.
 - `token NAME(T)` without a pattern declares a token that the generated lexer never makes. It is for
   parsers that get their tokens [from another lexer](api.md#your-own-lexer).
 - `skip /pattern/` declares text that is thrown away, such as white space and comments.
@@ -268,9 +269,36 @@ $ polyacc run tokens.polyacc -e '99999999999999999999'
 <-e>:1:1: error: parse_int: integer out of range '99999999999999999999'
 ```
 
-For any other type, or another way to read the text, name a function after `=>`. It has to be an
-[`extern`](#extern) or [built-in](pact.md#built-in-functions) function from `string` to the type of
-the value. If it is simpler, give the token its text as the value and convert it in the action.
+For any other type, or another way to make the value, write an [expression](pact.md) in braces after
+the pattern, as in `token HEX(int) = /0x[0-9a-f]+/ { hex($text) }`. In it, `$text` is the matched
+text, a `string`, and `$loc` its location. It can call functions, an [`extern`](#extern) like `hex`
+among them, but no [operations of effects](effects.md), since the lexer may be ahead of the parser.
+
+```pact file=words.polyacc
+grammar Words
+
+token WORD(string) = /[a-z]+/ { "<" ++ $text ++ ">" }
+token SWITCH(bool) = "on" | "off" { $text == "on" }
+token MARK(int)    = /![0-9]*/ { if $text == "!" then 1 else 2 }
+
+skip / /
+
+type Item = Word(string) | Switch(bool) | Mark(int)
+
+start items
+
+rule items = | xs=item* { xs }
+
+rule item = | w=WORD { Word(w) } | s=SWITCH { Switch(s) } | m=MARK { Mark(m) }
+```
+
+```console
+$ polyacc run words.polyacc -e 'light off !'
+[(Word "<light>") (Switch false) (Mark 1)]
+```
+
+The generated parsers support only a call of an extern with the text, `{ f($text) }`, so far.
+`polyacc run` supports all expressions.
 
 ### Which token wins
 
@@ -307,7 +335,7 @@ warning: token `IF` can never be produced by the lexer
 shadowed.polyacc: ok (1 warning(s))
 ```
 
-(As a literal, `token IF "if"`, it would win.)
+(As a literal, `token IF = "if"`, it would win.)
 
 Text that no pattern matches is an error. The lexer skips one character and goes on.
 
@@ -416,7 +444,7 @@ type Version = { major: int, minor: int }
 
 extern read_version(string) -> Version
 
-token VERSION(Version) = /v[0-9]+\.[0-9]+/ => read_version
+token VERSION(Version) = /v[0-9]+\.[0-9]+/ { read_version($text) }
 
 start version
 
@@ -486,9 +514,9 @@ start program
 rule program = | xs=stmt* { xs }
 
 rule stmt =
-  | x=NAME ";"                                        { x }
-  | #[when(std >= v2)] "async" x=NAME ";"             { "async " ++ x }
-  | #[when(all(macros, std != v1))] a=NAME b=NAME ";" { a ++ " " ++ b }
+  | x=NAME ";"                                     { x }
+  | #[when(std >= v2)] "async" x=NAME ";"          { "async " ++ x }
+  | #[when(macros && std != v1)] a=NAME b=NAME ";" { a ++ " " ++ b }
 ```
 
 ```console
@@ -500,7 +528,19 @@ $ polyacc run dialects.polyacc -e 'define f;' -F std=v3 -F macros
 ["define f"]
 ```
 
-`feature name` is off by default. `feature name = | a | b | ...` has the first value by default.
+`feature name` is off by default. `feature name = | a | b | ...` has the first value by default, or
+the one that `#[default(...)]` names:
+
+<!-- context
+grammar T
+token "x"
+start s
+rule s = | #[when(std >= c99)] "x" { () } | "x" "x" { () }
+-->
+```pact
+#[default(c17)]
+feature std = | c89 | c99 | c17 | c23
+```
 
 `#[when(...)]` goes before a `rule`, a `token` or a `skip`, or after the `|` of an alternative. Its
 condition is one of:
@@ -508,9 +548,11 @@ condition is one of:
 | Condition | True if |
 |---|---|
 | `macros` | the feature is on |
-| `std = v2`, `std != v2` | the feature has this value, or another one |
+| `std == v2`, `std != v2` | the feature has this value, or another one |
 | `std < v2`, `<=`, `>`, `>=` | its value comes earlier or later in the declaration |
-| `all(c, d, ...)`, `any(c, d, ...)`, `not(c)` | all of them are, one of them is, it is not |
+| `c && d`, `c \|\| d`, `!c` | both are, one of them is, it is not |
+
+`&&` binds more tightly than `||`, and there are parentheses, as in the expressions of Pact.
 
 - Where the condition is false, it is as if the declaration or alternative were not there.
   Alternatives that use a token or rule that is not there are left out too. In the first command
@@ -532,8 +574,8 @@ type Version = V1 | V2
 -->
 ```pact
 rule version =
-  | #[when(std = v1)] { V1 }
-  | #[when(std = v2)] { V2 }
+  | #[when(std == v1)] { V1 }
+  | #[when(std == v2)] { V2 }
 ```
 
 ## `test`
@@ -600,6 +642,7 @@ alternative.
 | `#[check(f)]` | a start rule | Run the [check](pact.md#checks) `f` on its value |
 | `#[missing = value]` | a rule or a token | [Repairs](rules.md#repair) may insert it, with this value |
 | `#[when(condition)]` | a rule, a token, a skip, an alternative | [Only with these features](#feature) |
+| `#[default(v)]` | a feature with values | [Its default](#feature) |
 | `#[prec(X)]` | an alternative | Its [precedence](rules.md#precedence) is that of X |
 | `#[prefer]` | an alternative | In a GLR parser, [the reading to prefer](rules.md#glr-parsers) |
 | `#[features(gnu, std = v2)]` | a test | The features to [test](#test) with |

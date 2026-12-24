@@ -652,6 +652,7 @@ impl Emitter<'_> {
                     self.line("        if (!ty_float_of_string(cx, s, loc, &r)) return false;");
                 }
                 Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
+                Convert::Expr(_) => unreachable!("rejected"),
                 Convert::Extern(i) => {
                     self.line(format!("        {} = {{0}};", decl(&x.ct(x.p.code.externs[*i].ret), "r")));
                     self.line(format!("        if (!ty_ok(cx, cx->x->{}(cx->x->ctx, cx->arena, s, &r), &loc)) return false;", x.p.names.externs[*i]));

@@ -8,29 +8,24 @@ effect C = | f(int) -> int
 effect D = | unhandled(Missing) -> int
 effect E = | ask() -> int
 
-handler H : A
-  state n: int = "x"
-  | get()    -> (n, n)
-  | get()    -> (n, n)
-  | put(a, b) -> ((), a)
-  | reset()  -> ((), 0)
+handler H(n: int = "x") : A =
+  | get()    -> n
+  | get()    -> n
+  | put(a, b) -> n := a
+  | reset()  -> n := 0
 
-handler H2 : A
-  state n: int = 0
-  | get() -> (n, n)
+handler H2(n: int = 0) : A =
+  | get() -> n
   | put(a) -> a
 
-handler H : E
-  state n: string = ""
-  | ask() -> (n, n)
+handler H(n: string = "") : E =
+  | ask() -> n
 
-handler Z : Nothing
-  state n: int = 0
-  | f(x) -> (x, n)
+handler Z(n: int = 0) : Nothing =
+  | f(x) -> x
 
-handler Hc : C
-  state n: int = 0
-  | f(x) -> (g(get()), n)
+handler Hc(n: int = 0) : C =
+  | f(x) -> g(get())
 
 fn f(x: int) -> int = x
 fn g(x: int) -> int = x + get()

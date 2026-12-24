@@ -1,6 +1,6 @@
 // Keyword arguments come after the positional ones
 grammar KwOrder
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 start e
 #[check(f)]
 rule e = | n=NUM { n }

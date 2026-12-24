@@ -1,0 +1,15 @@
+// Forms of `token` that do not exist (some did once)
+grammar TokenForms
+
+token PLUS "+"
+token MINUS = "-" STAR = "*"
+token "a" = /a+/
+token "[" | "<:"
+token HEX(int) = /0x[0-9a-f]+/ => hex
+token A B = "b"
+token OK = "ok" | "okay" | /OK+/
+token NO = /no/ | "never"
+token "+" MUL = "*"
+extern hex(string) -> int
+start s
+rule s = | OK { $text }

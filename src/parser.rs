@@ -1,7 +1,7 @@
 //! Recursive-descent parser for `.polyacc` specs. On error, skips to the next declaration and continues.
 
 use crate::ast::*;
-use crate::diag::Diagnostics;
+use crate::diag::{Diagnostic, Diagnostics};
 use crate::lexer::{Kw, Tok, Token};
 use crate::span::{Span, Spanned};
 
@@ -23,11 +23,16 @@ pub struct Parser<'d> {
     /// In a `match` arm (outside brackets), where `|` starts the next arm instead of being the
     /// bitwise or: `| A -> (a | b) | B -> c`
     in_arm: bool,
+    /// The `match`es and the handler whose arms and clauses are open here, outside in, up to the
+    /// innermost bracket: the column of the `|` at the start of their lines, if there is one yet
+    bars: Vec<Option<u32>>,
     /// In a guard (outside brackets), where `{` after a constructor starts the action instead of
     /// its fields: `n=IDENT if kind(n) == Type { n }`
     no_brace: bool,
     /// Inside a group `( ... | ... )` of an alternative
     in_group: bool,
+    /// In the value of a `token`, where `$text` is available
+    in_token: bool,
     /// Expressions, patterns, types, ... open at the cursor
     depth: usize,
     /// The height of the tree of what was read last inside the innermost of them
@@ -74,13 +79,15 @@ enum Attr {
     Missing(Expr, Span),
     /// `#[features(gnu, std = c11)]`
     Features(Vec<(Name, Option<Name>)>, Span),
+    /// `#[default(c17)]`
+    Default(Name, Span),
 }
 
 impl Attr {
     fn span(&self) -> Span {
         match self {
             Attr::Ann(a) => a.span,
-            Attr::Inline(s) | Attr::Prec(_, s) | Attr::Glr(s) | Attr::Expect(_, s) | Attr::Repair(s) | Attr::Missing(_, s) | Attr::Features(_, s) => *s,
+            Attr::Inline(s) | Attr::Prec(_, s) | Attr::Glr(s) | Attr::Expect(_, s) | Attr::Repair(s) | Attr::Missing(_, s) | Attr::Features(_, s) | Attr::Default(_, s) => *s,
         }
     }
 
@@ -94,6 +101,7 @@ impl Attr {
             Attr::Repair(_) => "`#[repair]`",
             Attr::Missing(..) => "`#[missing = ...]`",
             Attr::Features(..) => "`#[features(...)]`",
+            Attr::Default(..) => "`#[default(...)]`",
         }
     }
 
@@ -108,13 +116,14 @@ impl Attr {
             Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_) => "the grammar: write it before `grammar`",
             Attr::Missing(..) => "rules and tokens",
             Attr::Features(..) => "tests",
+            Attr::Default(..) => "features",
         }
     }
 }
 
 impl<'d> Parser<'d> {
     fn new(toks: Vec<Token>, diags: &'d mut Diagnostics) -> Parser<'d> {
-        Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, no_brace: false, in_group: false, depth: 0, height: 0 }
+        Parser { toks, pos: 0, diags, extra: Vec::new(), in_arm: false, bars: Vec::new(), no_brace: false, in_group: false, in_token: false, depth: 0, height: 0 }
     }
 
     // ---------- Primitives ----------
@@ -257,9 +266,15 @@ impl<'d> Parser<'d> {
         matches!(self.peek(), Tok::LIdent(s) if s == "effect") && matches!(self.peek_at(1), Tok::UIdent(_)) && self.peek_at(2) == &Tok::Eq
     }
 
-    /// `handler Name :`, likewise
+    /// `handler Name(x:`, likewise; and `handler Name :` and `handler Name()`, which are errors
     fn at_handler(&self) -> bool {
-        matches!(self.peek(), Tok::LIdent(s) if s == "handler") && matches!(self.peek_at(1), Tok::UIdent(_)) && self.peek_at(2) == &Tok::Colon
+        let state = match self.peek_at(3) {
+            Tok::LIdent(_) => self.peek_at(4) == &Tok::Colon,
+            t => *t == Tok::RParen,
+        };
+        matches!(self.peek(), Tok::LIdent(s) if s == "handler")
+            && matches!(self.peek_at(1), Tok::UIdent(_))
+            && (self.peek_at(2) == &Tok::Colon || self.peek_at(2) == &Tok::LParen && state)
     }
 
     fn recover(&mut self, decl_start: usize) {
@@ -324,7 +339,8 @@ impl<'d> Parser<'d> {
         while !self.at(&Tok::Eof) {
             let start = self.pos;
             // After an error in one
-            self.in_group = false;
+            (self.in_group, self.in_token) = (false, false);
+            self.bars.clear();
             match self.decl() {
                 Ok(d) => decls.push(d),
                 Err(Reported) => self.recover(start),
@@ -362,12 +378,27 @@ impl<'d> Parser<'d> {
                 }
                 return Ok(d);
             }
+            if self.at(&Tok::Kw(Kw::Feature)) {
+                let mut default: Option<Name> = None;
+                for a in attrs {
+                    match a {
+                        Attr::Default(_, sp) if default.is_some() => self.diags.error(sp, "a feature has one default value"),
+                        Attr::Default(v, _) => default = Some(v),
+                        a => self.misplaced(&a),
+                    }
+                }
+                let mut d = self.feature_decl()?;
+                if let Decl::Feature(f) = &mut d {
+                    f.default = default;
+                }
+                return Ok(d);
+            }
             if !is_rule && !is_token && !is_skip {
                 if let Some(a) = attrs.iter().find(|a| matches!(a, Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_))) {
                     self.misplaced(a);
                 } else {
                     let sp = attrs.last().map_or(self.span(), |a| a.span());
-                    self.diags.error(sp, "attributes apply only to the grammar, rules, alternatives, tokens and skips");
+                    self.diags.error(sp, "attributes apply only to the grammar, rules, alternatives, tokens, skips and features");
                 }
                 return Err(Reported);
             }
@@ -478,7 +509,7 @@ impl<'d> Parser<'d> {
                     "missing" => "write `#[missing = value]` before the token or rule",
                     _ => "",
                 };
-                let mut diag = crate::diag::Diagnostic::error(sp, format!("unknown directive `%{}`", d));
+                let mut diag = Diagnostic::error(sp, format!("unknown directive `%{}`", d));
                 if !hint.is_empty() {
                     diag = diag.note(hint);
                 }
@@ -623,10 +654,16 @@ impl<'d> Parser<'d> {
                         name: None,
                         literal: Some(Spanned::new(s.clone(), sp)),
                         ty: None,
-                        pattern: Some(Spanned::new(PatternSrc::Literal(s), sp)),
+                        pattern: Some(Spanned::new(PatternSrc::Literal(s.clone()), sp)),
+                        others: vec![],
                         convert: None,
                         span: sp,
                     });
+                    if matches!(self.peek(), Tok::Eq | Tok::Bar) {
+                        let d = Diagnostic::error(self.span(), format!("only a token with a name can have a pattern or other spellings, and {:?} has none", s));
+                        self.diags.push(d.note(format!("give it one: `token NAME = {:?} | /.../`", s)));
+                        return Err(Reported);
+                    }
                 }
                 Tok::UIdent(s) => {
                     let sp = self.bump().span;
@@ -657,33 +694,54 @@ impl<'d> Parser<'d> {
                         self.diags.error(sp, format!("the token type is written in parentheses, e.g. `token {}(string) = /.../`", name.node));
                         return Err(Reported);
                     }
-                    let mut literal = None;
-                    let mut pattern = None;
                     if let Tok::Str(l) = self.peek().clone() {
-                        let lsp = self.bump().span;
-                        literal = Some(Spanned::new(l.clone(), lsp));
-                        pattern = Some(Spanned::new(PatternSrc::Literal(l), lsp));
+                        let d = Diagnostic::error(self.span(), "expected `=` between the name of a token and its text");
+                        self.diags.push(d.note(format!("write `token {} = {:?}`; if they are two tokens, declare each with its own `token`", name.node, l)));
+                        return Err(Reported);
                     }
-                    let mut convert = None;
-                    // `token NAME "lit" = /re/`: the literal names the token in rules, the pattern lexes it
+                    let (mut literal, mut pattern, mut others, mut convert) = (None, None, vec![], None);
                     if self.eat(&Tok::Eq) {
                         match self.peek().clone() {
                             Tok::Regex(r) => {
                                 let rsp = self.bump().span;
                                 pattern = Some(Spanned::new(PatternSrc::Regex(r), rsp));
+                                if self.at(&Tok::Bar) {
+                                    let d = Diagnostic::error(self.span(), "only a literal can have other spellings after it");
+                                    self.diags.push(d.note("write the literal first, `token NAME = \"if\" | /.../`, or put the `|` into the regex"));
+                                    return Err(Reported);
+                                }
                             }
                             Tok::Str(l) => {
                                 let lsp = self.bump().span;
+                                literal = Some(Spanned::new(l.clone(), lsp));
                                 pattern = Some(Spanned::new(PatternSrc::Literal(l), lsp));
+                                others = self.other_spellings()?;
                             }
                             _ => return self.err("a regex `/.../` or a string literal"),
                         }
-                        if self.eat(&Tok::FatArrow) {
-                            convert = Some(self.lident("a conversion function name")?);
+                        if self.at(&Tok::FatArrow) {
+                            let sp = self.bump().span;
+                            let f = self.lident("the value of the token, `{ f($text) }`")?;
+                            self.diags.push(Diagnostic::error(sp, "the value of a token is written in braces").note(format!("write `{{ {}($text) }}`", f.node)));
+                            return Err(Reported);
+                        }
+                        if self.eat(&Tok::LBrace) {
+                            self.in_token = true;
+                            let e = self.expr();
+                            self.in_token = false;
+                            convert = Some(e?);
+                            self.expect(&Tok::RBrace, "`}` to close the value of the token")?;
+                        }
+                        let next = matches!(self.peek(), Tok::UIdent(_) | Tok::Str(_));
+                        if next || !items.is_empty() {
+                            let sp = if next { self.span() } else { sp };
+                            let d = Diagnostic::error(sp, "a token with `=` has a declaration of its own");
+                            self.diags.push(d.note("one `token` can declare several literals or names, `token \"+\" \"-\"`, but only one `token NAME = ...`"));
+                            return Err(Reported);
                         }
                     }
                     let span = sp.to(self.prev_span());
-                    items.push(TokenDecl { annotations: vec![], name: Some(name), literal, ty, pattern, convert, span });
+                    items.push(TokenDecl { annotations: vec![], name: Some(name), literal, ty, pattern, others, convert, span });
                 }
                 _ => break,
             }
@@ -693,6 +751,20 @@ impl<'d> Parser<'d> {
             return Err(Reported);
         }
         Ok(Decl::Tokens(items))
+    }
+
+    /// After a token's literal: `| "<:" | /re/`, other texts that are the same token
+    fn other_spellings(&mut self) -> PResult<Vec<Spanned<PatternSrc>>> {
+        let mut out = Vec::new();
+        while self.eat(&Tok::Bar) {
+            let p = match self.peek().clone() {
+                Tok::Regex(r) => PatternSrc::Regex(r),
+                Tok::Str(l) => PatternSrc::Literal(l),
+                _ => return self.err("another spelling of the token, a regex `/.../` or a string literal"),
+            };
+            out.push(Spanned::new(p, self.bump().span));
+        }
+        Ok(out)
     }
 
     /// `extern f(string, int) -> T`
@@ -733,7 +805,7 @@ impl<'d> Parser<'d> {
             if !self.eat(&Tok::Colon) {
                 let sp = self.span();
                 self.diags.push(
-                    crate::diag::Diagnostic::error(sp, format!("expected `:` and the type of parameter `{}`, found {}", p.node, self.peek().describe()))
+                    Diagnostic::error(sp, format!("expected `:` and the type of parameter `{}`, found {}", p.node, self.peek().describe()))
                         .note("the parameters of a function need types, e.g. `fn f(x: int) -> int = x`"),
                 );
                 return Err(Reported);
@@ -748,7 +820,7 @@ impl<'d> Parser<'d> {
         if !self.eat(&Tok::Arrow) {
             let sp = self.span();
             self.diags.push(
-                crate::diag::Diagnostic::error(sp, format!("expected `->` and the result type of `{}`, found {}", name.node, self.peek().describe()))
+                Diagnostic::error(sp, format!("expected `->` and the result type of `{}`, found {}", name.node, self.peek().describe()))
                     .note("a function needs its result type, e.g. `fn f(x: int) -> int = x`"),
             );
             return Err(Reported);
@@ -771,7 +843,7 @@ impl<'d> Parser<'d> {
                 Tok::Int(_) => {
                     let sp = self.span();
                     self.diags.push(
-                        crate::diag::Diagnostic::error(sp, "a diagnostic code starts with letters").note("a code is letters followed by digits, as in `PC0101`"),
+                        Diagnostic::error(sp, "a diagnostic code starts with letters").note("a code is letters followed by digits, as in `PC0101`"),
                     );
                     return Err(Reported);
                 }
@@ -799,7 +871,7 @@ impl<'d> Parser<'d> {
                 if matches!((self.peek(), self.peek_at(1)), (Tok::LIdent(_), Tok::Colon)) {
                     let sp = self.span();
                     self.diags.push(
-                        crate::diag::Diagnostic::error(sp, "the parameters of an operation have types only, not names")
+                        Diagnostic::error(sp, "the parameters of an operation have types only, not names")
                             .note("e.g. `declare(string, bool) -> ()`; the handler's clause names them"),
                     );
                     return Err(Reported);
@@ -821,39 +893,36 @@ impl<'d> Parser<'d> {
         Ok(Decl::Effect(EffectDecl { name, ops, span: kw.to(self.prev_span()) }))
     }
 
-    /// `handler H : E state x: T = e | op(a, ...) -> (r, s) | ...`
+    /// `handler H(x: T = e) : E = | op(a, ...) -> x := e; r | ...`
     fn handler_decl(&mut self) -> PResult<Decl> {
         let kw = self.bump().span; // handler
         let name = self.uident("a handler name (capitalized identifier)")?;
-        self.expect(&Tok::Colon, "`:` and the effect it handles, e.g. `handler Scopes : Scope`")?;
-        let effect = self.uident("the name of an effect")?;
-        if self.at(&Tok::Eq) {
-            let sp = self.span();
-            self.diags.push(
-                crate::diag::Diagnostic::error(sp, "a handler has no `=`").note("its state and clauses follow: `handler H : E state x: T = initial | op(a) -> (result, x)`"),
-            );
+        if self.at(&Tok::Colon) {
+            let d = Diagnostic::error(self.span(), "expected the handler's state in parentheses");
+            self.diags.push(d.note(format!("e.g. `handler {}(x: int = 0) : E = | op(a) -> x := a`: the state's name, type and initial value, and the effect", name.node)));
             return Err(Reported);
         }
-        if !matches!(self.peek(), Tok::LIdent(s) if s == "state") {
-            return self.err("`state` and the handler's state, e.g. `state x: int = 0`");
-        }
-        self.bump();
+        self.expect(&Tok::LParen, "`(` and the handler's state, e.g. `handler Counter(n: int = 0) : Count = ...`")?;
         let sname = self.lident("the name of the state")?;
         self.expect(&Tok::Colon, "`:` and the type of the state")?;
         let ty = self.type_expr()?;
         self.expect(&Tok::Eq, "`=` and the initial state")?;
-        // `|` starts the first clause
-        let init = self.arm_body()?;
-        if matches!(self.peek(), Tok::LIdent(s) if s == "state") {
+        let init = self.delimited_expr()?;
+        if self.eat(&Tok::Comma) && !self.at(&Tok::RParen) {
             let sp = self.span();
-            self.diags.push(crate::diag::Diagnostic::error(sp, "a handler has one state").note("use a tuple or a record to keep several values"));
+            self.diags.push(Diagnostic::error(sp, "a handler has one state").note("use a tuple or a record to keep several values"));
             return Err(Reported);
         }
+        self.expect(&Tok::RParen, "`)` after the initial state")?;
+        self.expect(&Tok::Colon, "`:` and the effect it handles, e.g. `handler Counter(n: int = 0) : Count = ...`")?;
+        let effect = self.uident("the name of an effect")?;
+        self.expect(&Tok::Eq, "`=` and a clause for each operation, e.g. `= | op(a) -> result`")?;
         let mut clauses = Vec::new();
         if !self.at(&Tok::Bar) {
-            return self.err("`|` and a clause for each operation, e.g. `| op(a) -> (result, new_state)`");
+            return self.err("`|` and a clause for each operation, e.g. `| op(a) -> result`");
         }
-        while self.eat(&Tok::Bar) {
+        while self.at(&Tok::Bar) {
+            let bar = self.bump();
             let op = self.lident("the operation a clause is for")?;
             self.expect(&Tok::LParen, "`(` and the names of the operation's arguments")?;
             let mut params = Vec::new();
@@ -868,8 +937,10 @@ impl<'d> Parser<'d> {
                 }
             }
             self.expect(&Tok::RParen, "`,` or `)`")?;
-            self.expect(&Tok::Arrow, "`->` and the pair of the operation's result and the new state")?;
+            self.expect(&Tok::Arrow, "`->` and the operation's result, after any `state := e;`")?;
+            self.bars.push(bar.first.then_some(bar.col));
             let body = self.arm_body()?;
+            self.bars.pop();
             let span = op.span.to(self.prev_span());
             clauses.push(ClauseDecl { op, params, body, span });
         }
@@ -880,7 +951,7 @@ impl<'d> Parser<'d> {
     fn precedence_decl(&mut self) -> PResult<Decl> {
         let lo = self.bump().span; // precedence
         if self.at(&Tok::Eq) {
-            let d = crate::diag::Diagnostic::error(self.span(), "the levels of `precedence` stand in braces");
+            let d = Diagnostic::error(self.span(), "the levels of `precedence` stand in braces");
             self.diags.push(d.note("write `precedence { left \"+\" \"-\"  right UMINUS }`, without `=` and `|`"));
             return Err(Reported);
         }
@@ -971,6 +1042,12 @@ impl<'d> Parser<'d> {
                     let span = lo.to(self.expect(&Tok::RBracket, "`]`")?);
                     Attr::Ann(Annotation { name, args: vec![f], cond: None, span })
                 }
+                "default" => {
+                    self.expect(&Tok::LParen, "`(` and a value of the feature, as in `#[default(c17)]`")?;
+                    let v = self.lident("a value of the feature")?;
+                    self.expect(&Tok::RParen, "`)`")?;
+                    Attr::Default(v, lo.to(self.expect(&Tok::RBracket, "`]`")?))
+                }
                 "features" => {
                     self.expect(&Tok::LParen, "`(` and feature settings, as in `#[features(gnu, std = c11)]`")?;
                     let mut fs = Vec::new();
@@ -995,7 +1072,7 @@ impl<'d> Parser<'d> {
                     let mut cond = None;
                     if self.eat(&Tok::LParen) {
                         cond = Some(self.cond()?);
-                        self.expect(&Tok::RParen, "`)`")?;
+                        self.expect(&Tok::RParen, "`&&`, `||` or `)`")?;
                     } else if self.eat(&Tok::Eq) {
                         match self.peek().clone() {
                             Tok::Str(s) => {
@@ -1054,48 +1131,57 @@ impl<'d> Parser<'d> {
                 values.push(self.lident("a value name (lowercase identifier)")?);
             }
         }
-        Ok(Decl::Feature(FeatureDecl { name, values, span: kw.to(self.prev_span()) }))
+        Ok(Decl::Feature(FeatureDecl { name, values, default: None, span: kw.to(self.prev_span()) }))
     }
 
-    /// `gnu`, `std >= c17`, `all(...)`, `any(...)`, `not(...)`
+    /// `gnu`, `std >= c17`, `a && b`, `a || b`, `!a`, `(a)`; as in Pact, `&&` binds tighter than `||`
     fn cond(&mut self) -> PResult<Cond> {
-        self.nested(Self::cond_inner)
+        self.nested(|p| {
+            let mut xs = vec![p.cond_and()?];
+            while p.eat(&Tok::OrOr) {
+                xs.push(p.cond_and()?);
+            }
+            Ok(if xs.len() == 1 { xs.pop().unwrap() } else { Cond::Any(xs) })
+        })
     }
 
-    fn cond_inner(&mut self) -> PResult<Cond> {
-        let lo = self.span();
-        let name = self.lident("a feature name, `all(...)`, `any(...)` or `not(...)`")?;
-        if self.at(&Tok::LParen) && matches!(name.node.as_str(), "all" | "any" | "not") {
-            self.bump();
-            let mut args = Vec::new();
-            while !self.at(&Tok::RParen) {
-                args.push(self.cond()?);
-                if !self.eat(&Tok::Comma) {
-                    break;
-                }
-            }
-            self.expect(&Tok::RParen, "`,` or `)`")?;
-            let sp = lo.to(self.prev_span());
-            return Ok(match name.node.as_str() {
-                "all" => Cond::All(args, sp),
-                "any" => Cond::Any(args, sp),
-                _ => {
-                    if args.len() != 1 {
-                        self.diags.error(sp, "`not` takes one condition");
-                        return Err(Reported);
-                    }
-                    Cond::Not(Box::new(args.pop().unwrap()), sp)
-                }
-            });
+    fn cond_and(&mut self) -> PResult<Cond> {
+        let mut xs = vec![self.cond_operand()?];
+        while self.eat(&Tok::AndAnd) {
+            xs.push(self.cond_operand()?);
+        }
+        Ok(if xs.len() == 1 { xs.pop().unwrap() } else { Cond::All(xs) })
+    }
+
+    fn cond_operand(&mut self) -> PResult<Cond> {
+        if self.eat(&Tok::Bang) {
+            return Ok(Cond::Not(Box::new(self.nested(Self::cond_operand)?)));
+        }
+        if self.eat(&Tok::LParen) {
+            let c = self.cond()?;
+            self.expect(&Tok::RParen, "`&&`, `||` or `)`")?;
+            return Ok(c);
+        }
+        let name = self.lident("a feature name, `!` or `(`")?;
+        if self.at(&Tok::LParen) {
+            // How conditions were written before
+            let instead = match name.node.as_str() {
+                "all" => "a && b",
+                "any" => "a || b",
+                "not" => "!a",
+                _ => return self.err("`&&`, `||` or `)`"),
+            };
+            self.diags.error(name.span, format!("conditions have no `{}(...)`; write `{}`", name.node, instead));
+            return Err(Reported);
         }
         let op = match self.peek() {
-            Tok::Eq => Some(CondOp::Eq),
+            Tok::EqEq => Some(CondOp::Eq),
             Tok::NotEq => Some(CondOp::Ne),
             Tok::Lt => Some(CondOp::Lt),
             Tok::Gt => Some(CondOp::Gt),
-            Tok::EqEq => {
+            Tok::Eq => {
                 let sp = self.span();
-                self.diags.error(sp, "write `=` to compare a feature, e.g. `std = c17`");
+                self.diags.error(sp, "write `==` to compare a feature, e.g. `std == c17`");
                 return Err(Reported);
             }
             _ => None,
@@ -1131,7 +1217,7 @@ impl<'d> Parser<'d> {
         if self.at(&Tok::Colon) {
             let sp = self.span();
             self.diags.push(
-                crate::diag::Diagnostic::error(sp, "rules have no type annotation")
+                Diagnostic::error(sp, "rules have no type annotation")
                     .note("the result type is inferred from the actions; write `rule name = | ...`"),
             );
             return Err(Reported);
@@ -1177,7 +1263,7 @@ impl<'d> Parser<'d> {
             if d == "prec" {
                 let sp = self.span();
                 self.diags.push(
-                    crate::diag::Diagnostic::error(sp, "unknown directive `%prec`")
+                    Diagnostic::error(sp, "unknown directive `%prec`")
                         .note("write `#[prec(...)]` after the `|` of the alternative"),
                 );
                 return Err(Reported);
@@ -1250,12 +1336,12 @@ impl<'d> Parser<'d> {
         let Some(m) = name(self.peek()) else { return Ok(s) };
         let sp = self.span();
         if sp.lo != s.span.hi {
-            let d = crate::diag::Diagnostic::error(sp, format!("a suffix must follow its symbol without a space, as in `item{}`", self.peek().describe().trim_matches('`')));
+            let d = Diagnostic::error(sp, format!("a suffix must follow its symbol without a space, as in `item{}`", self.peek().describe().trim_matches('`')));
             self.diags.push(d.note("a token is written in quotes: `\"+\"`"));
             return Err(Reported);
         }
         if name(self.peek_at(1)).is_some() || self.at(&Tok::PlusPlus) {
-            self.diags.push(crate::diag::Diagnostic::error(sp, "a symbol takes one suffix").note("use parentheses for more: `(item+)?`"));
+            self.diags.push(Diagnostic::error(sp, "a symbol takes one suffix").note("use parentheses for more: `(item+)?`"));
             return Err(Reported);
         }
         self.bump();
@@ -1302,7 +1388,7 @@ impl<'d> Parser<'d> {
                     if self.at(&Tok::Kw(Kw::If)) {
                         let sp = self.span();
                         self.diags.push(
-                            crate::diag::Diagnostic::error(sp, "a guard cannot be written inside the arguments of a rule")
+                            Diagnostic::error(sp, "a guard cannot be written inside the arguments of a rule")
                                 .note("give the guarded terminal a rule of its own, e.g. `rule type_name = | n=IDENT if is_typedef(n) { n }`"),
                         );
                         return Err(Reported);
@@ -1337,7 +1423,7 @@ impl<'d> Parser<'d> {
 
     pub fn expr(&mut self) -> PResult<Expr> {
         // `e1; e2` binds loosest of all
-        let e = self.binary(0)?;
+        let e = self.step()?;
         if self.eat(&Tok::Semi) {
             let rest = self.nested(Self::expr)?;
             let span = e.span.to(rest.span);
@@ -1346,11 +1432,25 @@ impl<'d> Parser<'d> {
         Ok(e)
     }
 
+    /// `x := e` (in the clauses of a handler) or an expression without `;`
+    fn step(&mut self) -> PResult<Expr> {
+        if let (Tok::LIdent(_), Tok::ColonEq) = (self.peek(), self.peek_at(1)) {
+            let x = self.lident("the state")?;
+            self.bump();
+            let e = self.binary(0)?;
+            let span = x.span.to(e.span);
+            return Ok(Expr { kind: ExprKind::Assign(x, Box::new(e)), span });
+        }
+        self.binary(0)
+    }
+
     /// An expression up to a closing bracket or keyword, where `|` is the bitwise or again.
     fn delimited_expr(&mut self) -> PResult<Expr> {
         let saved = (std::mem::replace(&mut self.in_arm, false), std::mem::replace(&mut self.no_brace, false));
+        let bars = std::mem::take(&mut self.bars);
         let r = self.expr();
         (self.in_arm, self.no_brace) = saved;
+        self.bars = bars;
         r
     }
 
@@ -1360,6 +1460,39 @@ impl<'d> Parser<'d> {
         let r = self.expr();
         self.in_arm = saved;
         r
+    }
+
+    /// Whether the `|` at the cursor starts the next arm of the innermost `match`. If it is the
+    /// first of its line, its column tells: that of the arms before it, or that of an outer `match`
+    /// or the handler, which it then goes on with.
+    fn next_arm(&mut self) -> PResult<bool> {
+        // `| op(` is the next clause of a handler, as no pattern starts so
+        if !self.at(&Tok::Bar) || self.in_arm && matches!((self.peek_at(1), self.peek_at(2)), (Tok::LIdent(_), Tok::LParen)) {
+            return Ok(false);
+        }
+        let Token { first, col, .. } = self.toks[self.pos];
+        let Some((own, outer)) = self.bars.split_last() else { return Ok(true) };
+        // The arms go below the first one, and a nested `match` further in than those around it
+        let around = outer.iter().flatten().max().copied();
+        if first && *own != Some(col) {
+            if outer.contains(&Some(col)) {
+                return Ok(false);
+            }
+            // (With an outer one whose arms have no column yet, it could be the first of those)
+            let unclear = match own {
+                Some(own) => !outer.is_empty() && col < *own,
+                None => around.is_some_and(|a| col < a) || outer.contains(&None),
+            };
+            if unclear {
+                let d = Diagnostic::error(self.span(), "it is not clear which of the nested `match`es this `|` goes on with");
+                self.diags.push(d.note("the `|` of the arms of one `match` stand below each other, and those of a nested one further to the right"));
+                return Err(Reported);
+            }
+            if own.is_none() {
+                *self.bars.last_mut().unwrap() = Some(col);
+            }
+        }
+        Ok(true)
     }
 
     /// The arguments of a call after `(`: positional ones, then keyword ones (`loc: e`).
@@ -1576,8 +1709,15 @@ impl<'d> Parser<'d> {
             }
             Tok::Dollar(name) => {
                 self.bump();
+                if name == "text" {
+                    if !self.in_token {
+                        self.diags.error(lo, "`$text` is the text of a token, and only the value of a `token` declaration can use it");
+                        return Err(Reported);
+                    }
+                    return mk(ExprKind::Var("$text".into()), lo);
+                }
                 if name != "loc" {
-                    self.diags.error(lo, format!("unknown special variable `${}` (only `$loc` is available)", name));
+                    self.diags.error(lo, format!("unknown special variable `${}` (there are `$loc` and, in a `token`, `$text`)", name));
                     return Err(Reported);
                 }
                 // `$loc(x)`, with or without spaces.
@@ -1612,7 +1752,7 @@ impl<'d> Parser<'d> {
                 let base = self.delimited_expr()?;
                 if !self.eat(&Tok::Kw(Kw::With)) {
                     self.diags.push(
-                        crate::diag::Diagnostic::error(lo, "expected an expression, found `{`")
+                        Diagnostic::error(lo, "expected an expression, found `{`")
                             .note("braces only delimit actions, records and record updates `{ r with f: e }`; use `let x = e in ...` to bind values"),
                     );
                     return Err(Reported);
@@ -1660,7 +1800,7 @@ impl<'d> Parser<'d> {
                     return Err(Reported);
                 }
                 // `if c then a else b; d` is `(if c then a else b); d`, as in OCaml
-                let e = self.binary(0)?;
+                let e = self.step()?;
                 let span = lo.to(e.span);
                 mk(ExprKind::If(Box::new(c), Box::new(t), Box::new(e)), span)
             }
@@ -1668,14 +1808,24 @@ impl<'d> Parser<'d> {
                 self.bump();
                 let scrut = self.delimited_expr()?;
                 self.expect(&Tok::Kw(Kw::With), "`with`")?;
+                let first = self.toks[self.pos].clone();
+                let col = (first.tok == Tok::Bar && first.first).then_some(first.col);
+                if let (Some(c), Some(a)) = (col, self.bars.iter().flatten().max()) {
+                    if c <= *a {
+                        let d = Diagnostic::error(first.span, "the arms of a nested `match` have to be indented more than those around it");
+                        self.diags.push(d.note("the `|` of the arms of one `match` stand below each other, and those of a nested one further to the right"));
+                        return Err(Reported);
+                    }
+                }
                 self.eat(&Tok::Bar);
+                self.bars.push(col);
                 let mut arms = Vec::new();
                 loop {
                     let pat = self.pattern()?;
                     if matches!(pat.kind, PatKind::Var(_)) && self.at(&Tok::LParen) {
                         self.diags.push(
-                            crate::diag::Diagnostic::error(pat.span.to(self.span()), "this is not a pattern (constructors are capitalized)")
-                                .note("if it is the next clause of a handler, put the `match` before it in parentheses: a `match` takes all the `|` that follow"),
+                            Diagnostic::error(pat.span.to(self.span()), "this is not a pattern (constructors are capitalized)")
+                                .note("if it is the next clause of a handler, a bracket before it is not closed"),
                         );
                         return Err(Reported);
                     }
@@ -1683,10 +1833,12 @@ impl<'d> Parser<'d> {
                     self.expect(&Tok::Arrow, if guard.is_some() { "`->`" } else { "`->` or `if` and a guard" })?;
                     let body = self.arm_body()?;
                     arms.push(Arm { pat, guard, body });
-                    if !self.eat(&Tok::Bar) {
+                    if !self.next_arm()? {
                         break;
                     }
+                    self.bump();
                 }
+                self.bars.pop();
                 let span = lo.to(self.prev_span());
                 mk(ExprKind::Match(Box::new(scrut), arms), span)
             }

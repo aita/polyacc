@@ -176,7 +176,9 @@ fn simplify(e: Expr) -> Expr =
 - `pattern if condition -> ...` takes the arm only if the condition is true.
 - polyacc checks that the arms cover all values, and shows one that they miss. It warns of arms that
   can never be taken.
-- A `match` in an arm takes all arms that follow. Put it in parentheses:
+- A `match` can be nested in an arm. The arms of each stand below each other, those of the inner one
+  further to the right: a `|` at the start of a line belongs to the `match` with its column. On one
+  line, a `|` belongs to the innermost `match`, so put a nested one in parentheses there.
 
 <!-- context
 grammar T
@@ -187,8 +189,11 @@ rule s = | "x" { both(None, None) }
 ```pact
 fn both(a: Option<int>, b: Option<int>) -> int =
   match a with
-  | Some(x) -> (match b with Some(y) -> x + y | None -> x)
-  | None -> 0
+  | Some(x) ->
+      match b with
+      | Some(y) -> x + y
+      | None -> x
+  | None -> match b with Some(y) -> y | None -> 0
 ```
 
 A missing case is an error:

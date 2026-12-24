@@ -1,0 +1,16 @@
+// `#[default(...)]` on features
+grammar FeatureDefault
+
+#[default(c17)]
+feature std = c89 | c99 | c17
+#[default(c23)]
+feature two = c89 | c99
+#[default(on)]
+feature gnu
+feature three = a | b
+
+token A = "a"
+start s
+rule s =
+  | A { () }
+  | #[when(std < c17 && !gnu || two >= c99 && (three != b))] A A { () }

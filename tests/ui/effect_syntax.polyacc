@@ -5,21 +5,27 @@ effect A : | get() -> int
 
 effect B = | put(n: int) -> ()
 
-handler Hb : B
+handler Ha : B
+  state n: int = 0
   | put(n) -> ((), n)
 
-handler Hc : B
-  state s: int = 0
-  state t: int = 0
-  | put(n) -> ((), n)
+handler Hb() : B = | put(n) -> ()
 
-handler Hd : B
-  state s: int = 0
+handler Hc(s: int = 0, t: int = 0) : B =
+  | put(n) -> s := n
 
-handler He : B
-  state s: int = 0
-  | put(n) -> match n with | 0 -> ((), s) | _ -> ((), n)
-  | get() -> (s, s)
+handler Hd(s: int = 0) : B
+
+handler He(s: int = 0) : B = s
+
+handler Hf(s: int = 0) : B
+  | put(n) -> s := n
+
+handler Hg(s: int) : B = | put(n) -> s := n
+
+handler Hh(s: int = 0) : B =
+  | put(n) -> (match n with | 0 -> () | _ -> s := n
+  | get() -> s
 
 token NUM(int) = /[0-9]+/
 skip / +/

@@ -68,6 +68,7 @@ impl Text<'_> {
             FunKind::User => format!("fn {}", f.name),
             FunKind::Action => format!("action a{} {:?}", id.0, f.name),
             FunKind::Guard => format!("guard g{} {:?}", id.0, f.name),
+            FunKind::Token => format!("token k{} {:?}", id.0, f.name),
             FunKind::Clause { handler, .. } => format!("clause {}.{}", self.c.handlers[handler].name, f.name),
             FunKind::Init { .. } => format!("init {}", f.name),
             FunKind::Test => format!("test {}", f.name),

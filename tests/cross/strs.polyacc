@@ -7,7 +7,7 @@ type Item =
   | Pair { key: string, value: string }
   | Bad(string)
 
-token STR(string)   = /"([^"\\\n]|\\.)*"/ => unescape
+token STR(string)   = /"([^"\\\n]|\\.)*"/ { unescape($text) }
 token IDENT(string) = /[a-z]+/
 token ":" ";"
 skip /[ \t\n]+/

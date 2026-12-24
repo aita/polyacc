@@ -5,7 +5,7 @@ feature ext
 
 type E = N(int) | P(E, E)
 
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 token "+"
 skip /[ ]+/
 

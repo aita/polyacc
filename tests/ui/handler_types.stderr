@@ -1,0 +1,6 @@
+handler_types.polyacc:7:15: error: type mismatch: expected `int`, found `()`
+handler_types.polyacc:8:20: error: type mismatch: expected `int`, found `string`
+handler_types.polyacc:9:15: error: type mismatch: expected `()`, found `int`
+handler_types.polyacc:10:23: error: `n := ...` cannot be used here
+  note: it changes the state of a handler: it is a step of a clause of the handler, as in `| next() -> n := n + 1; n`, also in the branches of `if` and `match`, and has no value
+handler_types.polyacc:14:12: warning: `n` is bound but never used

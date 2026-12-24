@@ -3,7 +3,7 @@ grammar Checks
 type E = | N(int) | Add(E, E)
 type Color = Red | Blue
 type P = { x: int }
-token NUM(int) = /[0-9]+/ => parse_int
+token NUM(int) = /[0-9]+/ { parse_int($text) }
 token "+"
 start e f g
 #[check(no_such_fn)]

@@ -1,0 +1,56 @@
+// The column of a `|` tells which of the nested `match`es goes on
+grammar MatchLayout
+
+type T = A(Option<int>) | B(Option<int>, Option<int>) | C
+
+fn add(a: Option<int>, b: Option<int>) -> int =
+  match a with
+  | Some(x) ->
+      match b with
+      | Some(y) -> x + y
+      | None -> x
+  | None -> match b with Some(y) -> y * 10 | None -> 0
+
+fn f(t: T) -> int =
+  match t with
+  | A(a) -> match a with Some(x) -> x | None -> 1
+  | B(a, b) ->
+      let n = add(a, b) in
+      if n > 100 then
+        100
+      else
+        match a with
+        | Some(1) ->
+            match b with
+            | None -> 7
+            | Some(_) -> n
+        | _ -> n
+  | C -> 5
+
+effect Fx = | get(T) -> int | put(int) -> ()
+
+handler H(s: int = 0) : Fx =
+  | get(t) ->
+      match t with
+      | A(a) -> match a with Some(x) -> x | None -> s
+      | _ -> s := s + 1; s
+  | put(n) -> s := match n with 0 -> 50 | _ -> n
+
+token NUM(int) = /[0-9]+/
+token "a" "b" "c" "g" "p" "_"
+skip / +/
+
+start s
+rule s = | xs=item+ { xs }
+rule item =
+  | t=t       { f(t) }
+  | "g" t=t   { get(t) }
+  | "p" n=NUM { put(n); n }
+rule t =
+  | "a" x=o     { A(x) }
+  | "b" x=o y=o { B(x, y) }
+  | "c"         { C }
+rule o = | "_" { None } | n=NUM { Some(n) }
+
+test s "a 3 a _ c b 1 2 b 1 _ b _ 2 b _ _ b 99 9" = [3, 1, 5, 3, 7, 20, 0, 100]
+test s "g c p 0 g a _ g c" = [1, 0, 50, 51]

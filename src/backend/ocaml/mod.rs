@@ -727,6 +727,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "Obj.repr (ty_int_of_string s l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "Obj.repr (ty_float_of_string s l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
+                Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!("Obj.repr (ty_x_{} x l s)", self.x.p.names.externs[i]),
             };
             self.line(format!("  | {} -> {} (* {} *)", k + FIRST_TOKEN, body, comment(&tok.display())));

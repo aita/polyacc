@@ -3,9 +3,8 @@ grammar EffectPlaces
 
 effect A = | get() -> int
 
-handler H : A
-  state n: int = get()
-  | get() -> (n, n + rec(1))
+handler H(n: int = get()) : A =
+  | get() -> let old = n in n := n + rec(1); old
 
 fn rec(x: int) -> int = rec(x + 1)
 extern size(string) -> int
@@ -13,7 +12,7 @@ fn f(x: int) -> int = x + get()
 
 token NUM(int) = /[0-9]+/
 #[missing = get()]
-token ID(int) = /[a-z]/ => size
+token ID(int) = /[a-z]/ { size($text) }
 skip / +/
 start s
 rule s =

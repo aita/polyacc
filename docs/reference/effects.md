@@ -26,10 +26,9 @@ effect Types =
   | declare_type(string) -> ()
   | is_type(string) -> bool
 
-handler Known : Types
-  state known: Map<string, bool> = map_empty()
-  | declare_type(n) -> ((), map_set(known, n, true))
-  | is_type(n)      -> ((match map_get(known, n) with Some(_) -> true | None -> false), known)
+handler Known(known: Map<string, bool> = map_empty()) : Types =
+  | declare_type(n) -> known := map_set(known, n, true)
+  | is_type(n)      -> match map_get(known, n) with Some(_) -> true | None -> false
 
 start program
 
@@ -56,10 +55,30 @@ The same text `a * b;` is read in two ways.
 `effect E = | op(A, ...) -> B | ...` declares operations with their types. A spec can have several
 effects.
 
-`handler H : E` says what the operations of `E` do. It has a **state**, a value with a type and an
-initial value, and a clause for each operation. A clause gets the arguments and the state, and gives
-a pair: the result of the operation, and the new state. Clauses are pure expressions, which may call
-functions but no operations.
+`handler H(x: T = e) : E = ...` says what the operations of `E` do. It has a **state**, a value with
+a type and an initial value, and a clause for each operation. A clause gets the arguments and the
+state, and its value is the result of the operation. It may call functions but no operations.
+
+`x := e` in a clause changes the state `x`. It goes before the result, with a `;` between them, and
+can be in a branch of `if` or `match`. What comes after it sees the new state:
+
+<!-- context
+grammar T
+token "x"
+start s
+rule s = | "x" { next() + next_even() }
+-->
+```pact
+effect Count = | next() -> int | next_even() -> int | reset() -> ()
+
+handler Counter(n: int = 0) : Count =
+  | next()      -> n := n + 1; n
+  | next_even() -> (if n % 2 == 0 then () else n := n + 1); n
+  | reset()     -> n := 0
+```
+
+An operation without a result, like `reset`, needs nothing after the `:=`. Only the clauses of the
+handler itself can change its state.
 
 - Operations are called like functions, in actions and [guards](#guards) only. Functions cannot call
   them. Pass a function the result instead.
@@ -86,18 +105,17 @@ effect Scope =
   | declare(string) -> ()
   | depth_of(string) -> int
 
-handler Stack : Scope
-  state scopes: List<Map<string, bool>> = [map_empty()]
-  | enter()     -> ((), [map_empty(), ..scopes])
-  | leave()     -> ((), (match scopes with [_, ..outer] -> outer | [] -> []))
+handler Stack(scopes: List<Map<string, bool>> = [map_empty()]) : Scope =
+  | enter()     -> scopes := [map_empty(), ..scopes]
+  | leave()     -> scopes := match scopes with [_, ..outer] -> outer | [] -> []
   | declare(x)  ->
-      ((), (match scopes with [s, ..outer] -> [map_set(s, x, true), ..outer] | [] -> []))
-  | depth_of(x) -> (find(scopes, x), scopes)
+      scopes := match scopes with [s, ..outer] -> [map_set(s, x, true), ..outer] | [] -> []
+  | depth_of(x) -> find(scopes, x)
 
 fn find(scopes: List<Map<string, bool>>, x: string) -> int =
   match scopes with
   | [] -> 0
-  | [s, ..outer] -> (match map_get(s, x) with Some(_) -> 1 + len(outer) | None -> find(outer, x))
+  | [s, ..outer] -> match map_get(s, x) with Some(_) -> 1 + len(outer) | None -> find(outer, x)
 
 start items
 
