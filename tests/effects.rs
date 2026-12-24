@@ -147,7 +147,7 @@ fn backends_refuse() {
     std::fs::write(&guards, "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" -> x\n").unwrap();
     std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" -> next()\n").unwrap();
     let out_dir = dir.join("out");
-    for (target, name) in [("c", "C"), ("cpp", "C++")] {
+    for (target, name) in [("c", "C")] {
         for (spec, what) in [("tests/cross/effects.polypact", "effects and guarded terminals are"), (guards.to_str().unwrap(), "guarded terminals are"), (effects.to_str().unwrap(), "effects are")] {
             let (code, _, err) = polypact(&["build", spec, "-t", target, "-o", out_dir.to_str().unwrap()]);
             assert_eq!((code, err.as_str()), (1, format!("error: {} not supported by the {} backend yet\n", what, name).as_str()), "{} {}", target, spec);

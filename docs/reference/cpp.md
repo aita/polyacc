@@ -83,7 +83,7 @@ Options, features and levels can be left out.
 | `parse_notes(arena, text[, externs], options)` | A `Parsed<T, D>` |
 | `parse_notes_tokens(arena, tokens[, externs], options)` | The same from a `std::vector<Token>` |
 | `check_notes(arena, value[, externs][, levels])` | A `std::vector<Report>`. Only with `#[check]` |
-| `start_notes(arena[, externs][, features])` | A `Checkpoint` |
+| `start_notes(arena[, externs][, features][, states])` | A `Checkpoint` |
 | `tokenize(arena, text[, externs][, features])` | A `std::vector<Token>` |
 | `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
@@ -110,6 +110,10 @@ Options, features and levels can be left out.
 - `Features().with_gnu().with_std_(Std::C17)` sets features. `Levels` has a member for each
   diagnostic. Both have a function `set` that takes names. `DIAGNOSTICS` lists the diagnostics, and
   `diagnostic_info(d)` gives the code and name of one.
+- With [handlers](effects.md), `States` has a member for the state of each, `scopes` for `Scopes`.
+  `initial_states(arena[, externs])` gives the initial ones of the spec, in a `Result` if one can
+  raise an error. `ParseOptions` has a member `states` (a `std::optional`) for the states at the
+  start. `env.states()` and the member `states` of `Accepted` are those at that point.
 - `Token` has the members `kind`, `value`, `loc` and `text`. The kinds are `TOK_EOF`, `TOK_STRING`
   and so on. `value_as<int64_t>(token.value)` gives a pointer, or `nullptr` if it is of another
   type.

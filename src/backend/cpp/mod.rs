@@ -56,10 +56,6 @@ const KEYWORDS: &[&str] = &[
 /// Constructs that cannot be represented in C++: records that contain themselves by value
 /// (through options or tuples; through lists and variants is fine).
 pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    let effects = super::effects_unsupported(c, "C++");
-    if !effects.is_empty() {
-        return effects;
-    }
     match types::record_order(c) {
         Ok(_) => vec![],
         Err(cycle) => vec![format!(
@@ -226,9 +222,11 @@ impl<'a> Emitter<'a> {
         self.externs();
         self.features();
         self.levels();
+        self.states();
         self.parse_options();
         self.value_type();
-        self.h.push_str(RUNTIME_API_HPP);
+        let fx = c.has_effects();
+        self.h.push_str(&super::runtime(RUNTIME_API_HPP, "//", fx));
         self.hl("");
 
         self.line(crate::emit::line_header(&c.name, "// "));
@@ -247,7 +245,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         // Internal helpers may be unused by a given grammar
         let strings = if self.x.p.code.uses_strings() { crate::backend::select(STRINGS, &parts) } else { String::new() };
-        let runtime = crate::backend::select(RUNTIME_CPP, &parts).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
+        let runtime = super::runtime(&crate::backend::select(RUNTIME_CPP, &parts), "//", fx).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
         for l in runtime.lines().chain(strings.lines()) {
             if l.starts_with("static ") && l.contains('(') {
                 self.line(format!("[[maybe_unused]] {}", l));
@@ -296,8 +294,74 @@ impl<'a> Emitter<'a> {
             self.hl("    /// token read, and for 1000 more (0: 200; SIZE_MAX: no limit). An input that takes more is an error.");
             self.hl("    size_t glr_limit = 0;");
         }
+        if !self.c.handlers.is_empty() {
+            self.hl("    /// The states of the handlers at the start (nothing: `initial_states`)");
+            self.hl(format!("    std::optional<{}> states = {{}};", self.x.p.names.states));
+        }
         self.hl("};");
         self.hl("");
+    }
+
+    /// Whether an initial state can raise an error
+    fn init_fails(&self) -> bool {
+        self.x.p.code.handlers.iter().any(|h| body::can_fail(self.x, h.init))
+    }
+
+    /// The type `States`, and the declaration of the function for the initial ones
+    fn states(&mut self) {
+        let x = self.x;
+        let names = &x.p.names;
+        if !self.c.has_effects() {
+            return;
+        }
+        if self.c.handlers.is_empty() {
+            self.hl("struct TyStates {};");
+            self.hl("");
+            return;
+        }
+        self.hl("/// The states of the handlers. `initial_states` gives the initial ones of the spec.");
+        self.hl(format!("struct {} {{", names.states));
+        for (h, f) in x.p.code.handlers.iter().zip(&names.state) {
+            self.hl(format!("    /// The state of handler `{}`", h.name));
+            self.hl(format!("    {} {} = {{}};", x.ct(h.state), f));
+        }
+        self.hl("};");
+        self.hl(format!("using TyStates = {};", names.states));
+        self.hl("");
+        let (ret, params) = self.initial();
+        self.hl("/// The initial states of the handlers, in the arena.");
+        self.hl(format!("{} initial_states({});", ret, params));
+        self.hl("");
+    }
+
+    /// What `initial_states` returns and takes
+    fn initial(&self) -> (String, String) {
+        let st = &self.x.p.names.states;
+        let ret = if self.init_fails() { format!("Result<{}, SyntaxError>", st) } else { st.clone() };
+        (ret, format!("Arena& arena{}", if self.has_ext() { ", const Externs& x" } else { "" }))
+    }
+
+    /// `initial_states`
+    fn states_fn(&mut self) {
+        if self.c.handlers.is_empty() {
+            return;
+        }
+        let x = self.x;
+        let (ret, params) = self.initial();
+        self.line(format!("{} initial_states({}) {{", ret, params));
+        self.line(format!("    TyCtx cx{{&arena, {}, {{}}, NO_LOC}};", if self.has_ext() { "&x" } else { "nullptr" }));
+        for (h, f) in x.p.code.handlers.iter().zip(&x.p.names.state) {
+            let to = format!("cx.s.{}", f);
+            let call = body::call(x, h.init, &[], || "NO_LOC".into(), "", Some(&to));
+            if body::can_fail(x, h.init) {
+                self.line(format!("    if (!{}) return Err<SyntaxError>{{ty_action_error(cx)}};", call));
+            } else {
+                self.line(format!("    {} = {};", to, call));
+            }
+        }
+        self.line("    return cx.s;");
+        self.line("}");
+        self.line("");
     }
 
     /// The table of the spec's `diagnostic` declarations, the functions that look a diagnostic up
@@ -495,6 +559,10 @@ impl<'a> Emitter<'a> {
     fn actions_and_tables(&mut self) {
         body::functions(self.x, &mut self.out);
         let fns = body::actions(self.x, &mut self.out);
+        if self.c.has_effects() {
+            body::guards(self.x, &mut self.out);
+            self.states_fn();
+        }
         let g = self.g;
         // Shared by every configuration
         self.line("static const TyProd ty_prods[] = {");
@@ -504,7 +572,7 @@ impl<'a> Emitter<'a> {
         }
         self.line("};");
         let names: Vec<String> =
-            (0..g.terminals.len()).map(|i| if i == 0 { cpp_lit("end of input") } else { cpp_lit(&g.terminals[i].name) }).collect();
+            (0..g.terminals.len()).map(|i| if i == 0 { cpp_lit("end of input") } else { cpp_lit(g.terminals[i].shown()) }).collect();
         self.table("char* const", "ty_term_names", &names);
         let prefer: Vec<String> = g.prods.iter().map(|p| p.prefer.to_string()).collect();
         self.table("bool", "ty_prefer", &prefer);
@@ -523,6 +591,14 @@ impl<'a> Emitter<'a> {
         self.table("char* const* const", "ty_prod_rhs", &starts);
         for (elem, name, items) in self.tables.shared_arrays(&cpp_lit) {
             self.table(&elem, &name, &items);
+        }
+        if self.c.has_effects() {
+            let k = &self.tables.parse.classify;
+            let (bases, steps) = (k.bases.iter().map(|b| b.to_string()).collect::<Vec<_>>(), k.steps.literals());
+            let hidden: Vec<String> = k.hidden.iter().map(|(h, b)| format!("{}, {}", h, b)).collect();
+            self.table("uint16_t", "ty_bases", &bases);
+            self.table("TyReadStep", "ty_steps", &steps);
+            self.table("int32_t", "ty_hidden", &hidden);
         }
         let multi = !self.c.features.is_empty();
         for (i, (rg, t)) in self.v.tables.iter().enumerate() {
@@ -585,6 +661,13 @@ impl<'a> Emitter<'a> {
         self.table("int32_t", &nm("ty_repair_nts"), &rnts);
         let brackets: Vec<String> = r.brackets.iter().map(|x| x.to_string()).collect();
         self.table("int8_t", &nm("ty_brackets"), &brackets);
+        let mut more = vec![];
+        if self.c.has_effects() {
+            let k = &self.tables.parse.classify;
+            more = vec!["ty_bases".to_string(), k.width.to_string(), nm("ty_reads"), "ty_steps".into(), "ty_hidden".into(), k.hidden.len().to_string(), "ty_guard".into()];
+            let reads = k.rows[i].literals();
+            self.table("TyReadRow", &nm("ty_reads"), &reads);
+        }
         self.line(format!("[[maybe_unused]] static const TyParseTables {} = {{", nm("ty_tables")));
         for f in [
             "ty_act_cells".into(),
@@ -616,7 +699,10 @@ impl<'a> Emitter<'a> {
             r.keep.to_string(),
             r.recovers.to_string(),
             nm("ty_brackets"),
-        ] {
+        ]
+        .into_iter()
+        .chain(more)
+        {
             self.line(format!("    {},", f));
         }
         self.line("};");
@@ -797,8 +883,31 @@ impl<'a> Emitter<'a> {
             self.line("template <class Src>");
             self.line(format!("static {} {}(Arena& arena, Src&& tokens{}, const ParseOptions& options) {{", res, t_parse, externs));
             let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
-            self.line(format!("    TyOutcome out = {}(arena, {}, {}, std::move(tokens), {}, options.{});", run, otables, state, ext_arg, max));
             self.line(format!("    {} r;", res));
+            let mut states = "";
+            if c.has_effects() {
+                states = ", TyStates()";
+            }
+            if !c.handlers.is_empty() {
+                states = ", states";
+                let st = &x.p.names.states;
+                let init = if has_ext { "initial_states(arena, x)" } else { "initial_states(arena)" };
+                self.line(format!("    {} states;", st));
+                self.line("    if (options.states) {");
+                self.line("        states = *options.states;");
+                if self.init_fails() {
+                    self.line(format!("    }} else if (auto initial = {}) {{", init));
+                    self.line("        states = *initial;");
+                    self.line("    } else {");
+                    self.line("        r.errors.push_back(initial.error());");
+                    self.line("        return r;");
+                } else {
+                    self.line("    } else {");
+                    self.line(format!("        states = {};", init));
+                }
+                self.line("    }");
+            }
+            self.line(format!("    TyOutcome out = {}(arena, {}, {}, std::move(tokens), {}, options.{}{});", run, otables, state, ext_arg, max, states));
             self.line(format!("    if (out.value) r.value.emplace(ty_get<{}>(*out.value));", rt));
             self.line("    r.errors = std::move(out.errors);");
             if let Some(f) = check {
@@ -866,9 +975,27 @@ impl<'a> Emitter<'a> {
                     dp.push("const Features& features = Features()".to_string());
                     fp.push("const Features& features".to_string());
                 }
+                let st = &x.p.names.states;
+                if !st.is_empty() {
+                    self.hl("/// `states`: of the handlers (nothing: `initial_states`).");
+                    dp.push(format!("const std::optional<{}>& states = std::nullopt", st));
+                    fp.push(format!("const std::optional<{}>& states", st));
+                }
                 self.hl(format!("Checkpoint {}({});", f_start, dp.join(", ")));
                 self.line(format!("Checkpoint {}({}) {{", f_start, fp.join(", ")));
-                self.line(format!("    return ty_start(arena, {}, {}, {});", tables, state, ext_arg));
+                if !st.is_empty() {
+                    let init = if has_ext { "initial_states(arena, x)" } else { "initial_states(arena)" };
+                    if self.init_fails() {
+                        self.line(format!("    if (states) return ty_start(arena, {}, {}, {}, *states);", tables, state, ext_arg));
+                        self.line(format!("    auto initial = {};", init));
+                        self.line("    if (!initial) return Checkpoint(Rejected{initial.error(), {initial.error()}});");
+                        self.line(format!("    return ty_start(arena, {}, {}, {}, *initial);", tables, state, ext_arg));
+                    } else {
+                        self.line(format!("    return ty_start(arena, {}, {}, {}, states ? *states : {});", tables, state, ext_arg, init));
+                    }
+                } else {
+                    self.line(format!("    return ty_start(arena, {}, {}, {}{});", tables, state, ext_arg, if c.has_effects() { ", TyStates()" } else { "" }));
+                }
                 self.line("}");
                 self.line("");
             }

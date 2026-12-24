@@ -149,6 +149,10 @@ struct TyCtx {
     const Externs* x;
     std::string err_msg;
     Loc err_loc;
+    //@fx
+    /// The states of the handlers, which operations read and change
+    TyStates s = {};
+    //@end
 };
 
 [[maybe_unused]] static bool ty_fail(TyCtx& cx, std::string_view msg, Loc loc) {
@@ -610,6 +614,11 @@ struct TyLexer final : TySource {
     std::vector<std::vector<uint32_t>> far;
     size_t far_end = 0;
 
+    //@fx
+    /// Give the tokens from the first one again
+    void restart() { pos = START_POS; }
+
+    //@end
     TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x)
         : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC} {}
 
@@ -735,6 +744,9 @@ struct TyTokens final : TySource {
     }
     TyTokens(const TyTokens&) = delete;
     TyTokens& operator=(const TyTokens&) = delete;
+    //@fx
+    void restart() { i = 0; }
+    //@end
     const Token& next() override {
         return tokens[i < n ? i++ : n - 1];
     }
@@ -816,6 +828,20 @@ struct TyParseTables {
     bool recovers;
     // For each terminal: 1 an opening bracket, -1 a closing one, 0 none
     const int8_t* brackets;
+    //@fx
+    // How a token is read (ty_read_step): for each terminal with guarded occurrences, its column in the
+    // rows, plus 1; the number of columns; for each state and column, where the step starts, or 0; and
+    // the steps
+    const uint16_t* bases;
+    size_t width;
+    const TyReadRow* reads;
+    const TyReadStep* steps;
+    // Each hidden terminal, which stands for a guarded occurrence, and the terminal of its token, as pairs
+    const int32_t* hidden;
+    size_t hidden_len;
+    // Whether the guard of a hidden terminal holds for a token; false if it raised an error
+    bool (*guard)(TyCtx& cx, int kind, const StackValue* v, Loc loc, bool& out);
+    //@end
 };
 
 template <int Bits, class Cell>
@@ -853,6 +879,31 @@ static const char* ty_state_symbol(const TyParseTables* t, size_t state) {
     return it[1] > 0 ? t->prod_rhs[it[0]][it[1] - 1] : "";
 }
 
+//@fx
+/// What comes first when a token of terminal `kind` is the lookahead in this state. 0: it is plain. Else a
+/// place in `steps`: a 0 and the production of a reduction, or the number of guards to try and for each
+/// twice its hidden terminal, plus 1 if it must be shown first that the stack can take it
+static inline size_t ty_read_step(const TyParseTables* t, size_t state, int kind) {
+    if (!t->width || !t->bases[kind]) return 0;
+    return t->reads[state * t->width + t->bases[kind] - 1];
+}
+
+/// The terminal of the token that `kind` stands for
+static int ty_base(const TyParseTables* t, int kind) {
+    for (size_t i = 0; i < t->hidden_len; i++)
+        if (t->hidden[2 * i] == kind) return t->hidden[2 * i + 1];
+    return kind;
+}
+
+/// The terminals that a token may be read as: its own, then the hidden ones
+static std::vector<int> ty_readings(const TyParseTables* t, int kind) {
+    std::vector<int> out{kind};
+    for (size_t i = 0; i < t->hidden_len; i++)
+        if (t->hidden[2 * i + 1] == kind) out.push_back(t->hidden[2 * i]);
+    return out;
+}
+
+//@end
 /// Calls f(terminal, code) for each terminal with an action, in order
 template <class F>
 static void ty_each_action(const TyParseTables* t, size_t state, F f) {
@@ -868,6 +919,10 @@ struct TyFrame {
     // There is no value: the phrase has a token made up to find more errors, or its action failed
     bool is_void;
     mutable std::shared_ptr<const TyFrame> below;
+    //@fx
+    // The states of the handlers after the step that made the frame
+    TyStates states = {};
+    //@end
 
     TyFrame(size_t s, StackValue v, Loc l, std::shared_ptr<const TyFrame> b, bool vo) : state(s), value(std::move(v)), loc(l), is_void(vo), below(std::move(b)) {}
     TyFrame(const TyFrame&) = delete;
@@ -883,6 +938,28 @@ using TyFramePtr = std::shared_ptr<const TyFrame>;
 
 static TyFramePtr ty_frame(size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false) {
     return std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below), is_void);
+}
+
+/// Put a frame on `below`, a part of the parser's stack
+static void ty_push(Env& env, size_t state, StackValue value, Loc loc, TyFramePtr below, bool is_void = false) {
+    //@fx
+    auto f = std::make_shared<TyFrame>(state, std::move(value), loc, std::move(below), is_void);
+    f->states = env.ty_states;
+    env.ty_top = std::move(f);
+    //@plain
+    //- env.ty_top = ty_frame(state, std::move(value), loc, std::move(below), is_void);
+    //@end
+}
+
+/// Make `top` the stack. (What has been dropped from it has no effects, and nothing is decided about the
+/// lookahead)
+static void ty_cut(Env& env, TyFramePtr top) {
+    env.ty_top = std::move(top);
+    //@fx
+    env.ty_states = env.ty_top->states;
+    env.ty_read = 0;
+    env.ty_before.reset();
+    //@end
 }
 
 /// Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
@@ -929,8 +1006,9 @@ static constexpr int TY_TRIAL_STEPS = 1000;
 
 /// Run the reductions terminal kind causes, at most TY_TRIAL_STEPS, and shift it, on states only
 /// (no values). Nothing if kind is an error there. Accepting returns the frame unchanged.
-static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
-    for (int steps = 0;; steps++) {
+/// (`most`: another number of them, -1: any)
+static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind, int most = TY_TRIAL_STEPS) {
+    for (int steps = 0;; steps += most >= 0) {
         int32_t code;
         if (!ty_action(t, top->state, kind, &code)) return nullptr;
         if (code == -1) return top;
@@ -938,7 +1016,7 @@ static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
             Loc loc = top->loc;
             return ty_frame((size_t)code, StackValue(), loc, std::move(top));
         }
-        if (steps == TY_TRIAL_STEPS) return top;
+        if (steps == most) return top;
         const TyProd* p = &t->prods[-code - 2];
         const TyFrame* f = top.get();
         TyFramePtr fp = top;
@@ -964,9 +1042,31 @@ static std::vector<std::string> ty_names_of(const TyParseTables* t, const std::v
     return out;
 }
 
-std::vector<std::string> Env::expected_tokens() const { return ty_names_of(ty_tables, ty_expected(*this)); }
+//@fx
+/// The terminals of kinds that a message or a list of expected tokens names: a hidden one adds nothing
+/// where its token is expected too, and several may have the same name
+static std::vector<int> ty_named(const TyParseTables* t, const std::vector<int>& kinds) {
+    std::vector<int> named;
+    for (int k : kinds) {
+        const int base = ty_base(t, k);
+        if (base != k && std::find(kinds.begin(), kinds.end(), base) != kinds.end()) continue;
+        if (std::none_of(named.begin(), named.end(), [&](int x) { return std::strcmp(t->term_names[x], t->term_names[k]) == 0; })) named.push_back(k);
+    }
+    return named;
+}
 
-bool Env::acceptable(int kind) const { return ty_known(ty_tables->num_terms, kind) && ty_feed(ty_tables, ty_top, kind) != nullptr; }
+std::vector<std::string> Env::expected_tokens() const { return ty_names_of(ty_tables, ty_named(ty_tables, ty_expected(*this))); }
+
+bool Env::acceptable(int kind) const {
+    if (!ty_known(ty_tables->num_terms, kind)) return false;
+    const std::vector<int> all = ty_readings(ty_tables, kind);
+    return std::any_of(all.begin(), all.end(), [&](int k) { return ty_feed(ty_tables, ty_top, k) != nullptr; });
+}
+//@plain
+//- std::vector<std::string> Env::expected_tokens() const { return ty_names_of(ty_tables, ty_expected(*this)); }
+//-
+//- bool Env::acceptable(int kind) const { return ty_known(ty_tables->num_terms, kind) && ty_feed(ty_tables, ty_top, kind) != nullptr; }
+//@end
 
 std::optional<StackElement> Env::top() const {
     const TyFrame* f = ty_top.get();
@@ -977,7 +1077,7 @@ std::optional<StackElement> Env::top() const {
 std::optional<Env> Env::pop() const {
     if (!ty_top->below) return std::nullopt;
     Env e = *this;
-    e.ty_top = ty_top->below;
+    ty_cut(e, ty_top->below);
     return e;
 }
 
@@ -1024,11 +1124,18 @@ std::string LrItem::to_string() const {
 }
 
 /// A list of strings copied into the arena.
-[[maybe_unused]] static Checkpoint ty_start(Arena& a, const TyParseTables* t, size_t state, const Externs* x) {
+//@fx
+[[maybe_unused]] static Checkpoint ty_start(Arena& a, const TyParseTables* t, size_t state, const Externs* x, const TyStates& states) {
+//@plain
+//- [[maybe_unused]] static Checkpoint ty_start(Arena& a, const TyParseTables* t, size_t state, const Externs* x) {
+//@end
     Env e;
     e.ty_arena = &a;
     e.ty_tables = t;
-    e.ty_top = ty_frame(state, StackValue(), NO_LOC, nullptr);
+    //@fx
+    e.ty_states = states;
+    //@end
+    ty_push(e, state, StackValue(), NO_LOC, nullptr);
     e.ty_externs = x;
     return Checkpoint(InputNeeded{std::move(e)});
 }
@@ -1042,10 +1149,11 @@ static SyntaxError ty_token_error(const Token& tok) {
 static constexpr size_t TY_MAX_ALTERNATIVES = 8;
 
 /// What a message says that the states at expect, whose terminals are kinds ("": nothing), and whether
-/// that is a single category. A category stands for its terminals only if all of them are in kinds.
-static std::pair<std::string, bool> ty_describe(const TyParseTables* t, const std::vector<size_t>& at, const std::vector<int>& kinds) {
+/// that is a single category. A category stands for its terminals only if all of them are in kinds;
+/// the others are named if they are in named.
+static std::pair<std::string, bool> ty_describe(const TyParseTables* t, const std::vector<size_t>& at, const std::vector<int>& kinds, const std::vector<int>& named) {
     std::vector<std::string> names;
-    std::vector<int> rest = kinds;
+    std::vector<int> rest = named, covered;
     auto has = [](const std::vector<int>& v, int k) { return std::find(v.begin(), v.end(), k) != v.end(); };
     std::vector<size_t> list;
     for (size_t s : at) {
@@ -1056,8 +1164,9 @@ static std::pair<std::string, bool> ty_describe(const TyParseTables* t, const st
         const TyCat* c = t->cats + i;
         std::vector<int> terms(c + 2, c + 2 + c[1]);
         if (!std::all_of(terms.begin(), terms.end(), [&](int k) { return has(kinds, k); }) ||
-            std::none_of(terms.begin(), terms.end(), [&](int k) { return has(rest, k); }))
+            std::all_of(terms.begin(), terms.end(), [&](int k) { return has(covered, k); }))
             continue;
+        covered.insert(covered.end(), terms.begin(), terms.end());
         rest.erase(std::remove_if(rest.begin(), rest.end(), [&](int k) { return has(terms, k); }), rest.end());
         std::string name = t->cat_names[c[0]];
         if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(std::move(name));
@@ -1077,13 +1186,23 @@ static std::string ty_unexpected(const std::string& desc, const char* read, cons
     return ctx.empty() ? ty_msg("expected {0}, found {1}", {desc, found}) : ty_msg("expected {0} after {1}, found {2}", {desc, ctx, found});
 }
 
-static SyntaxError ty_syntax_error(const Env& env) {
+static SyntaxError ty_syntax_error(const Env& at) {
+    //@fx
+    const Env& env = at.ty_before ? *at.ty_before : at;
+    //@plain
+    //- const Env& env = at;
+    //@end
     const Token& la = *env.ty_lookahead;
     const TyParseTables* t = env.ty_tables;
     size_t s = env.ty_top->state;
     std::string found = la.kind == 0 ? "end of input" : t->term_names[la.kind];
     const std::vector<int> kinds = ty_expected(env);
-    const auto [desc, single] = ty_describe(t, {s}, kinds);
+    //@fx
+    const std::vector<int> named = ty_named(t, kinds);
+    //@plain
+    //- const std::vector<int>& named = kinds;
+    //@end
+    const auto [desc, single] = ty_describe(t, {s}, kinds, named);
     const TyErrInfo& info = t->errors[t->state_error[s]];
     // Tokens whose insertion would let the parser take the lookahead
     std::vector<int> fits;
@@ -1117,7 +1236,7 @@ static SyntaxError ty_syntax_error(const Env& env) {
             break;
         }
     }
-    return ty_error(la.loc, std::move(msg), ty_names_of(t, kinds), std::move(found));
+    return ty_error(la.loc, std::move(msg), ty_names_of(t, named), std::move(found));
 }
 
 /// `reduce`: the production whose action failed, or -1
@@ -1125,6 +1244,47 @@ static Checkpoint ty_handling(Env env, std::optional<SyntaxError> error, SyntaxE
     return Checkpoint(HandlingError{std::move(env), std::move(error), std::move(info), reduce, consume});
 }
 
+//@fx
+/// Decide how to read the lookahead: by the first guard that is true, or plainly. `kind` is then the
+/// terminal. A checkpoint if something else comes first: a reduction, which the token causes whichever way
+/// it is read, or the error of a guard
+static std::optional<Checkpoint> ty_read(Env& env, int& kind) {
+    kind = env.ty_read - 1;
+    if (env.ty_read > 0) return std::nullopt;
+    const Token& la = *env.ty_lookahead;
+    const TyParseTables* t = env.ty_tables;
+    const size_t state = env.ty_top->state;
+    const size_t at = ty_read_step(t, state, la.kind);
+    kind = la.kind;
+    if (at) {
+        const size_t n = t->steps[at];
+        if (n == 0) {
+            int32_t code;
+            if (!env.ty_before && !ty_action(t, state, la.kind, &code)) env.ty_before = std::make_shared<const Env>(env);
+            const size_t prod = t->steps[at + 1];
+            return Checkpoint(AboutToReduce{std::move(env), prod});
+        }
+        TyCtx cx{env.ty_arena, env.ty_externs, {}, NO_LOC, env.ty_states};
+        for (size_t i = 1; i <= n; i++) {
+            const int k = (int)(t->steps[at + i] / 2);
+            if (t->steps[at + i] % 2 && !ty_feed(t, env.ty_top, k, -1)) continue;
+            bool holds = false;
+            if (!t->guard(cx, k, &la.value, la.loc, holds)) {
+                SyntaxError e = ty_action_error(cx);
+                return ty_handling(std::move(env), e, e, -1, false);
+            }
+            if (holds) {
+                kind = k;
+                break;
+            }
+        }
+        env.ty_states = cx.s;
+    }
+    env.ty_read = kind + 1;
+    return std::nullopt;
+}
+
+//@end
 static Checkpoint ty_decide(Env env) {
     // Right after a recovery the token is read first: if the action fails, that token is discarded, so
     // recovery comes to an end
@@ -1135,8 +1295,14 @@ static Checkpoint ty_decide(Env env) {
     if (!env.ty_lookahead) return Checkpoint(InputNeeded{std::move(env)});
     const Token& la = *env.ty_lookahead;
     const TyParseTables* t = env.ty_tables;
+    //@fx
+    int kind;
+    if (auto cp = ty_read(env, kind)) return std::move(*cp);
+    //@plain
+    //- const int kind = la.kind;
+    //@end
     int32_t code;
-    if (!ty_action(t, env.ty_top->state, la.kind, &code)) {
+    if (!ty_action(t, env.ty_top->state, kind, &code)) {
         if (la.kind == 1) {
             SyntaxError info = ty_token_error(la);
             return ty_handling(std::move(env), std::nullopt, std::move(info), -1, true);
@@ -1158,14 +1324,18 @@ static Checkpoint ty_decide(Env env) {
             n = env.ty_err_shifts > 0 ? env.ty_err_shifts - 1 : 0;
         }
         Env after = env;
-        after.ty_top = ty_frame((size_t)code, std::move(value), la.loc, env.ty_top);
+        ty_push(after, (size_t)code, std::move(value), la.loc, env.ty_top);
         after.ty_lookahead.reset();
         after.ty_err_shifts = n;
         return Checkpoint(Shifting{std::move(env), std::move(after)});
     }
     if (code == -1) {
         StackValue v = env.ty_top->value;
-        return Checkpoint(Accepted{std::move(v), env.errors()});
+        //@fx
+        return Checkpoint(Accepted{std::move(v), env.errors(), env.ty_states});
+        //@plain
+        //- return Checkpoint(Accepted{std::move(v), env.errors()});
+        //@end
     }
     return Checkpoint(AboutToReduce{std::move(env), (size_t)(-code - 2)});
 }
@@ -1188,13 +1358,19 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
     f = fp.get();
     Loc loc = p->n > 0 ? Loc{l[0].start, l[(size_t)p->n - 1].end} : Loc{f->loc.end, f->loc.end};
     TyCtx cx{env.ty_arena, env.ty_externs, {}, NO_LOC};
+    //@fx
+    cx.s = env.ty_states;
+    //@end
     StackValue value;
     if (!is_void && !p->fn(cx, v.data(), l.data(), loc, value)) {
         err = ty_action_error(cx);
         return std::nullopt;
     }
     Env c = env;
-    c.ty_top = ty_frame(ty_goto(t, f->state, p->lhs), std::move(value), loc, fp, is_void);
+    //@fx
+    c.ty_states = std::move(cx.s);
+    //@end
+    ty_push(c, ty_goto(t, f->state, p->lhs), std::move(value), loc, fp, is_void);
     return c;
 }
 
@@ -1208,7 +1384,10 @@ static Env ty_reduce_void(const HandlingError& h) {
         loc.start = f->loc.start;
         f = f->below;
     }
-    e.ty_top = ty_frame(ty_goto(e.ty_tables, f->state, p->lhs), StackValue(), loc, f, true);
+    //@fx
+    e.ty_states = e.ty_top->states;
+    //@end
+    ty_push(e, ty_goto(e.ty_tables, f->state, p->lhs), StackValue(), loc, f, true);
     if (h.error) e.ty_errors = ty_errs_push(*h.error, e.ty_errors);
     return e;
 }
@@ -1271,7 +1450,7 @@ static std::optional<Checkpoint> ty_try_recover(const HandlingError& h, TyErrs& 
         if (red >= 0) {
             // Default reduction: the state can only reduce, so finish that phrase instead of discarding it
             Env env = e;
-            env.ty_top = top;
+            ty_cut(env, top);
             SyntaxError err;
             std::optional<Env> next = ty_reduce(env, (size_t)red, err);
             if (next) {
@@ -1299,7 +1478,8 @@ static std::optional<Checkpoint> ty_try_recover(const HandlingError& h, TyErrs& 
     Env after = e;
     StackValue ev;
     ty_put(*e.ty_arena, ev, ErrorValue::of(*e.ty_arena, h.ty_info));
-    after.ty_top = ty_frame((size_t)code, std::move(ev), Loc{lo, hi}, top);
+    ty_cut(after, top);
+    ty_push(after, (size_t)code, std::move(ev), Loc{lo, hi}, top);
     after.ty_lookahead = std::move(la);
     after.ty_err_shifts = TY_ERR_SHIFTS;
     after.ty_nest = nest;
@@ -1363,7 +1543,7 @@ static std::optional<Env> ty_close(const HandlingError& h) {
         TyRStack s{top.get()};
         if (ty_repair_step(t, s, kind, budget) != 2) {
             Env env = e;
-            env.ty_top = top;
+            ty_cut(env, top);
             return env;
         }
         int b = t->errors[t->state_error[top->state]].bracket;
@@ -1384,8 +1564,22 @@ static Checkpoint ty_offer(Env e, Token tok) {
         e.ty_errors = ty_errs_push(ty_token_error(tok), e.ty_errors);
     }
     e.ty_lookahead = std::move(tok);
+    //@fx
+    e.ty_read = 0;
+    e.ty_before.reset();
+    //@end
     return ty_decide(std::move(e));
 }
+//@fx
+
+/// Offer a token that a repair makes up: it is plain, whatever its guards say
+static Checkpoint ty_offer_plain(Env e, Token tok) {
+    e.ty_read = tok.kind + 1;
+    e.ty_before.reset();
+    e.ty_lookahead = std::move(tok);
+    return ty_decide(std::move(e));
+}
+//@end
 
 Checkpoint Checkpoint::offer(Token tok) const {
     const InputNeeded* in = std::get_if<InputNeeded>(&v_);
@@ -1428,53 +1622,117 @@ struct TyStack {
     size_t size() const { return states.size(); }
 };
 
-/// The persistent Env of a stack held in a vector
-static Env ty_env_of(Arena& a, const TyParseTables* t, const Externs* x, const TyStack& st, std::optional<Token> la) {
-    TyFramePtr top;
-    for (size_t k = 0; k < st.size(); k++) top = ty_frame(st.states[k], st.vals[k], st.locs[k], top);
-    Env e;
-    e.ty_arena = &a;
-    e.ty_tables = t;
-    e.ty_top = std::move(top);
-    e.ty_lookahead = std::move(la);
-    e.ty_externs = x;
-    return e;
+//@plain
+//- /// The persistent Env of a stack held in a vector
+//- static Env ty_env_of(Arena& a, const TyParseTables* t, const Externs* x, const TyStack& st, std::optional<Token> la) {
+//-     TyFramePtr top;
+//-     for (size_t k = 0; k < st.size(); k++) top = ty_frame(st.states[k], st.vals[k], st.locs[k], top);
+//-     Env e;
+//-     e.ty_arena = &a;
+//-     e.ty_tables = t;
+//-     e.ty_top = std::move(top);
+//-     e.ty_lookahead = std::move(la);
+//-     e.ty_externs = x;
+//-     return e;
+//- }
+//-
+//@end
+//@fx
+/// Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack
+static bool ty_shiftable(const TyParseTables* t, const std::vector<size_t>& states, int kind) {
+    // The stack is the first n of states, then more
+    size_t n = states.size();
+    std::vector<size_t> more;
+    for (;;) {
+        int32_t code;
+        if (!ty_action(t, more.empty() ? states[n - 1] : more.back(), kind, &code)) return false;
+        if (code >= -1) return true;
+        const TyProd* p = &t->prods[-code - 2];
+        const size_t above = std::min((size_t)p->n, more.size());
+        more.resize(more.size() - above);
+        n -= (size_t)p->n - above;
+        more.push_back(ty_goto(t, more.empty() ? states[n - 1] : more.back(), p->lhs));
+    }
 }
 
 /// The parsing loop without checkpoints: the stack is a vector and no intermediate states are
-/// built. Returns true on acceptance (value set). At the first error it returns false with cp the
-/// checkpoint the checkpoint API would have reached there; pending is then a lexer error token still
-/// to be offered to it (and cp is InputNeeded), or empty. (`Src` is a `TySource` whose calls are direct)
+/// built. Returns true on acceptance (value set), and false at the first error. (`Src` is a `TySource`
+/// whose calls are direct)
 template <class Src>
-static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, StackValue& value,
-                    std::optional<Checkpoint>& cp, std::optional<Token>& pending) {
+static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, StackValue& value, const TyStates& states) {
+//@plain
+//- /// The parsing loop without checkpoints: the stack is a vector and no intermediate states are
+//- /// built. Returns true on acceptance (value set). At the first error it returns false with cp the
+//- /// checkpoint the checkpoint API would have reached there; pending is then a lexer error token still
+//- /// to be offered to it (and cp is InputNeeded), or empty. (`Src` is a `TySource` whose calls are direct)
+//- template <class Src>
+//- static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tokens, const Externs* x, StackValue& value,
+//-                     std::optional<Checkpoint>& cp, std::optional<Token>& pending) {
+//@end
     TyStack st;
     st.states.reserve(256);
     st.vals.reserve(256);
     st.locs.reserve(256);
     st.push(state, StackValue(), NO_LOC);
     TyCtx cx{&arena, x, {}, NO_LOC};
+    //@fx
+    cx.s = states;
+    // The terminal as which the token is read, and whether that is decided
+    int kind = 0;
+    bool decided = false;
+    //@end
     const size_t reducing = t->reducing;
     // The next token, once it is read
     const Token* tok = nullptr;
     for (;;) {
         size_t prod;
+        //@fx
+        size_t at = 0;
+        //@end
         if (state >= reducing) {
             prod = t->act_default[state];
         } else {
             if (!tok) {
                 tok = &tokens.next();
-                if (tok->kind == 1) {
-                    cp = Checkpoint(InputNeeded{ty_env_of(arena, t, x, st, std::nullopt)});
-                    pending = *tok;
-                    return false;
-                }
+                //@fx
+                if (tok->kind == 1) return false;
+                kind = tok->kind;
+                decided = false;
+                //@plain
+                //- if (tok->kind == 1) {
+                //-     cp = Checkpoint(InputNeeded{ty_env_of(arena, t, x, st, std::nullopt)});
+                //-     pending = *tok;
+                //-     return false;
+                //- }
+                //@end
             }
             int32_t code;
-            if (!ty_action(t, state, tok->kind, &code)) {
-                cp = ty_decide(ty_env_of(arena, t, x, st, *tok));
-                return false;
+            //@fx
+            if (!decided && (at = ty_read_step(t, state, kind))) {
+                for (size_t i = 1; i <= t->steps[at]; i++) {
+                    const int k = (int)(t->steps[at + i] / 2);
+                    if (t->steps[at + i] % 2 && !ty_shiftable(t, st.states, k)) continue;
+                    bool holds = false;
+                    if (!t->guard(cx, k, &tok->value, tok->loc, holds)) return false;
+                    if (holds) {
+                        kind = k;
+                        break;
+                    }
+                }
             }
+            if (at && t->steps[at] == 0) {
+                // Whichever way the token is read
+                code = -(int32_t)t->steps[at + 1] - 2;
+            } else {
+                decided = true;
+                if (!ty_action(t, state, kind, &code)) return false;
+            }
+            //@plain
+            //- if (!ty_action(t, state, tok->kind, &code)) {
+            //-     cp = ty_decide(ty_env_of(arena, t, x, st, *tok));
+            //-     return false;
+            //- }
+            //@end
             if (code >= 0) {
                 state = (size_t)code;
                 st.push(state, StackValue(tok->value), tok->loc);
@@ -1496,8 +1754,10 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
         // The action reads its arguments in place; it moves out of them only when it cannot
         // fail (the EBNF actions), so on failure the stack is intact
         if (!p->fn(cx, st.vals.data() + base, l, loc, out)) {
-            SyntaxError e = ty_action_error(cx);
-            cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt), e, e, (int)prod, false);
+            //@plain
+            //- SyntaxError e = ty_action_error(cx);
+            //- cp = ty_handling(ty_env_of(arena, t, x, st, tok ? std::optional<Token>(*tok) : std::nullopt), e, e, (int)prod, false);
+            //@end
             return false;
         }
         st.resize(base);
@@ -1559,15 +1819,35 @@ struct TyRepair {
     size_t best = 0, deleted = 0;
     std::vector<int> inserted = {};
 
+    //@fx
+    /// The token that the parser gets to from token i, if a token is taken in any reading
+    size_t reach(const TyRStack& st, size_t i) {
+        const size_t n = toks->size();
+        size_t far = i;
+        if (i == n) return n;
+        for (int k : ty_readings(t, (*toks)[i].kind)) {
+            TyRStack s = st;
+            const int res = ty_repair_step(t, s, k, budget);
+            if (res != 2) far = std::max(far, res == 1 ? n : reach(s, i + 1));
+            if (far == n) break;
+        }
+        return far;
+    }
+
+    //@end
     /// Look at a repair, whose insertions are in seq. True if none can be better
     bool check(TyRStack s, size_t d) {
         const size_t n = toks->size();
-        size_t i = d;
-        while (i < n) {
-            int res = ty_repair_step(t, s, (*toks)[i].kind, budget);
-            if (res == 2) break;
-            i = res == 1 ? n : i + 1;
-        }
+        //@fx
+        const size_t i = reach(s, d);
+        //@plain
+        //- size_t i = d;
+        //- while (i < n) {
+        //-     int res = ty_repair_step(t, s, (*toks)[i].kind, budget);
+        //-     if (res == 2) break;
+        //-     i = res == 1 ? n : i + 1;
+        //- }
+        //@end
         if ((i >= d + TY_REPAIR_CHECK || i == n) && i > best) {
             best = i;
             deleted = d;
@@ -1612,7 +1892,13 @@ struct TyRepair {
 /// input repairs.
 static bool ty_unfit(const Env& env) {
     int32_t code;
-    return env.ty_lookahead && env.ty_top->state < env.ty_tables->reducing && !ty_action(env.ty_tables, env.ty_top->state, env.ty_lookahead->kind, &code);
+    //@fx
+    const int kind = env.ty_read - 1;
+    if (kind < 0) return false;
+    //@plain
+    //- const int kind = env.ty_lookahead ? env.ty_lookahead->kind : 0;
+    //@end
+    return env.ty_lookahead && env.ty_top->state < env.ty_tables->reducing && !ty_action(env.ty_tables, env.ty_top->state, kind, &code);
 }
 
 /// The parser after a repair of the error of h, or nothing (see _try_repair in the Python runtime).
@@ -1667,6 +1953,7 @@ static std::optional<Env> ty_try_repair(const HandlingError& h, bool keep, TyAhe
         c.ty_errors = ty_errs_push(std::move(info), c.ty_errors);
     }
     c.ty_lookahead.reset();
+    ty_cut(c, c.ty_top);
     if (d == 0) tokens.buf.push_front(*e.ty_lookahead);
     for (size_t k = 1; k < d; k++) tokens.buf.pop_front();
     return c;
@@ -1729,11 +2016,15 @@ static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, 
                 const TyInsert& s = ins[iins++];
                 if (s.nt >= 0) {
                     Env e = in->env;
-                    e.ty_top = ty_frame(ty_goto(t, e.ty_top->state, s.nt), s.tok.value, s.tok.loc, e.ty_top);
+                    ty_push(e, ty_goto(t, e.ty_top->state, s.nt), s.tok.value, s.tok.loc, e.ty_top);
                     cp = ty_decide(std::move(e));
                 } else {
                     is_void = lost;
-                    cp = ty_offer(in->env, s.tok);
+                    //@fx
+                    cp = ty_offer_plain(in->env, s.tok);
+                    //@plain
+                    //- cp = ty_offer(in->env, s.tok);
+                    //@end
                 }
                 continue;
             }
@@ -1784,7 +2075,7 @@ static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, 
         if (s && is_void) {
             is_void = false;
             Env e = s->after;
-            e.ty_top = ty_frame(e.ty_top->state, StackValue(), e.ty_top->loc, e.ty_top->below, true);
+            ty_push(e, e.ty_top->state, StackValue(), e.ty_top->loc, e.ty_top->below, true);
             cp = ty_decide(std::move(e));
             continue;
         }
@@ -1792,16 +2083,31 @@ static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, 
     }
 }
 
+//@fx
 /// Parse, and go on after errors, up to `max` of them (0: the default).
+///
+/// In the fast loop there is one version of the states of the handlers, the current one. To go on after an
+/// error takes those there were at every frame of the stack, so the parse starts again, with the loop that
+/// keeps them. (Actions and conversions are pure.)
 template <class Src>
-[[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max) {
+[[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max, const TyStates& states) {
     StackValue value;
-    std::optional<Checkpoint> cp;
-    std::optional<Token> pending;
-    if (ty_fast(arena, t, state, tokens, x, value, cp, pending)) return TyOutcome{std::move(value), {}};
-    if (pending) cp = ty_offer(cp->get_if<InputNeeded>()->env, std::move(*pending));
-    return ty_go_on(t, std::move(*cp), tokens, max ? max : TY_MAX_ERRORS);
+    if (ty_fast(arena, t, state, tokens, x, value, states)) return TyOutcome{std::move(value), {}};
+    tokens.restart();
+    return ty_go_on(t, ty_start(arena, t, state, x, states), tokens, max ? max : TY_MAX_ERRORS);
 }
+//@plain
+//- /// Parse, and go on after errors, up to `max` of them (0: the default).
+//- template <class Src>
+//- [[maybe_unused]] static TyOutcome ty_run(Arena& arena, const TyParseTables* t, size_t state, Src&& tokens, const Externs* x, size_t max) {
+//-     StackValue value;
+//-     std::optional<Checkpoint> cp;
+//-     std::optional<Token> pending;
+//-     if (ty_fast(arena, t, state, tokens, x, value, cp, pending)) return TyOutcome{std::move(value), {}};
+//-     if (pending) cp = ty_offer(cp->get_if<InputNeeded>()->env, std::move(*pending));
+//-     return ty_go_on(t, std::move(*cp), tokens, max ? max : TY_MAX_ERRORS);
+//- }
+//@end
 
 // ---------------- GLR ----------------
 //
@@ -1955,7 +2261,7 @@ static SyntaxError ty_glr_syntax_error(const TyParseTables* t, TyGss& g, const s
         if (k != 1 && ty_glr_takes(t, g, before, k)) kinds.push_back(k);
     std::vector<size_t> at{s};
     for (size_t n : frontier) at.push_back(g.nodes[n].state);
-    const std::string desc = ty_describe(t, at, kinds).first;
+    const std::string desc = ty_describe(t, at, kinds, kinds).first;
     const char* ctx = t->errors[t->state_error[s]].ctx;
     std::string msg = ty_unexpected(desc, ctx, ty_text(found));
     return ty_error(tok.loc, std::move(msg), ty_names_of(t, kinds), std::move(found));

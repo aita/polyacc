@@ -54,6 +54,9 @@ public:
     std::vector<std::string> expected_tokens() const;
     /// Whether feeding terminal `kind` next leads to at least one shift (or accept). True also if
     /// that is not known after 1000 reductions.
+    //@fx
+    /// Guards are not evaluated: it is true if some guarded or plain occurrence of the token fits.
+    //@end
     bool acceptable(int kind) const;
     /// Top of the stack, or nothing if the stack holds only the start state.
     std::optional<StackElement> top() const;
@@ -65,6 +68,10 @@ public:
     std::vector<LrItem> items(std::optional<size_t> state = std::nullopt) const;
     /// A production as a completed item (the dot at the end), e.g. that of `AboutToReduce`.
     LrItem production(size_t p) const;
+    //@fx
+    /// The states of the handlers
+    const TyStates& states() const { return ty_states; }
+    //@end
 
     // Internal
     const TyParseTables* ty_tables = nullptr;
@@ -75,6 +82,14 @@ public:
     size_t ty_err_shifts = 0;
     size_t ty_nest = 0;
     std::shared_ptr<const TyErrList> ty_errors;
+    //@fx
+    TyStates ty_states = {};
+    // The terminal as which the lookahead is read, plus 1 (0: that is not decided yet)
+    int ty_read = 0;
+    // The parser before the first reduction that it made only because guarded readings of the lookahead
+    // make it: if the token turns out to be plain, the error is about this state
+    std::shared_ptr<const Env> ty_before;
+    //@end
 };
 
 /// The parser needs the next token (see `Checkpoint::offer`).
@@ -112,6 +127,10 @@ struct HandlingError {
 struct Accepted {
     StackValue value;
     std::vector<SyntaxError> errors;
+    //@fx
+    /// The states of the handlers at the end
+    TyStates states = {};
+    //@end
 };
 
 /// Recovery failed. `error` is the first reported error.

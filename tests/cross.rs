@@ -1409,6 +1409,13 @@ fn init_states(name: &str, lang: &str) -> &'static str {
     )"#
         }
         ("effects_init", "python") => r#"m.States(seen=m.Map().set("z", True))"#,
+        ("effects", "cpp") => {
+            r#"options.states = m::initial_states(arena);
+        options.states->counter = 100;
+        using Scope = m::Map<std::string_view, bool>;
+        options.states->scopes = m::Names{m::List<Scope>::of(arena, {Scope(), Scope().set(arena, "x", true).set(arena, "T", false)}), 7};"#
+        }
+        ("effects_init", "cpp") => r#"options.states = m::States{m::Map<std::string_view, bool>().set(arena, "z", true)};"#,
         ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
         ("effects", "java") => {
             r#"new States().withCounter(100).withScopes(new Names(
@@ -1629,7 +1636,7 @@ fn run_spec(spec: &Spec) {
         ("go", check_go),
     ];
     // Those that have effects and guards so far
-    let ready = ["rust", "go", "ocaml", "java", "ts", "python"];
+    let ready = ["rust", "go", "ocaml", "java", "ts", "python", "cpp"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -2265,6 +2272,11 @@ fn check_cpp(cx: &Cx) {
         let _ = writeln!(cases_cpp, "            std::cout << \"accepted\\nvalue \" << sx << \"\\n\";");
         let _ = writeln!(cases_cpp, "        }}");
         let _ = writeln!(cases_cpp, "        else std::cout << \"rejected\\n\";");
+        if !cx.handlers.is_empty() {
+            // The states at the end, from the checkpoint API
+            let args: String = [has_ext.then_some(", X"), cx.multi.then_some(", F")].into_iter().flatten().collect();
+            let _ = writeln!(cases_cpp, "        if (r.value && (r.errors.empty() || {})) states_at_end(m::start_{}(arena{}, options.states), m::tokenize(arena, src TXARG));", !cx.repair, rule, args);
+        }
         let locales = |e: &str| if cx.locales { format!(" for (const auto& l : m::LOCALES) std::cout << \"in \" << l << \" \" << {}.message_in(l) << \"\\n\";", e) } else { String::new() };
         let _ = writeln!(cases_cpp, "        for (const auto& e : r.errors) {{ std::cout << \"error \" << m::to_sexp(e) << \"\\n\";{} }}", locales("e"));
         let _ = writeln!(
@@ -2275,7 +2287,7 @@ fn check_cpp(cx: &Cx) {
         );
         // The owned tier: a copy that outlives the arena prints the same
         let _ = writeln!(cases_cpp, "        if (r.value) owned_check(m::to_owned(*r.value), sx);");
-        let _ = writeln!(cases_cpp, "        options.max_errors = 1;\n        auto s = m::parse_{}(arena, src{}, options).into_result();", rule, xarg);
+        let _ = writeln!(cases_cpp, "        options.max_errors = 1;\n{}        auto s = m::parse_{}(arena, src{}, options).into_result();", if cx.handlers.is_empty() { "" } else { "        init(options, on);\n" }, rule, xarg);
         let _ = writeln!(cases_cpp, "        if (s) std::cout << \"strict ok \" << m::to_sexp(*s) << \"\\n\";");
         let _ = writeln!(cases_cpp, "        else {{ std::cout << \"strict error \" << s.error().to_string() << \"\\n\";{} }}", locales("s.error()"));
         let _ = writeln!(cases_cpp, "    }}");
@@ -2288,7 +2300,19 @@ fn check_cpp(cx: &Cx) {
     } else {
         (String::new(), "    m::ParseOptions options;".to_string())
     };
+    let (mut fdecl, mut fsetup) = (fdecl, fsetup);
+    if !cx.handlers.is_empty() {
+        let _ = writeln!(fdecl, "\nstatic void states_at_end(m::Checkpoint cp, const std::vector<m::Token>& toks) {{\n    size_t i = 0;");
+        let _ = writeln!(fdecl, "    while (!cp.is<m::Accepted>()) cp = cp.is<m::InputNeeded>() ? cp.offer(toks[i++]) : cp.resume();");
+        for h in &cx.handlers {
+            let _ = writeln!(fdecl, "    std::cout << \"state {} \" << m::to_sexp(cp.get_if<m::Accepted>()->states.{}) << \"\\n\";", h, polypact::backend::snake_case(h));
+        }
+        fdecl += "}\n";
+        fsetup += "\n    const bool on = start.back() == '!';\n    if (on) start.pop_back();\n    init(options, on);";
+    }
+    let init = format!("static void init(m::ParseOptions& options, bool on) {{\n    (void)options;\n    if (on) {{\n        {}\n    }}\n}}\n", init_states(cx.name, "cpp"));
     let driver = CPP_DRIVER
+        .replace("static void emit(", &format!("{}\nstatic void emit(", if cx.handlers.is_empty() { "" } else { &init }))
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
         .replace("MODULE", &module)
