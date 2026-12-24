@@ -230,6 +230,67 @@ func main() {
 }
 "##;
 
+const JAVA_MAIN: &str = r##"import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import random.Random.*;
+
+public class Main {
+    static final PrintStream OUT = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+    static int calls;
+
+    static <T> T next(String what, T x) {
+        OUT.println(what + " " + x);
+        calls++;
+        if (calls % 19 == 0 || calls > 5000) {
+            throw new ActionError("note " + calls + " fails");
+        }
+        return x;
+    }
+
+    static final Externs X = new Externs() {
+        public Unit note(long x) {
+            next("note", x);
+            return Unit.UNIT;
+        }
+
+        public long noteInt(long x) {
+            return next("note_int", x);
+        }
+
+        public String noteStr(String x) {
+            return next("note_str", x);
+        }
+
+        public boolean noteBool(boolean x) {
+            return next("note_bool", x);
+        }
+    };
+
+    public static void main(String[] args) {
+        Levels levels = new Levels();
+        String[] inputs = {INPUTS};
+        for (int k = 0; k < inputs.length; k++) {
+            calls = 7 * k;
+            if (k == 8) {
+                levels.set("plain", Level.NONE);
+                levels.set("RN01", Level.WARNING);
+            }
+            var r = random.Random.tryParseMain(inputs[k], X, levels);
+            OUT.println("# " + inputs[k]);
+            OUT.println(r.accepted() ? random.Random.toSexp(r.value().get()) : "-");
+            for (SyntaxError e : r.errors()) {
+                OUT.println("error " + random.Random.toSexp(e));
+            }
+            for (Report d : r.diagnostics()) {
+                String what = d.diagnostic().isPresent() ? random.Random.toSexp(d.diagnostic().get()) : "-";
+                Pos at = d.loc().start();
+                OUT.println("report " + d.level() + " " + at.line() + ":" + at.col() + " " + d.message() + " " + what);
+            }
+        }
+    }
+}
+"##;
+
 /// The programs that are right, with what the interpreter shows, by their seeds
 fn programs() -> impl Iterator<Item = (u64, String, String)> {
     let mut seeds = common::seeds();
@@ -349,6 +410,21 @@ fn go() {
     for (seed, src, want) in programs() {
         for nest in ["1", "0"] {
             same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "go"], &compile, &files));
+        }
+    }
+}
+
+#[test]
+fn java() {
+    if !have("java") {
+        return;
+    }
+    let script = "mv random src && javac -Xlint:all -Werror -encoding UTF-8 -d classes Main.java src/Random.java && \
+        printf '#!/bin/sh\nexec java -Xss64m -cp classes Main\n' > random && chmod +x random";
+    let files = [("Main.java", JAVA_MAIN.replace("INPUTS", &inputs(", ")))];
+    for (seed, src, want) in programs() {
+        for nest in ["1", "0"] {
+            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "java"], &["sh", "-c", script], &files));
         }
     }
 }

@@ -66,9 +66,8 @@ rule expr_tokens = | "+" { 3 }
 #[test]
 fn names_as_now() {
     type Check = fn(&Checked, &Grammar, Option<&Variants>);
-    let checks: [(&str, Check); 5] = [
+    let checks: [(&str, Check); 4] = [
         ("C++", crate::backend::cpp::style::check),
-        ("Java", crate::backend::java::style::check),
         ("Python", crate::backend::python::style::check),
         ("Rust", crate::backend::rust::style::check),
         ("TypeScript", crate::backend::ts::style::check),

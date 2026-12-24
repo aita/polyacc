@@ -407,7 +407,7 @@ pub const POLICIES: [(&str, NestPolicy); 10] = {
         ("Python", BASE),
         ("C", crate::backend::c::POLICY),
         ("Go", crate::backend::go::POLICY),
-        ("Java", NestPolicy { switch: |t| !matches!(t, Test::Bool(_) | Test::IsSome(_)), ..BASE }),
+        ("Java", crate::backend::java::POLICY),
         ("OCaml", crate::backend::ocaml::policy(false)),
         ("OCaml, int64", crate::backend::ocaml::policy(true)),
         ("Rust", NestPolicy { native: true, ..BASE }),

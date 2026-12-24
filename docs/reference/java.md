@@ -91,7 +91,7 @@ Features and levels can be left out together, but not in the functions for token
   levels of the check. `DIAGNOSTICS` lists the diagnostics, and `diagnosticInfo(d)` gives the code
   and name of one.
 - `Token` is a record of `kind`, `value`, `loc` and `text`. The kinds are `Notes.TOK_EOF`,
-  `Notes.TOK_STRING` and so on.
+  `Notes.TOK_STRING` and so on. A token of another kind is an error in the input.
 
 ## Types
 

@@ -4,7 +4,7 @@
 //! (`names`).
 //!
 //! All backends use the `header` and the names of what a type has no part in (externs, features, levels,
-//! starts), the C and Go backends all of it; docs/DESIGN.md §5.1 tells how far the change is.
+//! starts), the C, Go and Java backends all of it; docs/DESIGN.md §5.1 tells how far the change is.
 
 pub mod flow;
 pub mod matching;

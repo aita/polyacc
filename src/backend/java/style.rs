@@ -72,7 +72,9 @@ impl Style for JavaStyle {
     }
 
     fn field(&self, name: &str, own_loc: bool, auto_loc: bool) -> String {
-        if own_loc { "loc".into() } else { Names::field_name(name, auto_loc) }
+        let f = lower_camel(name);
+        let taken = KEYWORDS.contains(&f.as_str()) || FIELD_RESERVED.contains(&f.as_str()) || (auto_loc && f == "loc");
+        if taken && !own_loc { format!("{}_", f) } else { f }
     }
 
     fn overloads(&self) -> bool {
@@ -82,25 +84,4 @@ impl Style for JavaStyle {
     fn start_parts(&self) -> &'static [&'static str] {
         &["parse", "tryParse", "parseTokens", "tryParseTokens", "start"]
     }
-}
-
-/// Whether these are the names that this backend has now, with `Names`
-#[cfg(test)]
-pub fn check(c: &Checked, g: &Grammar, v: Option<&Variants>) {
-    let (n, old) = (crate::emit::names(c, g, &JavaStyle::new(c)), Names::new(c, g));
-    crate::emit::names_tests::Now {
-        terminals: old.term.clone(),
-        types: old.ty.clone(),
-        ctors: old.ctor.clone(),
-        ctor_fields: &|t, k| Names::ctor_fields(c, t, k),
-        record_fields: &|t| Names::record_fields(c, t),
-        features: old.features.clone(),
-        feature_types: old.feature_enum.iter().map(|f| f.0.clone()).collect(),
-        levels: old.levels.clone(),
-        generated: &|v| vec![generate(c, g, v)],
-    }
-    .compare(c, v, &n);
-    assert_eq!(n.feature.iter().map(|f| f.values.clone()).collect::<Vec<_>>(), old.feature_enum.iter().map(|f| f.1.clone()).collect::<Vec<_>>());
-    assert_eq!(n.externs, old.externs);
-    assert_eq!(n.feature.iter().map(|f| f.field.clone()).collect::<Vec<_>>(), old.feature_fields);
 }

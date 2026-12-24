@@ -3157,6 +3157,107 @@ fn java_calc_api() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Compile and run a program `Main` that uses the parser for a spec
+fn java_test(name: &str, spec: &str, main: &str) {
+    if !have("java") {
+        return;
+    }
+    let dir = polyacc::files::temp_dir(&format!("polyacc-java-{}-{}", std::process::id(), name)).unwrap();
+    let jf = polyacc::compile_java("test.polyacc", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::create_dir_all(dir.join(&jf.path).parent().unwrap()).unwrap();
+    std::fs::write(dir.join(&jf.path), &jf.contents).unwrap();
+    std::fs::write(dir.join("Main.java"), main).unwrap();
+    let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "Main.java", &jf.path]).current_dir(&dir).run();
+    assert!(r.status.success(), "javac failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
+    let r = Command::new("java").args(["-cp", "classes", "Main"]).current_dir(&dir).run();
+    assert!(r.status.success(), "{}:\n{}{}", name, String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same as `go_token_kinds`, in Java
+#[test]
+fn java_token_kinds() {
+    let test = r#"import java.util.ArrayList;
+import java.util.List;
+import kinds.Kinds;
+import kinds.Kinds.*;
+
+public class Main {
+    static void check(String want, Object got) {
+        if (!want.equals(String.valueOf(got))) {
+            throw new IllegalStateException(got + ", not " + want);
+        }
+    }
+
+    public static void main(String[] args) {
+        int count = 0;
+        for (var f : Kinds.class.getFields()) {
+            count += f.getName().startsWith("TOK_") ? 1 : 0;
+        }
+        for (int kind : new int[] {Integer.MIN_VALUE, -65535, -1, count, 0x7fff, 0xffff, 0x10000, 0x10001, Integer.MAX_VALUE}) {
+            for (int at = 0; at < 4; at++) {
+                List<Token> tokens = new ArrayList<>(Kinds.tokenize("1 2, 3"));
+                Token old = tokens.get(at);
+                tokens.set(at, new Token(kind, old.value(), old.loc(), old.text()));
+                String want = old.loc().start() + ": unknown token kind " + kind;
+                try {
+                    Kinds.parseMainTokens(tokens);
+                    check("an error", null);
+                } catch (ParseError e) {
+                    check(want, e.getMessage());
+                }
+                var r = Kinds.tryParseMainTokens(tokens);
+                check("false [" + want + "]", r.accepted() + " " + r.errors());
+            }
+            // CHECKPOINTS
+        }
+    }
+}
+"#;
+    let checkpoints = r#"InputNeeded start = Kinds.startMain();
+            check("false", start.env().acceptable(kind));
+            HandlingError h = (HandlingError) start.offer(new Token(kind, null, Kinds.NO_LOC, ""));
+            check("unknown token kind " + kind, h.env().errors().get(0).message());"#;
+    java_test("kinds", KINDS, &test.replace("// CHECKPOINTS", checkpoints));
+    java_test("kinds_glr", &format!("#[glr]\n{}", KINDS), test);
+}
+
+/// Tokens without a value have the value `()`, not null, in options and lists too
+#[test]
+fn java_units() {
+    let spec = "grammar Units
+token \"a\"
+token \"b\"
+token \"c\"
+skip / +/
+start main
+rule main = | x=\"a\"? ys=list(\"b\") z=mark { (x, ys, z) }
+rule mark = | \"c\"
+";
+    let test = r#"import java.util.List;
+import java.util.Optional;
+import units.Units;
+import units.Units.*;
+
+public class Main {
+    static void check(String input, Optional<Unit> x, List<Unit> ys) {
+        var want = new Tuple3<Optional<Unit>, List<Unit>, Unit>(x, ys, Unit.UNIT);
+        var got = Units.parseMain(input);
+        if (!want.equals(got)) {
+            throw new IllegalStateException(got + ", not " + want);
+        }
+    }
+
+    public static void main(String[] args) {
+        check("c", Optional.empty(), List.of());
+        check("a c", Optional.of(Unit.UNIT), List.of());
+        check("b b c", Optional.empty(), List.of(Unit.UNIT, Unit.UNIT));
+    }
+}
+"#;
+    java_test("units", spec, test);
+}
+
 /// The sanitizer flags for the C++ compiler, if it can link with them
 fn cxx_sanitizers() -> &'static [&'static str] {
     if have("cpp-sanitizers") {

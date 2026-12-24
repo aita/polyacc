@@ -132,10 +132,10 @@
             this.levelOf = levelOf;
         }
 
-        /** The level of a report of d at level, overridden by the levels (NONE: dropped). */
-        Level level(Level level, Optional<? extends Diagnostic> d) {
-            if (d.isPresent() && levelOf != null) {
-                Level l = levelOf.apply(d.get());
+        /** The level of a report of d (or null) at level, overridden by the levels (NONE: dropped). */
+        Level level(Level level, Diagnostic d) {
+            if (d != null && levelOf != null) {
+                Level l = levelOf.apply(d);
                 if (l != Level.DEFAULT) {
                     return l;
                 }
@@ -144,8 +144,8 @@
         }
 
         /** Records a report at the level that level() gave (the message is built only then). */
-        void add(Level level, Optional<? extends Diagnostic> d, String message, Loc loc) {
-            out.add(new Report(level, d.map(x -> (Diagnostic) x), message, loc));
+        void add(Level level, Diagnostic d, String message, Loc loc) {
+            out.add(new Report(level, Optional.ofNullable(d), message, loc));
         }
     }
 
@@ -198,8 +198,23 @@
      */
     public record Token(int kind, Object value, Loc loc, String text) {}
 
-    static <T> T tyFail(String message, Loc loc) {
-        throw new TyActionFailure(message, loc);
+    /** Calls an extern whose errors are at loc. */
+    static <T> T tyExternAt(Loc loc, java.util.function.Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (ActionError e) {
+            throw new TyActionFailure(e.getMessage(), loc);
+        }
+    }
+
+    /** x at another location, which is evaluated first. */
+    static <T> T tyWithLoc(Loc loc, T x, java.util.function.BiFunction<T, Loc, T> withLoc) {
+        return withLoc.apply(x, loc);
+    }
+
+    /** The list without its first n elements. */
+    static <T> List<T> tyDrop(List<T> a, int n) {
+        return a.subList(n, a.size());
     }
 
     /**
@@ -706,6 +721,14 @@
             }
         }
 
+        /**
+         * The token, or an ERROR token if its kind is not one of the grammar (a lexer of the user's own
+         * can make one): the tables have no entries for it.
+         */
+        Token check(Token tok) {
+            return tok.kind() >= 0 && tok.kind() < nterms ? tok : tyUnknown(tok);
+        }
+
         static final int NONE = Integer.MIN_VALUE;
 
         /** The action of (state, term), or NONE. */
@@ -1099,7 +1122,7 @@
          * after 1000 reductions.
          */
         public boolean acceptable(int kind) {
-            return tyFeed(tables, top, kind) != null;
+            return kind >= 0 && kind < tables.nterms && tyFeed(tables, top, kind) != null;
         }
 
         /** The top of the stack, or empty if the stack holds only the start state. */
@@ -1156,7 +1179,8 @@
     /** The parser needs the next token (see offer). */
     public record InputNeeded(Env env) implements Checkpoint {
         /** Feeds the next token. */
-        public Checkpoint offer(Token tok) {
+        public Checkpoint offer(Token token) {
+            Token tok = env.tables.check(token);
             Env e = env.withLookahead(tok);
             if (tok.kind() == 1) {
                 // An error token from the lexer has already been diagnosed: record it as is
@@ -1235,6 +1259,11 @@
 
     static InputNeeded tyStart(TyParseTables t, int state, Externs x) {
         return new InputNeeded(new Env(t, new TyFrame(state, null, NO_LOC, null), null, x, 0, null));
+    }
+
+    static Token tyUnknown(Token tok) {
+        SyntaxError e = new SyntaxError(tok.loc(), "unknown token kind " + tok.kind(), List.of(), tyPyRepr(tok.text()));
+        return new Token(1, e, tok.loc(), tok.text());
     }
 
     static SyntaxError tyTokenError(Token tok) {
@@ -1566,6 +1595,7 @@
 
     /** The token cursor and the result of the fast loop. */
     static final class TyCursor {
+        final TyParseTables t;
         final Token[] toks;
         int i;
         // At the first error: the checkpoint the checkpoint API would have reached, and a lexer
@@ -1573,7 +1603,8 @@
         Checkpoint cp;
         Token errTok;
 
-        TyCursor(List<Token> tokens) {
+        TyCursor(TyParseTables t, List<Token> tokens) {
+            this.t = t;
             toks = tokens.toArray(new Token[0]);
         }
 
@@ -1582,7 +1613,7 @@
             if (i < toks.length - 1) {
                 i++;
             }
-            return tok;
+            return t.check(tok);
         }
     }
 
@@ -1690,7 +1721,7 @@
 
     /** Parses without recovery and stops at the first error. */
     static Object tyRun(TyParseTables t, int state, List<Token> tokens, Externs x) {
-        TyCursor c = new TyCursor(tokens);
+        TyCursor c = new TyCursor(t, tokens);
         Object v = tyFast(t, state, c, x);
         if (c.errTok != null) {
             throw new ParseError(tyTokenError(c.errTok));
@@ -1710,7 +1741,7 @@
 
     /** Parses with error recovery. */
     static TyRecovered tyRunRecover(TyParseTables t, int state, List<Token> tokens, Externs x) {
-        TyCursor c = new TyCursor(tokens);
+        TyCursor c = new TyCursor(t, tokens);
         Object v = tyFast(t, state, c, x);
         if (c.cp == null) {
             return new TyRecovered(v, List.of(), true);
@@ -2126,7 +2157,7 @@
         int num = 0;
         TyGWalk w = new TyGWalk();
         for (int i = 0;; i++) {
-            Token tok = tokens.get(i);
+            Token tok = t.check(tokens.get(i));
             int kind = tok.kind();
             if (kind == 1) {
                 throw new ParseError(tyTokenError(tok));
