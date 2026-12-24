@@ -22,13 +22,17 @@ bytes (C, C++, Go, OCaml), and lone surrogates where strings have them (Python, 
 NUL characters with a syntax error, since its strings end at one; the other targets accept them if the
 grammar does.
 
+One exception of this kind is known: in Python, an integer literal of more than 4300 digits raises the
+`ValueError` of `int()` (`sys.set_int_max_str_digits`) instead of a syntax error.
+
 **Time and memory are not limited.** The time of a parse grows with the length of the input, and what it needs
 of memory is a multiple of that, but nothing in the parser stops a long input. Exceptions to the first:
 
 - A token that must be closed, such as a `/* ... */` comment, and is not: each place where one could begin
   may scan the input to its end, which takes quadratic time (`/*` repeated).
-- `#[glr]`: an ambiguous grammar may take time and memory polynomial in the input (cubic or worse), and
-  `#[merge]` runs on every ambiguity.
+- `#[glr]`: where the grammar is ambiguous, the time is a polynomial of high degree in the length of the
+  ambiguous part. With `e = e "+" e` left ambiguous, a sum of 200 numbers takes 2 s and one of 400 takes 50 s.
+  Use GLR for untrusted input only with a short limit on its length or on the time.
 - The grammar's own code. Pact functions always end, but the work may be more than linear: a walk over
   a list in the action of each of its elements is quadratic. So is going back and forth between old versions of a
   `Map`, and in TypeScript prepending to a list that is part of a value (`docs/DESIGN.md` §6.2). Externs are the
@@ -39,9 +43,9 @@ of memory is a multiple of that, but nothing in the parser stops a long input. E
 **Deep nesting.** The parser itself does not recurse: input nested 100,000 deep parses in every target. What
 walks the value afterwards does, one level or more of the thread's stack per level of the value: Pact functions
 that follow the nesting, S-expressions, `to_owned` in C++ and Rust, comparison, printing and
-hashing in most languages, and the program's own code. Where the stack ends, C, C++, Rust, Go and OCaml 4 stop the process,
-and the other languages raise an exception (`RecursionError`, `StackOverflowError`, `RangeError`,
-`Stack_overflow`).
+hashing in most languages, and the program's own code. Where the stack ends, C, C++, Rust and Go stop the process;
+Python, Java, TypeScript and OCaml normally raise an exception (`RecursionError`, `StackOverflowError`,
+`RangeError`, `Stack_overflow`).
 
 What a program that reads untrusted input should do:
 
@@ -66,8 +70,8 @@ memory error.
 - one arena, or in C++, Go, Java and TypeScript the versions of one `Map`, used by several threads at once
   (`docs/DESIGN.md` §6).
 
-Hash tables whose keys come from the input use a random secret per process in C and C++, and what the
-language does against colliding keys in the others.
+Hash tables whose keys come from the input use a random secret per process in C and C++. The other targets
+use the maps of their language, with whatever protection against colliding keys those have.
 
 ## Untrusted grammars
 

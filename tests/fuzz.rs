@@ -39,7 +39,7 @@ const TARGETS: &[Target] = &[
     Target { spec: "examples/calc.polyacc", runs: [4000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/python/recover.polyacc", runs: [2000, 1000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/repair.polyacc", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
-    // (Long ambiguous inputs take exponential time, which is known: DESIGN.md §6.8)
+    // (Long ambiguous inputs take very long, which is known: SECURITY.md)
     Target { spec: "tests/cross/glr.polyacc", runs: [4000, 1500], max_len: 60, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/maps.polyacc", runs: [5000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target {

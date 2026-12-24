@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run generated Rust parsers under Miri: the driver of every cross-language spec on some of its inputs
-# (tests/cross.rs), and the API tests (tests/rust/calc_api.rs). Takes several minutes, and needs
+# (tests/cross.rs), and the API tests (tests/rust/calc_api.rs). Takes about 15 minutes, and needs
 #     rustup +nightly component add miri rust-src
 # With an argument, only the tests whose names contain it: scripts/miri.sh cross_calc
 set -e

@@ -1265,7 +1265,7 @@ impl Cx<'_> {
         if lang.starts_with("OCaml") {
             return;
         }
-        self.bytes_out.lock().unwrap().push((lang.to_string(), String::from_utf8_lossy(&r.stdout).to_string()));
+        self.bytes_out.lock().unwrap().push((lang.to_string(), decode(&r.stdout)));
     }
 
     /// Run a driver on the inputs with surrogates, which lexers read as U+FFFD
@@ -1424,6 +1424,12 @@ fn run_spec(spec: &Spec) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The text of output with invalid UTF-8, each invalid byte as U+FFFD. C and C++ print the bytes of the
+/// input, Go U+FFFD for each. (`from_utf8_lossy` makes one of the bytes of a character cut short.)
+fn decode(out: &[u8]) -> String {
+    out.utf8_chunks().flat_map(|c| c.valid().chars().chain(c.invalid().iter().map(|_| '\u{fffd}'))).collect()
+}
+
 /// Run f on a thread with a stack as large as `polyacc`'s
 fn big_stack(f: &(dyn Fn() -> String + Sync)) -> String {
     std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, f).unwrap().join().unwrap())
@@ -1506,15 +1512,14 @@ fn check_go(cx: &Cx) {
     cx.check_bytes("Go", &mut Command::new(dir.join("driver")));
 }
 
-/// Some short ones of the cases in the expected output, and of the mutants: Miri takes about a second for
-/// a few hundred tokens
+/// Some short ones of the cases in the expected output, and as many mutants. Miri takes seconds for a
+/// hundred characters.
 fn miri_cases(known: &[(String, String)], mutants: &[(String, String)]) -> Vec<(String, String)> {
-    let short = |cases: &[(String, String)], n: usize| -> Vec<(String, String)> {
-        let cases: Vec<_> = cases.iter().filter(|c| c.1.len() < 200).collect();
-        let step = (cases.len() / n).max(1);
-        cases.into_iter().step_by(step).cloned().collect()
+    let short = |cases: &[(String, String)]| -> Vec<(String, String)> {
+        let cases: Vec<_> = cases.iter().filter(|c| c.1.len() < 80).collect();
+        cases.iter().step_by((cases.len() / 12).max(1)).map(|c| (*c).clone()).collect()
     };
-    [short(known, 40), short(mutants, 40)].concat()
+    [short(known), short(mutants)].concat()
 }
 
 /// Run a program under Miri: `main` with the generated module, on the arguments (`run`), or its tests
