@@ -1,0 +1,17 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+a, b;
+a, (b);
+a,\n  c + -b;
+a, c; c, a + b; d, d;
+a = ;
+a = a c c;
+? (x a);
+? (x b);
+? ((x) -b);
+? (y b);
+? (y y + a);
+? ((y) y + b);
+? (y a);
+? (a -z);
+? (a z);
+; ? (a a); - ;

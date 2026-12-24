@@ -366,7 +366,10 @@ impl Gen<'_> {
                     return c;
                 }
             }
-            12 if self.rng.once(3) => return format!("fail({})", self.expr(&T::Str, d, env, at)),
+            12 if self.rng.once(3) => {
+                let message = self.expr(&T::Str, d, env, at);
+                return if self.rng.once(2) { format!("fail({}, loc: {})", message, self.expr(&T::Loc, d, env, at)) } else { format!("fail({})", message) };
+            }
             13 => return format!("trace({})", self.expr(t, d, env, at)),
             14 => {
                 let xs: Vec<usize> = (0..self.externs.len()).filter(|&i| self.externs[i].1 == *t).collect();

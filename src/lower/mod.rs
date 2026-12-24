@@ -551,9 +551,10 @@ impl<'l, 'c> Body<'l, 'c> {
                     Err(l) => return lit(l),
                 }
             }
-            TExprKind::Fail(m) => {
+            TExprKind::Fail(m, l) => {
                 let message = self.expr(m, out)?;
-                return Err(End::Fail { message, at: self.here.clone() });
+                let at = self.expr(l, out)?;
+                return Err(End::Fail { message, at });
             }
             TExprKind::Loc(None) => return Ok(self.here.clone()),
             TExprKind::Loc(Some(i)) => return Ok(self.locs[*i].clone()),

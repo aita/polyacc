@@ -1711,9 +1711,13 @@ impl<'a> Printer<'a> {
                 let d = self.expr(x);
                 concat(vec![text(if *op == UnOp::Neg { "-" } else { "~" }), d])
             }
-            ExprKind::Fail(x) => {
+            ExprKind::Fail(x, None) => {
                 let d = self.expr(x);
                 concat(vec![text("fail("), d, text(")")])
+            }
+            ExprKind::Fail(x, Some(l)) => {
+                let es = [(String::new(), &**x), ("loc: ".to_string(), &**l)];
+                self.seq("fail(", &es, ")", e.span.hi as usize)
             }
             ExprKind::Seq(..) => {
                 // `a; b; c` on one line, or one part per line

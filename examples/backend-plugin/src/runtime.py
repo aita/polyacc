@@ -574,7 +574,7 @@ def ev(e, cx, env):
     if k == "Not":
         return not ev(e["expr"], cx, env)
     if k == "Fail":
-        raise _ActionError(ev(e["message"], cx, env), cx.loc)
+        raise _ActionError(ev(e["message"], cx, env), ev(e["loc"], cx, env))
     if k == "Loc":
         return cx.loc if e["slot"] is None else cx.locs[e["slot"]]
     raise NotImplementedError(f"expression {k}")

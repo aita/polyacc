@@ -120,6 +120,14 @@ starts = ["main"]
 vocab = ["1", "(", ")", "-", ";", "[", "]", "?", "é", "~", "<", ">", "\n"]
 configs = []
 
+[fails]
+path = tests/cross/fails.polyacc
+inputs = tests/cross/fails.inputs
+expected = tests/cross/fails.expected
+starts = ["main"]
+vocab = ["a", "b", "x", "y", "z", "(", ")", "+", "-", ",", ";", "=", "?"]
+configs = []
+
 [unicode]
 path = tests/cross/unicode.polyacc
 inputs = tests/cross/unicode.inputs

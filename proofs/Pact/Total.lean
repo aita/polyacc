@@ -259,9 +259,11 @@ theorem eval_congr {as : List Val} {cx : Cx} {K K' : Calls} : (e : Expr) → {ρ
     simp only [eval, M.bind_eq, eval_congr e hs (hK.mono (by simp +contextual))]
     refine bind_congr fun s v s' hv => ?_
     rw [evalArms_congr arms hs hv (hK.mono (by simp +contextual))]
-  | .fail t m, ρ, σ, hs, hK => by
+  | .fail t m l, ρ, σ, hs, hK => by
     simp only [callsIn] at hK
-    simp only [eval, eval_congr m hs hK]
+    have h1 := eval_congr (cx := cx) m hs (hK.mono (by simp +contextual))
+    have h2 := eval_congr (cx := cx) l hs (hK.mono (by simp +contextual))
+    simp only [eval, h1, h2]
   | .report lv d m l, ρ, σ, hs, hK => by
     simp only [callsIn] at hK
     have h1 := eval_congr (cx := cx) d hs (hK.mono (by simp +contextual))
@@ -425,10 +427,11 @@ theorem eval_ev {as : List Val} {cx : Cx} {K : Nat → Calls} {K' : Calls} : (e 
     simp only [callsIn] at hK
     simp only [eval, M.bind_eq]
     exact ev_bind (eval_ev e hs (hK.mono (by simp +contextual))) fun _ v _ hv => evalArms_ev arms hs hv (hK.mono (by simp +contextual))
-  | .fail t m, ρ, σ, hs, hK => by
+  | .fail t m l, ρ, σ, hs, hK => by
     simp only [callsIn] at hK
     simp only [eval, M.bind_eq]
-    exact ev_bind (eval_ev m hs hK) fun _ _ _ _ => ev_const _
+    exact ev_bind (eval_ev m hs (hK.mono (by simp +contextual))) fun _ _ _ _ =>
+      ev_bind (eval_ev l hs (hK.mono (by simp +contextual))) fun _ _ _ _ => ev_const _
   | .report lv d m l, ρ, σ, hs, hK => by
     simp only [callsIn] at hK
     simp only [eval, M.bind_eq]

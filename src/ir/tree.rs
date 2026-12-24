@@ -164,7 +164,7 @@ pub fn expr(e: &Expr) -> Tree {
         ExprKind::Binary(op, x, y) => ("Binary", vec![("op", s(op)), ("left", b(x)), ("right", b(y))]),
         ExprKind::Not(x) => ("Not", vec![("expr", b(x))]),
         ExprKind::Unary(op, x) => ("Unary", vec![("op", s(op)), ("expr", b(x))]),
-        ExprKind::Fail(x) => ("Fail", vec![("message", b(x))]),
+        ExprKind::Fail(m, l) => ("Fail", vec![("message", b(m)), ("loc", b(l))]),
         ExprKind::Loc(sl) => ("Loc", vec![("slot", opt(sl, |i| int(*i)))]),
     };
     fields.insert(0, ("ty", ty(&e.ty)));

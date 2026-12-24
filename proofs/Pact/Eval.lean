@@ -17,7 +17,7 @@ inductive Err where
   | invalidInt (s : String)
   | intRange (s : String)
   | invalidFloat (s : String)
-  /-- `fail(m)` -/
+  /-- `fail(m, loc: l)` -/
   | user (m : String)
   /-- An extern function raised an error -/
   | host (m : String)
@@ -341,6 +341,11 @@ def perform (K : Calls) (h f : Nat) (vs : List Val) : M Val := do
     return x
   | _ => M.stuck
 
+/-- An error of the spec's own: a message and where it is -/
+def failAt : Val → Val → M α
+  | .con (.str s) _ _, .loc l => M.fail (.user s) l
+  | _, _ => M.stuck
+
 /-- A report of this diagnostic: the message and the location, evaluated by `rest`, only if it is kept -/
 def reportOf (cx : Cx) (lv : Level) (d : Option Val) (rest : M (Val × Val)) : M Val :=
   if cx.host.level d lv = .none then pure .ofUnit else do
@@ -389,10 +394,10 @@ def eval (cx : Cx) (K : Calls) (ρ : Scope Val) : Expr → M Val
   | .mtch _ s arms => do
     let v ← eval cx K ρ s
     evalArms cx K ρ v arms
-  | .fail _ m => do
-    match ← eval cx K ρ m with
-    | .con (.str s) _ _ => M.fail (.user s) cx.here
-    | _ => M.stuck
+  | .fail _ m l => do
+    let m ← eval cx K ρ m
+    let l ← eval cx K ρ l
+    failAt m l
   | .report lv d m l => do
     let d ← eval cx K ρ d
     report cx lv d (do

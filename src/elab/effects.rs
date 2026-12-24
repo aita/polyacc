@@ -53,7 +53,7 @@ impl HandlerInfo {
                 TExprKind::Let(p, _, b) => !p.binds(state) && tail(b, state),
                 TExprKind::If(_, a, b) => tail(a, state) && tail(b, state),
                 TExprKind::Match(_, arms) => arms.iter().all(|a| !a.pat.binds(state) && tail(&a.body, state)),
-                TExprKind::Fail(_) => true,
+                TExprKind::Fail(..) => true,
                 _ => false,
             }
         }

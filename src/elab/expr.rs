@@ -123,11 +123,11 @@ pub fn zonk_expr(u: &Unifier, types: &TypeTable, diags: &mut Diagnostics, e: &mu
         TExprKind::Record { fields, .. } => kids.extend(fields.iter_mut()),
         TExprKind::Field { expr, .. } => kids.push(expr),
         TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => kids.extend(es.iter_mut()),
-        TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => {
+        TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) | TExprKind::Fail(a, b) => {
             kids.push(a);
             kids.push(b);
         }
-        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) | TExprKind::Fail(a) => kids.push(a),
+        TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) => kids.push(a),
         TExprKind::If(a, b, c) => {
             kids.push(a);
             kids.push(b);
@@ -525,9 +525,13 @@ impl<'a> ExprChecker<'a> {
                 self.expect(span, &Ty::Bool, exp);
                 self.mk(TExprKind::Not(Box::new(ti)), Ty::Bool, span)
             }
-            ExprKind::Fail(msg) => {
+            ExprKind::Fail(msg, at) => {
                 let tm = self.check(msg, &Ty::String);
-                self.mk(TExprKind::Fail(Box::new(tm)), exp.clone(), span)
+                let ta = match at {
+                    Some(l) => self.check(l, &Ty::Loc),
+                    None => self.mk(TExprKind::Loc(None), Ty::Loc, span),
+                };
+                self.mk(TExprKind::Fail(Box::new(tm), Box::new(ta)), exp.clone(), span)
             }
             ExprKind::Update(base, inits) => self.check_update(span, base, inits, exp),
             ExprKind::Loc(_) if self.in_fun => {
@@ -1128,7 +1132,8 @@ pub fn children(e: &Expr) -> Vec<&Expr> {
         K::Var(_) | K::Loc(_) | K::Int(_) | K::Float(_) | K::Str(_) | K::Bool(_) | K::Unit => vec![],
         K::CtorRecord(_, fs) => fs.iter().map(|(_, e)| e).collect(),
         K::Update(r, fs) => std::iter::once(&**r).chain(fs.iter().map(|(_, e)| e)).collect(),
-        K::Field(e, _) | K::Not(e) | K::Unary(_, e) | K::Fail(e) => vec![e],
+        K::Field(e, _) | K::Not(e) | K::Unary(_, e) => vec![e],
+        K::Fail(m, l) => std::iter::once(&**m).chain(l.as_deref()).collect(),
         K::Call(_, es, kw) => es.iter().chain(kw.iter().map(|(_, e)| e)).collect(),
         K::Ctor(_, es) | K::Tuple(es) | K::List(es) => es.iter().collect(),
         K::Seq(a, b) | K::Cons(a, b) | K::Append(a, b) | K::Binary(_, a, b) | K::Let(_, _, a, b) => vec![a, b],

@@ -1,0 +1,73 @@
+// `fail` with a location, in actions, functions and inlined rules.
+grammar Fails
+
+type E =
+  | Name(string)
+  | Add(E, E)
+  | Neg(E)
+
+type Item =
+  | Pair(E, E)
+  | Sum(E, List<string>)
+  | Pick(E)
+
+token NAME(string) = /[a-z]+/
+token "(" ")" "+" "-" "," ";" "=" "?"
+skip /[ \n]+/
+
+start main
+
+rule main = | xs=list(item) { xs }
+
+rule item =
+  | a=e "," b=e ";"
+      { if bad(b) then fail("bad " ++ first(b), loc: loc_of(b)) else Pair(a, b) }
+  | a=e "=" xs=list(NAME) ";" { Sum(a, no_twice(xs, $loc(xs))) }
+  | "?" p=pick ";"            { p }
+  | error ";"                 { Pick(Name("error")) }
+
+// The location comes from the branches of an `if` and a `match`; the message is evaluated first
+#[inline]
+rule pick =
+  | "(" a=e b=e ")" { match (a, b) with
+                      | (Name("x"), _) -> fail(first(b), loc: (if bad(b) then loc_of(b) else $loc))
+                      | (Name("y"), _) -> fail(deep(b), loc: first_loc(b, $loc(a)))
+                      | (_, Neg(Name(n))) if n == "z" -> fail("no z")
+                      | _ -> Pick(a) }
+
+rule e =
+  | a=e "+" b=t { Add(a, b) }
+  | t=t         { t }
+
+rule t =
+  | n=NAME      { Name(n) }
+  | "-" t=t     { Neg(t) }
+  | "(" e=e ")" { e }
+
+fn bad(e: E) -> bool =
+  match e with
+  | Name(n) -> n == "b"
+  | Add(a, b) -> bad(a) || bad(b)
+  | Neg(a) -> bad(a)
+
+fn first(e: E) -> string =
+  match e with
+  | Name(n) -> n
+  | Add(a, _) -> first(a)
+  | Neg(a) -> "-" ++ first(a)
+
+// These fail themselves for some names: the message does before the location
+fn deep(e: E) -> string = if bad(e) then fail("message") else first(e)
+
+fn first_loc(e: E, l: loc) -> loc =
+  match e with
+  | Name("y") -> fail("location", loc: l)
+  | Add(a, _) -> first_loc(a, l)
+  | _ -> loc_of(e)
+
+fn no_twice(xs: List<string>, l: loc) -> List<string> =
+  match xs with
+  | [x, ..rest] -> if starts(rest, x) then fail(x ++ " twice", loc: l) else [x, ..no_twice(rest, l)]
+  | [] -> []
+
+fn starts(xs: List<string>, x: string) -> bool = match xs with [y, .._] -> x == y | [] -> false

@@ -1903,11 +1903,12 @@ impl<'a> FnGen<'a> {
                 let v = self.expr(a, cx);
                 format!("(!{})", v)
             }
-            TExprKind::Fail(msg) => {
+            TExprKind::Fail(msg, at) => {
                 let m = self.expr(msg, cx);
+                let at = self.expr(at, cx);
                 let v = self.declare_zero("c", &e.ty);
                 self.emit(format!("(void){};", v));
-                self.emit(format!("return ty_fail(cx, {}, {});", m, cx.loc));
+                self.emit(format!("return ty_fail(cx, {}, {});", m, at));
                 v
             }
             TExprKind::Loc(None) => cx.loc.clone(),

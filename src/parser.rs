@@ -1321,7 +1321,7 @@ impl<'d> Parser<'d> {
     //   unary   := ('!' | '-' | '~') unary | postfix
     //   postfix := primary ('.' field)*
     //   primary := literal | x | f(e, ...) | C | C(e, ...) | C { f: e, g } | (e) | (e, ...) | ()
-    //            | [e, ...] | [e, ..xs] | fail(e) | error(d, e, loc: e) | $loc | $loc(x)
+    //            | [e, ...] | [e, ..xs] | fail(e, loc: e) | error(d, e, loc: e) | $loc | $loc(x)
     //            | let p (: T)? = e in e | if e then e else e | match e with | p -> e | ...
     //
     // `let`, `if` and `match` extend as far to the right as possible (also as an operand), as in
@@ -1500,13 +1500,22 @@ impl<'d> Parser<'d> {
             Tok::LIdent(s) => {
                 self.bump();
                 if self.eat(&Tok::LParen) {
-                    let (mut args, kwargs, hi) = self.call_args()?;
+                    let (mut args, mut kwargs, hi) = self.call_args()?;
                     if s == "fail" {
-                        if args.len() != 1 || !kwargs.is_empty() {
-                            self.diags.error(lo.to(hi), "`fail` takes one argument, the message: `fail(\"bad input\")`");
+                        if args.len() != 1 {
+                            self.diags.error(lo.to(hi), "`fail` takes one argument, the message, and `loc:`: `fail(\"bad input\", loc: l)`");
                             return Err(Reported);
                         }
-                        return mk(ExprKind::Fail(Box::new(args.pop().unwrap())), lo.to(hi));
+                        if let Some((k, _)) = kwargs.iter().find(|(k, _)| k.node != "loc") {
+                            self.diags.error(k.span, format!("unknown keyword argument `{}` (`fail` takes `loc:`)", k.node));
+                            return Err(Reported);
+                        }
+                        if let Some((k, _)) = kwargs.get(1) {
+                            self.diags.error(k.span, "`loc:` is given twice");
+                            return Err(Reported);
+                        }
+                        let at = kwargs.pop().map(|(_, e)| Box::new(e));
+                        return mk(ExprKind::Fail(Box::new(args.pop().unwrap()), at), lo.to(hi));
                     }
                     return mk(ExprKind::Call(Spanned::new(s, lo), args, kwargs), lo.to(hi));
                 }

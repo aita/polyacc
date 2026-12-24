@@ -2169,6 +2169,22 @@ fn cross_locs() {
 }
 
 #[test]
+fn cross_fails() {
+    run_spec(&Spec {
+        path: "tests/cross/fails.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["a", "b", "x", "y", "z", "(", ")", "+", "-", ",", ";", "=", "?"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_unicode() {
     run_spec(&Spec {
         path: "tests/cross/unicode.polyacc",

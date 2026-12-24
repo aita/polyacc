@@ -104,6 +104,7 @@ rule item =
                                            | I(x) -> I(x)
                                            | R { k: KStr, items, .. } -> L(items)
                                            | P(I(x), _) | P(_, I(x)) -> I(x)
+                                           | S("s") -> fail("not s", loc: $loc(a))
                                            | _ -> fail("no") }
   | "*" s=sign                           { I((s)) }
   | "//" { S("a // b /* c */") } | "{" { S("{") }

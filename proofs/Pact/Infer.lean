@@ -38,9 +38,9 @@ def infer (P : Program) (Γ : Scope Ty) : Expr → Option Ty
   | .mtch t s arms => match infer P Γ s with
     | some u => if exhaustive P.types u arms.unguarded && checkArms P Γ u t arms then some t else none
     | none => none
-  | .fail t m => match infer P Γ m with
-    | some .string => some t
-    | _ => none
+  | .fail t m l => match infer P Γ m, infer P Γ l with
+    | some .string, some .loc => some t
+    | _, _ => none
   | .report _ d m l => match infer P Γ d, infer P Γ m, infer P Γ l with
     | some (.option _), some .string, some .loc => some .unit
     | _, _, _ => none

@@ -15,7 +15,7 @@ use polyacc::ir::{Callee, Expr, ExprKind, Ir};
 use polyacc::plugin::{Backend, Driver, Generated, NoDriver, Options, Problem};
 
 /// The IR version this backend reads (`polyacc::ir::IR_VERSION` when it was written)
-const IR_VERSION: u32 = 5;
+const IR_VERSION: u32 = 6;
 
 const RUNTIME: &str = include_str!("runtime.py");
 const DRIVER: &str = include_str!("driver.py");
@@ -43,8 +43,8 @@ fn unknown(e: &Expr, out: &mut Vec<String>) {
         ExprKind::Ctor { args: xs, .. } | ExprKind::Record { fields: xs, .. } | ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Call(_, xs) => {
             xs.iter().for_each(|x| unknown(x, out))
         }
-        ExprKind::Field { expr: a, .. } | ExprKind::Some(a) | ExprKind::Not(a) | ExprKind::Unary(_, a) | ExprKind::Fail(a) => unknown(a, out),
-        ExprKind::Cons(a, b) | ExprKind::Append(a, b) | ExprKind::Binary(_, a, b) | ExprKind::Let(_, a, b) => {
+        ExprKind::Field { expr: a, .. } | ExprKind::Some(a) | ExprKind::Not(a) | ExprKind::Unary(_, a) => unknown(a, out),
+        ExprKind::Cons(a, b) | ExprKind::Append(a, b) | ExprKind::Fail(a, b) | ExprKind::Binary(_, a, b) | ExprKind::Let(_, a, b) => {
             unknown(a, out);
             unknown(b, out)
         }

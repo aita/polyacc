@@ -159,7 +159,7 @@ inductive Expr where
   | ite (c a b : Expr)
   /-- `t` is the type of the result -/
   | mtch (t : Ty) (s : Expr) (arms : Arms)
-  | fail (t : Ty) (m : Expr)
+  | fail (t : Ty) (m l : Expr)
   /-- `error(d, m, loc: l)` and the like; `d` is an `Option<Diagnostic>` -/
   | report (lv : Level) (d m l : Expr)
 inductive Exprs where

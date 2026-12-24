@@ -1,0 +1,5 @@
+fail_loc_type.polyacc:7:12: warning: `n` is bound but never used
+fail_loc_type.polyacc:7:36: error: type mismatch: expected `loc`, found `int`
+fail_loc_type.polyacc:7:71: error: type mismatch: expected `loc`, found `string`
+fail_loc_type.polyacc:9:62: error: `$loc` is only available in rule actions
+  note: pass the location to the function as a parameter of type `loc`

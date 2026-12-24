@@ -804,12 +804,15 @@ theorem expr_low : (e : Expr) → {at_ : Atom} → {self : Option Nat} → {σ :
         exact (arms_low arms (val_ext x ha) (he.ext x) hn' (hd.ext x) hs (rows_apart hl arms hk.2)).2
       · exact whole ha he hn hd (inner_ok (expr_low (.con (.tuple k) t' es) ha he hn .value))
     · exact whole ha he hn hd (inner_ok (expr_low s ha he hn .value))
-  | .fail t m, at_, self, σ, ρs, ρ, n, res, ha, he, hn, hd => by
-    simp only [eval, Expr.low]
-    refine sim_fin (inner_ok (expr_low m ha he hn .value)) fun a ρ' v _ x hn' hv => ?_
-    have hv : a.val F ρ' = some v := hv
+  | .fail t m lo, at_, self, σ, ρs, ρ, n, res, ha, he, hn, hd => by
+    simp only [eval, Expr.low, M.bind_eq]
+    refine sim_fin (inner_ok (expr_low m ha he hn .value)) fun a ρ₁ v _ x hn₁ hv => ?_
+    refine sim_fin (inner_ok (expr_low lo (val_ext x ha) (he.ext x) hn₁ .value)) fun b ρ₂ w _ x₂ hn₂ hw => ?_
+    have hv : a.val F ρ₂ = some v := val_ext x₂ hv
+    have hw : b.val F ρ₂ = some w := hw
     intro γ k κ
-    simp only [Low.stop, runs, M.pure_bind, End.run, needLoc, val_ext x ha, hv]
+    simp only [Low.stop, runs, M.pure_bind, End.run, needLoc, hv, hw]
+    unfold failAt
     split
     · simp only [M.fail_bind]; exact .rfl
     · rw [M.stuck_bind]; exact .stuck

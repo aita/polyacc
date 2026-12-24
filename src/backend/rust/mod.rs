@@ -1580,13 +1580,10 @@ impl<'a> FnGen<'a> {
             TExprKind::Not(a) => format!("(!{})", self.expr(a, cx)),
             TExprKind::Unary(UnOp::Neg, a) => format!("i64::wrapping_neg({})", self.expr(a, cx)),
             TExprKind::Unary(UnOp::BitNot, a) => format!("(!{})", self.expr(a, cx)),
-            TExprKind::Fail(msg) => match &msg.kind {
-                TExprKind::Str(m) => format!("(return Err(ty_err({}, {})))", rs_str(m), cx.loc),
-                _ => {
-                    let m = self.expr(msg, cx);
-                    format!("(return Err(ty_err({}, {})))", m, cx.loc)
-                }
-            },
+            TExprKind::Fail(msg, at) => {
+                let m = if let TExprKind::Str(m) = &msg.kind { rs_str(m) } else { self.expr(msg, cx) };
+                format!("(return Err(ty_err({}, {})))", m, self.expr(at, cx))
+            }
             TExprKind::Loc(None) => cx.loc.clone(),
             TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
         }

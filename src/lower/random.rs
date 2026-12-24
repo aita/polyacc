@@ -312,7 +312,10 @@ impl Gen {
             9 => format!("(note({}); {})", self.expr(&T::Int, d), self.expr(t, d)),
             10 | 11 => self.call(t, d).unwrap_or_else(|| self.special(t, d)),
             12 => self.part(t, d).unwrap_or_else(|| self.special(t, d)),
-            13 if self.r.one_in(4) => format!("fail({})", self.expr(&T::Str, d)),
+            13 if self.r.one_in(4) => {
+                let message = self.expr(&T::Str, d);
+                if self.r.one_in(2) { format!("fail({}, loc: {})", message, self.expr(&T::Loc, d)) } else { format!("fail({})", message) }
+            }
             13 => format!("trace({})", self.expr(t, d)),
             _ => self.special(t, d),
         }

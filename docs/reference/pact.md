@@ -74,7 +74,7 @@ $ polyacc run shapes.polyacc --start size -e 'circle 10'
 | `$loc`, `$loc(x)` | The [location](rules.md#locations) of the alternative, or of a symbol; in actions only |
 | `a + b`, `!a`, ... | [Operators](#operators) |
 | `a; b` | `b`, after `a`, which has the type `()`. For [reports](#checks) and [effects](effects.md) |
-| `fail("message")` | [An error](#errors) |
+| `fail("message")`, `fail("message", loc: l)` | [An error](#errors) |
 
 Arguments are evaluated from left to right. Types are inferred inside an expression, and nothing is
 converted automatically.
@@ -361,6 +361,8 @@ either. Do without `Option<Option<T>>` and `Map<K, Option<V>>` in a spec for the
 `fail("message")` ends the evaluation with an error of the input. In an action it is a syntax error
 with this message, at the location of the alternative. The parser stops there or
 [recovers](rules.md#recovery), as for other errors. `fail` can stand in for a value of any type.
+`loc:` gives the error another [location](rules.md#locations), such as `$loc(x)` for the symbol `x`,
+or `loc_of(e)` for the value `e`.
 
 ```pact file=dates.polyacc
 grammar Dates
@@ -375,6 +377,8 @@ start date
 rule date =
   | m=NUM "/" d=NUM { if m < 1 || m > 12 then
                         fail("there is no month " ++ int_to_string(m))
+                      else if d < 1 || d > 31 then
+                        fail("there is no day " ++ int_to_string(d), loc: $loc(d))
                       else
                         Date { month: m, day: d } }
 ```
@@ -382,6 +386,11 @@ rule date =
 ```console exit=1
 $ polyacc run dates.polyacc -e '13/1'
 <-e>:1:1: error: there is no month 13
+```
+
+```console exit=1
+$ polyacc run dates.polyacc -e '12/32'
+<-e>:1:4: error: there is no day 32
 ```
 
 `parse_int`, `parse_float`, some [operators](#operators) and externs can fail in the same way.

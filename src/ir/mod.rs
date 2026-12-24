@@ -32,7 +32,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 5;
+pub const IR_VERSION: u32 = 6;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -578,8 +578,9 @@ pub enum ExprKind {
     Not(Box<Expr>),
     /// A unary operator on `int` by name: `neg` (wrapping) or `bit_not`
     Unary(String, Box<Expr>),
-    /// `fail(msg)`: an action error at `$loc`
-    Fail(Box<Expr>),
+    /// An action error: its message and its location, evaluated in this order. `fail(msg)` has the
+    /// location `Loc(None)`.
+    Fail(Box<Expr>, Box<Expr>),
     /// `$loc` (None) or `$loc(slot)`
     Loc(Option<usize>),
 }
@@ -727,7 +728,7 @@ pub fn expr(e: &TExpr) -> Expr {
         TExprKind::Binary(op, x, y) => ExprKind::Binary(binop(*op).to_string(), b(x), b(y)),
         TExprKind::Not(x) => ExprKind::Not(b(x)),
         TExprKind::Unary(op, x) => ExprKind::Unary(unop(*op).to_string(), b(x)),
-        TExprKind::Fail(x) => ExprKind::Fail(b(x)),
+        TExprKind::Fail(m, l) => ExprKind::Fail(b(m), b(l)),
         TExprKind::Loc(s) => ExprKind::Loc(*s),
     };
     Expr { kind, ty: ty(&e.ty) }

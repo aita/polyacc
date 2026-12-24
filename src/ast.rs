@@ -469,8 +469,8 @@ pub enum ExprKind {
     Not(Box<Expr>),
     /// `-e`, `~e`
     Unary(UnOp, Box<Expr>),
-    /// `fail(msg)`
-    Fail(Box<Expr>),
+    /// `fail(msg)`, `fail(msg, loc: l)`
+    Fail(Box<Expr>, Option<Box<Expr>>),
     /// `e1; e2`
     Seq(Box<Expr>, Box<Expr>),
     /// `$loc` / `$loc(x)`

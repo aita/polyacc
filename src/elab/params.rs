@@ -202,7 +202,7 @@ fn without_spans(s: &str) -> String {
 /// Whether an expression may do more than compute a value: call one of `impure`, or `fail`
 fn does_more(e: &Expr, impure: &HashSet<String>) -> bool {
     match &e.kind {
-        ExprKind::Fail(_) => true,
+        ExprKind::Fail(..) => true,
         ExprKind::Call(f, _, _) if impure.contains(&f.node) => true,
         _ => super::expr::children(e).into_iter().any(|x| does_more(x, impure)),
     }

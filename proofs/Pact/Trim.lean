@@ -34,7 +34,7 @@ def Expr.trim : Expr → Expr
   | .op h f es => .op h f es.trim
   | .ite c a b => .ite c.trim a.trim b.trim
   | .mtch t s arms => .mtch t s.trim arms.trim
-  | .fail t m => .fail t m.trim
+  | .fail t m l => .fail t m.trim l.trim
   | .report lv d m l => .report lv d.trim m.trim l.trim
 def Exprs.trim : Exprs → Exprs
   | .nil => .nil
@@ -237,13 +237,14 @@ theorem eval_trim {P : Program} {cx : Cx} {K K' : Calls} (hcx : cx.types = P.typ
     simp only [Expr.trim, eval, M.bind_eq]
     exact tsim_bind (eval_trim hcx hH hK s hs hρ) fun v hv =>
       evalArms_trim hcx hH hK arms harms hv hρ (exhaustive_sound (arms_fit arms harms) hex hv)
-  | .fail u m, Γ, ρ, t, h, hρ => by
+  | .fail u m lo, Γ, ρ, t, h, hρ => by
     simp only [infer] at h
     split at h <;> simp at h
-    rename_i hm; subst h
+    rename_i hm hl; subst h
     simp only [Expr.trim, eval, M.bind_eq]
-    refine tsim_bind (eval_trim hcx hH hK m hm hρ) fun v hv => ?_
+    refine tsim_bind (eval_trim hcx hH hK m hm hρ) fun v hv => tsim_bind (eval_trim hcx hH hK lo hl hρ) fun w hw => ?_
     obtain ⟨n, l, rfl⟩ := has_string hv
+    obtain ⟨k, rfl⟩ := has_loc hw
     exact tsim_fail _ _
   | .report lv d m l, Γ, ρ, t, h, hρ => by
     simp only [infer] at h

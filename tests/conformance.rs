@@ -20,7 +20,7 @@ fn polyacc(args: &[&str]) -> (i32, String, String) {
 }
 
 /// Specs with tables, GLR, features and configurations, repairs, functions, effects and externs
-const SPECS: &[&str] = &["examples/calc/calc.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/cross/effects.polyacc", "tests/python/feat.polyacc"];
+const SPECS: &[&str] = &["examples/calc/calc.polyacc", "tests/cross/fails.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/cross/effects.polyacc", "tests/python/feat.polyacc"];
 
 #[test]
 fn ir_dumps_agree() {

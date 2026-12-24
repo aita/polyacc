@@ -274,7 +274,7 @@ theorem infer_look {P : Program} : (e : Expr) → {Γ Γ' : Scope Ty} → (∀ x
   | .op _ f es, _, _, h => by simp only [infer, inferAll_look es h]
   | .ite c a b, _, _, h => by simp only [infer, infer_look c h, infer_look a h, infer_look b h]
   | .mtch t s arms, _, _, h => by simp only [infer, infer_look s h, checkArms_look arms h]
-  | .fail t m, _, _, h => by simp only [infer, infer_look m h]
+  | .fail t m l, _, _, h => by simp only [infer, infer_look m h, infer_look l h]
   | .report _ d m l, _, _, h => by simp only [infer, infer_look d h, infer_look m h, infer_look l h]
 theorem inferAll_look {P : Program} : (es : Exprs) → {Γ Γ' : Scope Ty} → (∀ x, look Γ x = look Γ' x) → inferAll P Γ es = inferAll P Γ' es
   | .nil, _, _, _ => by simp only [inferAll]

@@ -1,0 +1,11 @@
+// The arguments of `fail`
+grammar FailLoc
+type E = Name(string)
+token NAME(string) = /[a-z]+/
+start s
+rule s = | a=a b=b c=c d=d f=f { a }
+rule a = | n=NAME { Name(n) }
+rule b = | n=NAME { fail("m", at: $loc) }
+rule c = | n=NAME { fail("m", loc: $loc, loc: $loc) }
+rule d = | n=NAME { fail("m", $loc) }
+rule f = | n=NAME { fail(loc: $loc) }

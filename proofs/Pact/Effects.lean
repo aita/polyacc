@@ -16,7 +16,7 @@ def Expr.noOps : Expr → Bool
   | .op _ _ _ => false
   | .ite c a b => c.noOps && a.noOps && b.noOps
   | .mtch _ s arms => s.noOps && arms.noOps
-  | .fail _ m => m.noOps
+  | .fail _ m l => m.noOps && l.noOps
   | .report _ d m l => d.noOps && m.noOps && l.noOps
 def Exprs.noOps : Exprs → Bool
   | .nil => true
@@ -116,9 +116,11 @@ theorem eval_stateless {cx : Cx} {K : Calls} (hK : ∀ f vs, Stateless (K f vs))
     simp only [Expr.noOps, Bool.and_eq_true] at h
     simp only [eval]
     exact stateless_bind (eval_stateless hK e h.1) fun v => evalArms_stateless hK arms h.2
-  | .fail t m, _, h => by
+  | .fail t m l, _, h => by
+    simp only [Expr.noOps, Bool.and_eq_true] at h
     simp only [eval]
-    refine stateless_bind (eval_stateless hK m (by simpa [Expr.noOps] using h)) fun v => ?_
+    refine stateless_bind (eval_stateless hK m h.1) fun v => stateless_bind (eval_stateless hK l h.2) fun w => ?_
+    unfold failAt
     split
     · exact stateless_fail _ _
     · exact stateless_stuck
@@ -281,9 +283,10 @@ theorem eval_ordered {cx : Cx} {K : Calls} (hK : ∀ f vs, Stateless (K f vs)) :
     · exact eval_ordered hK b
     · exact stateless_stuck.ordered
   | .mtch t e arms, _ => by simp only [eval]; exact ordered_bind (eval_ordered hK e) fun v => evalArms_ordered hK arms
-  | .fail t m, _ => by
+  | .fail t m l, _ => by
     simp only [eval]
-    refine ordered_bind (eval_ordered hK m) fun v => ?_
+    refine ordered_bind (eval_ordered hK m) fun v => ordered_bind (eval_ordered hK l) fun w => ?_
+    unfold failAt
     split
     · exact (stateless_fail _ _).ordered
     · exact stateless_stuck.ordered

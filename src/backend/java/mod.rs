@@ -1641,10 +1641,11 @@ impl<'a> FnGen<'a> {
                     UnOp::BitNot => format!("(~{})", v),
                 }
             }
-            TExprKind::Fail(msg) => {
+            TExprKind::Fail(msg, at) => {
                 // Hoisted like a call, so errors are raised in the same order as in other languages
                 let m = self.expr(msg, cx);
-                let call = format!("{}.<{}>tyFail({}, {})", cls, self.n.jb(&e.ty), m, cx.loc);
+                let at = self.expr(at, cx);
+                let call = format!("{}.<{}>tyFail({}, {})", cls, self.n.jb(&e.ty), m, at);
                 self.declare("c", &e.ty, &call)
             }
             TExprKind::Loc(None) => cx.loc.clone(),

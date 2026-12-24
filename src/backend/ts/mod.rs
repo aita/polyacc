@@ -1443,9 +1443,10 @@ impl<'a> FnGen<'a> {
                     UnOp::BitNot => format!("(~{})", v),
                 }
             }
-            TExprKind::Fail(msg) => {
+            TExprKind::Fail(msg, at) => {
                 let m = self.expr(msg, cx);
-                self.emit(format!("$fail({}, {});", m, cx.loc));
+                let at = self.expr(at, cx);
+                self.emit(format!("$fail({}, {});", m, at));
                 "$unreachable()".into()
             }
             TExprKind::Loc(None) => cx.loc.clone(),

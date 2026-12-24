@@ -4,7 +4,7 @@ import Pact.OrPat
 /-!
 # Reading the IR of polyacc
 
-From the JSON of `polyacc ir --json` (version 5, docs/IR.md) to a program of the model. This is the only
+From the JSON of `polyacc ir --json` (version 6, docs/IR.md) to a program of the model. This is the only
 file that knows the form of the IR. Nothing here is proved: `tests/lean.rs` checks it, together with the
 rest of the link, by comparing what programs evaluate to.
 -/
@@ -211,7 +211,7 @@ partial def expr (N : Names) (j : Json) : Read Expr := do
     let c ← sub "cond"
     let a ← sub "then"
     return .ite c a (← sub "else")
-  | "Fail" => return .fail t (← sub "message")
+  | "Fail" => let m ← sub "message"; return .fail t m (← sub "loc")
   | "Let" =>
     let p ← pat (← field j "pat")
     let v ← field j "value"
@@ -277,7 +277,7 @@ def root (N : Names) (name : String) (t : Ty) (j : Json) : Read Root := do
 
 def spec' (j : Json) : Read Spec := do
   let version ← nat j "version"
-  if version ≠ 5 then throw s!"IR version {version}, expected 5"
+  if version ≠ 6 then throw s!"IR version {version}, expected 6"
   let functions ← arr j "functions"
   let effects ← arr j "effects"
   let handlers ← arr j "handlers"

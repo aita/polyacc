@@ -61,9 +61,9 @@ pub enum TExprKind {
     Not(Box<TExpr>),
     /// `-e`, `~e` on `int`
     Unary(UnOp, Box<TExpr>),
-    /// `fail(msg)`: stop with an error (a syntax error in an action; the message is a `String`
-    /// expression)
-    Fail(Box<TExpr>),
+    /// `fail(msg, loc: l)`: stop with an error (a syntax error in an action). Without `loc:` the
+    /// location is `$loc`.
+    Fail(Box<TExpr>, Box<TExpr>),
     /// `$loc` (None) / `$loc(x)` (Some(slot))
     Loc(Option<usize>),
 }
@@ -159,8 +159,8 @@ impl TExpr {
         match &self.kind {
             TExprKind::Ctor { args: es, .. } | TExprKind::Record { fields: es, .. } => es.iter().collect(),
             TExprKind::Tuple(es) | TExprKind::List(es) | TExprKind::Call(_, es) => es.iter().collect(),
-            TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) | TExprKind::Fail(a) => vec![a],
-            TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) => vec![a, b],
+            TExprKind::Field { expr: a, .. } | TExprKind::Some(a) | TExprKind::Not(a) | TExprKind::Unary(_, a) => vec![a],
+            TExprKind::Cons(a, b) | TExprKind::Append(a, b) | TExprKind::Binary(_, a, b) | TExprKind::Let(_, a, b) | TExprKind::Fail(a, b) => vec![a, b],
             TExprKind::If(a, b, c) => vec![a, b, c],
             TExprKind::Match(s, arms) => {
                 let mut out: Vec<&TExpr> = vec![s];

@@ -233,7 +233,7 @@ e ::= x | 123 | 1.5 | "s" | true | false | ()
     | match e with | p -> e | ...   -- checked for exhaustiveness and redundancy; the first `|` is optional
     | match e with | p if e -> e    -- an arm with a guard
     | f(e, ...)                     -- built-in, extern or `fn` function, fully applied
-    | fail(e)                       -- e: string; stops with an error (a syntax error in an action)
+    | fail(e) | fail(e, loc: e)     -- e: string; stops with an error (a syntax error in an action), at `$loc` unless `loc:` says where
     | error(d, e, loc: e)           -- report a diagnostic (also warning(...), none(...)); in checks only
     | e; e                          -- sequencing: the first is `()`
     | !e | -e | ~e                  -- not (bool); negation and bitwise not (int)
@@ -1376,7 +1376,7 @@ rule stmt =
   5. Shift `error` and continue with the lookahead. Steps 2–5 repeat until a token fits, so input is discarded one token at a time.
 - **Value and location of `error`**: the value is the most recently reported `SyntaxError` (also while reports are suppressed and while tokens are being discarded), so `e.loc` is where the error was detected. `$loc(e)` spans everything the error symbol replaced: the popped stack entries, the offending lookahead and the discarded tokens.
 - **Lexical errors**: the lexer skips one character and passes an `error` token (kind 1) whose value is the `SyntaxError`. The parser records it once (never suppressed). If the state can shift `error`, the token is shifted as the `error` symbol; otherwise recovery starts and the token is consumed. Conversion failures in token conversion functions (e.g. integer overflow) are handled the same way.
-- **Action errors** (`fail(message)`, `parse_int` failure, ...) work like bison's `YYERROR`: the error is recorded (never suppressed), the right-hand side of the failed reduction is popped and recovery continues from step 2.
+- **Action errors** (`fail(message)`, `fail(message, loc: l)`, `parse_int` failure, ...) work like bison's `YYERROR`: the error is recorded (never suppressed), the right-hand side of the failed reduction is popped and recovery continues from step 2.
 - Recovery always terminates: every round either consumes input, or shifts `error` with `err_shifts = 3`, after which a failing lookahead is discarded.
 - The recovering entry point returns the result together with the error list; the plain entry point stops at the first error:
   - `try_parse_<start>` gives a `ParseResult` in every target: the value (none if recovery fails), the errors, `accepted`, and the reports of the start rule's check (§3.5).

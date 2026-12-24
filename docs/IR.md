@@ -72,6 +72,8 @@ fn main() -> std::process::ExitCode {
   `Ir::effects`, `Ir::handlers`, `Ir::guards`, `Terminal::guard`, `Alt::effects`,
   `Table::classify` and `Callee::Operation`. A spec without them gives the IR of version 2 with
   these fields empty. Version 4 removed `ErrorTable::message`, the hand-written messages of states.
+  Version 5 replaced `ErrorTable::desc` and `ErrorTable::single` with `categories` and `expects`.
+  Version 6 added the location of `ExprKind::Fail`.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -122,7 +124,8 @@ fn main() -> std::process::ExitCode {
   - Integer semantics are in DESIGN §3.5. Values are 64-bit and wrapping, and `/`, `%` and
     shifts can fail with the errors `division by zero`, `integer overflow in division` and
     `shift count out of range: N`.
-  - `Fail(msg)` is an action error at `$loc`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`.
+  - `Fail(msg, loc)` is an action error at `loc`: evaluate `msg`, then `loc`. A spec's `fail(msg)` has
+    the location `Loc(None)`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`.
 - **Calls** (`Callee`):
   - `Builtin(name)`: `parse_int`, `parse_float`, `int_to_string`, `concat`, `reverse`, `len`,
     `trace` (the identity), `loc_of`, `at`, `chars`, `char_code`, `char_of`, `map_empty`,

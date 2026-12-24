@@ -163,7 +163,8 @@ let () =
 fn programs() -> impl Iterator<Item = (u64, String, String)> {
     let mut seeds = common::seeds();
     if seeds == (1..=1) {
-        seeds = 1..=4;
+        // (With only a few, most inputs may happen to compute more than 63 bits, see `ocaml`)
+        seeds = 1..=16;
     }
     seeds.filter_map(|seed| {
         let src = random::plain_spec(seed);

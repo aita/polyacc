@@ -208,9 +208,10 @@ impl Model {
                 Val::Bool(b) => Val::Bool(!b),
                 _ => unreachable!(),
             },
-            TExprKind::Fail(msg) => {
+            TExprKind::Fail(msg, at) => {
                 let Val::Str(m) = self.eval(msg, cx, env)? else { unreachable!() };
-                return Err(rt::error(&m, cx.loc));
+                let Val::Loc(at) = self.eval(at, cx, env)? else { unreachable!() };
+                return Err(rt::error(&m, at));
             }
             TExprKind::Loc(None) => Val::Loc(cx.loc),
             TExprKind::Loc(Some(i)) => Val::Loc(cx.locs[*i]),

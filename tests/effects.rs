@@ -106,6 +106,31 @@ fn json_output() {
     assert!(out.contains("{\"ctor\":\"TypedefName\",\"args\":[\"T\"]"), "{}", out);
 }
 
+/// `fail` with a location in an action, the clause of a handler and a guard
+#[test]
+fn fail_takes_a_location() {
+    let src = r#"
+grammar G
+type E = Name(string)
+effect Names = | add(string, loc) -> () | known(string, loc) -> bool
+handler H : Names
+  state names: List<string> = []
+  | add(n, l)   -> if n == "x" then fail("no x", loc: l) else ((), [n, ..names])
+  | known(n, l) -> (allowed(n, l), names)
+fn allowed(n: string, l: loc) -> bool = if n == "bad" then fail("not " ++ n, loc: l) else n == "ok"
+token NAME(string) = /[a-z]+/
+token "," "!"
+skip / /
+start s
+rule s = | a=e "," b=e { fail("bad b", loc: loc_of(b)) } | "!" last=NAME n=NAME { add(n, $loc(n)); () }
+rule e = | n=NAME if known(n, $loc(n)) { Name(n) }
+"#;
+    let it = interp("g.polyacc", src);
+    for (text, want) in [("ok, ok", "1:5: bad b"), ("ok, bad", "1:5: not bad"), ("! a  x", "1:6: no x"), ("! a b", "()")] {
+        assert_eq!(parse(&it, "s", text), want, "{}", text);
+    }
+}
+
 /// Until the built-in backends support effects and guards, they refuse them and write nothing.
 #[test]
 fn backends_refuse() {

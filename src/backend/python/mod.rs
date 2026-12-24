@@ -1670,9 +1670,10 @@ impl<'a> FnGen<'a> {
                 let v = self.expr(a, cx);
                 format!("(not {})", v)
             }
-            TExprKind::Fail(msg) => {
+            TExprKind::Fail(msg, at) => {
                 let m = self.expr(msg, cx);
-                self.emit(format!("raise {}({}, {})", if cy.is_some() { "ActionError_" } else { "_ActionError" }, m, cx.loc));
+                let at = self.expr(at, cx);
+                self.emit(format!("raise {}({}, {})", if cy.is_some() { "ActionError_" } else { "_ActionError" }, m, at));
                 "None".into()
             }
             TExprKind::Loc(None) => cx.loc.clone(),

@@ -209,13 +209,14 @@ theorem eval_sound {P : Program} {cx : Cx} {K : Calls} (hcx : cx.types = P.types
     simp only [eval, M.bind_eq]
     exact safe_bind (eval_sound hcx hH hK s hs hρ) fun v hv =>
       evalArms_sound hcx hH hK arms harms hv hρ (exhaustive_sound (arms_fit arms harms) hex hv)
-  | .fail u m, Γ, ρ, t, h, hρ => by
+  | .fail u m lo, Γ, ρ, t, h, hρ => by
     simp only [infer] at h
     split at h <;> simp at h
-    rename_i hm; subst h
+    rename_i hm hl; subst h
     simp only [eval, M.bind_eq]
-    refine safe_bind (eval_sound hcx hH hK m hm hρ) fun v hv => ?_
+    refine safe_bind (eval_sound hcx hH hK m hm hρ) fun v hv => safe_bind (eval_sound hcx hH hK lo hl hρ) fun w hw => ?_
     obtain ⟨n, l, rfl⟩ := has_string hv
+    obtain ⟨k, rfl⟩ := has_loc hw
     exact safe_fail _ _
   | .report lv d m l, Γ, ρ, t, h, hρ => by
     simp only [infer] at h

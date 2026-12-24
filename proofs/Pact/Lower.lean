@@ -187,7 +187,7 @@ def Expr.low (D : Decls) (at_ : Atom) (self : Option Nat) (σ : Scope Atom) : Ex
         .bind (es.low D at_ σ) fun as => fun n => matchLow as (arms.low D at_ self σ as (some k) n) n
       else .bind (inner ((Expr.con (.tuple k) t es).low D at_ none σ)) fun a => fun n => matchLow [a] (arms.low D at_ self σ [a] none n) n
     | s => .bind (inner (s.low D at_ none σ)) fun a => fun n => matchLow [a] (arms.low D at_ self σ [a] none n) n
-  | .fail _ m => .bind (inner (m.low D at_ none σ)) fun a => .stop (.fail a at_)
+  | .fail _ m l => .bind (inner (m.low D at_ none σ)) fun a => .bind (inner (l.low D at_ none σ)) fun b => .stop (.fail a b)
   | .report lv d m l => .bind (inner (d.low D at_ none σ)) fun d => .bind (fun n =>
       let detail := Low.bind (inner (m.low D at_ none σ)) fun a => .bind (inner (l.low D at_ none σ)) fun b => .pure (.yield [a, b])
       ⟨[.report lv d (detail n).block], .go (.lit .ofUnit), n⟩) ret

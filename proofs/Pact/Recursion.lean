@@ -74,7 +74,7 @@ def callsIn (σ : Scope (Option Size)) : Expr → List Call
   | .op _ f es => ⟨f, smallerArgs σ 1 es⟩ :: callsInAll σ es
   | .ite c a b => callsIn σ c ++ callsIn σ a ++ callsIn σ b
   | .mtch _ s arms => callsIn σ s ++ callsInArms σ s arms
-  | .fail _ m => callsIn σ m
+  | .fail _ m l => callsIn σ m ++ callsIn σ l
   | .report _ d m l => callsIn σ d ++ callsIn σ m ++ callsIn σ l
 def callsInAll (σ : Scope (Option Size)) : Exprs → List Call
   | .nil => []
