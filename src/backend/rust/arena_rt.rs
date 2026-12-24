@@ -523,11 +523,11 @@ impl<T: Family> ToSexp for Owned<T>
 where
     for<'a> T::At<'a>: ToSexp,
 {
-    fn sexp(&self) -> String {
-        self.get().sexp()
+    fn sexp(&self, out: &mut String) {
+        self.get().sexp(out)
     }
-    fn sexp_top(&self) -> String {
-        self.get().sexp_top()
+    fn sexp_top(&self, out: &mut String) {
+        self.get().sexp_top(out)
     }
 }
 
@@ -690,16 +690,8 @@ impl fmt::Display for ErrorValue<'_> {
 }
 
 impl ToSexp for ErrorValue<'_> {
-    fn sexp(&self) -> String {
-        ty_sexp_record(
-            "SyntaxError",
-            &[
-                format!(":loc {}", self.loc.sexp()),
-                format!(":message {}", self.message.sexp()),
-                format!(":expected {}", self.expected.sexp()),
-                format!(":found {}", self.found.sexp()),
-            ],
-        )
+    fn sexp(&self, out: &mut String) {
+        ty_sexp_error(out, self.loc, self.message, &self.expected, self.found);
     }
 }
 
@@ -970,13 +962,16 @@ impl<'a, K: Copy + Ord + fmt::Debug + 'a, V: Copy + fmt::Debug + 'a> fmt::Debug 
 }
 
 impl<'a, K: Copy + Ord + ToSexp + 'a, V: Copy + ToSexp + 'a> ToSexp for Map<'a, K, V> {
-    fn sexp(&self) -> String {
-        let mut s = String::from("(Map");
+    fn sexp(&self, out: &mut String) {
+        out.push_str("(Map");
         for (k, v) in self.entries() {
-            s.push_str(&format!(" ({} {})", k.sexp(), v.sexp()));
+            out.push_str(" (");
+            k.sexp(out);
+            out.push(' ');
+            v.sexp(out);
+            out.push(')');
         }
-        s.push(')');
-        s
+        out.push(')');
     }
 }
 

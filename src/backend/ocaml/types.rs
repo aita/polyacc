@@ -78,7 +78,7 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// A function `t -> string` that gives the canonical S-expression
+    /// A function `Buffer.t -> t -> unit` that writes the canonical S-expression
     pub fn sexp_fn(&self, t: TyId) -> String {
         match self.types().get(t) {
             Type::Int => "ty_sexp_int".into(),
@@ -87,14 +87,14 @@ impl<'a> Cx<'a> {
             Type::Str => "ty_sexp_str".into(),
             Type::Loc => "ty_sexp_loc".into(),
             Type::Unit => "ty_sexp_unit".into(),
-            Type::Named(d) => format!("sexp_{}", self.name(*d)),
+            Type::Named(d) => format!("ty_sx_{}", self.name(*d)),
             Type::List(x) => format!("(ty_sexp_list {})", self.sexp_fn(*x)),
             Type::Option(x) => format!("(ty_sexp_option {})", self.sexp_fn(*x)),
             Type::Map(k, v) => format!("(ty_sexp_map {} {})", self.sexp_fn(*k), self.sexp_fn(*v)),
             Type::Tuple(ts) => {
                 let vs: Vec<String> = (0..ts.len()).map(|i| format!("t{}", i)).collect();
-                let parts: Vec<String> = ts.iter().zip(&vs).map(|(t, v)| format!("{} {}", self.sexp_fn(*t), v)).collect();
-                format!("(fun ({}) -> ty_sexp_tuple [{}])", vs.join(", "), parts.join("; "))
+                let parts: Vec<String> = ts.iter().zip(&vs).map(|(t, v)| format!("{} b {}", self.sexp_fn(*t), v)).collect();
+                format!("(fun b ({}) -> Buffer.add_string b \"#(\"; {}; Buffer.add_char b ')')", vs.join(", "), parts.join("; Buffer.add_char b ' '; "))
             }
         }
     }
@@ -168,48 +168,59 @@ impl Emitter<'_> {
     pub(super) fn sexp(&mut self) {
         let x = self.x;
         let mut defs = Vec::new();
+        // The expression that writes a constructor or record, whose field j is `at(j)`
+        let write = |open: &str, name: &str, close: &str, fields: &[Field], at: &dyn Fn(usize) -> String| {
+            if fields.is_empty() {
+                let text = if open == "(" { name.to_string() } else { format!("{}{}{}", open, name, close) };
+                return format!("Buffer.add_string b {}", ml_str(&text));
+            }
+            let mut out = String::new();
+            for (j, f) in fields.iter().enumerate() {
+                let label = f.name.as_ref().map_or(String::new(), |n| format!(":{} ", n));
+                let before = if j == 0 { format!("{}{} {}", open, name, label) } else { format!(" {}", label) };
+                out += &format!("Buffer.add_string b {}; {} b {}; ", ml_str(&before), x.sexp_fn(f.ty), at(j));
+            }
+            format!("{}Buffer.add_string b {}", out, ml_str(close))
+        };
         for (k, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[k];
-            let labeled = |fs: &[Field], v: &dyn Fn(usize) -> String| -> String {
-                let part = |(j, f): (usize, &Field)| format!("\":{} \" ^ {} {}", f.name.as_deref().expect("a name"), x.sexp_fn(f.ty), v(j));
-                fs.iter().enumerate().map(part).collect::<Vec<_>>().join("; ")
-            };
             let body = match (x.kind(k), &d.kind) {
                 (Kind::Enum, TypeDefKind::Variant(cs)) => {
                     let arms: Vec<String> = cs.iter().zip(&names.ctors).map(|(c, n)| format!("{} -> {}", n.name, ml_str(&c.name))).collect();
-                    format!("match v with {}", arms.join(" | "))
+                    format!("Buffer.add_string b (match v with {})", arms.join(" | "))
                 }
                 (Kind::Variant, TypeDefKind::Variant(cs)) => {
                     let mut arms = String::new();
                     for (c, n) in cs.iter().zip(&names.ctors) {
                         let vars: Vec<String> = (0..c.fields.len()).map(|j| format!("f{}", j)).collect();
-                        let (pat, parts) = if c.fields.is_empty() {
-                            (n.name.clone(), String::new())
+                        let pat = if c.fields.is_empty() {
+                            n.name.clone()
                         } else if c.labeled {
                             let binds: Vec<String> = n.fields.iter().zip(&vars).map(|(f, v)| format!("{} = {}", f, v)).collect();
-                            (format!("{} {{ {} }}", n.name, binds.join("; ")), labeled(&c.fields, &|j| format!("f{}", j)))
+                            format!("{} {{ {} }}", n.name, binds.join("; "))
                         } else {
-                            let parts: Vec<String> = c.fields.iter().zip(&vars).map(|(f, v)| format!("{} {}", x.sexp_fn(f.ty), v)).collect();
-                            (format!("{} ({})", n.name, vars.join(", ")), parts.join("; "))
+                            format!("{} ({})", n.name, vars.join(", "))
                         };
-                        arms += &format!("\n  | {} -> ty_sexp_node {} [{}]", pat, ml_str(&c.name), parts);
+                        arms += &format!("\n  | {} -> {}", pat, write("(", &c.name, ")", &c.fields, &|j| format!("f{}", j)));
                     }
                     format!("match v.kind with{}", arms)
                 }
-                (Kind::Record, TypeDefKind::Record(fs)) => {
-                    format!("ty_sexp_record {} [{}]", ml_str(&d.name), labeled(fs, &|j| format!("v.{}", names.record.fields[j])))
-                }
+                (Kind::Record, TypeDefKind::Record(fs)) => write("{", &d.name, "}", fs, &|j| format!("v.{}", names.record.fields[j])),
                 _ => continue,
             };
-            defs.push(format!("sexp_{} (v : {}) : string =\n  {}", names.name, names.name, body));
+            defs.push((&names.name, body));
+        }
+        for (i, (name, body)) in defs.iter().enumerate() {
+            self.line(format!("{} ty_sx_{} (b : Buffer.t) (v : {}) : unit =\n  {}", if i == 0 { "let rec" } else { "and" }, name, name, body));
+            self.line("");
         }
         if !defs.is_empty() {
             self.line("(** The canonical S-expression of a value (identical in every target language; locations of");
             self.line("    constructors are left out). *)");
         }
-        for (i, d) in defs.iter().enumerate() {
-            self.line(format!("{} {}", if i == 0 { "let rec" } else { "and" }, d));
-            self.line("");
+        for (name, _) in &defs {
+            self.line(format!("let sexp_{} (v : {}) : string = ty_sexp ty_sx_{} v", name, name, name));
         }
+        self.line("");
     }
 }

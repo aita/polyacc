@@ -3730,40 +3730,83 @@
         return "@" + l.start().line() + ":" + l.start().col() + "-" + l.end().line() + ":" + l.end().col();
     }
 
-    static <T> String tySexpList(List<T> xs, java.util.function.Function<T, String> f) {
-        StringBuilder b = new StringBuilder("[");
-        for (int i = 0; i < xs.size(); i++) {
-            if (i > 0) {
-                b.append(' ');
+    /**
+     * An S-expression that is being put together is a String, an Object[] of its parts, or what makes one, so that it takes
+     * no stack for the levels of a value. (Not a String for each part, which would be copied once for each level around it.)
+     */
+    static Object tySexpOf(Object... parts) {
+        return parts;
+    }
+
+    static Object tySexpLater(java.util.function.Supplier<Object> x) {
+        return x;
+    }
+
+    static String tySexpText(Object x) {
+        StringBuilder b = new StringBuilder();
+        // What is left to write, the next on top
+        java.util.ArrayDeque<Object> todo = new java.util.ArrayDeque<>();
+        todo.push(x);
+        while (!todo.isEmpty()) {
+            Object y = todo.pop();
+            if (y instanceof Object[] parts) {
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    todo.push(parts[i]);
+                }
+            } else if (y instanceof java.util.function.Supplier<?> later) {
+                todo.push(later.get());
+            } else {
+                b.append((String) y);
             }
-            b.append(f.apply(xs.get(i)));
         }
-        return b.append(']').toString();
+        return b.toString();
     }
 
-    static <T> String tySexpOpt(Optional<T> x, java.util.function.Function<T, String> f) {
-        return x.isPresent() ? "(Some " + f.apply(x.get()) + ")" : "None";
+    static <T> Object tySexpList(List<T> xs, java.util.function.Function<T, Object> f) {
+        Object[] parts = new Object[2 * xs.size() + 2];
+        parts[0] = "[";
+        for (int i = 0; i < xs.size(); i++) {
+            parts[2 * i + 1] = i > 0 ? " " : "";
+            parts[2 * i + 2] = f.apply(xs.get(i));
+        }
+        parts[parts.length - 1] = "]";
+        return parts;
     }
 
-    static String tySexpNode(String name, String... parts) {
-        return parts.length == 0 ? name : "(" + name + " " + String.join(" ", parts) + ")";
+    static <T> Object tySexpOpt(Optional<T> x, java.util.function.Function<T, Object> f) {
+        return x.isPresent() ? tySexpOf("(Some ", f.apply(x.get()), ")") : "None";
     }
 
-    static String tySexpRecord(String name, String... parts) {
-        return parts.length == 0 ? "{" + name + "}" : "{" + name + " " + String.join(" ", parts) + "}";
+    static Object tySexpParts(String open, String end, Object... parts) {
+        Object[] out = new Object[2 * parts.length + 2];
+        out[0] = open;
+        for (int i = 0; i < parts.length; i++) {
+            out[2 * i + 1] = " ";
+            out[2 * i + 2] = parts[i];
+        }
+        out[out.length - 1] = end;
+        return out;
     }
 
-    static String tySexpSyntaxError(SyntaxError e) {
+    static Object tySexpNode(String name, Object... parts) {
+        return parts.length == 0 ? name : tySexpParts("(" + name, ")", parts);
+    }
+
+    static Object tySexpRecord(String name, Object... parts) {
+        return tySexpParts("{" + name, "}", parts);
+    }
+
+    static Object tySexpSyntaxError(SyntaxError e) {
         return tySexpRecord("SyntaxError",
             ":loc " + tySexpLoc(e.loc()),
             ":message " + tySexpStr(e.message()),
-            ":expected " + tySexpList(e.expected(), x -> tySexpStr(x)),
+            tySexpOf(":expected ", tySexpList(e.expected(), x -> tySexpStr(x))),
             ":found " + tySexpStr(e.found()));
     }
 
     /** A value whose static type is not known: the generated types first, then the built-in ones. */
-    static String tySexpAny(Object v, boolean top) {
-        String s = tySexpUser(v);
+    static Object tySexpAny(Object v, boolean top) {
+        Object s = tySexpUser(v);
         if (s != null) {
             return s;
         }
@@ -3809,7 +3852,7 @@
 
     /** Converts a value to a canonical S-expression (automatic locations are omitted). A top-level option is shown as its value. */
     public static String toSexp(Object v) {
-        return tySexpAny(v, true);
+        return tySexpText(tySexpAny(v, true));
     }
 
     // ---------------------------------------------------------------------------
@@ -3974,10 +4017,10 @@
         return Boolean.compare(i < a.length(), j < b.length());
     }
 
-    static <K, V> String tySexpMap(Map<K, V> m, java.util.function.Function<K, String> sk, java.util.function.Function<V, String> sv) {
-        StringBuilder b = new StringBuilder("(Map");
+    static <K, V> Object tySexpMap(Map<K, V> m, java.util.function.Function<K, Object> sk, java.util.function.Function<V, Object> sv) {
+        List<Object> parts = new ArrayList<>();
         for (K k : m.keys()) {
-            b.append(" (").append(sk.apply(k)).append(' ').append(sv.apply(m.get(k).get())).append(')');
+            parts.add(tySexpOf("(", sk.apply(k), " ", sv.apply(m.get(k).get()), ")"));
         }
-        return b.append(')').toString();
+        return tySexpParts("(Map", ")", parts.toArray());
     }

@@ -3447,41 +3447,74 @@ func tySexpLoc(l Loc) string {
 	return "@" + strconv.Itoa(l.Start.Line) + ":" + strconv.Itoa(l.Start.Col) + "-" + strconv.Itoa(l.End.Line) + ":" + strconv.Itoa(l.End.Col)
 }
 
-func tySexpList[T any](xs []T, f func(T) string) string {
-	parts := make([]string, len(xs))
+// tySexp is an S-expression that is being put together: a text, or else what comes before, between and after its
+// parts. (Not a string, which would be copied once for each level around it)
+type tySexp struct {
+	text, sep, end string
+	parts          []tySexp
+}
+
+func (x tySexp) String() string {
+	var b strings.Builder
+	type open struct {
+		of tySexp
+		i  int
+	}
+	b.WriteString(x.text)
+	stack := []open{{x, 0}}
+	for len(stack) > 0 {
+		o := &stack[len(stack)-1]
+		if o.i == len(o.of.parts) {
+			b.WriteString(o.of.end)
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		if o.i > 0 {
+			b.WriteString(o.of.sep)
+		}
+		p := o.of.parts[o.i]
+		o.i++
+		b.WriteString(p.text)
+		stack = append(stack, open{p, 0})
+	}
+	return b.String()
+}
+
+func tySexpText(s string) tySexp { return tySexp{text: s} }
+
+func tySexpOf(before string, x tySexp, after string) tySexp {
+	return tySexp{before, "", after, []tySexp{x}}
+}
+
+func tySexpList[T any](xs []T, f func(T) tySexp) tySexp {
+	parts := make([]tySexp, len(xs))
 	for i, x := range xs {
 		parts[i] = f(x)
 	}
-	return "[" + strings.Join(parts, " ") + "]"
+	return tySexp{"[", " ", "]", parts}
 }
 
-func tySexpOptPtr[T any](x *T, f func(T) string) string {
+func tySexpOptPtr[T any](x *T, f func(T) tySexp) tySexp {
 	if x == nil {
-		return "None"
+		return tySexpText("None")
 	}
-	return "(Some " + f(*x) + ")"
+	return tySexpOf("(Some ", f(*x), ")")
 }
 
-func tySexpNode(name string, parts ...string) string {
-	if len(parts) == 0 {
-		return name
+// tySexpNode has a space after open if that is not `#(`.
+func tySexpNode(open, end string, parts ...tySexp) tySexp {
+	if len(parts) > 0 && open != "#(" {
+		open += " "
 	}
-	return "(" + name + " " + strings.Join(parts, " ") + ")"
+	return tySexp{open, " ", end, parts}
 }
 
-func tySexpRecord(name string, parts ...string) string {
-	if len(parts) == 0 {
-		return "{" + name + "}"
-	}
-	return "{" + name + " " + strings.Join(parts, " ") + "}"
-}
-
-func tySexpSyntaxError(e *SyntaxError) string {
-	return tySexpRecord("SyntaxError",
-		":loc "+tySexpLoc(e.Loc),
-		":message "+tySexpStr(e.Message),
-		":expected "+tySexpList(e.Expected, tySexpStr),
-		":found "+tySexpStr(e.Found))
+func tySexpSyntaxError(e *SyntaxError) tySexp {
+	return tySexpNode("{SyntaxError", "}",
+		tySexpText(":loc "+tySexpLoc(e.Loc)),
+		tySexpText(":message "+tySexpStr(e.Message)),
+		tySexpOf(":expected ", tySexpList(e.Expected, func(s string) tySexp { return tySexpText(tySexpStr(s)) }), ""),
+		tySexpText(":found "+tySexpStr(e.Found)))
 }
 
 // ---------------------------------------------------------------------------
@@ -3611,11 +3644,11 @@ func tyMapGetP[K comparable, V any](m *Map[K, V], k K) *V {
 
 func tyLessBool(a, b bool) bool { return !a && b }
 
-func tySexpMap[K comparable, V any](m *Map[K, V], less func(a, b K) bool, sk func(K) string, sv func(V) string) string {
-	s := "(Map"
+func tySexpMap[K comparable, V any](m *Map[K, V], less func(a, b K) bool, sk func(K) tySexp, sv func(V) tySexp) tySexp {
+	var parts []tySexp
 	for _, k := range m.Keys(less) {
 		v, _ := m.Get(k)
-		s += " (" + sk(k) + " " + sv(v) + ")"
+		parts = append(parts, tySexp{"(", " ", ")", []tySexp{sk(k), sv(v)}})
 	}
-	return s + ")"
+	return tySexpNode("(Map", ")", parts...)
 }

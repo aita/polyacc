@@ -3818,29 +3818,29 @@ static inline bool ty_m_cons_(TyCtx *cx, void **v, int li, int ei, void **out) {
 
 /* ---------------- S-expressions (canonical form for cross-language tests) ---------------- */
 
-static const char *ty_sexp_str(TyPArena *a, tyP_str s) {
-    TyBuf b = {a, 0, 0, 0};
-    ty_buf_str(&b, "\"");
+static void ty_sexp_str(TyBuf *b, tyP_str s) {
+    ty_buf_str(b, "\"");
     for (const unsigned char *p = (const unsigned char *)s.ptr, *end = p + s.len; p < end; p++) {
         char tmp[16];
-        if (*p == '"') ty_buf_str(&b, "\\\"");
-        else if (*p == '\\') ty_buf_str(&b, "\\\\");
-        else if (*p == '\n') ty_buf_str(&b, "\\n");
-        else if (*p == '\t') ty_buf_str(&b, "\\t");
-        else if (*p == '\r') ty_buf_str(&b, "\\r");
+        if (*p == '"') ty_buf_str(b, "\\\"");
+        else if (*p == '\\') ty_buf_str(b, "\\\\");
+        else if (*p == '\n') ty_buf_str(b, "\\n");
+        else if (*p == '\t') ty_buf_str(b, "\\t");
+        else if (*p == '\r') ty_buf_str(b, "\\r");
         else if (*p < 0x20 || *p == 0x7f) {
             snprintf(tmp, sizeof tmp, "\\u{%x}", *p);
-            ty_buf_str(&b, tmp);
-        } else ty_buf_add(&b, (const char *)p, 1);
+            ty_buf_str(b, tmp);
+        } else ty_buf_add(b, (const char *)p, 1);
     }
-    ty_buf_str(&b, "\"");
-    return ty_buf_done(&b).ptr;
+    ty_buf_str(b, "\"");
 }
 
 /* Format a float like Python's repr (shortest round-trip digits). */
-static const char *ty_sexp_float(TyPArena *a, double f) {
-    if (isnan(f)) return "nan";
-    if (isinf(f)) return f > 0 ? "inf" : "-inf";
+static void ty_sexp_float(TyBuf *b, double f) {
+    if (isnan(f) || isinf(f)) {
+        ty_buf_str(b, isnan(f) ? "nan" : f > 0 ? "inf" : "-inf");
+        return;
+    }
     char tmp[64];
     int prec;
     for (prec = 0; prec < 17; prec++) {
@@ -3859,88 +3859,65 @@ static const char *ty_sexp_float(TyPArena *a, double f) {
         if (*p != '.') digits[nd++] = *p;
     while (nd > 1 && digits[nd - 1] == '0') nd--;
     digits[nd] = 0;
-    TyBuf b = {a, 0, 0, 0};
-    if (neg) ty_buf_str(&b, "-");
+    if (neg) ty_buf_str(b, "-");
     if (exp < -4 || exp >= 16) {
-        ty_buf_add(&b, digits, 1);
+        ty_buf_add(b, digits, 1);
         if (nd > 1) {
-            ty_buf_str(&b, ".");
-            ty_buf_str(&b, digits + 1);
+            ty_buf_str(b, ".");
+            ty_buf_str(b, digits + 1);
         }
         char es[16];
         snprintf(es, sizeof es, "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
-        ty_buf_str(&b, es);
+        ty_buf_str(b, es);
     } else if (exp < 0) {
-        ty_buf_str(&b, "0.");
-        for (int i = 0; i < -exp - 1; i++) ty_buf_str(&b, "0");
-        ty_buf_str(&b, digits);
+        ty_buf_str(b, "0.");
+        for (int i = 0; i < -exp - 1; i++) ty_buf_str(b, "0");
+        ty_buf_str(b, digits);
     } else if ((int)nd <= exp + 1) {
-        ty_buf_str(&b, digits);
-        for (int i = 0; i < exp + 1 - (int)nd; i++) ty_buf_str(&b, "0");
-        ty_buf_str(&b, ".0");
+        ty_buf_str(b, digits);
+        for (int i = 0; i < exp + 1 - (int)nd; i++) ty_buf_str(b, "0");
+        ty_buf_str(b, ".0");
     } else {
-        ty_buf_add(&b, digits, (size_t)exp + 1);
-        ty_buf_str(&b, ".");
-        ty_buf_str(&b, digits + exp + 1);
+        ty_buf_add(b, digits, (size_t)exp + 1);
+        ty_buf_str(b, ".");
+        ty_buf_str(b, digits + exp + 1);
     }
-    return ty_buf_done(&b).ptr;
 }
 
-static const char *ty_sexp_int(TyPArena *a, int64_t n) { return ty_string_of_int(a, n).ptr; }
+static void ty_sexp_int(TyBuf *b, int64_t n) { ty_buf_text(b, ty_string_of_int(b->a, n)); }
 
-static const char *ty_sexp_bool(TyPArena *a, bool v) {
-    (void)a;
-    return v ? "true" : "false";
+static void ty_sexp_bool(TyBuf *b, bool v) { ty_buf_str(b, v ? "true" : "false"); }
+
+static void ty_sexp_unit(TyBuf *b, char u) {
+    (void)u;
+    ty_buf_str(b, "()");
 }
 
-static const char *ty_sexp_unit(TyPArena *a, char u) {
-    (void)a, (void)u;
-    return "()";
-}
-
-static const char *ty_sexp_loc(TyPArena *a, TyPLoc l) {
+static void ty_sexp_loc(TyBuf *b, TyPLoc l) {
     char tmp[128];
     snprintf(tmp, sizeof tmp, "@%zu:%zu-%zu:%zu", l.start.line, l.start.col, l.end.line, l.end.col);
-    return tyP_arena_strdup(a, tmp).ptr;
+    ty_buf_str(b, tmp);
 }
 
-/* "(name p1 p2 ...)" or "name"; "{name ...}" for records. parts is NULL-terminated. */
-static const char *ty_sexp_join(TyPArena *a, const char *open, const char *name, const char *const *parts, const char *close) {
-    TyBuf b = {a, 0, 0, 0};
-    if (!parts[0] && open[0] == '(') return name;
-    ty_buf_str(&b, open);
-    ty_buf_str(&b, name);
-    for (size_t i = 0; parts[i]; i++) {
-        if (i || name[0]) ty_buf_str(&b, " ");
-        ty_buf_str(&b, parts[i]);
+static void ty_sexp_error(TyBuf *b, const TyPSyntaxError *e) {
+    ty_buf_str(b, "{SyntaxError :loc ");
+    ty_sexp_loc(b, e->loc);
+    ty_buf_str(b, " :message ");
+    ty_sexp_str(b, e->message);
+    ty_buf_str(b, " :expected [");
+    for (size_t i = 0; i < e->expected.len; i++) {
+        if (i) ty_buf_str(b, " ");
+        ty_sexp_str(b, e->expected.items[i]);
     }
-    ty_buf_str(&b, close);
-    return ty_buf_done(&b).ptr;
-}
-
-static const char *ty_cat(TyPArena *a, const char *x, const char *y) {
-    TyBuf b = {a, 0, 0, 0};
-    ty_buf_str(&b, x);
-    ty_buf_str(&b, y);
-    return ty_buf_done(&b).ptr;
-}
-
-static const char *ty_sexp_list_str(TyPArena *a, TyPList_str l) {
-    TyBuf b = {a, 0, 0, 0};
-    ty_buf_str(&b, "[");
-    for (size_t i = 0; i < l.len; i++) {
-        if (i) ty_buf_str(&b, " ");
-        ty_buf_str(&b, ty_sexp_str(a, l.items[i]));
-    }
-    ty_buf_str(&b, "]");
-    return ty_buf_done(&b).ptr;
+    ty_buf_str(b, "] :found ");
+    ty_sexp_str(b, e->found);
+    ty_buf_str(b, "}");
 }
 
 const char *tyP_sexp_syntax_error(TyPArena *a, const TyPSyntaxError *e) {
-    const char *parts[] = {ty_cat(a, ":loc ", ty_sexp_loc(a, e->loc)), ty_cat(a, ":message ", ty_sexp_str(a, e->message)),
-                           ty_cat(a, ":expected ", ty_sexp_list_str(a, e->expected)), ty_cat(a, ":found ", ty_sexp_str(a, e->found)),
-                           NULL};
-    return ty_sexp_join(a, "{", "SyntaxError", parts, "}");
+    TyBuf b = {a, 0, 0, 0};
+    ty_sexp_error(&b, e);
+    return ty_buf_done(&b).ptr;
 }
 
 /* ------------------------------------------------------------------------

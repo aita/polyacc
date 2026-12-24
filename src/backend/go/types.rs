@@ -88,23 +88,23 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// A Go expression for the S-expression of `v`, which has type `t`. `depth` keeps the parameters
+    /// A Go expression for the S-expression of `v`, which has type `t`, a `tySexp`. `depth` keeps the parameters
     /// of closures apart.
     fn sexp(&self, t: TyId, v: &str, depth: usize) -> String {
-        let closure = |t: TyId, p: &str| format!("func({} {}) string {{ return {} }}", p, self.go(t), self.sexp(t, p, depth + 1));
+        let closure = |t: TyId, p: &str| format!("func({} {}) tySexp {{ return {} }}", p, self.go(t), self.sexp(t, p, depth + 1));
         let e = format!("e{}", depth);
         match self.types().get(t) {
-            Type::Int => format!("tyStringOfInt({})", v),
-            Type::Float => format!("tySexpFloat({})", v),
-            Type::Bool => format!("tySexpBool({})", v),
-            Type::Str => format!("tySexpStr({})", v),
-            Type::Unit => "\"()\"".into(),
-            Type::Loc => format!("tySexpLoc({})", v),
+            Type::Int => format!("tySexpText(tyStringOfInt({}))", v),
+            Type::Float => format!("tySexpText(tySexpFloat({}))", v),
+            Type::Bool => format!("tySexpText(tySexpBool({}))", v),
+            Type::Str => format!("tySexpText(tySexpStr({}))", v),
+            Type::Unit => "tySexpText(\"()\")".into(),
+            Type::Loc => format!("tySexpText(tySexpLoc({}))", v),
             Type::Named(d) if self.kind(*d) == Kind::SyntaxError => format!("tySexpSyntaxError({})", v),
             Type::Named(d) => format!("tySexpT{}({})", d, v),
             Type::List(x) => format!("tySexpList({}, {})", v, closure(*x, &e)),
             Type::Option(x) if self.nilable(*x) => {
-                format!("func() string {{ if {} == nil {{ return \"None\" }}; return \"(Some \" + {} + \")\" }}()", v, self.sexp(*x, v, depth + 1))
+                format!("func() tySexp {{ if {} == nil {{ return tySexpText(\"None\") }}; return tySexpOf(\"(Some \", {}, \")\") }}()", v, self.sexp(*x, v, depth + 1))
             }
             Type::Option(x) => format!("tySexpOptPtr({}, {})", v, closure(*x, &e)),
             Type::Map(k, x) => {
@@ -113,7 +113,7 @@ impl<'a> Cx<'a> {
             }
             Type::Tuple(ts) => {
                 let parts: Vec<String> = ts.iter().enumerate().map(|(i, t)| self.sexp(*t, &format!("{}.F{}", v, i), depth + 1)).collect();
-                format!("\"#(\" + {} + \")\"", parts.join(" + \" \" + "))
+                format!("tySexpNode(\"#(\", \")\", {})", parts.join(", "))
             }
         }
     }
@@ -223,32 +223,36 @@ impl Emitter<'_> {
         let x = self.x;
         let ty = |t: Type| TyId(x.types().all.iter().position(|a| *a == t).map_or(u32::MAX, |k| k as u32));
         let labeled = |f: &Field, s: String| match &f.name {
-            Some(n) => format!("{} + {}", go_str(&format!(":{} ", n)), s),
+            Some(n) => format!("tySexpOf({}, {}, \"\")", go_str(&format!(":{} ", n)), s),
             None => s,
         };
         for (i, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[i];
-            let parts = |name: &str, fields: &[String], fs: &[Field]| {
+            // The arguments of tySexpNode
+            let parts = |open: &str, name: &str, close: &str, fields: &[String], fs: &[Field]| {
                 let each = fields.iter().zip(fs).map(|(n, f)| labeled(f, x.sexp(f.ty, &format!("n.{}", n), 0)));
-                std::iter::once(go_str(name)).chain(each).collect::<Vec<_>>().join(", ")
+                [go_str(&format!("{}{}", open, name)), go_str(close)].into_iter().chain(each).collect::<Vec<_>>().join(", ")
             };
             match (x.kind(i), &d.kind) {
-                (Kind::Enum, _) => self.line(format!("func tySexpT{}(v {}) string {{ return v.String() }}", i, names.name)),
+                (Kind::Enum, _) => self.line(format!("func tySexpT{}(v {}) tySexp {{ return tySexpText(v.String()) }}", i, names.name)),
                 (Kind::Variant, TypeDefKind::Variant(cs)) => {
-                    self.line(format!("func tySexpT{}(v {}) string {{", i, names.name));
+                    self.line(format!("func tySexpT{}(v {}) tySexp {{", i, names.name));
                     self.line("\tswitch n := v.(type) {");
                     for (ct, n) in cs.iter().zip(&names.ctors) {
                         self.line(format!("\tcase *{}:", n.name));
                         self.line("\t\t_ = n");
-                        self.line(format!("\t\treturn tySexpNode({})", parts(&ct.name, &n.fields, &ct.fields)));
+                        self.line(match ct.fields.is_empty() {
+                            true => format!("\t\treturn tySexpText({})", go_str(&ct.name)),
+                            false => format!("\t\treturn tySexpNode({})", parts("(", &ct.name, ")", &n.fields, &ct.fields)),
+                        });
                     }
                     self.line("\t}");
                     self.line("\tpanic(\"unreachable\")");
                     self.line("}");
                 }
                 (Kind::Record, TypeDefKind::Record(fs)) => {
-                    self.line(format!("func tySexpT{}(n *{}) string {{", i, names.name));
-                    self.line(format!("\treturn tySexpRecord({})", parts(&d.name, &names.record.fields, fs)));
+                    self.line(format!("func tySexpT{}(n *{}) tySexp {{", i, names.name));
+                    self.line(format!("\treturn tySexpNode({})", parts("{", &d.name, "}", &names.record.fields, fs)));
                     self.line("}");
                 }
                 _ => continue,
@@ -273,8 +277,8 @@ impl Emitter<'_> {
             if seen.insert(x.go(t)) {
                 self.line(format!("\tcase {}:", x.go(t)));
                 self.line(match of {
-                    Some(o) if !x.nilable(o) => format!("\t\tif x == nil {{ return \"None\" }}; return {}", x.sexp(o, "(*x)", 0)),
-                    of => format!("\t\treturn {}", x.sexp(of.unwrap_or(t), "x", 0)),
+                    Some(o) if !x.nilable(o) => format!("\t\tif x == nil {{ return \"None\" }}; return {}.String()", x.sexp(o, "(*x)", 0)),
+                    of => format!("\t\treturn {}.String()", x.sexp(of.unwrap_or(t), "x", 0)),
                 });
             }
         }

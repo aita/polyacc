@@ -262,47 +262,56 @@ impl Emitter<'_> {
             out.push_str(&s);
             out.push('\n');
         };
+        // The statements that write a constructor or record: `at(j)` is field j
+        let write = |indent: &str, open: &str, name: &str, close: &str, fields: &[Field], at: &dyn Fn(usize) -> String| -> Vec<String> {
+            let mut out = Vec::new();
+            for (j, f) in fields.iter().enumerate() {
+                let label = f.name.as_ref().map_or(String::new(), |n| format!(":{} ", n));
+                let before = if j == 0 { format!("{}{} {}", open, name, label) } else { format!(" {}", label) };
+                out.push(format!("{}out.push_str({});", indent, rs_str(&before)));
+                out.push(format!("{}{}.sexp(out);", indent, at(j)));
+            }
+            let end = match (fields.is_empty(), open) {
+                (true, "(") => name.to_string(),
+                (true, _) => format!("{}{}{}", open, name, close),
+                (false, _) => close.to_string(),
+            };
+            out.push(format!("{}out.push_str({});", indent, rs_str(&end)));
+            out
+        };
         for (i, d) in x.types().defs.iter().enumerate() {
             let (name, names) = (x.name(i), &x.p.names.types[i]);
             let ctors = || names.ctors.iter().zip(x.types().ctors(i));
             match x.kind(i) {
                 Kind::Enum => {
                     line(format!("impl ToSexp for {} {{", name));
-                    line("    fn sexp(&self) -> String {".into());
-                    line("        match self {".into());
+                    line("    fn sexp(&self, out: &mut String) {".into());
+                    line("        out.push_str(match self {".into());
                     for (n, ct) in ctors() {
-                        line(format!("            {}::{} => {}.into(),", name, n.name, rs_str(&ct.name)));
+                        line(format!("            {}::{} => {},", name, n.name, rs_str(&ct.name)));
                     }
-                    line("        }".into());
+                    line("        })".into());
                     line("    }".into());
                     line("}".into());
                 }
                 Kind::Variant => {
                     line(format!("impl ToSexp for {}<'_> {{", name));
-                    line("    fn sexp(&self) -> String {".into());
+                    line("    fn sexp(&self, out: &mut String) {".into());
                     line("        match &self.kind {".into());
                     for (n, ct) in ctors() {
-                        let part = |(j, f): (usize, &Field)| match &f.name {
-                            Some(n) => format!("format!(\":{} {{}}\", ty_f{}.sexp())", n, j),
-                            None => format!("ty_f{}.sexp()", j),
-                        };
-                        let parts: Vec<String> = ct.fields.iter().enumerate().map(part).collect();
                         let pat = shape(ct, n, |j| format!("ty_f{}", j));
-                        line(format!("            {}::{} => ty_sexp_node({}, &[{}]),", x.inner(i), pat, rs_str(&ct.name), parts.join(", ")));
+                        line(format!("            {}::{} => {{", x.inner(i), pat));
+                        write("                ", "(", &ct.name, ")", &ct.fields, &|j| format!("ty_f{}", j)).into_iter().for_each(&mut line);
+                        line("            }".into());
                     }
                     line("        }".into());
                     line("    }".into());
                     line("}".into());
                 }
                 Kind::Record => {
-                    let parts: Vec<String> = names.record.fields
-                        .iter()
-                        .zip(x.types().fields(i))
-                        .map(|(f, fd)| format!("format!(\":{} {{}}\", self.{}.sexp())", fd.name.as_deref().expect("a name"), f))
-                        .collect();
                     line(format!("impl ToSexp for {}<'_> {{", name));
-                    line("    fn sexp(&self) -> String {".into());
-                    line(format!("        ty_sexp_record({}, &[{}])", rs_str(&d.name), parts.join(", ")));
+                    line("    fn sexp(&self, out: &mut String) {".into());
+                    write("        ", "{", &d.name, "}", x.types().fields(i), &|j| format!("self.{}", names.record.fields[j])).into_iter().for_each(&mut line);
                     line("    }".into());
                     line("}".into());
                 }

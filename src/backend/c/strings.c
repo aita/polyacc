@@ -112,7 +112,11 @@ static tyP_str ty_recase(TyPArena *a, tyP_str s, char from) {
 static tyP_str ty_to_lower(TyPArena *a, tyP_str s) { return ty_recase(a, s, 'A'); }
 static tyP_str ty_to_upper(TyPArena *a, tyP_str s) { return ty_recase(a, s, 'a'); }
 
-static tyP_str ty_float_to_string(TyPArena *a, double f) { return tyP_str_of(ty_sexp_float(a, f)); }
+static tyP_str ty_float_to_string(TyPArena *a, double f) {
+    TyBuf b = {a, 0, 0, 0};
+    ty_sexp_float(&b, f);
+    return ty_buf_done(&b);
+}
 
 /* The value of a letter or digit as a digit, or 99 */
 static int ty_digit(char c) {

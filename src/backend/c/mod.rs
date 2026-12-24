@@ -524,11 +524,27 @@ impl Emitter<'_> {
             let sig = format!("const char *{}({}Arena *a, {})", name, cm, decl(&x.ct(h.state), "v"));
             self.hl(format!("{};", sig));
             self.line(format!("{} {{", sig));
-            self.line(format!("    return {};", x.sx(h.state, "v")));
+            self.sexp_top(h.state);
             self.line("}");
             self.line("");
         }
         self.hl("");
+    }
+
+    /// The body of a function that gives the S-expression of `v`, an option as its value
+    fn sexp_top(&mut self, ty: crate::ir::code::TyId) {
+        let x = self.x;
+        let (has, top) = match x.types().get(ty) {
+            Type::Option(e) if x.nilable(*e) => (Some("v"), x.sx(*e, "v")),
+            Type::Option(e) => (Some("v.has"), x.sx(*e, "v.val")),
+            _ => (None, x.sx(ty, "v")),
+        };
+        if let Some(has) = has {
+            self.line(format!("    if (!{}) return \"None\";", has));
+        }
+        self.line("    TyBuf buf = {a, 0, 0, 0}, *b = &buf;");
+        self.line(format!("    {};", top));
+        self.line("    return ty_buf_done(b).ptr;");
     }
 
     fn parse_options(&mut self) {
@@ -1042,12 +1058,7 @@ impl Emitter<'_> {
             self.hl(format!("{};", sig));
             self.hl("");
             self.line(format!("{} {{", sig));
-            let s = match x.types().get(ty) {
-                Type::Option(e) if x.nilable(*e) => format!("v ? {} : \"None\"", x.sx(*e, "v")),
-                Type::Option(e) => format!("v.has ? {} : \"None\"", x.sx(*e, "v.val")),
-                _ => x.sx(ty, "v"),
-            };
-            self.line(format!("    return {};", s));
+            self.sexp_top(ty);
             self.line("}");
             self.line("");
         }

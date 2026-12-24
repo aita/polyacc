@@ -493,8 +493,8 @@ impl<'a> Emitter<'a> {
     /// The S-expression of `v`, an option as its value
     fn top_sexp(&self, ty: crate::ir::code::TyId) -> String {
         match self.x.types().get(ty) {
-            Type::Option(t) => format!("ty_sexp_option_top {} v", self.x.sexp_fn(*t)),
-            _ => format!("{} v", self.x.sexp_fn(ty)),
+            Type::Option(t) => format!("ty_sexp (ty_sexp_option_top {}) v", self.x.sexp_fn(*t)),
+            _ => format!("ty_sexp {} v", self.x.sexp_fn(ty)),
         }
     }
 

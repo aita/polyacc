@@ -386,8 +386,13 @@ let ty_empty_loc (p : pos) : loc = { start = p; end_ = p }
 
 (* ---------------- S-expressions (canonical form for cross-language tests) ---------------- *)
 
-let ty_sexp_str (s : string) : string =
-  let b = Buffer.create (String.length s + 2) in
+(* The functions below write a value to a buffer *)
+let ty_sexp (f : Buffer.t -> 'a -> unit) (v : 'a) : string =
+  let b = Buffer.create 256 in
+  f b v;
+  Buffer.contents b
+
+let ty_sexp_str (b : Buffer.t) (s : string) : unit =
   Buffer.add_char b '"';
   String.iter
     (fun c ->
@@ -400,11 +405,10 @@ let ty_sexp_str (s : string) : string =
       | c when Char.code c < 0x20 || Char.code c = 0x7f -> Buffer.add_string b (Printf.sprintf "\\u{%x}" (Char.code c))
       | c -> Buffer.add_char b c)
     s;
-  Buffer.add_char b '"';
-  Buffer.contents b
+  Buffer.add_char b '"'
 
 (* Format a float like Python's repr: the shortest digits that read back as the same float *)
-let ty_sexp_float (f : float) : string =
+let ty_float_repr (f : float) : string =
   if Float.is_nan f then "nan"
   else if f = Float.infinity then "inf"
   else if f = Float.neg_infinity then "-inf"
@@ -431,11 +435,12 @@ let ty_sexp_float (f : float) : string =
     if neg then "-" ^ out else out
   end
 
-let ty_sexp_bool (b : bool) = if b then "true" else "false"
-let ty_sexp_unit () = "()"
+let ty_sexp_float (b : Buffer.t) (f : float) = Buffer.add_string b (ty_float_repr f)
+let ty_sexp_bool (b : Buffer.t) (v : bool) = Buffer.add_string b (if v then "true" else "false")
+let ty_sexp_unit (b : Buffer.t) () = Buffer.add_string b "()"
 
-let ty_sexp_loc (l : loc) =
-  Printf.sprintf "@%d:%d-%d:%d" l.start.line l.start.col l.end_.line l.end_.col
+let ty_sexp_loc (b : Buffer.t) (l : loc) =
+  Printf.bprintf b "@%d:%d-%d:%d" l.start.line l.start.col l.end_.line l.end_.col
 
 (* Pact's Map<K, V> (DESIGN §3.5): a persistent AVL tree, as in the standard library's Map but
    polymorphic, ordered by Stdlib.compare. For the key types Pact allows this is the order of
@@ -519,36 +524,48 @@ module Pmap = struct
   let rec cardinal = function Empty -> 0 | Node { l; r; _ } -> cardinal l + 1 + cardinal r
 end
 
-let ty_sexp_map (fk : 'k -> string) (fv : 'v -> string) (m : ('k, 'v) Pmap.t) : string =
-  String.concat " " ("(Map" :: List.map (fun (k, v) -> "(" ^ fk k ^ " " ^ fv v ^ ")") (Pmap.bindings m)) ^ ")"
+let ty_sexp_map (fk : Buffer.t -> 'k -> unit) (fv : Buffer.t -> 'v -> unit) (b : Buffer.t) (m : ('k, 'v) Pmap.t) : unit =
+  Buffer.add_string b "(Map";
+  List.iter
+    (fun (k, v) ->
+      Buffer.add_string b " (";
+      fk b k;
+      Buffer.add_char b ' ';
+      fv b v;
+      Buffer.add_char b ')')
+    (Pmap.bindings m);
+  Buffer.add_char b ')'
 
-let ty_sexp_list (f : 'a -> string) (l : 'a list) : string =
-  "[" ^ String.concat " " (List.rev (List.rev_map f l)) ^ "]"
+let ty_sexp_list (f : Buffer.t -> 'a -> unit) (b : Buffer.t) (l : 'a list) : unit =
+  Buffer.add_char b '[';
+  List.iteri (fun i x -> if i > 0 then Buffer.add_char b ' '; f b x) l;
+  Buffer.add_char b ']'
 
-let ty_sexp_option (f : 'a -> string) (o : 'a option) : string =
-  match o with None -> "None" | Some x -> "(Some " ^ f x ^ ")"
+let ty_sexp_option (f : Buffer.t -> 'a -> unit) (b : Buffer.t) (o : 'a option) : unit =
+  match o with
+  | None -> Buffer.add_string b "None"
+  | Some x ->
+      Buffer.add_string b "(Some ";
+      f b x;
+      Buffer.add_char b ')'
 
 (* The form used at the top level: an option is shown as its value *)
-let ty_sexp_option_top (f : 'a -> string) (o : 'a option) : string =
-  match o with None -> "None" | Some x -> f x
+let ty_sexp_option_top (f : Buffer.t -> 'a -> unit) (b : Buffer.t) (o : 'a option) : unit =
+  match o with None -> Buffer.add_string b "None" | Some x -> f b x
 
-let ty_sexp_tuple (parts : string list) = "#(" ^ String.concat " " parts ^ ")"
-
-let ty_sexp_node (name : string) (parts : string list) =
-  match parts with [] -> name | _ -> "(" ^ name ^ " " ^ String.concat " " parts ^ ")"
-
-let ty_sexp_record (name : string) (parts : string list) =
-  match parts with [] -> "{" ^ name ^ "}" | _ -> "{" ^ name ^ " " ^ String.concat " " parts ^ "}"
+let ty_sx_syntax_error (b : Buffer.t) (e : syntax_error) : unit =
+  Buffer.add_string b "{SyntaxError :loc ";
+  ty_sexp_loc b e.loc;
+  Buffer.add_string b " :message ";
+  ty_sexp_str b e.message;
+  Buffer.add_string b " :expected ";
+  ty_sexp_list ty_sexp_str b e.expected;
+  Buffer.add_string b " :found ";
+  ty_sexp_str b e.found;
+  Buffer.add_char b '}'
 
 (** The canonical S-expression of a syntax error. *)
-let sexp_syntax_error (e : syntax_error) : string =
-  ty_sexp_record "SyntaxError"
-    [
-      ":loc " ^ ty_sexp_loc e.loc;
-      ":message " ^ ty_sexp_str e.message;
-      ":expected " ^ ty_sexp_list ty_sexp_str e.expected;
-      ":found " ^ ty_sexp_str e.found;
-    ]
+let sexp_syntax_error (e : syntax_error) : string = ty_sexp ty_sx_syntax_error e
 
 (* ---------------- Packed tables ---------------- *)
 

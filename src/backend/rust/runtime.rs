@@ -2948,16 +2948,19 @@ fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iter
 
 /// Canonical S-expression (identical across target languages). Automatic location fields are omitted.
 pub trait ToSexp {
-    fn sexp(&self) -> String;
+    /// Add it to `out`
+    fn sexp(&self, out: &mut String);
     /// Form used at the top level: an option is shown as its value.
-    fn sexp_top(&self) -> String {
-        self.sexp()
+    fn sexp_top(&self, out: &mut String) {
+        self.sexp(out)
     }
 }
 
 /// Convert a value to its canonical S-expression.
 pub fn to_sexp<T: ToSexp + ?Sized>(v: &T) -> String {
-    v.sexp_top()
+    let mut out = String::new();
+    v.sexp_top(&mut out);
+    out
 }
 
 fn ty_sexp_str(s: &str) -> String {
@@ -3019,97 +3022,97 @@ fn ty_sexp_float(f: f64) -> String {
     }
 }
 
-fn ty_sexp_node(name: &str, parts: &[String]) -> String {
-    if parts.is_empty() {
-        name.to_string()
-    } else {
-        format!("({} {})", name, parts.join(" "))
-    }
-}
-
-fn ty_sexp_record(name: &str, parts: &[String]) -> String {
-    if parts.is_empty() {
-        format!("{{{}}}", name)
-    } else {
-        format!("{{{} {}}}", name, parts.join(" "))
-    }
-}
-
 impl ToSexp for i64 {
-    fn sexp(&self) -> String {
-        self.to_string()
+    fn sexp(&self, out: &mut String) {
+        out.push_str(&self.to_string());
     }
 }
 
 impl ToSexp for f64 {
-    fn sexp(&self) -> String {
-        ty_sexp_float(*self)
+    fn sexp(&self, out: &mut String) {
+        out.push_str(&ty_sexp_float(*self));
     }
 }
 
 impl ToSexp for bool {
-    fn sexp(&self) -> String {
-        if *self { "true" } else { "false" }.into()
+    fn sexp(&self, out: &mut String) {
+        out.push_str(if *self { "true" } else { "false" });
     }
 }
 
 impl ToSexp for String {
-    fn sexp(&self) -> String {
-        ty_sexp_str(self)
+    fn sexp(&self, out: &mut String) {
+        out.push_str(&ty_sexp_str(self));
     }
 }
 
 impl ToSexp for () {
-    fn sexp(&self) -> String {
-        "()".into()
+    fn sexp(&self, out: &mut String) {
+        out.push_str("()");
     }
 }
 
 impl ToSexp for Loc {
-    fn sexp(&self) -> String {
-        format!("@{}:{}-{}:{}", self.start.line, self.start.col, self.end.line, self.end.col)
+    fn sexp(&self, out: &mut String) {
+        out.push_str(&format!("@{}:{}-{}:{}", self.start.line, self.start.col, self.end.line, self.end.col));
     }
 }
 
 impl ToSexp for &str {
-    fn sexp(&self) -> String {
-        ty_sexp_str(self)
+    fn sexp(&self, out: &mut String) {
+        out.push_str(&ty_sexp_str(self));
     }
 }
 
 impl<T: ToSexp> ToSexp for &[T] {
-    fn sexp(&self) -> String {
-        format!("[{}]", self.iter().map(|x| x.sexp()).collect::<Vec<_>>().join(" "))
+    fn sexp(&self, out: &mut String) {
+        out.push('[');
+        for (i, x) in self.iter().enumerate() {
+            if i > 0 {
+                out.push(' ');
+            }
+            x.sexp(out);
+        }
+        out.push(']');
     }
 }
 
 impl<T: ToSexp> ToSexp for Vec<T> {
-    fn sexp(&self) -> String {
-        format!("[{}]", self.iter().map(|x| x.sexp()).collect::<Vec<_>>().join(" "))
+    fn sexp(&self, out: &mut String) {
+        self.as_slice().sexp(out);
     }
 }
 
 impl<T: ToSexp> ToSexp for Option<T> {
-    fn sexp(&self) -> String {
+    fn sexp(&self, out: &mut String) {
         match self {
-            None => "None".into(),
-            Some(x) => format!("(Some {})", x.sexp()),
+            None => out.push_str("None"),
+            Some(x) => {
+                out.push_str("(Some ");
+                x.sexp(out);
+                out.push(')');
+            }
         }
     }
-    fn sexp_top(&self) -> String {
+    fn sexp_top(&self, out: &mut String) {
         match self {
-            None => "None".into(),
-            Some(x) => x.sexp(),
+            None => out.push_str("None"),
+            Some(x) => x.sexp(out),
         }
     }
 }
 
 macro_rules! ty_sexp_tuple {
-    ($($t:ident $i:tt),+) => {
-        impl<$($t: ToSexp),+> ToSexp for ($($t,)+) {
-            fn sexp(&self) -> String {
-                let parts: Vec<String> = vec![$(self.$i.sexp()),+];
-                format!("#({})", parts.join(" "))
+    ($a:ident 0 $(, $t:ident $i:tt)+) => {
+        impl<$a: ToSexp, $($t: ToSexp),+> ToSexp for ($a, $($t,)+) {
+            fn sexp(&self, out: &mut String) {
+                out.push_str("#(");
+                self.0.sexp(out);
+                $(
+                    out.push(' ');
+                    self.$i.sexp(out);
+                )+
+                out.push(')');
             }
         }
     };
@@ -3126,17 +3129,21 @@ ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
 ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
 ty_sexp_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 
+fn ty_sexp_error(out: &mut String, loc: Loc, message: &str, expected: &dyn ToSexp, found: &str) {
+    out.push_str("{SyntaxError :loc ");
+    loc.sexp(out);
+    out.push_str(" :message ");
+    message.sexp(out);
+    out.push_str(" :expected ");
+    expected.sexp(out);
+    out.push_str(" :found ");
+    found.sexp(out);
+    out.push('}');
+}
+
 impl ToSexp for SyntaxError {
-    fn sexp(&self) -> String {
-        ty_sexp_record(
-            "SyntaxError",
-            &[
-                format!(":loc {}", self.loc.sexp()),
-                format!(":message {}", self.message.sexp()),
-                format!(":expected {}", self.expected.sexp()),
-                format!(":found {}", self.found.sexp()),
-            ],
-        )
+    fn sexp(&self, out: &mut String) {
+        ty_sexp_error(out, self.loc, &self.message, &self.expected, &self.found);
     }
 }
 

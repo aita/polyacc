@@ -57,6 +57,12 @@ static hostile_str exact(const char *s, size_t n) {
     return (hostile_str){p, n};
 }
 
+static const char *sexp_str(HostileArena *a, hostile_str s) {
+    TyBuf b = {a, 0, 0, 0};
+    ty_sexp_str(&b, s);
+    return ty_buf_done(&b).ptr;
+}
+
 static void test_strings_without_end(void) {
     HostileArena *a = hostile_arena_new();
     TyCtx cx = {a, NULL, {0}, ty_no_loc, NULL};
@@ -82,7 +88,7 @@ static void test_strings_without_end(void) {
     WITH("a\xE3\x81", ty_chars(a, s).len == 3 && ty_streq(ty_chars(a, s).items[2], TEXT("\xEF\xBF\xBD")));
     WITH("\xE3\x81", ty_char_code(s) == 0xFFFD);
     WITH("it's", ty_streq(ty_py_repr(a, s), TEXT("\"it's\"")));
-    WITH("a\0", strcmp(ty_sexp_str(a, s), "\"a\\u{0}\"") == 0);
+    WITH("a\0", strcmp(sexp_str(a, s), "\"a\\u{0}\"") == 0);
     CHECK(ty_char_code((hostile_str){0}) == -1 && ty_chars(a, (hostile_str){0}).len == 0);
     CHECK(!ty_int_of_string(&cx, (hostile_str){0}, ty_no_loc, &n) && !ty_float_of_string(&cx, (hostile_str){0}, ty_no_loc, &f));
     hostile_arena_free(a);

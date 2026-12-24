@@ -761,7 +761,7 @@ impl<'a> Body<'a> {
             Prim::Slice => apply("ty_slice", &[0, 1, 2]),
             Prim::JoinWith => apply("ty_join", &[0, 1]),
             Prim::IntToFloat => apply(if int64 { "Int64.to_float" } else { "float_of_int" }, &[0]),
-            Prim::FloatToStr => apply("ty_sexp_float", &[0]),
+            Prim::FloatToStr => apply("ty_float_repr", &[0]),
             Prim::CharCode => apply("ty_char_code", &[0]),
             Prim::CharOf => apply("ty_char_of", &[0]),
             Prim::Quote => apply("ty_quote", &[0]),

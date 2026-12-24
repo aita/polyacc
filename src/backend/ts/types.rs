@@ -265,13 +265,13 @@ impl Emitter<'_> {
                     self.line("  switch (v.tag) {");
                     for (c, n) in cs.iter().zip(&names.ctors) {
                         self.line(format!("    case {}:", ts_str(&c.name)));
-                        self.line(format!("      return $sexpNode([{}]);", parts(&c.name, n, &c.fields)));
+                        self.line(format!("      return $sexpNode([{}], \"(\", \")\");", parts(&c.name, n, &c.fields)));
                         tag(&c.name);
                     }
                     self.line("  }");
                 }
                 TypeDefKind::Record(fs) => {
-                    self.line(format!("  return \"{{\" + [{}].join(\" \") + \"}}\";", parts(&d.name, &names.record, fs)));
+                    self.line(format!("  return $sexpNode([{}], \"{{\", \"}}\");", parts(&d.name, &names.record, fs)));
                     tag(&d.name);
                 }
             }

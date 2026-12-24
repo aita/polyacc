@@ -163,18 +163,19 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// C expression computing the S-expression of `acc` (of type `t`) in arena `a`
+    /// The C call that adds the S-expression of `acc` (of type `t`) to the buffer `b`
     pub fn sx(&self, t: TyId, acc: &str) -> String {
         match self.types().get(t) {
-            Type::Int => format!("ty_sexp_int(a, {})", acc),
-            Type::Float => format!("ty_sexp_float(a, {})", acc),
-            Type::Bool => format!("ty_sexp_bool(a, {})", acc),
-            Type::Str => format!("ty_sexp_str(a, {})", acc),
-            Type::Unit => format!("ty_sexp_unit(a, {})", acc),
-            Type::Loc => format!("ty_sexp_loc(a, {})", acc),
-            Type::Named(d) => format!("{}(a, {})", self.sexp_fn(*d), acc),
-            Type::Option(x) if self.nilable(*x) => format!("ty_sx_opt_{}(a, {})", self.mangle(*x), acc),
-            Type::List(_) | Type::Option(_) | Type::Tuple(_) | Type::Map(..) => format!("ty_sx_{}(a, {})", self.mangle(t), acc),
+            Type::Int => format!("ty_sexp_int(b, {})", acc),
+            Type::Float => format!("ty_sexp_float(b, {})", acc),
+            Type::Bool => format!("ty_sexp_bool(b, {})", acc),
+            Type::Str => format!("ty_sexp_str(b, {})", acc),
+            Type::Unit => format!("ty_sexp_unit(b, {})", acc),
+            Type::Loc => format!("ty_sexp_loc(b, {})", acc),
+            Type::Named(d) if self.kind(*d) == Kind::SyntaxError => format!("ty_sexp_error(b, {})", acc),
+            Type::Named(d) => format!("ty_sx_t{}(b, {})", d, acc),
+            Type::Option(x) if self.nilable(*x) => format!("ty_sx_opt_{}(b, {})", self.mangle(*x), acc),
+            Type::List(_) | Type::Option(_) | Type::Tuple(_) | Type::Map(..) => format!("ty_sx_{}(b, {})", self.mangle(t), acc),
         }
     }
 }
@@ -459,35 +460,42 @@ impl Emitter<'_> {
 
     pub(super) fn sexp(&mut self) {
         let x = self.x;
-        let arena = format!("{}Arena *a", x.s.camel);
         // Options of pointer types have no type of their own in C, but a function
         let mut all: Vec<TyId> = x.composites.clone();
         all.extend((0..x.types().all.len()).map(|k| TyId(k as u32)).filter(|t| matches!(x.types().get(*t), Type::Option(v) if x.nilable(*v))));
-        let head = |t: TyId| format!("static TY_UNUSED const char *ty_sx_{}({}, {})", x.mangle(t), arena, decl(&x.ct(t), "v"));
+        let head = |t: TyId| format!("static TY_UNUSED void ty_sx_{}(TyBuf *b, {})", x.mangle(t), decl(&x.ct(t), "v"));
+        let of_def = |d: usize| format!("static TY_UNUSED void ty_sx_t{}(TyBuf *b, {}{}v)", d, x.name(d), if x.kind(d) == Kind::Enum { " " } else { " *" });
+        let defs = || (0..x.types().defs.len()).filter(|d| x.kind(*d) != Kind::SyntaxError);
         for t in &all {
             self.line(format!("{};", head(*t)));
+        }
+        for d in defs() {
+            self.line(format!("{};", of_def(d)));
         }
         for t in &all {
             self.line(format!("{} {{", head(*t)));
             match x.types().get(*t) {
                 Type::List(e) => {
-                    self.line("    TyBuf b = {a, 0, 0, 0};");
-                    self.line("    ty_buf_str(&b, \"[\");");
+                    self.line("    ty_buf_str(b, \"[\");");
                     self.line("    for (size_t i = 0; i < v.len; i++) {");
-                    self.line("        if (i) ty_buf_str(&b, \" \");");
-                    self.line(format!("        ty_buf_str(&b, {});", x.sx(*e, "v.items[i]")));
+                    self.line("        if (i) ty_buf_str(b, \" \");");
+                    self.line(format!("        {};", x.sx(*e, "v.items[i]")));
                     self.line("    }");
-                    self.line("    ty_buf_str(&b, \"]\");");
-                    self.line("    return ty_buf_done(&b).ptr;");
+                    self.line("    ty_buf_str(b, \"]\");");
                 }
                 Type::Option(e) => {
                     let (has, val) = if x.nilable(*e) { ("v", "v") } else { ("v.has", "v.val") };
-                    self.line(format!("    return {} ? ty_cat(a, \"(Some \", ty_cat(a, {}, \")\")) : \"None\";", has, x.sx(*e, val)));
+                    self.line(format!("    ty_buf_str(b, {} ? \"(Some \" : \"None\");", has));
+                    self.line(format!("    if (!{}) return;", has));
+                    self.line(format!("    {};", x.sx(*e, val)));
+                    self.line("    ty_buf_str(b, \")\");");
                 }
                 Type::Tuple(ts) => {
-                    let parts: Vec<String> = ts.iter().enumerate().map(|(i, t)| x.sx(*t, &format!("v.f{}", i))).collect();
-                    self.line(format!("    const char *p[] = {{{}, NULL}};", parts.join(", ")));
-                    self.line("    return ty_sexp_join(a, \"#(\", \"\", p, \")\");");
+                    for (i, t) in ts.iter().enumerate() {
+                        self.line(format!("    ty_buf_str(b, \"{}\");", if i == 0 { "#(" } else { " " }));
+                        self.line(format!("    {};", x.sx(*t, &format!("v.f{}", i))));
+                    }
+                    self.line("    ty_buf_str(b, \")\");");
                 }
                 Type::Map(k, e) => {
                     let (kt, et) = (x.ct(*k), x.ct(*e));
@@ -498,46 +506,50 @@ impl Emitter<'_> {
                         _ => format!("({})ks[i].i", kt),
                     };
                     self.line("    size_t len;");
-                    self.line("    TyMapKey *ks = ty_map_keys(a, v, &len);");
-                    self.line("    TyBuf b = {a, 0, 0, 0};");
-                    self.line("    ty_buf_str(&b, \"(Map\");");
+                    self.line("    TyMapKey *ks = ty_map_keys(b->a, v, &len);");
+                    self.line("    ty_buf_str(b, \"(Map\");");
                     self.line("    for (size_t i = 0; i < len; i++) {");
                     self.line(format!("        {} = {};", decl(&kt, "k"), of_key));
                     self.line(format!("        {} = *({})ty_map_get(v, ks[i]);", decl(&et, "x"), ptr(&et)));
-                    self.line("        ty_buf_str(&b, \" (\");");
-                    self.line(format!("        ty_buf_str(&b, {});", x.sx(*k, "k")));
-                    self.line("        ty_buf_str(&b, \" \");");
-                    self.line(format!("        ty_buf_str(&b, {});", x.sx(*e, "x")));
-                    self.line("        ty_buf_str(&b, \")\");");
+                    self.line("        ty_buf_str(b, \" (\");");
+                    self.line(format!("        {};", x.sx(*k, "k")));
+                    self.line("        ty_buf_str(b, \" \");");
+                    self.line(format!("        {};", x.sx(*e, "x")));
+                    self.line("        ty_buf_str(b, \")\");");
                     self.line("    }");
-                    self.line("    ty_buf_str(&b, \")\");");
-                    self.line("    return ty_buf_done(&b).ptr;");
+                    self.line("    ty_buf_str(b, \")\");");
                 }
                 _ => unreachable!(),
             }
             self.line("}");
         }
         self.line("");
-        for (i, d) in x.types().defs.iter().enumerate() {
-            if x.kind(i) == Kind::SyntaxError {
-                continue;
-            }
-            self.line(format!("{} {{", sexp_sig(x, i)));
-            // The fields as arguments of ty_sexp_join; `at`: how to come to them
-            let parts = |names: &[String], fs: &[Field], at: &str| {
-                let part = |(n, f): (&String, &Field)| {
-                    let s = x.sx(f.ty, &format!("{}{}", at, n));
-                    f.name.as_ref().map_or(s.clone(), |n| format!("ty_cat(a, {}, {})", c_str(&format!(":{} ", n)), s))
+        for i in defs() {
+            let d = &x.types().defs[i];
+            self.line(format!("{} {{", of_def(i)));
+            // The statements that write the fields; `at`: how to come to them
+            let write = |open: &str, name: &str, close: &str, names: &[String], fs: &[Field], at: &str| {
+                let mut out = Vec::new();
+                for (j, (n, f)) in names.iter().zip(fs).enumerate() {
+                    let label = f.name.as_ref().map_or(String::new(), |n| format!(":{} ", n));
+                    let before = if j == 0 { format!("{}{} {}", open, name, label) } else { format!(" {}", label) };
+                    out.push(format!("ty_buf_str(b, {});", c_str(&before)));
+                    out.push(format!("{};", x.sx(f.ty, &format!("{}{}", at, n))));
+                }
+                let end = match (fs.is_empty(), open) {
+                    (true, "(") => name.to_string(),
+                    (true, _) => format!("{}{}{}", open, name, close),
+                    (false, _) => close.to_string(),
                 };
-                names.iter().zip(fs).map(part).chain(["NULL".to_string()]).collect::<Vec<_>>().join(", ")
+                out.push(format!("ty_buf_str(b, {});", c_str(&end)));
+                out
             };
             let names = &x.p.names.types[i];
             match &d.kind {
                 TypeDefKind::Variant(cs) if d.is_enum => {
-                    self.line("    (void)a;");
                     self.line("    switch (v) {");
                     for (n, c) in names.ctors.iter().zip(cs) {
-                        self.line(format!("    case {}: return {};", n.name, c_str(&c.name)));
+                        self.line(format!("    case {}: ty_buf_str(b, {}); return;", n.name, c_str(&c.name)));
                     }
                     self.line("    }");
                     self.line("    abort();");
@@ -545,19 +557,27 @@ impl Emitter<'_> {
                 TypeDefKind::Variant(cs) => {
                     self.line("    switch (v->tag) {");
                     for (n, c) in names.ctors.iter().zip(cs) {
-                        self.line(format!("    case {}: {{", n.name));
-                        self.line(format!("        const char *p[] = {{{}}};", parts(&n.fields, &c.fields, &format!("v->u.{}.", n.parts["member"]))));
-                        self.line(format!("        return ty_sexp_join(a, \"(\", {}, p, \")\");", c_str(&c.name)));
-                        self.line("    }");
+                        self.line(format!("    case {}:", n.name));
+                        for l in write("(", &c.name, ")", &n.fields, &c.fields, &format!("v->u.{}.", n.parts["member"])) {
+                            self.line(format!("        {}", l));
+                        }
+                        self.line("        return;");
                     }
                     self.line("    }");
                     self.line("    abort();");
                 }
                 TypeDefKind::Record(fs) => {
-                    self.line(format!("    const char *p[] = {{{}}};", parts(&names.record.fields, fs, "v->")));
-                    self.line(format!("    return ty_sexp_join(a, \"{{\", {}, p, \"}}\");", c_str(&d.name)));
+                    for l in write("{", &d.name, "}", &names.record.fields, fs, "v->") {
+                        self.line(format!("    {}", l));
+                    }
                 }
             }
+            self.line("}");
+            self.line("");
+            self.line(format!("{} {{", sexp_sig(x, i)));
+            self.line("    TyBuf buf = {a, 0, 0, 0}, *b = &buf;");
+            self.line(format!("    ty_sx_t{}(b, v);", i));
+            self.line("    return ty_buf_done(b).ptr;");
             self.line("}");
             self.line("");
         }

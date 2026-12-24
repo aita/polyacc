@@ -447,7 +447,9 @@ function $cmpKey(a: unknown, b: unknown): number {
 }
 
 function $sexpMap<K, V>(m: PersistentMap<K, V>, cmp: (a: K, b: K) => number, fk: (k: K) => string, fv: (v: V) => string): string {
-  return "(" + ["Map", ...m.entries(cmp).map(([k, v]) => "(" + fk(k) + " " + fv(v) + ")")].join(" ") + ")";
+  let s = "(Map";
+  for (const [k, v] of m.entries(cmp)) s += " (" + fk(k) + " " + fv(v) + ")";
+  return s + ")";
 }
 
 // ---------------- Built-in functions ----------------
@@ -3247,11 +3249,17 @@ function $sexpLoc(l: Loc): string {
 }
 
 function $sexpList<T>(xs: readonly T[], f: (x: T) => string): string {
-  return "[" + xs.map(f).join(" ") + "]";
+  // (Not with join, which would copy the text of what is inside once for each level around it)
+  let s = "[";
+  for (let i = 0; i < xs.length; i++) s += (i > 0 ? " " : "") + f(xs[i]!);
+  return s + "]";
 }
 
-function $sexpNode(parts: readonly string[]): string {
-  return parts.length === 1 ? parts[0]! : "(" + parts.join(" ") + ")";
+function $sexpNode(parts: readonly string[], open: string, close: string): string {
+  if (parts.length === 1 && open === "(") return parts[0]!;
+  let s = open + parts[0]!;
+  for (let i = 1; i < parts.length; i++) s += " " + parts[i]!;
+  return s + close;
 }
 
 function $sexpSyntaxError(e: SyntaxErrorInfo): string {

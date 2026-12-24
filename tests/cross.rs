@@ -733,7 +733,7 @@ CASES    if (clean) std::cout << "\nkept " << kept << "\n";
 "##;
 
 const ML_KEPT: &str = r##"  List.iter
-    (fun s -> add (Printf.sprintf "skipped %d:%s %s" s.skipped_kind (string_of_loc s.skipped_loc) (ty_sexp_str s.skipped_text)))
+    (fun s -> add (Printf.sprintf "skipped %d:%s %s" s.skipped_kind (string_of_loc s.skipped_loc) (ty_sexp ty_sexp_str s.skipped_text)))
     (skipped_items skipped);
   let around (t : token) = Printf.sprintf "%d,%d" (List.length (skipped_before skipped t.loc)) (List.length (skipped_after skipped t.loc)) in
   add ("around " ^ String.concat " " (List.map around tokens));

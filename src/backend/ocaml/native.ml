@@ -64,7 +64,7 @@ let ty_int_of_string (s : string) (loc : loc) : int =
 
 let ty_char_code (s : string) : int = ty_char_code_int s
 let ty_char_of (n : int) : string = ty_char_of_int (if n <= 0x10FFFF then n else -1)
-let ty_sexp_int (n : int) = string_of_int n
+let ty_sexp_int (b : Buffer.t) (n : int) = Buffer.add_string b (string_of_int n)
 
 (*@@STRINGS@@*)
 let ty_str_len (s : string) : int = ty_count s

@@ -404,3 +404,40 @@ fn limit_run() {
     }
     let _ = std::fs::remove_file(&file);
 }
+
+/// An S-expression takes memory for its length, not for its length times the depth. (2 GB before)
+#[test]
+fn sexp_of_a_deep_value() {
+    if !have("c") || !cfg!(target_os = "linux") {
+        return;
+    }
+    let spec = "grammar Deep\ntype T = N(string) | G(List<T>)\ntoken A(string) = /[a-z]+/\ntoken \"(\" \")\"\nskip / /\nstart t\nrule t = | a=A -> N(a) | \"(\" xs=t* \")\" -> G(xs)\n";
+    let main = r#"
+#include "deep.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+int main(void) {
+    struct rlimit limit = {400u << 20, 400u << 20};
+    setrlimit(RLIMIT_AS, &limit);
+    size_t deep = 900, items = 100000, n = 0;
+    char *s = malloc(2 * deep + 2 * items);
+    while (n < deep) s[n++] = '(';
+    for (size_t k = 0; k < items; k++) s[n++] = 'a', s[n++] = ' ';
+    while (n < 2 * deep + 2 * items) s[n++] = ')';
+    DeepArena *a = deep_arena_new();
+    DeepT *v;
+    if (!deep_parse_t(a, s, n, NULL, &v, NULL)) return 1;
+    printf("%zu\n", strlen(deep_sexp_t(a, v)));
+    return 0;
+}
+"#;
+    let files = polypact::compile_target("c", "deep.polypact", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let mut files: Vec<(&str, &str)> = files.iter().map(|f| (f.path.as_str(), f.contents.as_str())).collect();
+    files.push(("main.c", main));
+    let dir = build("deep-sexp", &files, &[vec!["gcc", "-std=gnu11", "-O1", "main.c", "deep.c", "-o", "driver"]]);
+    let r = program(&dir).run();
+    // (N "a") for each item, and a space between two; (G [...]) for each level
+    assert_eq!(String::from_utf8_lossy(&r.stdout), format!("{}\n", 100_000 * 8 - 1 + 900 * 6), "{}", String::from_utf8_lossy(&r.stderr));
+}

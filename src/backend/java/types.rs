@@ -100,8 +100,8 @@ impl<'a> Cx<'a> {
         used.filter_map(|(t, _)| if let Type::Tuple(ts) = t { Some(ts.len()) } else { None }).collect()
     }
 
-    /// A Java expression for the S-expression of `v`, which has type `t`. `depth` keeps the parameters
-    /// of lambdas apart.
+    /// A Java expression for the S-expression of `v`, which has type `t`: a String, or an Object[] of its parts (see
+    /// `tySexpText`). `depth` keeps the parameters of lambdas apart.
     fn sexp(&self, t: TyId, v: &str, depth: usize) -> String {
         let lambda = |t: TyId, p: String| format!("({} {}) -> {}", self.arg(t), p, self.sexp(t, &p, depth + 1));
         let e = format!("e{}", depth);
@@ -113,13 +113,14 @@ impl<'a> Cx<'a> {
             Type::Unit => "\"()\"".into(),
             Type::Loc => format!("tySexpLoc({})", v),
             Type::Named(d) if self.kind(*d) == Kind::SyntaxError => format!("tySexpSyntaxError({})", v),
-            Type::Named(d) => format!("tySexpT{}({})", d, v),
+            Type::Named(d) if self.kind(*d) == Kind::Enum => format!("tySexpT{}({})", d, v),
+            Type::Named(d) => format!("tySexpLater(() -> tySexpT{}({}))", d, v),
             Type::List(x) => format!("tySexpList({}, {})", v, lambda(*x, e)),
             Type::Option(x) => format!("tySexpOpt({}, {})", v, lambda(*x, e)),
             Type::Map(k, x) => format!("tySexpMap({}, {}, {})", v, lambda(*k, format!("k{}", depth)), lambda(*x, e)),
             Type::Tuple(ts) => {
                 let parts: Vec<String> = ts.iter().enumerate().map(|(i, t)| self.sexp(*t, &format!("{}.f{}()", v, i), depth + 1)).collect();
-                format!("\"#(\" + {} + \")\"", parts.join(" + \" \" + "))
+                format!("tySexpOf(\"#(\", {}, \")\")", parts.join(", \" \", "))
             }
         }
     }
@@ -238,7 +239,7 @@ impl Emitter<'_> {
         let parts = |name: &str, names: &[String], fields: &[Field]| {
             let each = names.iter().zip(fields).map(|(n, f)| {
                 let s = x.sexp(f.ty, &format!("n.{}()", n), 0);
-                f.name.as_ref().map_or(s.clone(), |label| format!("{} + {}", java_str(&format!(":{} ", label)), s))
+                f.name.as_ref().map_or(s.clone(), |label| format!("tySexpOf({}, {})", java_str(&format!(":{} ", label)), s))
             });
             std::iter::once(java_str(name)).chain(each).collect::<Vec<_>>().join(", ")
         };
@@ -247,7 +248,7 @@ impl Emitter<'_> {
             let names = &x.p.names.types[i];
             match &d.kind {
                 TypeDefKind::Variant(cs) => {
-                    self.line(format!("static String tySexpT{}({} v) {{", i, names.name));
+                    self.line(format!("static Object tySexpT{}({} v) {{", i, names.name));
                     self.line("    return switch (v) {");
                     for (k, (ct, n)) in cs.iter().zip(&names.ctors).enumerate() {
                         self.line(match x.kind(i) {
@@ -258,7 +259,7 @@ impl Emitter<'_> {
                     self.line("    };");
                 }
                 TypeDefKind::Record(fs) => {
-                    self.line(format!("static String tySexpT{}({} n) {{", i, names.name));
+                    self.line(format!("static Object tySexpT{}({} n) {{", i, names.name));
                     self.line(format!("    return tySexpRecord({});", parts(&d.name, &names.record.fields, fs)));
                 }
             }
@@ -266,7 +267,7 @@ impl Emitter<'_> {
             self.line("");
         }
         self.line("/** The S-expression of a value of a generated type, or null. */");
-        self.line("static String tySexpUser(Object v) {");
+        self.line("static Object tySexpUser(Object v) {");
         for (i, _) in defs() {
             self.line(format!("    if (v instanceof {} x) {{", x.name(i)));
             self.line(format!("        return tySexpT{}(x);", i));
@@ -276,7 +277,7 @@ impl Emitter<'_> {
             let ps = vec!["?"; n].join(", ");
             let parts: Vec<String> = (0..n).map(|i| format!("tySexpAny(t.f{}(), false)", i)).collect();
             self.line(format!("    if (v instanceof Tuple{}<{}> t) {{", n, ps));
-            self.line(format!("        return \"#(\" + {} + \")\";", parts.join(" + \" \" + ")));
+            self.line(format!("        return tySexpOf(\"#(\", {}, \")\");", parts.join(", \" \", ")));
             self.line("    }");
         }
         self.line("    return null;");

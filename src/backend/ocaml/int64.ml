@@ -34,7 +34,7 @@ let ty_char_code (s : string) : int64 = Int64.of_int (ty_char_code_int s)
 let ty_char_of (n : int64) : string =
   ty_char_of_int (if n >= 0L && n <= 0x10FFFFL then Int64.to_int n else -1)
 
-let ty_sexp_int (n : int64) = Int64.to_string n
+let ty_sexp_int (b : Buffer.t) (n : int64) = Buffer.add_string b (Int64.to_string n)
 
 (*@@STRINGS@@*)
 let ty_str_len (s : string) : int64 = Int64.of_int (ty_count s)
