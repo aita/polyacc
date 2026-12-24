@@ -881,6 +881,27 @@ cdef inline object range_loc(ty_act* a, int lo, int hi):
     return ty_range_loc(a, lo, hi)
 
 
+#@fx
+cdef inline object externs(ty_act* a):
+    """What actions get (a.externs) is a list: the externs, then the state of each handler."""
+    return (<list>a.externs)[0]
+
+
+cdef inline object state(ty_act* a, int i):
+    return (<list>a.externs)[i + 1]
+
+
+cdef inline int set_state(ty_act* a, int i, object v) except -1:
+    (<list>a.externs)[i + 1] = v
+    return 0
+
+
+#@plain
+#- cdef inline object externs(ty_act* a):
+#-     return <object>a.externs
+#-
+#-
+#@end
 cdef inline object K(int i):
     return <object>ty_consts[i]
 
@@ -1083,6 +1104,13 @@ cdef class ParseData:
     cdef int* default
     cdef int reducing
     cdef Py_ssize_t nterms, nnts
+    #@fx
+    # How a token is read (see _read_step in the module). bases: by terminal, its column plus 1, or 0
+    cdef int* bases
+    cdef int* reads
+    cdef int* steps
+    cdef Py_ssize_t width
+    #@end
 
     def __init__(self, tables):
         cdef Py_ssize_t n = len(tables.act_row)
@@ -1096,8 +1124,21 @@ cdef class ParseData:
         expand(self.action, self.nterms, tables.act_row, sh.act_ptr, sh.act_cols, sh.act_codes, None)
         expand(self.action, self.nterms, tables.act_row, sh.act_default_ptr, sh.act_defaults, None, tables.act_default)
         expand(self.goto, self.nnts, tables.goto_row, sh.goto_ptr, sh.goto_cols, sh.goto_codes, None)
+        #@fx
+        self.bases = ints(self.nterms, 0)
+        for k, col in tables.bases.items():
+            self.bases[k] = col + 1
+        self.width = len(tables.bases)
+        self.reads = numbers(tables.reads)
+        self.steps = numbers(tables.steps)
+        #@end
 
     def __dealloc__(self):
+        #@fx
+        PyMem_Free(self.bases)
+        PyMem_Free(self.reads)
+        PyMem_Free(self.steps)
+        #@end
         PyMem_Free(self.default)
         PyMem_Free(self.action)
         PyMem_Free(self.goto)
@@ -1269,7 +1310,9 @@ cdef class Runtime:
         InputNeeded = ns["InputNeeded"]
         HandlingError = ns["HandlingError"]
         decide = ns["_decide"]
-        env_of = ns["_env_of"]
+        #@plain
+        #- env_of = ns["_env_of"]
+        #@end
         conv_str = ns["_conv_str"]
         conv_int = ns["_conv_int"]
         cs = constants(ns)
@@ -1323,12 +1366,6 @@ cdef class Runtime:
     def parse(self, tables, int state, it, externs):
         """The module's _fast."""
         return parse(tables, self.tables_data(tables), state, it, externs)
-
-    def reduce_unwatched(self, tables, top, int kind, watch, externs):
-        """The loop of the module's _decide_watching: the reductions before terminal kind (-1: no token
-        is read) of the productions not in watch, on the stack of _Frames top. Returns (top, -1, None), or (top, p,
-        error) when the action of production p raised an ActionError."""
-        return reduce_unwatched(self.tables_data(tables), top, kind, watch, externs)
 
 
 cdef object RUNTIME = None
@@ -1434,7 +1471,12 @@ cdef class Check:
         a.settle = 0
         a.depth = 0
         a.loc = NULL
-        a.externs = <PyObject*>externs
+        #@fx
+        host = [externs]
+        a.externs = <PyObject*>host
+        #@plain
+        #- a.externs = <PyObject*>externs
+        #@end
         return run_check(self.i, &a, loc, reporter, value)
 
 
@@ -1692,23 +1734,50 @@ cdef class Stack:
             ty_free_entry(&self.e[self.sp + 1])
         PyMem_Free(self.e)
 
-    cdef object env(self, tables, tok, externs):
-        """The persistent Env of the module, for its loops, with this stack."""
-        cdef Py_ssize_t i
-        cdef ty_entry* e
-        states = []
-        values = []
-        locs = []
-        for i in range(self.sp + 1):
-            e = &self.e[i]
-            if e.loc == NULL:
-                e.loc = ty_new_loc_(e.start, e.end)
-            states.append(e.state)
-            values.append(<object>e.value)
-            locs.append(<object>e.loc)
-        return env_of(tables, states, values, locs, tok, externs)
+#@plain
+#-     cdef object env(self, tables, tok, externs):
+#-         """The persistent Env of the module, for its loops, with this stack."""
+#-         cdef Py_ssize_t i
+#-         cdef ty_entry* e
+#-         states = []
+#-         values = []
+#-         locs = []
+#-         for i in range(self.sp + 1):
+#-             e = &self.e[i]
+#-             if e.loc == NULL:
+#-                 e.loc = ty_new_loc_(e.start, e.end)
+#-             states.append(e.state)
+#-             values.append(<object>e.value)
+#-             locs.append(<object>e.loc)
+#-         return env_of(tables, states, values, locs, tok, externs)
+#-
+#-
+#@end
+#@fx
+
+cdef bint shiftable(ParseData d, Stack s, int kind) except -1:
+    """Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack."""
+    # The stack is the first n entries of s, then more
+    cdef Py_ssize_t n = s.sp + 1, size, above
+    cdef list more = []
+    cdef int state, code, p
+    while True:
+        state = more[len(more) - 1] if more else s.e[n - 1].state
+        code = d.action[state * d.nterms + kind]
+        if code == NO_ACTION:
+            return False
+        if code >= -1:
+            return True
+        p = -code - 2
+        size = ty_prod_len[p]
+        above = min(size, len(more))
+        del more[len(more) - above :]
+        n -= size - above
+        state = more[len(more) - 1] if more else s.e[n - 1].state
+        more.append(d.goto[state * d.nnts + ty_prod_lhs[p]])
 
 
+#@end
 cdef tuple parse(tables, ParseData d, int state, it, externs):
     """The module's _fast: the same steps, with the stack in a C array, dense tables, compiled actions,
     and the tokens of a Lexer read without building Tokens."""
@@ -1727,6 +1796,13 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
     cdef int reducing = d.reducing
     # Whether the next token is read
     cdef bint held = False
+    #@fx
+    # Whether it is decided as which terminal it is read, and the token as an entry, for its guards
+    cdef bint decided = False
+    cdef bint holds
+    cdef int at, i, y
+    cdef ty_entry g
+    #@end
     s.e[0].state = state
     s.e[0].value = <PyObject*>None
     s.e[0].start = s.e[0].end = <PyObject*>START_POS
@@ -1750,12 +1826,61 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                     if tok is None:
                         raise Unreachable()
                     kind = ty_kind(tok.kind)
+                #@fx
                 if kind == 1:
-                    if lx is not None:
-                        tok = lx.token()
-                    return False, InputNeeded(s.env(tables, None, externs)), tok
+                    return False, None
+                decided = not (0 <= kind < nterms and d.bases[kind])
+                #@plain
+                #- if kind == 1:
+                #-     if lx is not None:
+                #-         tok = lx.token()
+                #-     return False, InputNeeded(s.env(tables, None, externs)), tok
+                #@end
                 held = True
-            code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
+            #@fx
+            at = 0 if decided else d.reads[state * d.width + d.bases[kind] - 1]
+            if at and d.steps[at]:
+                # Its guards, in order
+                for i in range(at + 1, at + 1 + d.steps[at]):
+                    y = d.steps[i]
+                    if y & 1 and not shiftable(d, s, y >> 1):
+                        continue
+                    if lx is not None:
+                        g.value = <PyObject*>lx.value
+                        g.start = <PyObject*>lx.first
+                        g.end = <PyObject*>lx.last
+                        g.loc = NULL
+                    else:
+                        value = tok.value
+                        loc = tok.loc
+                        fill(&g, value, loc)
+                    a.rhs = &g
+                    a.n = 1
+                    a.settle = 0
+                    a.depth = 0
+                    a.start = g.start
+                    a.end = g.end
+                    a.loc = g.loc
+                    try:
+                        holds = run_guard(y >> 1, &a)
+                    except (ActionError, ActionError_):
+                        return False, None
+                    finally:
+                        if g.loc == NULL:
+                            Py_XDECREF(a.loc)
+                    if holds:
+                        kind = y >> 1
+                        break
+                at = 0
+            if at:
+                # A reduction comes first, whichever way it is read. Then look again
+                code = -d.steps[at + 1] - 2
+            else:
+                decided = True
+                code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
+            #@plain
+            #- code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
+            #@end
         if code <= -2 and code != NO_ACTION:
             p = -code - 2
             top = &s.e[s.sp]
@@ -1777,14 +1902,20 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
             if ty_prod_kind[p] == TY_FUNC:
                 try:
                     r = run_action(p, &a)
-                except (ActionError, ActionError_) as ex:
-                    r = ty_act_loc(&a)
-                    rloc = <object>r
-                    Py_XDECREF(r)
-                    info = action_error(ex, rloc)
-                    if held and lx is not None:
-                        tok = lx.token()
-                    return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, p, False), None
+                #@fx
+                except (ActionError, ActionError_):
+                    Py_XDECREF(a.loc)
+                    return False, None
+                #@plain
+                #- except (ActionError, ActionError_) as ex:
+                #-     r = ty_act_loc(&a)
+                #-     rloc = <object>r
+                #-     Py_XDECREF(r)
+                #-     info = action_error(ex, rloc)
+                #-     if held and lx is not None:
+                #-         tok = lx.token()
+                #-     return False, HandlingError(s.env(tables, tok if held else None, externs), info, info, n, p, False), None
+                #@end
                 except:
                     Py_XDECREF(a.loc)
                     raise
@@ -1832,73 +1963,18 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
             s.sp += 1
             held = False
         elif code == -1:
-            return True, <object>s.e[s.sp].value, None
+            #@fx
+            return True, <object>s.e[s.sp].value
+            #@plain
+            #- return True, <object>s.e[s.sp].value, None
+            #@end
         else:
-            if lx is not None:
-                tok = lx.token()
-            elif not 0 <= kind < nterms:
-                return False, InputNeeded(s.env(tables, None, externs)), NS["_known"](tables, tok)
-            return False, decide(s.env(tables, tok, externs)), None
-
-
-cdef tuple reduce_unwatched(ParseData d, top, int kind, watch, externs):
-    cdef const int* action = d.action
-    cdef const int* goto = d.goto
-    cdef Py_ssize_t nterms = d.nterms, nnts = d.nnts
-    cdef int code, p, state, n, i
-    cdef ty_entry rhs[TY_MAX_RHS + 1]
-    cdef ty_act a
-    cdef ty_entry under
-    cdef PyObject* r
-    cdef tuple f
-    a.externs = <PyObject*>externs
-    a.rhs = rhs
-    while True:
-        f = <tuple>top
-        state = <int>f[0]
-        if state >= d.reducing:
-            code = -d.default[state] - 2
-        else:
-            code = action[state * nterms + kind] if 0 <= kind < nterms else NO_ACTION
-        if code == NO_ACTION or code >= -1:
-            return top, -1, None
-        p = -code - 2
-        if p in watch:
-            return top, -1, None
-        if ty_prod_kind[p] == TY_UNIT:
-            below = f[3]
-            state = goto[<int>(<tuple>below)[0] * nnts + ty_prod_lhs[p]]
-            if state < 0:
-                raise Unreachable()
-            top = tuple.__new__(Frame, (state, f[1], f[2], below))
-            continue
-        n = ty_prod_len[p]
-        # The right-hand side (top keeps the references)
-        below = top
-        for i in range(n - 1, -1, -1):
-            f = <tuple>below
-            fill(&rhs[i], f[1], f[2])
-            below = f[3]
-        f = <tuple>below
-        fill(&under, None, f[2])
-        a.n = n
-        a.settle = ty_prod_settle[p]
-        a.depth = 0
-        a.end = rhs[n - 1].end if n else under.end
-        a.start = rhs[0].start if n else a.end
-        a.loc = NULL
-        try:
-            r = run_action(p, &a)
-            value = <object>r
-            Py_XDECREF(r)
-            rloc = <object>ty_act_loc(&a)
-        except (ActionError, ActionError_) as ex:
-            if not isinstance(ex, ActionError_):
-                ex = host_error(ex, <object>ty_act_loc(&a))
-            return top, p, ex
-        finally:
-            Py_XDECREF(a.loc)
-        state = goto[<int>f[0] * nnts + ty_prod_lhs[p]]
-        if state < 0:
-            raise Unreachable()
-        top = tuple.__new__(Frame, (state, value, rloc, below))
+            #@fx
+            return False, None
+            #@plain
+            #- if lx is not None:
+            #-     tok = lx.token()
+            #- elif not 0 <= kind < nterms:
+            #-     return False, InputNeeded(s.env(tables, None, externs)), NS["_known"](tables, tok)
+            #- return False, decide(s.env(tables, tok, externs)), None
+            #@end

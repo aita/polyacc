@@ -31,7 +31,7 @@ impl<'a> Cx<'a> {
     pub fn new(p: &'a Program<'a>) -> Cx<'a> {
         let n = &p.names;
         let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
-        taken.extend(["__v", "__l", "__loc", "__x", "__r", "_t", "_abc", "_re", "_dc", "_enum"].map(String::from));
+        taken.extend(["__v", "__l", "__loc", "__x", "__r", "_States", "_t", "_abc", "_re", "_dc", "_enum"].map(String::from));
         // The names that the runtime defines, which actions and functions use (`_int_of_string`, ...)
         taken.extend(super::runtime_globals());
         for (d, t) in p.code.types.defs.iter().zip(&n.types) {
@@ -43,6 +43,16 @@ impl<'a> Cx<'a> {
         }
         taken.extend(n.funs.iter().chain([&n.features, &n.levels]).chain(n.feature.iter().map(|f| &f.ty)).cloned());
         Cx { p, taken, deep: deep(&p.code), has_some: has_some(p), open: open(p), made: Default::default() }
+    }
+
+    /// The name of a function: a `fn` of the spec, or a clause or the initial state of a handler
+    pub fn fun(&self, f: FunId) -> String {
+        let g = self.p.code.fun(f);
+        match g.kind {
+            FunKind::Clause { .. } => format!("_op_{}", g.name),
+            FunKind::Init { .. } => format!("_init_{}", g.name),
+            _ => self.p.names.funs[f.index()].clone(),
+        }
     }
 
     pub fn types(&self) -> &'a Types {
@@ -150,6 +160,8 @@ pub fn has_some(p: &Program) -> bool {
 fn open(p: &Program) -> Vec<bool> {
     let types = &p.code.types;
     let mut out: Vec<bool> = types.all.iter().zip(&p.facts).map(|(t, f)| f.from_extern || matches!(t, Type::Map(..))).collect();
+    // The user can make the first states of the handlers
+    p.code.handlers.iter().filter(|h| !p.facts[h.state.index()].scalar).for_each(|h| out[h.state.index()] = true);
     loop {
         let any = |ts: &[TyId]| ts.iter().any(|t| out[t.index()]);
         let part = |t: &Type| match t {

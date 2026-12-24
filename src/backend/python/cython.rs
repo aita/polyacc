@@ -7,7 +7,7 @@
 //! for the stack machine `ty_run` of the template; the others and the `fn`s become Cython functions,
 //! which `body` prints as it does the Python ones.
 
-use super::body::{cython_action, cython_function, shape, simple, Simple, CYTHON};
+use super::body::{cython_action, cython_function, cython_guards, is_function, shape, simple, Simple, CYTHON};
 use super::types::Cx;
 use super::{py_str, tuple_body, RUNTIME};
 use crate::backend::snake_case;
@@ -268,6 +268,7 @@ pub fn generate(x: &Cx) -> (String, String) {
             ProdAction::Run(id) => {
                 let f = x.p.code.fun(*id);
                 closed = closed && !f.flags.externs.iter().any(|e| x.open[x.p.code.externs[*e].ret.index()]);
+                closed = closed && !f.flags.reads.iter().chain(&f.flags.writes).any(|h| x.open[x.p.code.handlers[*h].state.index()]);
                 match simple(x, f) {
                     Some(Simple::None) => ("TY_NONE", 0, 0),
                     Some(Simple::Empty) => ("TY_EMPTY", 0, 0),
@@ -295,9 +296,12 @@ pub fn generate(x: &Cx) -> (String, String) {
     }
 
     // Functions
-    let user = |f: &(usize, &Fun)| f.1.kind == FunKind::User;
+    let user = |f: &(usize, &Fun)| is_function(f.1);
     for (i, _) in x.p.code.funs.iter().enumerate().filter(user) {
         cython_function(x, &cy, FunId(i as u32), &mut funcs);
+    }
+    if c.has_effects() {
+        cython_guards(x, &cy, &mut funcs);
     }
     for &i in cy.located.borrow().iter() {
         let s = shape(x, FunId(i as u32));
@@ -360,7 +364,7 @@ pub fn generate(x: &Cx) -> (String, String) {
     }
     tables.push_str("        TY_RETURN,0\n    };\n");
 
-    let src = TEMPLATE
+    let src = crate::backend::runtime(TEMPLATE, "#", c.has_effects())
         .replace("@HEADER@", &crate::emit::line_header(&c.name, "# "))
         .replace("@MODULE@", &snake_case(&c.name))
         .replace("@EXTENSION@", &extension(c))

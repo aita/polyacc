@@ -23,6 +23,5 @@ for kind in (-(2**80), -65535, -5, -1, len(m.TokenKind), len(m.TokenKind) + 1, 0
             assert e.errors[-1].message == f"unknown token kind {kind}", e
         start = m.start_main()
         assert isinstance(start, m.InputNeeded) and not start.env.acceptable(kind)
-        for watch in (None, ()):
-            cp = start.offer(tokens[0]._replace(kind=kind), watch)
-            assert isinstance(cp, m.HandlingError) and cp.env.errors[0].message == f"unknown token kind {kind}", cp
+        cp = start.offer(tokens[0]._replace(kind=kind))
+        assert isinstance(cp, m.HandlingError) and cp.env.errors[0].message == f"unknown token kind {kind}", cp

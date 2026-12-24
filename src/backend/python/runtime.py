@@ -1060,6 +1060,12 @@ def _conv_int(s: str, loc: Loc, x: object) -> object:
 # ---------------- Parsing (checkpoint style) ----------------
 
 _ActionFn = _abc.Callable[[list[_t.Any], list[Loc], Loc, _t.Any], object]
+#@fx
+# What actions and guards get: the externs, then the current state of each handler, which operations
+# read and change
+_Host = list[_t.Any]
+_GuardFn = _abc.Callable[[int, _t.Any, Loc, _Host], bool]
+#@end
 
 
 class _Shared(_t.NamedTuple):
@@ -1129,6 +1135,16 @@ class _ParseTables(_t.NamedTuple):
     recovers: bool
     # For each terminal, 1 if it opens a bracket, -1 if it closes one, else 0
     brackets: tuple[int, ...]
+    #@fx
+    # How a token is read (see _read_step): the column of each terminal that has guarded occurrences, and how
+    # many there are; for each state and column where the step starts, or 0; and the steps
+    bases: dict[int, int]
+    reads: "_array.array[int]"
+    steps: "_array.array[int]"
+    # Each hidden terminal, which stands for a guarded occurrence, and the terminal of its token
+    hidden: dict[int, int]
+    guard: _GuardFn
+    #@end
 
 
 _PENDING: dict[int, int] = {}
@@ -1213,9 +1229,18 @@ def _load_tables(
     repair: bool,
     recovers: bool,
     brackets: tuple[int, ...],
+    #@fx
+    bases: dict[int, int],
+    hidden: dict[int, int],
+    guard: _GuardFn,
+    #@end
 ) -> _ParseTables:
     """The tables of a configuration."""
-    act_row, act_default, goto_row, kernel, error, more = _arrays(data)
+    #@fx
+    act_row, act_default, goto_row, kernel, error, more, reads, steps = _arrays(data)
+    #@plain
+    #- act_row, act_default, goto_row, kernel, error, more = _arrays(data)
+    #@end
     # Groups of a state, a terminal, the number of codes and the codes
     extra: dict[tuple[int, int], tuple[int, ...]] = {}
     i = 0
@@ -1245,14 +1270,50 @@ def _load_tables(
         repair,
         recovers,
         brackets,
+        #@fx
+        bases,
+        reads,
+        steps,
+        hidden,
+        guard,
+        #@end
     )
 
 
+#@fx
+def _read_step(t: _ParseTables, state: int, kind: int) -> int:
+    """What comes first when a token of terminal kind is the lookahead in this state. 0: it is plain. Else a
+    place in t.steps: a 0 and the production of a reduction, or the number of guards to try and for each twice
+    its hidden terminal, plus 1 if it must be shown first that the stack can take it."""
+    col = t.bases.get(kind)
+    return 0 if col is None else t.reads[state * len(t.bases) + col]
+
+
+def _readings(t: _ParseTables, kind: int) -> list[int]:
+    """The terminals that a token may be read as: its own, then the hidden ones."""
+    return [kind] + [h for h, base in t.hidden.items() if base == kind]
+
+
+def _named(t: _ParseTables, kinds: list[int]) -> list[int]:
+    """The terminals of kinds that a message or a list of expected tokens names: a hidden one adds nothing
+    where its token is expected too, and several may have the same name."""
+    named: dict[str, int] = {}
+    for k in kinds:
+        if t.hidden.get(k) not in kinds:
+            named.setdefault(t.term_names[k], k)
+    return list(named.values())
+
+
+#@end
 class _Frame(_t.NamedTuple):
     state: int
     value: object
     loc: Loc
     below: "_Frame | None"
+    #@fx
+    # The states of the handlers after the step that made the frame. (Frames that are only tried have none)
+    states: "_States" = _t.cast("_States", ())
+    #@end
 
 
 # Number of tokens that must be shifted after an error before a new error is reported (as in yacc).
@@ -1317,7 +1378,21 @@ class Env:
     _errors: _ErrList = None
     # The brackets opened in the tokens that recovery dropped since the error symbol was shifted
     _nest: int = 0
+    #@fx
+    # The states of the handlers
+    _states: "_States" = _t.cast("_States", ())
+    # The terminal as which the lookahead is read, once that is decided
+    _read: int | None = None
+    # The parser before the first reduction that it made only because guarded readings of the lookahead
+    # make it: if the token turns out to be plain, the error is about this state
+    _before: "Env | None" = None
 
+    @property
+    def states(self) -> "_States":
+        """The states of the handlers."""
+        return self._states
+
+    #@end
     @property
     def state(self) -> int:
         return self._top.state
@@ -1333,12 +1408,21 @@ class Env:
 
     def expected_tokens(self) -> list[str]:
         """Names of the terminals that are acceptable now (excluding error)."""
-        return [self._tables.term_names[k] for k in _expected(self)]
+        #@fx
+        return [self._tables.term_names[k] for k in _named(self._tables, _expected(self))]
+        #@plain
+        #- return [self._tables.term_names[k] for k in _expected(self)]
+        #@end
 
     def acceptable(self, kind: int) -> bool:
         """Whether feeding terminal kind next leads to at least one shift (or accept). True also if that is
         not known after 1000 reductions."""
-        return _feed(self._tables, self._top, kind) is not None
+        #@fx
+        # (Guards are not evaluated: some guarded or plain occurrence of the token fits)
+        return any(_feed(self._tables, self._top, k) is not None for k in _readings(self._tables, kind))
+        #@plain
+        #- return _feed(self._tables, self._top, kind) is not None
+        #@end
 
     def top(self) -> StackElement | None:
         """Top of the stack, or None if the stack holds only the start state."""
@@ -1352,7 +1436,7 @@ class Env:
         below = self._top.below
         if below is None:
             return None
-        return Env(self._tables, below, self._lookahead, self._externs, self._err_shifts, self._errors, self._nest)
+        return _unread(self, below)
 
     def stack(self) -> list[StackElement]:
         """Stack entries from bottom to top (the start state is not included)."""
@@ -1387,11 +1471,9 @@ class Checkpoint:
 class InputNeeded(Checkpoint):
     env: Env
 
-    def offer(self, token: Token, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
-        """Feed the next token. With ``watch`` (production numbers), the parser stops at
-        AboutToReduce only for those productions and performs other reductions on its own."""
-        env = _offered(self.env, _known(self.env._tables, token))
-        return _decide(env) if watch is None else _decide_watching(env, watch)
+    def offer(self, token: Token) -> Checkpoint:
+        """Feed the next token."""
+        return _decide(_offered(self.env, _known(self.env._tables, token)))
 
 
 def _offered(e: Env, token: Token) -> Env:
@@ -1399,7 +1481,32 @@ def _offered(e: Env, token: Token) -> Env:
     if token.kind == 1:
         # An error token from the lexer has already been diagnosed: record it as is
         errs = _add_err(errs, _token_error(e._tables, token))
-    return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest)
+    #@fx
+    return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest, e._states)
+    #@plain
+    #- return Env(e._tables, e._top, token, e._externs, e._err_shifts, errs, e._nest)
+    #@end
+
+
+def _unread(e: Env, top: _Frame) -> Env:
+    """The parser with top as its stack."""
+    #@fx
+    # With the states of that frame: what has been dropped from the stack has no effects. Nothing is decided
+    # about the lookahead
+    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, top.states)
+    #@plain
+    #- return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest)
+    #@end
+
+
+def _push(e: Env, state: int, value: object, loc: Loc, below: _Frame) -> Env:
+    """The parser with one more frame on below, a part of its stack."""
+    #@fx
+    top = _Frame(state, value, loc, below, e._states)
+    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest, e._states, e._read, e._before)
+    #@plain
+    #- return Env(e._tables, _Frame(state, value, loc, below), e._lookahead, e._externs, e._err_shifts, e._errors, e._nest)
+    #@end
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -1407,9 +1514,9 @@ class Shifting(Checkpoint):
     before: Env
     after: Env
 
-    def resume(self, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
-        """Continue; ``watch`` as for InputNeeded.offer."""
-        return _decide(self.after) if watch is None else _decide_watching(self.after, watch)
+    def resume(self) -> Checkpoint:
+        """Continue."""
+        return _decide(self.after)
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -1417,11 +1524,10 @@ class AboutToReduce(Checkpoint):
     env: Env
     production: int
 
-    def resume(self, watch: "_abc.Container[int] | None" = None) -> Checkpoint:
-        """Perform the reduction and continue; ``watch`` as for InputNeeded.offer."""
+    def resume(self) -> Checkpoint:
+        """Perform the reduction and continue."""
         try:
-            env = _reduce(self.env, self.production)
-            return _decide(env) if watch is None else _decide_watching(env, watch)
+            return _decide(_reduce(self.env, self.production))
         except _ActionError as e:
             info = _action_error(e, e.loc)
             n = self.env._tables.prods[self.production][1]
@@ -1456,6 +1562,10 @@ class HandlingError(Checkpoint):
 class Accepted(Checkpoint):
     value: object
     errors: FrozenList[SyntaxErrorInfo]
+    #@fx
+    # The states of the handlers at the end
+    states: "_States"
+    #@end
 
 
 @_dc.dataclass(frozen=True, slots=True)
@@ -1466,10 +1576,50 @@ class Rejected(Checkpoint):
     errors: FrozenList[SyntaxErrorInfo]
 
 
-def _start(tables: _ParseTables, state: int, externs: object) -> InputNeeded:
-    return InputNeeded(Env(tables, _Frame(state, None, NO_LOC, None), None, externs))
+#@fx
+def _start(tables: _ParseTables, state: int, x: _Host) -> InputNeeded:
+    states = _States._make(x[1:])
+    return InputNeeded(Env(tables, _Frame(state, None, NO_LOC, None, states), None, x[0], _states=states))
 
 
+def _read(env: Env) -> "Env | Checkpoint":
+    """Decide how to read the lookahead: by the first guard that is true, or plainly. Something else may come
+    first: a reduction, which the token causes whichever way it is read, or the error of a guard."""
+    la, t = env._lookahead, env._tables
+    assert la is not None
+    if env._read is not None:
+        return env
+    at = _read_step(t, env._top.state, la.kind)
+    read = la.kind
+    states = env._states
+    if at:
+        n = t.steps[at]
+        if n == 0:
+            if env._before is None and la.kind not in _row(t, env._top.state):
+                env = _dc.replace(env, _before=env)
+            return AboutToReduce(env, t.steps[at + 1])
+        x = [env._externs, *states]
+        for y in t.steps[at + 1 : at + 1 + n]:
+            if y & 1 and _feed(t, env._top, y >> 1, -1) is None:
+                continue
+            try:
+                holds = t.guard(y >> 1, la.value, la.loc, x)
+            except (ActionError, _ActionError) as e:
+                info = _action_error(e, la.loc)
+                return HandlingError(env, info, info, 0, None, False)
+            if holds:
+                read = y >> 1
+                break
+        states = _States._make(x[1:])
+    return _dc.replace(env, _states=states, _read=read)
+
+
+#@plain
+#- def _start(tables: _ParseTables, state: int, externs: object) -> InputNeeded:
+#-     return InputNeeded(Env(tables, _Frame(state, None, NO_LOC, None), None, externs))
+#-
+#-
+#@end
 def _token_error(t: _ParseTables, tok: Token) -> SyntaxErrorInfo:
     if isinstance(tok.value, SyntaxErrorInfo):
         return tok.value
@@ -1504,7 +1654,15 @@ def _decide(env: Env) -> Checkpoint:
         return AboutToReduce(env, t.act_default[env._top.state])
     if la is None:
         return InputNeeded(env)
-    code = _row(t, env._top.state).get(la.kind)
+    #@fx
+    r = _read(env)
+    if isinstance(r, Checkpoint):
+        return r
+    env = r
+    code = _row(t, env._top.state).get(_t.cast(int, env._read))
+    #@plain
+    #- code = _row(t, env._top.state).get(la.kind)
+    #@end
     if code is None:
         if la.kind == 1:
             return HandlingError(env, None, _token_error(t, la), 0, None, True)
@@ -1521,10 +1679,19 @@ def _decide(env: Env) -> Checkpoint:
         else:
             value = la.value
             n = max(env._err_shifts - 1, 0)
-        after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors, env._nest)
+        #@fx
+        top = _Frame(code, value, la.loc, env._top, env._states)
+        after = Env(t, top, None, env._externs, n, env._errors, env._nest, env._states)
+        #@plain
+        #- after = Env(t, _Frame(code, value, la.loc, env._top), None, env._externs, n, env._errors, env._nest)
+        #@end
         return Shifting(env, after)
     if code == -1:
-        return Accepted(env._top.value, env.errors)
+        #@fx
+        return Accepted(env._top.value, env.errors, env._states)
+        #@plain
+        #- return Accepted(env._top.value, env.errors)
+        #@end
     return AboutToReduce(env, -code - 2)
 
 
@@ -1543,7 +1710,7 @@ def _close(h: HandlingError) -> Env | None:
     while top is not None and budget > 0:
         st, _, budget = _repair_step(t, top, la.kind, budget - 1)
         if st != 2:
-            return Env(t, top, la, e._externs, e._err_shifts, e._errors, e._nest)
+            return _unread(e, top)
         b = t.shared.err_bracket[t.error[top.state]]
         if b < 0:
             closed.append(-b)
@@ -1612,7 +1779,7 @@ def _try_recover(h: HandlingError) -> "Checkpoint | _ErrList":
         if red is not None:
             # Default reduction: the state can only reduce, so finish that phrase instead of discarding it
             try:
-                top = _reduce(Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, e._errors, e._nest), red)._top
+                top = _reduce(_unread(e, top), red)._top
                 continue
             except _ActionError as ex:
                 errors = _add_err(errors, _action_error(ex, ex.loc))
@@ -1629,7 +1796,11 @@ def _try_recover(h: HandlingError) -> "Checkpoint | _ErrList":
         popped = True
     if lo is None or hi is None:
         lo = hi = top.loc.end
-    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors, nest)
+    #@fx
+    after = Env(t, _Frame(code, h._info, Loc(lo, hi), top, top.states), la, e._externs, _ERR_SHIFTS, errors, nest, top.states)
+    #@plain
+    #- after = Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, errors, nest)
+    #@end
     return Shifting(e, after)
 
 
@@ -1643,49 +1814,21 @@ def _only_reduction(row: dict[int, int]) -> int | None:
     return prod
 
 
-def _decide_watching(env: Env, watch: "_abc.Container[int]") -> Checkpoint:
-    """_decide, after performing the reductions of productions not in watch."""
-    la = env._lookahead
-    if la is None and env._err_shifts == _ERR_SHIFTS:
-        return InputNeeded(env)
-    t = env._tables
-    kind = -1 if la is None else la.kind
-    top = env._top
-    if _SPEEDUPS is not None:
-        top, p, err = _SPEEDUPS.reduce_unwatched(t, top, kind, watch, env._externs)
-    else:
-        err = None
-        while True:
-            if top.state >= t.reducing:
-                p = t.act_default[top.state]
-            else:
-                code = _row(t, top.state).get(kind)
-                if code is None or code >= -1:
-                    break
-                p = -code - 2
-            if p in watch:
-                break
-            try:
-                top = _reduce_frame(t, top, p, env._externs)
-            except _ActionError as e:
-                err = e
-                break
-    if err is not None:
-        env = Env(t, top, la, env._externs, env._err_shifts, env._errors, env._nest)
-        info = _action_error(err, err.loc)
-        return HandlingError(env, info, info, t.prods[p][1], p, False)
-    if top is not env._top:
-        env = Env(t, top, la, env._externs, env._err_shifts, env._errors, env._nest)
-    return _decide(env)
-
-
 def _reduce(env: Env, prod: int) -> Env:
     # Built directly: dataclasses.replace costs several times as much on this hot path
-    return Env(env._tables, _reduce_frame(env._tables, env._top, prod, env._externs), env._lookahead, env._externs,
-               env._err_shifts, env._errors, env._nest)
+    #@fx
+    x = [env._externs, *env._states]
+    top = _reduce_frame(env._tables, env._top, prod, x)
+    states = _States._make(x[1:])
+    return Env(env._tables, top._replace(states=states), env._lookahead, env._externs, env._err_shifts, env._errors, env._nest,
+               states, env._read, env._before)
+    #@plain
+    #- return Env(env._tables, _reduce_frame(env._tables, env._top, prod, env._externs), env._lookahead, env._externs,
+    #-            env._err_shifts, env._errors, env._nest)
+    #@end
 
 
-def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Frame:
+def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: _t.Any) -> _Frame:
     lhs, n, fn = t.prods[prod]
     if fn is _m_first and n == 1:
         # The production renames its one symbol: the value and location stay
@@ -1720,9 +1863,13 @@ def _reduce_void(h: HandlingError, prod: int) -> Env:
         start = f.loc.start
         assert f.below is not None
         f = f.below
-    top = _Frame(_goto_row(e._tables, f.state)[lhs], _VOID, Loc(start, end), f)
     errors = e._errors if h.error is None else _add_err(e._errors, h.error)
-    return Env(e._tables, top, e._lookahead, e._externs, e._err_shifts, errors, e._nest)
+    #@fx
+    e = _dc.replace(e, _errors=errors, _states=e._top.states)
+    #@plain
+    #- e = _dc.replace(e, _errors=errors)
+    #@end
+    return _push(e, _goto_row(e._tables, f.state)[lhs], _VOID, Loc(start, end), f)
 
 
 # The reductions one terminal may cause when it is only tried. With more, it counts as taken: an error
@@ -1730,8 +1877,8 @@ def _reduce_void(h: HandlingError, prod: int) -> Env:
 _TRIAL_STEPS = 1000
 
 
-def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
-    """Run the reductions terminal kind causes, at most _TRIAL_STEPS, and shift it, on states only (no
+def _feed(t: _ParseTables, top: _Frame, kind: int, most: int = _TRIAL_STEPS) -> "_Frame | None":
+    """Run the reductions terminal kind causes, at most `most` (-1: any number), and shift it, on states only (no
     values). None if kind is an error there. Accepting returns the frame unchanged."""
     steps = 0
     while True:
@@ -1742,7 +1889,7 @@ def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
             return top
         if code >= 0:
             return _Frame(code, None, top.loc, top)
-        if steps == _TRIAL_STEPS:
+        if steps == most:
             return top
         steps += 1
         lhs, n, _ = t.prods[-code - 2]
@@ -1765,13 +1912,16 @@ def _expected(env: Env) -> list[int]:
 _MAX_ALTERNATIVES = 8
 
 
-def _describe(t: _ParseTables, at: list[int], kinds: list[int]) -> tuple[str, bool]:
+def _describe(t: _ParseTables, at: list[int], kinds: list[int], named: list[int]) -> tuple[str, bool]:
     """What a message says that the states at expect, whose terminals are kinds ("": nothing), and whether that
-    is a single category. A category stands for its terminals only if all of them are in kinds."""
+    is a single category. A category stands for its terminals only if all of them are in kinds; the others are
+    named if they are in named."""
     names: list[str] = []
-    rest = set(kinds)
+    left = set(kinds)
+    rest = set(named)
     for name, terms in [c for s in at for c in _categories(t, s)]:
-        if all(k in kinds for k in terms) and not rest.isdisjoint(terms):
+        if all(k in kinds for k in terms) and not left.isdisjoint(terms):
+            left.difference_update(terms)
             rest.difference_update(terms)
             if name not in names:
                 names.append(name)
@@ -1796,12 +1946,21 @@ def _unexpected(desc: str, ctx: str, found: str) -> str:
 
 
 def _syntax_error(env: Env) -> SyntaxErrorInfo:
+    #@fx
+    if env._before is not None:
+        env = env._before
+    #@end
     la = env._lookahead
     assert la is not None
     t = env._tables
     s = env._top.state
     found = "end of input" if la.kind == 0 else t.term_names[la.kind]
     kinds = _expected(env)
+    #@fx
+    named = _named(t, kinds)
+    #@plain
+    #- named = kinds
+    #@end
     # Tokens whose insertion would let the parser take the lookahead
     fits = []
     for k in kinds:
@@ -1809,7 +1968,7 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
             f = _feed(t, env._top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
-    desc, single = _describe(t, [s], kinds)
+    desc, single = _describe(t, [s], kinds, named)
     if single or len(fits) != 1:
         msg = _unexpected(desc, _context(t, s), _text(found))
     elif la.kind == 0:
@@ -1832,16 +1991,29 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
             if pending.pop() != b:
                 break
         fr = fr.below
-    return _error(la.loc, msg, [t.term_names[k] for k in kinds], found)
+    return _error(la.loc, msg, [t.term_names[k] for k in named], found)
 
 
-def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: object) -> "tuple[bool, object, Token | None]":
-    """The parsing loop without checkpoints: a mutable stack, no intermediate objects.
+#@fx
+def _shiftable(t: _ParseTables, states: list[int], kind: int) -> bool:
+    """Whether the parser can shift a terminal after the reductions that it causes, on the states of the stack."""
+    # The stack is the first n of states, then more
+    n = len(states)
+    more: list[int] = []
+    while True:
+        code = _row(t, more[-1] if more else states[n - 1]).get(kind)
+        if code is None or code >= -1:
+            return code is not None
+        lhs, size, _ = t.prods[-code - 2]
+        above = min(size, len(more))
+        del more[len(more) - above :]
+        n -= size - above
+        more.append(_goto_row(t, more[-1] if more else states[n - 1])[lhs])
 
-    Returns (True, value, None) on acceptance. At the first error it returns (False, checkpoint, token):
-    the checkpoint is the one the checkpoint API would have reached there, so recovery and messages
-    are unchanged. For an error token from the lexer, the checkpoint is InputNeeded and the token is
-    still to be offered; otherwise the token is None."""
+
+def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _Host) -> "tuple[bool, object]":
+    """The parsing loop without checkpoints: a mutable stack, no intermediate objects. Returns (True, value) on
+    acceptance, and False at the first error."""
     action = tables.action
     goto = tables.goto
     prods = tables.prods
@@ -1852,7 +2024,10 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
     reducing, act_default = tables.reducing, tables.act_default
     # The next token, once it is read
     tok: Token | None = None
+    # The terminal as which it is read, and whether that is decided
     kind = -1
+    decided = False
+    bases, reads, steps, width = tables.bases, tables.reads, tables.steps, len(tables.bases)
     while True:
         if state >= reducing:
             lhs, n, fn = prods[act_default[state]]
@@ -1863,16 +2038,36 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
                     raise _Unreachable()
                 kind = tok.kind
                 if kind == 1:
-                    return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), tok
-            code = action[state].get(kind)
+                    return False, None
+                decided = kind not in bases
+            code = None
+            if not decided:
+                at = reads[state * width + bases[kind]]
+                if at:
+                    count = steps[at]
+                    if count == 0:
+                        # Whichever way it is read. Then look again
+                        code = -steps[at + 1] - 2
+                    else:
+                        for y in steps[at + 1 : at + 1 + count]:
+                            if y & 1 and not _shiftable(tables, states, y >> 1):
+                                continue
+                            try:
+                                if tables.guard(y >> 1, tok.value, tok.loc, externs):
+                                    kind = y >> 1
+                                    break
+                            except (ActionError, _ActionError):
+                                return False, None
+                        decided = True
+                else:
+                    decided = True
+            if code is None:
+                code = action[state].get(kind)
             if code is None:
                 # The row may have been _PENDING, even if another thread has made it since
                 code = _row(tables, state).get(kind)
                 if code is None:
-                    seen = _known(tables, tok)
-                    if seen is not tok:
-                        return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), seen
-                    return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
+                    return False, None
             if code >= 0:
                 state = code
                 push_s(code)
@@ -1881,7 +2076,7 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
                 tok = None
                 continue
             if code == -1:
-                return True, values[-1], None
+                return True, values[-1]
             lhs, n, fn = prods[-code - 2]
         if fn is _m_first and n == 1:
             # The production renames its one symbol: the value and location stay
@@ -1889,66 +2084,160 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
             states[-1] = state
             continue
         if n:
-            sts = states[-n:]
             vals = values[-n:]
             ls = locs[-n:]
             loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
             del states[-n:], values[-n:], locs[-n:]
         else:
-            sts = []
             vals = []
             ls = []
             end = locs[-1].end
             loc = Loc(end, end)
             if goto[state] is _PENDING:
-                # The state only reduces: nothing has looked at its action row
+                # Nothing has looked at its action row
                 _fill(tables, state)
         try:
             value = fn(vals, ls, loc, externs)
-        except (ActionError, _ActionError) as e:
-            info = _action_error(e, loc)
-            env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
-            s = states[-1] if not n else sts[-1]
-            return False, HandlingError(env, info, info, n, _reduction(tables, s, kind), False), None
+        except (ActionError, _ActionError):
+            return False, None
         state = goto[states[-1]][lhs]
         push_s(state)
         push_v(value)
         push_l(loc)
 
 
-def _reduction(t: _ParseTables, state: int, kind: int) -> int:
-    """The production by which the state reduces before terminal kind."""
-    return t.act_default[state] if state >= t.reducing else -_row(t, state)[kind] - 2
-
-
-def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object) -> Env:
-    """The persistent Env of a mutable stack."""
-    f: _Frame | None = None
-    for s, v, l in zip(states, values, locs):
-        f = _Frame(s, v, l, f)
-    assert f is not None
-    return Env(t, f, la, externs)
-
-
+#@plain
+#- def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: object) -> "tuple[bool, object, Token | None]":
+#-     """The parsing loop without checkpoints: a mutable stack, no intermediate objects.
+#-
+#-     Returns (True, value, None) on acceptance. At the first error it returns (False, checkpoint, token):
+#-     the checkpoint is the one the checkpoint API would have reached there, so recovery and messages
+#-     are unchanged. For an error token from the lexer, the checkpoint is InputNeeded and the token is
+#-     still to be offered; otherwise the token is None."""
+#-     action = tables.action
+#-     goto = tables.goto
+#-     prods = tables.prods
+#-     states = [state]
+#-     values: list[_t.Any] = [None]
+#-     locs: list[Loc] = [NO_LOC]
+#-     push_s, push_v, push_l = states.append, values.append, locs.append
+#-     reducing, act_default = tables.reducing, tables.act_default
+#-     # The next token, once it is read
+#-     tok: Token | None = None
+#-     kind = -1
+#-     while True:
+#-         if state >= reducing:
+#-             lhs, n, fn = prods[act_default[state]]
+#-         else:
+#-             if tok is None:
+#-                 tok = next(it, None)
+#-                 if tok is None:
+#-                     raise _Unreachable()
+#-                 kind = tok.kind
+#-                 if kind == 1:
+#-                     return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), tok
+#-             code = action[state].get(kind)
+#-             if code is None:
+#-                 # The row may have been _PENDING, even if another thread has made it since
+#-                 code = _row(tables, state).get(kind)
+#-                 if code is None:
+#-                     seen = _known(tables, tok)
+#-                     if seen is not tok:
+#-                         return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), seen
+#-                     return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
+#-             if code >= 0:
+#-                 state = code
+#-                 push_s(code)
+#-                 push_v(tok.value)
+#-                 push_l(tok.loc)
+#-                 tok = None
+#-                 continue
+#-             if code == -1:
+#-                 return True, values[-1], None
+#-             lhs, n, fn = prods[-code - 2]
+#-         if fn is _m_first and n == 1:
+#-             # The production renames its one symbol: the value and location stay
+#-             state = goto[states[-2]][lhs]
+#-             states[-1] = state
+#-             continue
+#-         if n:
+#-             sts = states[-n:]
+#-             vals = values[-n:]
+#-             ls = locs[-n:]
+#-             loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
+#-             del states[-n:], values[-n:], locs[-n:]
+#-         else:
+#-             sts = []
+#-             vals = []
+#-             ls = []
+#-             end = locs[-1].end
+#-             loc = Loc(end, end)
+#-             if goto[state] is _PENDING:
+#-                 # The state only reduces: nothing has looked at its action row
+#-                 _fill(tables, state)
+#-         try:
+#-             value = fn(vals, ls, loc, externs)
+#-         except (ActionError, _ActionError) as e:
+#-             info = _action_error(e, loc)
+#-             env = _env_of(tables, states + sts, values + vals, locs + ls, tok, externs)
+#-             s = states[-1] if not n else sts[-1]
+#-             return False, HandlingError(env, info, info, n, _reduction(tables, s, kind), False), None
+#-         state = goto[states[-1]][lhs]
+#-         push_s(state)
+#-         push_v(value)
+#-         push_l(loc)
+#-
+#-
+#- def _reduction(t: _ParseTables, state: int, kind: int) -> int:
+#-     """The production by which the state reduces before terminal kind."""
+#-     return t.act_default[state] if state >= t.reducing else -_row(t, state)[kind] - 2
+#-
+#-
+#- def _env_of(t: _ParseTables, states: list[int], values: list[_t.Any], locs: list[Loc], la: Token | None, externs: object) -> Env:
+#-     """The persistent Env of a mutable stack."""
+#-     f: _Frame | None = None
+#-     for s, v, l in zip(states, values, locs):
+#-         f = _Frame(s, v, l, f)
+#-     assert f is not None
+#-     return Env(t, f, la, externs)
+#-
+#-
+#@end
 # How many errors the parse functions look for if the caller does not say
 _MAX_ERRORS = 100
 
 _Tokens = _abc.Iterable[Token]
 
 
-def _run(tables: _ParseTables, state: int, tokens: _Tokens, max_errors: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+#@fx
+def _run(tables: _ParseTables, state: int, tokens: _abc.Callable[[], _Tokens], max_errors: int, x: _Host) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
     """Parse, and go on after errors, up to max_errors of them (0: the default): the value (_VOID: none) and
-    the errors."""
-    it = iter(tokens)
-    ok, r, tok = _fast(tables, state, it, externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs)
-    if ok:
-        return r, ()
-    cp = _t.cast(Checkpoint, r)
-    if tok is not None:
-        cp = _decide(_offered(_t.cast(InputNeeded, cp).env, tok))
-    return _go_on(tables, cp, it, max_errors or _MAX_ERRORS)
+    the errors. tokens gives the tokens from the first one on, each time it is called.
+
+    In the fast loop there is one version of the states of the handlers, the current one, in x. To go on after
+    an error takes those there were at every frame of the stack, so the parse starts again, with the loop that
+    keeps them. (Actions and conversions are pure.)"""
+    cp = _start(tables, state, x)
+    it = iter(tokens())
+    ok, r = _fast(tables, state, it, x) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, x)
+    return (r, ()) if ok else _go_on(tables, cp, iter(tokens()), max_errors or _MAX_ERRORS)
 
 
+#@plain
+#- def _run(tables: _ParseTables, state: int, tokens: _Tokens, max_errors: int, externs: object) -> tuple[object, _abc.Sequence[SyntaxErrorInfo]]:
+#-     """Parse, and go on after errors, up to max_errors of them (0: the default): the value (_VOID: none) and
+#-     the errors."""
+#-     it = iter(tokens)
+#-     ok, r, tok = _fast(tables, state, it, externs) if _SPEEDUPS is None else _SPEEDUPS.parse(tables, state, it, externs)
+#-     if ok:
+#-         return r, ()
+#-     cp = _t.cast(Checkpoint, r)
+#-     if tok is not None:
+#-         cp = _decide(_offered(_t.cast(InputNeeded, cp).env, tok))
+#-     return _go_on(tables, cp, it, max_errors or _MAX_ERRORS)
+#-
+#-
+#@end
 def _full(cp: Checkpoint, limit: int) -> "FrozenList[SyntaxErrorInfo] | None":
     """The errors, if there are as many as the caller wants."""
     last = None
@@ -2004,11 +2293,15 @@ def _go_on(t: _ParseTables, cp: Checkpoint, it: _abc.Iterator[Token], limit: int
             if pending:
                 nxt = pending.pop(0)
                 if isinstance(nxt, _Insert):
-                    fr = _Frame(_goto_row(t, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top)
-                    cp = _decide(_dc.replace(e, _top=fr))
+                    cp = _decide(_push(e, _goto_row(t, e._top.state)[nxt.nt], nxt.value, nxt.loc, e._top))
                 else:
                     void = lost
-                    cp = _decide(_offered(e, nxt))
+                    #@fx
+                    # It is plain, whatever its guards say
+                    cp = _decide(_dc.replace(_offered(e, nxt), _read=nxt.kind))
+                    #@plain
+                    #- cp = _decide(_offered(e, nxt))
+                    #@end
             else:
                 since += 1
                 cp = _decide(_offered(e, buf.pop(0) if buf else read()))
@@ -2114,15 +2407,33 @@ def _repair_search(t: _ParseTables, keep: bool, top: _Frame, toks: list[Token]) 
     reach = -1
     best: tuple[int, list[int]] | None = None
 
+    #@fx
+    def furthest(fr: _Frame, i: int) -> int:
+        """The token that the parser gets to from token i, if a token is taken in any reading."""
+        nonlocal budget
+        far = i
+        if i < end:
+            for k in _readings(t, toks[i].kind):
+                st, nf, budget = _repair_step(t, fr, k, budget)
+                far = max(far, i if st == 2 else end if st == 1 else furthest(nf, i + 1))
+                if far == end:
+                    break
+        return far
+
+    #@end
     def check(fr: _Frame, d: int, seq: list[int]) -> bool:
         """Look at a repair. True if none can be better."""
         nonlocal budget, reach, best
-        i = d
-        while i < end:
-            st, fr, budget = _repair_step(t, fr, toks[i].kind, budget)
-            if st == 2:
-                break
-            i = i + 1 if st == 0 else end
+        #@fx
+        i = furthest(fr, d)
+        #@plain
+        #- i = d
+        #- while i < end:
+        #-     st, fr, budget = _repair_step(t, fr, toks[i].kind, budget)
+        #-     if st == 2:
+        #-         break
+        #-     i = i + 1 if st == 0 else end
+        #@end
         if i >= min(end, d + _REPAIR_CHECK) and i > reach:
             reach, best = i, (d, seq)
         return i == end
@@ -2163,7 +2474,11 @@ def _unfit(env: Env) -> bool:
     """Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
     input repairs."""
     la, s = env._lookahead, env._top.state
-    return la is not None and s < env._tables.reducing and la.kind not in _row(env._tables, s)
+    #@fx
+    return la is not None and s < env._tables.reducing and env._read is not None and env._read not in _row(env._tables, s)
+    #@plain
+    #- return la is not None and s < env._tables.reducing and la.kind not in _row(env._tables, s)
+    #@end
 
 
 def _try_repair(h: HandlingError, keep: bool, pending: "list[Token | _Insert]", buf: list[Token], read: _abc.Callable[[], Token]) -> Env | None:
@@ -2190,15 +2505,20 @@ def _try_repair(h: HandlingError, keep: bool, pending: "list[Token | _Insert]", 
     at = toks[d].loc.start
     loc = Loc(at, at)
     inserted: list[Token | _Insert] = []
+    #@fx
+    x = [e._externs, *e._states]
+    #@plain
+    #- x = e._externs
+    #@end
     try:
         for c in seq:
             if c >= 0:
                 code = t.repair_terms[c]
-                v = None if code < 0 or not keep else t.prods[code][2]([], [], loc, e._externs)
+                v = None if code < 0 or not keep else t.prods[code][2]([], [], loc, x)
                 inserted.append(Token(c, v, loc, ""))
             else:
                 p = next(p for n, p in t.repair_nts if n == -c - 1)
-                inserted.append(_Insert(-c - 1, t.prods[p][2]([], [], loc, e._externs), loc))
+                inserted.append(_Insert(-c - 1, t.prods[p][2]([], [], loc, x), loc))
     except (ActionError, _ActionError):
         return None
     names = " ".join([_text(t.term_names[c] if c >= 0 else t.nt_names[-c - 1]) for c in seq])
@@ -2221,7 +2541,7 @@ def _try_repair(h: HandlingError, keep: bool, pending: "list[Token | _Insert]", 
     else:
         buf.insert(0, la)
     pending.extend(inserted)
-    return _dc.replace(e, _lookahead=None, _errors=errors)
+    return _dc.replace(_unread(e, e._top), _lookahead=None, _errors=errors)
 
 
 # ---------------- GLR ----------------
@@ -2498,7 +2818,7 @@ def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], live: list[_GNode
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
     kinds = [k for k in range(len(t.term_names)) if k != 1 and _glr_takes(t, live, k)]
-    desc, _ = _describe(t, [s] + [n.state for n in frontier], kinds)
+    desc, _ = _describe(t, [s] + [n.state for n in frontier], kinds, kinds)
     return _error(tok.loc, _unexpected(desc, _context(t, s), _text(found)), [t.term_names[k] for k in kinds], found)
 
 

@@ -241,7 +241,7 @@ end:1:2: expected "(" before NAME
 
 ## The checkpoint API
 
-<!-- soon: the parameter `watch` of offer and resume in Python is going away and is left out here; loop and loop_handle will come -->
+<!-- soon: loop and loop_handle will come -->
 
 The parse functions run from the beginning to the end of the input. With the checkpoint API your
 program runs the parser, one step at a time, and can look at its state. Use it for completion in an

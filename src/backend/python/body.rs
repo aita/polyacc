@@ -81,9 +81,14 @@ pub fn shape(x: &Cx, f: FunId) -> Shape {
     Shape { externs: check || !f.externs.is_empty(), loc: check || f.uses_loc.holds(POLICY.int), reports: check || f.reports }
 }
 
-/// The `fn` declarations of the spec
+/// Whether code calls it: a `fn` of the spec, or a clause or the initial state of a handler
+pub fn is_function(f: &Fun) -> bool {
+    matches!(f.kind, FunKind::User | FunKind::Clause { .. } | FunKind::Init { .. })
+}
+
+/// The functions that others call
 pub fn functions(x: &Cx, out: &mut String) {
-    for (k, f) in x.p.code.funs.iter().enumerate().filter(|(_, f)| f.kind == FunKind::User) {
+    for (k, f) in x.p.code.funs.iter().enumerate().filter(|(_, f)| is_function(f)) {
         let s = shape(x, FunId(k as u32));
         let mut b = Body::new(x, f, None);
         let mut ps = vec![];
@@ -92,7 +97,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         ps.extend(s.reports.then(|| "__r: _Reporter".to_string()));
         ps.extend(f.params.iter().map(|p| format!("{}: {}", b.names[p.var.index()], x.ann(f.vars[p.var.index()].ty))));
         b.function();
-        let _ = write!(out, "def {}({}) -> {}:\n{}\n\n", x.p.names.funs[k], ps.join(", "), x.ann(f.ret), b.out);
+        let _ = write!(out, "def {}({}) -> {}:\n{}\n\n", x.fun(FunId(k as u32)), ps.join(", "), x.ann(f.ret), b.out);
     }
 }
 
@@ -148,6 +153,37 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
     all
 }
 
+/// `_guard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx, out: &mut String) {
+    let mut cases = String::new();
+    for (h, k) in hidden(x) {
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f, None);
+        b.function();
+        let _ = write!(out, "def _g{}(__v: _t.Any, __loc: Loc, __x: _t.Any) -> bool:\n    # {}\n{}\n\n", k, f.name, b.out);
+        let _ = write!(cases, "    if kind == {}:\n        return _g{}(v, loc, x)\n", h, k);
+    }
+    let _ = write!(out, "def _guard(kind: int, v: _t.Any, loc: Loc, x: _Host) -> bool:\n{}    return False\n\n\n", cases);
+}
+
+/// The hidden terminals and their guards
+fn hidden<'a>(x: &'a Cx) -> impl Iterator<Item = (usize, usize)> + 'a {
+    x.p.g.terminals.iter().enumerate().filter_map(|(h, t)| t.guarded.map(|(_, k)| (h, k)))
+}
+
+/// The same in the extension module: `run_guard`
+pub fn cython_guards(x: &Cx, cy: &Cython, out: &mut String) {
+    let mut cases = String::new();
+    for (h, k) in hidden(x) {
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f, Some(cy));
+        b.function();
+        let _ = write!(out, "\ncdef object guard_{}(ty_act* a):\n    # {}\n{}\n", k, f.name, b.out);
+        let _ = write!(cases, "    if kind == {}:\n        return guard_{}(a)\n", h, k);
+    }
+    let _ = write!(out, "\ncdef bint run_guard(int kind, ty_act* a) except -1:\n{}    return False\n\n", cases);
+}
+
 /// The functions and actions of the extension module
 pub fn cython_function(x: &Cx, cy: &Cython, id: FunId, out: &mut String) {
     let f = x.p.code.fun(id);
@@ -159,8 +195,8 @@ pub fn cython_function(x: &Cx, cy: &Cython, id: FunId, out: &mut String) {
     let declared: String = own.iter().map(|p| format!(", object {}", p)).collect();
     let _ = write!(out, "\ncdef inline object fn_{}(ty_act* a{}):  # {}\n", id.0, declared, f.name);
     if x.deep[id.index()] {
-        let args: Vec<String> = s.externs.then(|| "<object>a.externs".to_string()).into_iter().chain(own.clone()).collect();
-        let _ = write!(out, "    if a.depth >= FN_DEPTH:\n        return deep({}, ({}))\n    a.depth += 1\n", py_str(&x.p.names.funs[id.index()]), tuple_body(&args));
+        let args: Vec<String> = s.externs.then(|| "externs(a)".to_string()).into_iter().chain(own.clone()).collect();
+        let _ = write!(out, "    if a.depth >= FN_DEPTH:\n        return deep({}, ({}))\n    a.depth += 1\n", py_str(&x.fun(id)), tuple_body(&args));
     }
     let _ = writeln!(out, "{}", b.out);
 }
@@ -349,8 +385,20 @@ impl<'a> Body<'a> {
         self.stms(&stms);
     }
 
+    /// The externs. With effects or guards, actions and guards get a list of them and the states
+    fn externs(&self) -> &'static str {
+        match self.cy {
+            Some(_) => "externs(a)",
+            None if self.x.p.c.has_effects() && !is_function(self.f) => "__x[0]",
+            None => "__x",
+        }
+    }
+
     /// The value of a symbol of the right-hand side
     fn rhs(&self, j: usize) -> String {
+        if self.f.kind == FunKind::Guard && self.cy.is_none() {
+            return "__v".into();
+        }
         if self.cy.is_some() { format!("V(a, {})", j) } else { format!("__v[{}]", j) }
     }
 
@@ -575,7 +623,10 @@ impl<'a> Body<'a> {
             }
             Stm::Unreachable => self.line(format!("raise {}()", self.rt("_Unreachable"))),
             Stm::Result(_) | Stm::Switch { .. } => unreachable!("not asked for"),
-            Stm::SetState(..) => unreachable!("refused by `unsupported`"),
+            Stm::SetState(h, a) => {
+                let v = self.atom(a).s;
+                self.line(if self.cy.is_some() { format!("set_state(a, {}, {})", h, v) } else { format!("__x[{}] = {}", h + 1, v) });
+            }
         }
     }
 
@@ -598,7 +649,7 @@ impl<'a> Body<'a> {
 
     /// Whether this is a function of the extension that counts how deep it is
     fn counts(&self) -> bool {
-        self.cy.is_some() && self.f.kind == FunKind::User && self.x.deep[self.id().index()]
+        self.cy.is_some() && is_function(self.f) && self.x.deep[self.id().index()]
     }
 
     fn id(&self) -> FunId {
@@ -1082,7 +1133,7 @@ impl<'a> Body<'a> {
     }
 
     fn here(&self) -> &'static str {
-        match (self.cy.is_some(), self.f.kind == FunKind::User) {
+        match (self.cy.is_some(), is_function(self.f)) {
             (false, _) => "__loc",
             (true, true) => "loc",
             (true, false) => "LOC(a)",
@@ -1159,7 +1210,7 @@ impl<'a> Body<'a> {
         if self.cy.is_some() {
             all.push("a".to_string());
         } else {
-            all.extend(s.externs.then(|| if self.has(|s| s.externs) { "__x".to_string() } else { "None".into() }));
+            all.extend(s.externs.then(|| if self.has(|s| s.externs) { self.externs().to_string() } else { "None".into() }));
         }
         all.extend(s.loc.then(|| if self.x.p.code.fun(f).flags.uses_loc.holds(POLICY.int) { self.atom(at).s } else { "NO_LOC".into() }));
         all.extend(s.reports.then(|| match (self.has(|s| s.reports), self.cy) {
@@ -1177,10 +1228,10 @@ impl<'a> Body<'a> {
             }
             return e(format!("fn_{}({})", f.index(), all.join(", ")), POSTFIX);
         }
-        let name = &self.x.p.names.funs[f.index()];
+        let name = &self.x.fun(f);
         // Functions recurse as deep as the values they walk: an action calls them with the recursion
         // limit raised
-        if self.f.kind != FunKind::User && self.x.deep[f.index()] {
+        if !is_function(self.f) && self.x.deep[f.index()] {
             all.insert(0, name.clone());
             return self.host("_deep", all, externs.then_some(at)).any(true);
         }
@@ -1191,7 +1242,7 @@ impl<'a> Body<'a> {
     /// Whether errors at this location are not where the runtime puts those of externs: at the whole
     /// right-hand side, but not at that of an inlined rule
     fn elsewhere(&self, at: &Atom) -> bool {
-        self.f.kind != FunKind::User && *at != Atom::Here
+        !is_function(self.f) && *at != Atom::Here
     }
 
     /// A call. `at`: where an error is that an extern raises in it
@@ -1210,7 +1261,7 @@ impl<'a> Body<'a> {
     /// `#[check]` functions with it, which do not use it.)
     fn has(&self, what: fn(&Shape) -> bool) -> bool {
         match self.f.kind {
-            FunKind::User => what(&shape(self.x, self.id())),
+            _ if is_function(self.f) => what(&shape(self.x, self.id())),
             _ => what(&Shape { externs: true, loc: true, reports: false }),
         }
     }
@@ -1311,9 +1362,10 @@ impl<'a> Body<'a> {
             }
             Op::Concat(xs) => e(format!("\"\".join({})", self.tuple(xs)), POSTFIX),
             Op::Call { fun, args, at } => self.call(*fun, args, at),
-            Op::Extern { ext, args, at } => self.host(&format!("{}.{}", if self.cy.is_some() { "(<object>a.externs)" } else { "__x" }, x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
+            Op::Extern { ext, args, at } => self.host(&format!("{}.{}", self.externs(), x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
             Op::RangeLoc { lo, hi } => e(format!("_range_loc(__l, {}, {}, __loc)", lo, hi), POSTFIX),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(if self.cy.is_some() { format!("state(a, {})", h) } else { format!("__x[{}]", h + 1) }, POSTFIX).any(self.cy.is_none()),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
 

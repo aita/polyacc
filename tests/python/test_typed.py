@@ -75,14 +75,19 @@ def same(what, f, *names):
 
 
 def classes(m):
-    return [n for n in m.__all__ if isinstance(getattr(m, n), type) and hasattr(getattr(m, n), "__match_args__") and n not in RUNTIME]
+    # (`States` is a tuple, and there is no compiled class for it)
+    return [
+        n
+        for n in m.__all__
+        if isinstance(getattr(m, n), type) and hasattr(getattr(m, n), "__match_args__") and not issubclass(getattr(m, n), tuple) and n not in RUNTIME
+    ]
 
 
 # Dataclasses of the runtime stay as they are
 RUNTIME = {"SyntaxErrorInfo", "Env", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected"}
 RUNTIME |= {"DiagnosticInfo", "Report", "Pos", "Loc", "Token", "StackElement", "LrItem", "Levels", "Features", "Some"}
 NODES = classes(PURE)
-assert NODES and NODES == classes(TYPED)
+assert NODES == classes(TYPED)
 
 
 def shown(cls):

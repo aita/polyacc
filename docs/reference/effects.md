@@ -2,8 +2,8 @@
 
 <!-- soon: effects in the generated parsers -->
 
-> **Status:** `polypact run`, `polypact test` and the parsers in Rust, Go and OCaml support effects. For the other
-> targets, `polypact build` rejects a spec that has them.
+> **Status:** `polypact run`, `polypact test` and the parsers in Python, Go, Rust, OCaml, TypeScript and Java support effects.
+> For C and C++, `polypact build` rejects a spec that has them.
 
 Some languages cannot be parsed without knowing what came before. In C, `a * b;` declares `b` if `a`
 is the name of a type, and multiplies otherwise. An action cannot just write names into a global
@@ -225,8 +225,8 @@ accept  [(Typedef "a") (Declare "a" "b")]
 Some targets have to wait:
 
 ```console exit=1
-$ polypact build typedefs.polypact --target python
-error: effects and guarded terminals are not supported by the Python backend yet
+$ polypact build typedefs.polypact --target c
+error: effects and guarded terminals are not supported by the C backend yet
 ```
 
 [`examples/c/c_effects.polypact`](../../examples/c/c_effects.polypact) is a grammar of C that keeps track

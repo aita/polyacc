@@ -87,6 +87,9 @@ def emit(start: str, src: str) -> None:
     out = []
     start, _, k = start.partition("@")
     kw = {"features": FEATURES[int(k)]} if k else {}
+    start, on = start.rstrip("!"), start.endswith("!")
+    if on:
+        kw["states"] = states()
     parse = getattr(m, "parse_" + start)
     reports: list = []
     rep = {"reports": reports} if "reports" in parse.__kwdefaults__ else {}
@@ -101,6 +104,14 @@ def emit(start: str, src: str) -> None:
     out.append("accepted" if ok else "rejected")
     if ok:
         out.append("value " + sexp(v))
+    if ok and HANDLERS and (not errors or not REPAIR):
+        # The states at the end, from the checkpoint API
+        toks = m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))
+        cp = getattr(m, "start_" + start)(*X, **kw)
+        while not isinstance(cp, m.Accepted):
+            cp = cp.offer(next(toks)) if isinstance(cp, m.InputNeeded) else cp.resume()
+        for h, s in zip(HANDLERS, cp.states):
+            out.append(f"state {h} " + sexp(s))
     for e in errors:
         out.append("error " + sexp(e))
         # #if locale
@@ -1392,6 +1403,12 @@ fn init_states(name: &str, lang: &str) -> &'static str {
       { (initial_states ()) with counter = INT 100; scopes = { scopes = [ Pmap.empty; x ]; asked = INT 7 } }"#
         }
         ("effects_init", "ocaml") => r#"{ seen = Pmap.add "z" true Pmap.empty }"#,
+        ("effects", "python") => {
+            r#"m.initial_states()._replace(
+        counter=100, scopes=m.Names(m.FrozenList([m.Map(), m.Map().set("x", True).set("T", False)]), 7)
+    )"#
+        }
+        ("effects_init", "python") => r#"m.States(seen=m.Map().set("z", True))"#,
         ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
         ("effects", "java") => {
             r#"new States().withCounter(100).withScopes(new Names(
@@ -1612,7 +1629,7 @@ fn run_spec(spec: &Spec) {
         ("go", check_go),
     ];
     // Those that have effects and guards so far
-    let ready = ["rust", "go", "ocaml", "java", "ts"];
+    let ready = ["rust", "go", "ocaml", "java", "ts", "python"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -1699,9 +1716,15 @@ fn check_python(cx: &Cx) {
     let dir = cx.inputs.parent().unwrap();
     std::fs::write(dir.join(&py.path), &py.contents).unwrap();
     let module = py.path.trim_end_matches(".py");
+    let handlers: Vec<String> = cx.handlers.iter().map(|h| format!("{:?}", h)).collect();
+    let states = match init_states(cx.name, "python") {
+        "" => String::new(),
+        init => format!("\ndef states() -> object:\n    return {}\n", init),
+    };
+    let effects = format!("{}\nHANDLERS: list[str] = [{}]\nREPAIR = {}\n", states, handlers.join(", "), if cx.repair { "True" } else { "False" });
     let driver = PY_DRIVER
         .replace("MODULE", module)
-        .replace("EXTERNS", cx.spec.py_externs)
+        .replace("EXTERNS", &format!("{}\n{}", cx.spec.py_externs, effects))
         .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", cx.feats(0).join(", "), if cx.vary { "True" } else { "False" }));
     std::fs::write(dir.join("driver.py"), cx.select(driver)).unwrap();
     cx.check("Python", Command::new("python3").arg("driver.py").current_dir(dir));

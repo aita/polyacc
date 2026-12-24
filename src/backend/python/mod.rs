@@ -40,12 +40,12 @@ const RESERVED: &[&str] = &[
     "all", "min", "max", "sum", "abs", "getattr", "Pos", "Loc", "START_POS", "NO_LOC", "FrozenList", "ParseError", "Token", "TokenKind",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs", "SyntaxErrorInfo",
     "StackElement", "LrItem", "ActionError", "Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "Map",
-    "tokenize", "to_sexp", "diagnostic_info", "LOCALES",
+    "tokenize", "to_sexp", "diagnostic_info", "LOCALES", "initial_states",
 ];
 
 /// There is nothing in a spec that Python cannot have, other than effects
-pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
-    super::effects_unsupported(c, "Python")
+pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
+    vec![]
 }
 
 /// The names and the lowered code
@@ -227,7 +227,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         let (_, abi) = cython::generate(self.x);
         self.locales();
-        self.out.push_str(&crate::backend::select(RUNTIME, &crate::backend::parts(c)).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
+        self.out.push_str(&super::runtime(&super::select(RUNTIME, &super::parts(c)), "#", c.has_effects()).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -249,6 +249,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.externs();
         self.features();
+        self.states();
         self.levels();
         self.actions_and_tables();
         self.lexer();
@@ -396,10 +397,62 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// The class of the handlers' states, and the function for the initial ones
+    fn states(&mut self) {
+        if !self.c.has_effects() {
+            return;
+        }
+        let (x, n) = (self.x, self.n);
+        let handlers = &x.p.code.handlers;
+        if handlers.is_empty() {
+            self.line("class _States(_t.NamedTuple):");
+            self.line("    pass");
+            self.line("");
+            self.line("");
+            return;
+        }
+        self.line(format!("class {}(_t.NamedTuple):", n.states));
+        self.line("    \"\"\"The states of the handlers. initial_states gives those that the spec starts with, and `_replace`");
+        self.line("    a copy with others.\"\"\"");
+        self.line("");
+        for (h, f) in handlers.iter().zip(&n.state) {
+            self.line(format!("    # The state of handler `{}`", h.name));
+            self.line(format!("    {}: {}", f, x.ann_beside(h.state, &n.state)));
+        }
+        self.line("");
+        self.line("");
+        self.line(format!("_States = {}", n.states));
+        self.line("");
+        self.line("");
+        let ext = !self.c.externs.is_empty();
+        self.line(format!("def initial_states({}) -> {}:", if ext { "externs: Externs" } else { "" }, n.states));
+        self.line("    \"\"\"The states of the handlers that the spec starts with.\"\"\"");
+        let call = |f: &crate::ir::code::Handler| {
+            let s = body::shape(x, f.init);
+            let args = [s.externs.then_some("externs"), s.loc.then_some("NO_LOC")].into_iter().flatten().collect::<Vec<_>>().join(", ");
+            if x.deep[f.init.index()] { format!("_deep({}{}{})", x.fun(f.init), if args.is_empty() { "" } else { ", " }, args) } else { format!("{}({})", x.fun(f.init), args) }
+        };
+        let all: Vec<String> = handlers.iter().map(call).collect();
+        let fails = handlers.iter().any(|h| x.p.code.fun(h.init).flags.fails != crate::ir::code::When::Never);
+        if fails {
+            self.line("    try:");
+            self.line(format!("        return {}({})", n.states, all.join(", ")));
+            self.line(if ext { "    except (ActionError, _ActionError) as e:" } else { "    except _ActionError as e:" });
+            self.line("        raise ParseError([_action_error(e, NO_LOC)]) from None");
+        } else {
+            self.line(format!("    return {}({})", n.states, all.join(", ")));
+        }
+        self.line("");
+        self.line("");
+    }
+
     fn actions_and_tables(&mut self) {
         body::functions(self.x, &mut self.out);
         body::tokens(self.x, &mut self.out);
         let fns = body::actions(self.x, &mut self.out);
+        if self.c.has_effects() {
+            body::guards(self.x, &mut self.out);
+        }
         self.makers();
         let g = self.g;
         // Shared by every configuration
@@ -412,7 +465,7 @@ impl<'a> Emitter<'a> {
         self.line("if _SPEEDUPS is not None:");
         self.line("    _PRODS = _SPEEDUPS.functions(_PRODS)");
         self.line("");
-        let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { py_str("end of input") } else { py_str(&g.terminals[i].name) }).collect();
+        let names: Vec<String> = (0..g.terminals.len()).map(|i| if i == 0 { py_str("end of input") } else { py_str(g.terminals[i].shown()) }).collect();
         self.line(format!("_TERM_NAMES: tuple[str, ...] = ({},)", names.join(", ")));
         self.line("");
         let prefer: Vec<String> = g.prods.iter().map(|p| py_bool(p.prefer).to_string()).collect();
@@ -457,9 +510,22 @@ impl<'a> Emitter<'a> {
             }
             let extra = crate::backend::glr_extra(self.c, t);
             data.signed(extra.into_iter().flat_map(|((s, k), codes)| [s as i64, k as i64, codes.len() as i64].into_iter().chain(codes)));
+            if self.c.has_effects() {
+                data.nums(&l.classify.rows[i]);
+                data.nums(&l.classify.steps);
+            }
             configs.push(data);
         }
-        let load = |data: &str, reducing: &str, shared: &str| format!("_load_tables({}, {}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS, *_REPAIR)", data, reducing, shared);
+        let fx = self.c.has_effects();
+        if fx {
+            let k = &l.classify;
+            let bases: Vec<String> = k.bases.iter().enumerate().filter(|(_, b)| **b > 0).map(|(t, b)| format!("{}: {}", t, b - 1)).collect();
+            let hidden: Vec<String> = k.hidden.iter().map(|(h, b)| format!("{}: {}", h, b)).collect();
+            self.line(format!("_BASES: dict[int, int] = {{{}}}", bases.join(", ")));
+            self.line(format!("_HIDDEN: dict[int, int] = {{{}}}", hidden.join(", ")));
+            self.line("");
+        }
+        let load = |data: &str, reducing: &str, shared: &str| format!("_load_tables({}, {}, {}, _S, _PRODS, _TERM_NAMES, _PROD_SYMS, _PREFER, _NT_NAMES, _REPAIR_TERMS, _REPAIR_NTS, *_REPAIR{})", data, reducing, shared, if fx { ", _BASES, _HIDDEN, _guard" } else { "" });
         if self.c.features.is_empty() {
             self.line(format!("_SHARED = _load_shared({})", Self::data(&shared, "")));
             self.line(format!("_TABLES = {}", load(&Self::data(&configs[0], ""), &l.configs[0].reducing.to_string(), "_SHARED")));
@@ -594,6 +660,18 @@ impl<'a> Emitter<'a> {
         if !c.locales.is_empty() {
             all.push("LOCALES".into());
         }
+        let fx = c.has_effects();
+        let states = !self.n.states.is_empty();
+        if states {
+            ext_param.push_str(&format!("{}states: {} | None = None", if multi { ", " } else { ", *, " }, self.n.states));
+            all.extend([self.n.states.clone(), "initial_states".into()]);
+        }
+        // What actions get
+        let host = match (fx, states) {
+            (false, _) => ext_arg.to_string(),
+            (true, false) => format!("[{}]", ext_arg),
+            (true, true) => format!("[{}, *(initial_states({}) if states is None else states)]", ext_arg, if has_ext { "externs" } else { "" }),
+        };
         if has_ext {
             all.push("Externs".into());
         }
@@ -602,7 +680,7 @@ impl<'a> Emitter<'a> {
         let level_of = if self.n.levels.is_empty() {
             "None"
         } else {
-            ext_param.push_str(&format!("{}levels: {} | None = None", if multi { ", " } else { ", *, " }, self.n.levels));
+            ext_param.push_str(&format!("{}levels: {} | None = None", if multi || states { ", " } else { ", *, " }, self.n.levels));
             all.extend(["Level", "DiagnosticInfo", "Report", "DIAGNOSTICS", "diagnostic_info", &self.n.levels].map(String::from));
             "_level_of(levels)"
         };
@@ -647,7 +725,7 @@ impl<'a> Emitter<'a> {
                     Some(f) => format!(", {}, {}, {}, reports", f, ext_arg, level_of),
                     None => String::new(),
                 };
-                format!("    return _t.cast({}, _result({}({}, {}, {}, {}, {}){}))", py_str(&ret), run, tables, state, tokens, limit, ext_arg, check)
+                format!("    return _t.cast({}, _result({}({}, {}, {}, {}, {}){}))", py_str(&ret), run, tables, state, if fx { format!("lambda: {}", tokens) } else { tokens.to_string() }, limit, host, check)
             };
             if !c.lexers.is_empty() {
                 self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
@@ -659,7 +737,12 @@ impl<'a> Emitter<'a> {
             }
             self.line(format!("def parse_{}_tokens(tokens: _abc.Iterable[Token]{}) -> {}:", base, ext_param, ret));
             self.line("    \"\"\"Parse a token sequence produced by an external lexer. It may leave out EOF (kind 0) at the end.\"\"\"");
-            self.line(call("_ended(tokens)"));
+            if fx {
+                self.line("    seen = list(_ended(tokens))");
+                self.line(call("seen"));
+            } else {
+                self.line(call("_ended(tokens)"));
+            }
             self.line("");
             self.line("");
             all.push(format!("parse_{}_tokens", base));
@@ -678,7 +761,7 @@ impl<'a> Emitter<'a> {
             if !c.glr {
                 self.line(format!("def start_{}({}) -> InputNeeded:", base, start_param.trim_start_matches(", ")));
                 self.line("    \"\"\"Entry point of the checkpoint API.\"\"\"");
-                self.line(format!("    return _start({}, {}, {})", tables, state, ext_arg));
+                self.line(format!("    return _start({}, {}, {})", tables, state, host));
                 self.line("");
                 self.line("");
                 all.push(format!("start_{}", base));
