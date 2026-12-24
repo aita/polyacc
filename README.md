@@ -179,5 +179,5 @@ error at 1:41: expected "=" before NUM
 ## License
 
 polyacc is under the [MIT license](LICENSE). The code that it generates is yours to use without any
-conditions: see [LICENSE-GENERATED.md](LICENSE-GENERATED.md). The Unicode tables in the source are
-under the [Unicode license](LICENSE-UNICODE.txt).
+conditions: see [LICENSE-GENERATED.md](LICENSE-GENERATED.md). The first lines of each generated file
+say so too. The Unicode tables in the source are under the [Unicode license](LICENSE-UNICODE.txt).

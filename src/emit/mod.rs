@@ -2,7 +2,7 @@
 //! which operations go into expressions (`nest`), three ways to print a `match` (`matching`), the
 //! assignments of a jump (`moves`) and the public names (`names`).
 //!
-//! No backend uses it yet; docs/DESIGN.md §5 tells how far the change to it is.
+//! All backends use the `header`, none the rest yet; docs/DESIGN.md §5 tells how far the change is.
 
 pub mod matching;
 pub mod moves;
@@ -25,4 +25,14 @@ pub fn header(name: &str) -> [String; 3] {
         "The parts that come from polyacc may be used without restriction: see".into(),
         "LICENSE-GENERATED.md in polyacc's repository.".into(),
     ]
+}
+
+/// The header as line comments, each line after `mark` (`"// "`)
+pub fn line_header(name: &str, mark: &str) -> String {
+    header(name).map(|l| format!("{}{}", mark, l)).join("\n")
+}
+
+/// The header as one comment, `open` before the first line and `close` after the last
+pub fn block_header(name: &str, open: &str, close: &str) -> String {
+    format!("{} {} {}", open, header(name).join(&format!("\n{} ", " ".repeat(open.len()))), close)
 }

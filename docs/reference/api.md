@@ -9,6 +9,9 @@ parsers have in common. The names and types of each target are on its page: [C](
 All targets give the same tree, the same errors and the same messages for the same input. There are
 two exceptions: [integers in OCaml](ocaml.md#integers), and [NUL characters in C](c.md#types).
 
+Every file begins with a comment that says where it is from. The parts that come from polyacc may be
+used without restriction: see [LICENSE-GENERATED.md](../../LICENSE-GENERATED.md).
+
 - [Parse functions](#parse-functions)
 - [Errors](#errors)
 - [Features and levels](#features-and-levels)
