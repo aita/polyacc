@@ -457,7 +457,11 @@ impl<T: Family> Owned<T> {
         let r = f(ty_shared_arena(&shared));
         let diagnostics = r.diagnostics.into_iter().map(|d| d.ty_map(|v| Some(Owned { value: TyMaybeUninit::new(v), shared: shared.clone() })));
         let diagnostics = diagnostics.collect();
-        Parsed { value: r.value.map(|v| Owned { value: TyMaybeUninit::new(v), shared }), errors: r.errors, diagnostics }
+        //@if kept
+        Parsed { value: r.value.map(|v| Owned { value: TyMaybeUninit::new(v), shared }), errors: r.errors, diagnostics, skipped: r.skipped }
+        //@else
+        //@- Parsed { value: r.value.map(|v| Owned { value: TyMaybeUninit::new(v), shared }), errors: r.errors, diagnostics }
+        //@end
     }
 }
 

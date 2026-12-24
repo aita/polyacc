@@ -1,0 +1,21 @@
+grammar T
+
+token A = /[a-z]+/
+#[enter(comment)]
+skip COMMENT = /\/\*/
+
+inside comment =
+  #[leave]
+  skip /\*\//
+  #[enter(quoted)]
+  skip /"/
+  skip INNER = /[^*"]/
+  skip /\*/
+
+inside quoted =
+  #[leave]
+  token "\""
+  skip /[^"]/
+
+start s
+rule s = | A "\"" -> ()

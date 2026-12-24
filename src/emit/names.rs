@@ -87,6 +87,11 @@ pub trait Style {
     /// Names that are taken from the start; `Members` and `Values`: for each type and feature
     fn reserved(&self, scope: Scope) -> Vec<String>;
 
+    /// The names of the runtime in `Scope::Module` that are there only if a skip has a name
+    fn skipped(&self) -> &'static [&'static str] {
+        &["SkippedText", "SkippedList"]
+    }
+
     /// Whether the target can have the name in this scope, when `reserved` cannot list those that it can't
     fn is_legal(&self, _scope: Scope, _name: &str) -> bool {
         true
@@ -292,6 +297,10 @@ fn kind(c: &Checked, k: usize) -> Option<Kind> {
 pub fn names(c: &Checked, g: &Grammar, style: &dyn Style) -> Names {
     let mut n = Namer { style, taken: HashMap::new() };
     let mut out = Names { terminals: crate::backend::terminal_idents(g, c).iter().map(|t| n.name(What::Terminal(t))).collect(), ..Default::default() };
+    if !c.kept.is_empty() {
+        let taken = n.taken.entry(Scope::Module).or_insert_with(|| style.reserved(Scope::Module).into_iter().collect());
+        taken.extend(style.skipped().iter().map(|s| s.to_string()));
+    }
     for (k, d) in c.types.decls.iter().enumerate() {
         let mut t = TypeNames::default();
         match kind(c, k) {

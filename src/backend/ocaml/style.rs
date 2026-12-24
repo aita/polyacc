@@ -47,6 +47,10 @@ impl Style for OcamlStyle {
         }
     }
 
+    fn skipped(&self) -> &'static [&'static str] {
+        &["skipped_text", "skipped_list"]
+    }
+
     fn syntax_error(&self) -> String {
         "syntax_error".into()
     }

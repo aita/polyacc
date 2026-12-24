@@ -730,8 +730,8 @@ translate it when the program asks for it. So one parser can have several langua
 
 - `{0}`, `{1}` stand for the parts of a message. They can come in any order. (The text `{0}` itself is
   written `{{0}`.)
-- What has to be translated are the messages of the parser, the names of rules and tokens in them, and
-  those that the spec makes: the texts of `fail` and of the reports of [checks](expressions.md#checks).
+- What has to be translated are the messages of the parser, the names of rules, tokens and
+  [lexical contexts](spec.md#lexical-contexts) in them, and those that the spec makes: the texts of `fail` and of the reports of [checks](expressions.md#checks).
 - A message that the spec puts together has a placeholder for each value.
   `"there is no month " ++ int_to_string(m)` is `"there is no month {0}"`, and `x ++ " is not " ++ y`
   is `"{0} is not {1}"`. This is also so if a function of the spec makes the message. A value that

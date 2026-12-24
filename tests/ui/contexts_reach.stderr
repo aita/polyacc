@@ -1,0 +1,13 @@
+contexts_reach.polypact:7:7: error: token `"a"` enters the context `stuck`, which nothing leaves
+  18:8: declared here
+  note: one of the tokens or skips of `stuck` needs `#[leave]`
+contexts_reach.polypact:10:7: error: token `"b"` enters the context `some`, which is not there
+  22:8: declared here
+  note: give the token the `#[when(...)]` of the context
+  note: only when `dialect` is off
+contexts_reach.polypact:13:7: error: token `"c"` leaves the context `main`, which nothing enters
+  note: a token of another context enters it with `#[enter(main)]`
+contexts_reach.polypact:16:7: error: token `"d"` enters the context `half`, which nothing leaves
+  26:8: declared here
+  note: one of the tokens or skips of `half` needs `#[leave]`
+  note: only when `dialect` is off

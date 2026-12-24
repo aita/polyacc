@@ -93,7 +93,7 @@ impl<'a> Cx<'a> {
             }
         }
         let n = &p.names;
-        let mut module = runtime_names();
+        let mut module = runtime_names(p.c);
         module.extend(n.types.iter().map(|t| &t.name).chain(&n.terminals).chain(n.feature.iter().map(|f| &f.ty)).chain([&n.features, &n.levels]).cloned());
         Cx { p, ns: namespace(p.c), tokens, module, open }
     }

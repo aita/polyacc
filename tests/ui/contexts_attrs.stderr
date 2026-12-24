@@ -1,0 +1,19 @@
+contexts_attrs.polypact:3:9: error: unknown lexical context `nowhere`
+  note: declare it with `inside nowhere =`; there is `main`, `inner`
+contexts_attrs.polypact:6:1: error: token `"b"` has more than one `#[enter]` or `#[leave]`
+  note: a token or skip enters one context, or leaves the one it is in
+contexts_attrs.polypact:8:1: error: `#[leave]` takes nothing: it goes back to the context before
+contexts_attrs.polypact:11:1: error: token `E` has no pattern, so it cannot enter or leave a context
+  note: the lexer never produces it
+contexts_attrs.polypact:14:8: error: unknown feature `on`
+  note: declare it with `feature on`
+contexts_attrs.polypact:16:3: error: unknown attribute `#[size]` on a token or skip
+  note: tokens and skips take only `#[when(...)]`, `#[enter(...)]` and `#[leave]`
+contexts_attrs.polypact:19:3: error: unknown attribute `#[prefer]` on a lexical context
+  note: a context takes only `#[when(...)]` and `#[name = "..."]`, which messages call it by
+contexts_attrs.polypact:21:1: error: the context `inner` already has a `#[name]`
+contexts_attrs.polypact:25:9: error: a token of a lexical context needs a pattern
+  note: a token that the lexer never makes is declared outside of `inside`
+contexts_attrs.polypact:28:8: error: the context `main` has the tokens that are declared outside of any `inside`
+contexts_attrs.polypact:31:8: error: the context `inner` is declared more than once
+  22:8: first declared here

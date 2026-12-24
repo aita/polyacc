@@ -1,0 +1,6 @@
+contexts_kept.polypact:12:16: error: skip `INNER` is in the context `comment`, which is part of skip `COMMENT`
+  5:16: this covers everything up to its `#[leave]` as one piece
+  note: such a context has only skips without names
+contexts_kept.polypact:17:9: error: token `"\""` is in the context `quoted`, which is part of skip `COMMENT`
+  5:16: this covers everything up to its `#[leave]` as one piece
+  note: such a context has only skips without names

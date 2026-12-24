@@ -1,0 +1,34 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+a 1 b
+`a`
+``
+`a ${b} c`
+`a ${`b ${c} d`} e`
+`${ { a; `b`; {} } }`
+`\u41 \q 12 $ $$ $$${a}$`
+`\u99999999999999999`
+`\Q`
+r'b' ' r'
+exprs	// First\na // of a\n// of b\nb /* also */ c // last
+/* a /* nested */ comment */ a /**/ b /***/ /*/ */
+a /* b\n * c\n */ d
+`// none /* here */`
+`${ /* here } ` */ a }`
+/* only */
+exprs	// only
+`a // not closed
+`a ${ b
+`a ${ `b
+`a ${ { b
+a /* not /* closed */
+{ `a
+{ a
+} a
+a } b `c`
+`a ${ } b`
+`a ${ b } }`
+{ + a }
+`${ + }` b
+expr	a /* 1 */ /* 2 */
+expr	{ /* in */ }
+expr	`é${ /* é */ x }é` // é

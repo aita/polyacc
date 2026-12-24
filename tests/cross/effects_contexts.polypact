@@ -1,0 +1,39 @@
+// Effects and guards together with lexical contexts and kept skips
+grammar EffectsContexts
+
+effect Seen =
+  | mark(string) -> ()
+  | seen(string) -> bool
+
+handler Marks(xs: List<string> = []) : Seen =
+  | mark(n) -> xs := [n, ..xs]; ()
+  | seen(n) -> has(xs, n)
+
+fn has(xs: List<string>, n: string) -> bool =
+  match xs with [] -> false | [x, ..r] -> x == n || has(r, n)
+
+token NAME(string) = /[a-z]+/
+#[enter(s)]
+token "`"
+skip / /
+#[enter(c)]
+skip COMMENT       = /\/\*/
+
+inside s =
+  #[leave]
+  token "`"
+  token NAME(string) = /[^`]+/
+
+inside c =
+  #[leave]
+  skip /\*\//
+  skip /[^*]|\*/
+
+start items
+
+rule items = | xs=item* -> xs
+
+rule item =
+  | n=NAME if seen(n) -> "again " ++ n
+  | n=NAME            -> mark(n); n
+  | "`" n=NAME "`"    -> mark(n); n

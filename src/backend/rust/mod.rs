@@ -176,7 +176,7 @@ fn declared_type(line: &'static str) -> Option<&'static str> {
 
 /// The types of the runtime
 fn runtime_types() -> Vec<&'static str> {
-    [RUNTIME, ARENA_RUNTIME].into_iter().flat_map(str::lines).flat_map(declared_type).collect()
+    [RUNTIME, ARENA_RUNTIME].into_iter().flat_map(str::lines).flat_map(declared_type).filter(|n| !n.starts_with("Skipped")).collect()
 }
 
 /// A byte string literal, on lines of about 120 columns
@@ -283,7 +283,7 @@ impl<'a> Emitter<'a> {
         self.line("use std::fmt;");
         self.line("use std::rc::Rc as TyRc;");
         self.line("");
-        let runtime = |text: &str| super::runtime(text, "//", c.has_effects());
+        let runtime = |text: &str| super::runtime_for(text, c);
         self.out.push_str(&runtime(GLUE));
         if !c.externs.is_empty() {
             self.out.push_str(&runtime(TY_CX_FN));
@@ -293,10 +293,9 @@ impl<'a> Emitter<'a> {
         self.line(format!("type TyDiag<'a> = {};", diag));
         self.line("");
         self.table_types();
-        let select = |text| crate::backend::select(text, &crate::backend::parts(c));
-        self.out.push_str(&runtime(&select(RUNTIME)));
+        self.out.push_str(&runtime(RUNTIME));
         self.line("");
-        self.out.push_str(&runtime(&select(ARENA_RUNTIME)));
+        self.out.push_str(&runtime(ARENA_RUNTIME));
         self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -355,7 +354,7 @@ impl<'a> Emitter<'a> {
     fn token_kinds(&mut self) {
         self.line("// Token kinds (`Token::kind`).");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = &self.g.terminals[i].name;
+            let disp = super::kind_name(self.g, self.c, i);
             self.line(format!("pub const {}: usize = {}; // {}", name, i, disp));
         }
         self.line("");
@@ -756,6 +755,12 @@ impl<'a> Emitter<'a> {
         self.convert_fn();
         let l = self.lex.as_ref().unwrap();
         let mut out = String::new();
+        if c.uses_contexts() {
+            let special: Vec<String> = l.special.iter().map(|s| format!("({}, {}, {})", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| rs_str(n)).collect();
+            let _ = writeln!(out, "static TY_LEX_SPECIAL: &[(usize, usize, usize)] = &[{}];", special.join(", "));
+            let _ = writeln!(out, "static TY_LEX_CONTEXTS: &[&str] = &[{}];", names.join(", "));
+        }
         for (name, t) in [("CLASS", &l.class), ("TRANS", &l.trans), ("ACCEPT", &l.accept)] {
             let _ = writeln!(out, "static TY_LEX_{}: &[u8] = {};", name, rs_bytes(&t.bytes()));
         }
@@ -790,6 +795,18 @@ impl<'a> Emitter<'a> {
         self.line("    accept: TyNums::new(TY_LEX_ACCEPT),");
         self.line(format!("    start: {},", start));
         self.line("    convert: ty_convert,");
+        if !self.c.kept.is_empty() {
+            self.line(format!("    kinds: {},", self.g.terminals.len()));
+        }
+        if self.c.uses_contexts() {
+            let l = self.lex.as_ref().unwrap();
+            let starts: Vec<String> = l.context_starts[i].iter().map(|s| s.to_string()).collect();
+            let from = l.special_from;
+            self.line(format!("    special_from: {},", from));
+            self.line("    special: TY_LEX_SPECIAL,");
+            self.line(format!("    starts: &[{}],", starts.join(", ")));
+            self.line("    contexts: TY_LEX_CONTEXTS,");
+        }
         self.line("};");
         self.line("");
     }
@@ -799,8 +816,9 @@ impl<'a> Emitter<'a> {
     fn convert_fn(&mut self) {
         self.line("fn ty_convert<'a>(kind: usize, s: &'a str, l: Loc, cx: TyCx<'a>) -> Option<TyResult<StackValue<'a>>> {");
         self.line("    match kind {");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let body = match tok.convert {
+        for (code, k, convert) in layout::conversions(self.c) {
+            let tok = &self.c.tokens[k];
+            let body = match Some(convert) {
                 None => continue,
                 Some(Convert::Identity) => "Some(Ok(StackValue::new(cx.a, s)))".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "Some(ty_int_of_string(s, l).map(|v| StackValue::new(cx.a, v)))".to_string(),
@@ -819,7 +837,7 @@ impl<'a> Emitter<'a> {
                     self.x.p.names.externs[i]
                 ),
             };
-            self.line(format!("        {} => {}, // {}", k + FIRST_TOKEN, body, tok.display()));
+            self.line(format!("        {} => {}, // {}", code, body, tok.display()));
         }
         self.line("        _ => None,");
         self.line("    }");
@@ -916,11 +934,22 @@ impl<'a> Emitter<'a> {
         let report = diag.as_ref().map_or("Report".to_string(), |d| format!("Report<{}>", d));
         let diag_ty = diag.map_or(String::new(), |d| format!(", {}", d));
         if !c.lexers.is_empty() {
-            let fp = if c.tokens_vary { format!(", features: {}", self.x.p.names.features) } else { String::new() };
+            let mut fp = if c.tokens_vary { format!(", features: {}", self.x.p.names.features) } else { String::new() };
             self.line("/// Split the input, which is copied into `arena`, into tokens. The last token is EOF; lexical");
             self.line("/// errors become ERROR tokens.");
+            if !c.kept.is_empty() {
+                self.line("/// `skipped` gets what the skips with names matched.");
+                fp.push_str(", skipped: &mut SkippedList");
+            }
             self.line(format!("pub fn tokenize<'a>(arena: &'a Arena, text: &str{}{}) -> Vec<Token<'a>> {{", xp, fp));
-            self.line(format!("    ty_lexer_new({}, arena.alloc_str(text), {}).collect()", lex, cx));
+            if c.kept.is_empty() {
+                self.line(format!("    ty_lexer_new({}, arena.alloc_str(text), {}).collect()", lex, cx));
+            } else {
+                self.line(format!("    let mut lexer = ty_lexer_new({}, arena.alloc_str(text), {});", lex, cx));
+                self.line("    let tokens = lexer.by_ref().collect();");
+                self.line("    *skipped = lexer.skipped;");
+                self.line("    tokens");
+            }
             self.line("}");
             self.line("");
         }
@@ -956,7 +985,8 @@ impl<'a> Emitter<'a> {
             } else {
                 self.line("    let diagnostics = vec![];");
             }
-            self.line("    Parsed { value: v, errors, diagnostics }");
+            let skipped = if c.kept.is_empty() { "" } else { ", skipped: SkippedList::default()" };
+            self.line(format!("    Parsed {{ value: v, errors, diagnostics{} }}", skipped));
             self.line("}");
             self.line("");
             let xa = if has_ext { ", x" } else { "" };
@@ -979,7 +1009,16 @@ impl<'a> Emitter<'a> {
                 self.line(format!("    /// `parse_{}` with these options", base));
                 self.line(format!("    pub fn parse_{}{}(&self, arena: &'a Arena, text: &str{}) -> Parsed<{}{}> {{", base, mlt, xp, ret, diag_ty));
                 self.line(format!("        let (o, cx) = (self, {});", cx));
-                self.line(format!("        ty_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx), o)", base, olex));
+                if c.kept.is_empty() {
+                    self.line(format!("        ty_parse_{}(cx, ty_lexer_new({}, arena.alloc_str(text), cx), o)", base, olex));
+                } else {
+                    self.line(format!("        let mut lexer = ty_lexer_new({}, arena.alloc_str(text), cx);", olex));
+                    // (A parser with effects may read the tokens twice)
+                    let tokens = if c.has_effects() { "lexer.by_ref().collect::<Vec<_>>().into_iter()" } else { "&mut lexer" };
+                    self.line(format!("        let mut parsed = ty_parse_{}(cx, {}, o);", base, tokens));
+                    self.line("        parsed.skipped = lexer.skipped;");
+                    self.line("        parsed");
+                }
                 self.line("    }");
                 self.line("");
             }

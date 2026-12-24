@@ -8,7 +8,7 @@ use super::{camel_case, snake_case, OutputFile};
 use crate::elab::types::{Builtin, Payload, TypeKind};
 use crate::emit::Program;
 use crate::elab::{Checked, Convert};
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -227,7 +227,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         let (_, abi) = cython::generate(self.x);
         self.locales();
-        self.out.push_str(&super::runtime(&super::select(RUNTIME, &super::parts(c)), "#", c.has_effects()).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
+        self.out.push_str(&crate::backend::runtime_for(RUNTIME, c).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
         self.line("");
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -260,7 +260,7 @@ impl<'a> Emitter<'a> {
     fn token_kinds(&mut self) {
         self.line("class TokenKind(_enum.IntEnum):");
         for (i, name) in self.n.terminals.iter().enumerate() {
-            let disp = &self.g.terminals[i].name;
+            let disp = crate::backend::kind_name(self.g, self.c, i);
             self.line(format!("    {} = {}  # {}", name, i, disp));
         }
         self.line("");
@@ -567,9 +567,20 @@ impl<'a> Emitter<'a> {
         let mut data = Sections::default();
         l.sections(&mut data);
         data.nums(&Nums::of(l.starts));
+        let mut modes = String::new();
+        if !c.kept.is_empty() {
+            let _ = write!(modes, ", {}", self.g.terminals.len());
+        }
+        if c.uses_contexts() {
+            let special: Vec<String> = l.special.iter().map(|s| format!("({}, {}, {})", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| py_str(n)).collect();
+            let starts: Vec<String> = l.context_starts.iter().map(|x| format!("({})", tuple_body(&x.iter().map(|s| s.to_string()).collect::<Vec<_>>()))).collect();
+            let _ = write!(modes, ", {}, ({}), ({}), ({})", l.special_from, tuple_body(&special), tuple_body(&names), tuple_body(&starts));
+        }
         let mut convert = String::from("_CONVERT: dict[int, _Converter] = {\n");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let conv = match tok.convert {
+        for (code, k, x) in layout::conversions(c) {
+            let tok = &c.tokens[k];
+            let conv = match Some(x) {
                 None => continue,
                 Some(Convert::Identity) => "_conv_str".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "_conv_int".to_string(),
@@ -578,12 +589,12 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Expr(k)) => format!("_k{}", self.x.p.code.tokens[k].0),
                 Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", self.n.externs[i]),
             };
-            let _ = writeln!(convert, "    {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());
+            let _ = writeln!(convert, "    {}: {},  # {}", code, conv, tok.display());
         }
         convert.push_str("}\n");
         self.out.push_str(&convert);
         if !c.tokens_vary {
-            self.line(format!("_LEX = _load_lexers({}, _CONVERT)[0]", Self::data(&data, "")));
+            self.line(format!("_LEX = _load_lexers({}, _CONVERT{})[0]", Self::data(&data, ""), modes));
             self.line("");
             self.line("");
             return;
@@ -602,7 +613,7 @@ impl<'a> Emitter<'a> {
         self.line("    global _LEXERS");
         self.line("    lexers = _LEXERS");
         self.line("    if lexers is None:");
-        self.line("        lexers = _LEXERS = _load_lexers(_LEXER_DATA, _CONVERT)");
+        self.line(format!("        lexers = _LEXERS = _load_lexers(_LEXER_DATA, _CONVERT{})", modes));
         self.line(format!("    return lexers[_LEX_BY_CONFIG[{}]]", terms.join(" + ")));
         self.line("");
         self.line("");
@@ -692,6 +703,12 @@ impl<'a> Emitter<'a> {
             ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
             ext_param.push_str("reports: list[Report] | None = None");
         }
+        // (What the parsers of tokens do not take)
+        let mut text_param = String::new();
+        if !c.kept.is_empty() {
+            text_param = ", skipped: SkippedList | None = None".into();
+            all.extend(["SkippedText", "SkippedList"].map(String::from));
+        }
         // The limits, last: arguments of the parse functions, and of the runtime's
         ext_param.push_str(if ext_param.contains(", *, ") { ", " } else { ", *, " });
         ext_param.push_str("max_errors: int = _MAX_ERRORS");
@@ -701,14 +718,23 @@ impl<'a> Emitter<'a> {
             limit = "glr_limit";
         }
         let lex = if c.tokens_vary { "_lexer(features)" } else { "_LEX" };
+        let skipped = if c.kept.is_empty() { "" } else { ", skipped" };
         if !c.lexers.is_empty() {
             let mut params = if has_ext { ", externs: Externs".to_string() } else { String::new() };
             if c.tokens_vary {
                 params.push_str(&format!(", *, features: {} = {}()", self.n.features, self.n.features));
             }
+            if !c.kept.is_empty() {
+                params.push_str(if c.tokens_vary { "" } else { ", *" });
+                params.push_str(&text_param);
+            }
             self.line(format!("def tokenize(text: str{}) -> _abc.Iterator[Token]:", params));
-            self.line("    \"\"\"Split the input into tokens. The last token is EOF.\"\"\"");
-            self.line(format!("    return _lex({}, text, {})", lex, ext_arg));
+            if c.kept.is_empty() {
+                self.line("    \"\"\"Split the input into tokens. The last token is EOF.\"\"\"");
+            } else {
+                self.line("    \"\"\"Split the input into tokens. The last token is EOF. `skipped` gets what the skips with names match.\"\"\"");
+            }
+            self.line(format!("    return _lex({}, text, {}{})", lex, ext_arg, skipped));
             self.line("");
             self.line("");
             all.push("tokenize".into());
@@ -728,9 +754,9 @@ impl<'a> Emitter<'a> {
                 format!("    return _t.cast({}, _result({}({}, {}, {}, {}, {}){}))", py_str(&ret), run, tables, state, if fx { format!("lambda: {}", tokens) } else { tokens.to_string() }, limit, host, check)
             };
             if !c.lexers.is_empty() {
-                self.line(format!("def parse_{}(text: str{}) -> {}:", base, ext_param, ret));
+                self.line(format!("def parse_{}(text: str{}{}) -> {}:", base, ext_param, text_param, ret));
                 self.line(format!("    \"\"\"Parse the whole input as `{}`. Raises ParseError if it has errors.\"\"\"", r.name));
-                self.line(call(&format!("_lex({}, text, {})", lex, ext_arg)));
+                self.line(call(&format!("_lex({}, text, {}{})", lex, ext_arg, skipped)));
                 self.line("");
                 self.line("");
                 all.push(format!("parse_{}", base));
@@ -791,7 +817,8 @@ impl<'a> Emitter<'a> {
 /// modules it imports.
 fn runtime_globals() -> Vec<String> {
     let mut out: Vec<String> = ["LOCALES", "_array", "_binascii", "_importlib", "_os", "_sys", "_warnings", "_zlib"].iter().map(|s| s.to_string()).collect();
-    for l in RUNTIME.lines().chain(SOME.lines()).chain(STRINGS.lines()) {
+    // (`emit::names` reserves those of the kept skips where there are some)
+    for l in RUNTIME.lines().chain(SOME.lines()).chain(STRINGS.lines()).filter(|l| !l.starts_with("class Skipped")) {
         let l = l.strip_prefix("def ").or_else(|| l.strip_prefix("class ")).unwrap_or(l);
         let end = l.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(l.len());
         if end > 0 && !l.starts_with(|c: char| c.is_ascii_digit()) && l[end..].trim_start().starts_with(['(', ':', '=']) {

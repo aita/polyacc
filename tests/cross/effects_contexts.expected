@@ -1,0 +1,3597 @@
+# 0
+accepted
+value ["a" "b" "again a"]
+state Marks ["b" "a"]
+strict ok ["a" "b" "again a"]
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0
+kept 0
+# 1
+accepted
+value ["a" "again a" "b c" "b"]
+state Marks ["b" "b c" "a"]
+strict ok ["a" "again a" "b c" "b"]
+tokens 2:1:1-1:2 2:1:11-1:12 3:1:13-1:14 2:1:14-1:17 3:1:17-1:18 2:1:19-1:20 0:1:28-1:28
+skipped 5:1:3-1:10 "/* x */"
+skipped 5:1:21-1:28 "/* y */"
+around 0,1 1,0 0,0 0,0 0,0 0,1 1,0
+kept 2
+# 2
+accepted
+value ["a" "again a" "a"]
+state Marks ["a" "a"]
+strict ok ["a" "again a" "a"]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:9 3:1:9-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 3
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "end of input inside `s`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:5: end of input inside `s`, which begins at 1:3
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 1:1:5-1:5 0:1:5-1:5
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 4
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:7: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:7-1:7 0:1:7-1:7
+around 0,0 0,0 0,0
+kept -
+# 5
+rejected
+error {SyntaxError :loc @1:9-1:9 :message "end of input inside `s`, which begins at 1:6" :expected [] :found "end of input"}
+strict error 1:9: end of input inside `s`, which begins at 1:6
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 3:1:6-1:7 2:1:7-1:9 1:1:9-1:9 0:1:9-1:9
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 6
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 2:1:11-1:12 2:1:21-1:22 0:1:22-1:22
+skipped 5:1:1-1:8 "/* a */"
+skipped 5:1:13-1:20 "/* b */"
+around 1,0 0,1 1,0 0,0
+kept -
+# 7
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:4-1:5 0:1:5-1:5
+around 0,0 0,0 0,0 0,0
+kept -
+# 8
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 1:1:7-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 9
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:2: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 1:1:2-1:2 0:1:2-1:2
+around 0,0 0,0 0,0
+kept -
+# 10
+rejected
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:24: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:10-1:14 3:1:14-1:15 3:1:16-1:17 2:1:17-1:18 3:1:18-1:19 2:1:20-1:21 2:1:22-1:23 1:1:24-1:25 0:1:25-1:25
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 11
+rejected
+error {SyntaxError :loc @1:12-1:12 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:12: end of input inside `c`, which begins at 1:1
+tokens 1:1:12-1:12 0:1:12-1:12
+around 0,0 0,0
+kept -
+# 12
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:24-1:24 :message "end of input inside `s`, which begins at 1:21" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:6-1:7 1:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:21-1:22 2:1:22-1:24 1:1:24-1:24 0:1:24-1:24
+skipped 5:1:13-1:20 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 13
+accepted
+value ["a" "again a" "again a" " $ a */ /* c */ "]
+state Marks [" $ a */ /* c */ " "a"]
+strict ok ["a" "again a" "again a" " $ a */ /* c */ "]
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:24 3:1:24-1:25 0:1:25-1:25
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 14
+accepted
+value ["b" "a"]
+state Marks ["a" "b"]
+strict ok ["b" "a"]
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept 0
+# 15
+accepted
+value [" " " b $ $ /* a " "a"]
+state Marks ["a" " b $ $ /* a " " "]
+strict ok [" " " b $ $ /* a " "a"]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 3:1:5-1:6 2:1:6-1:18 3:1:18-1:19 2:1:20-1:21 0:1:29-1:29
+skipped 5:1:22-1:29 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept 1
+# 16
+rejected
+error {SyntaxError :loc @1:17-1:17 :message "end of input inside `c`, which begins at 1:15" :expected [] :found "end of input"}
+strict error 1:17: end of input inside `c`, which begins at 1:15
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:13 3:1:13-1:14 1:1:17-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 17
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 18
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:14: unexpected character '*'
+tokens 2:1:1-1:2 1:1:14-1:15 1:1:15-1:16 0:1:16-1:16
+skipped 5:1:3-1:13 "/* /* c */"
+around 0,1 1,0 0,0 0,0
+kept -
+# 19
+rejected
+error {SyntaxError :loc @1:17-1:17 :message "end of input inside `s`, which begins at 1:8" :expected [] :found "end of input"}
+strict error 1:17: end of input inside `s`, which begins at 1:8
+tokens 3:1:1-1:2 2:1:2-1:6 3:1:6-1:7 3:1:8-1:9 2:1:9-1:17 1:1:17-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 20
+rejected
+error {SyntaxError :loc @1:30-1:30 :message "end of input inside `s`, which begins at 1:29" :expected [] :found "end of input"}
+strict error 1:30: end of input inside `s`, which begins at 1:29
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:14-1:23 3:1:23-1:24 3:1:25-1:26 2:1:26-1:27 3:1:27-1:28 3:1:29-1:30 1:1:30-1:30 0:1:30-1:30
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 21
+rejected
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `s`, which begins at 1:17" :expected [] :found "end of input"}
+strict error 1:18: end of input inside `s`, which begins at 1:17
+tokens 3:1:17-1:18 1:1:18-1:18 0:1:18-1:18
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0 0,0 0,0
+kept -
+# 22
+accepted
+value ["a"]
+state Marks ["a"]
+strict ok ["a"]
+tokens 2:1:9-1:10 0:1:10-1:10
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0
+kept 1
+# 23
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:42-1:43 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:44-1:45 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 2:1:11-1:12 2:1:26-1:27 1:1:28-1:29 2:1:30-1:31 1:1:32-1:33 1:1:42-1:43 1:1:44-1:45 0:1:45-1:45
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:13-1:25 "/* ` /* c */"
+skipped 5:1:34-1:41 "/* c */"
+around 1,0 0,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 24
+rejected
+error {SyntaxError :loc @1:3-1:3 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:3: end of input inside `c`, which begins at 1:1
+tokens 1:1:3-1:3 0:1:3-1:3
+around 0,0 0,0
+kept -
+# 25
+rejected
+error {SyntaxError :loc @1:27-1:27 :message "end of input inside `c`, which begins at 1:19" :expected [] :found "end of input"}
+strict error 1:27: end of input inside `c`, which begins at 1:19
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:12-1:13 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:27-1:27 0:1:27-1:27
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 26
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:4: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:4 1:1:4-1:4 0:1:4-1:4
+around 0,0 0,0 0,0 0,0
+kept -
+# 27
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:35-1:35 :message "end of input inside `s`, which begins at 1:15" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:13-1:14 3:1:15-1:16 2:1:16-1:35 1:1:35-1:35 0:1:35-1:35
+skipped 5:1:5-1:12 "/* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 28
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:40-1:40 :message "end of input inside `s`, which begins at 1:39" :expected [] :found "end of input"}
+strict error 1:14: unexpected character '$'
+tokens 2:1:1-1:2 1:1:14-1:15 2:1:16-1:17 1:1:18-1:19 1:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:39-1:40 1:1:40-1:40 0:1:40-1:40
+skipped 5:1:3-1:13 "/* /* c */"
+skipped 5:1:29-1:38 "/* $ a */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 29
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 30
+rejected
+error {SyntaxError :loc @1:30-1:30 :message "end of input inside `s`, which begins at 1:17" :expected [] :found "end of input"}
+strict error 1:30: end of input inside `s`, which begins at 1:17
+tokens 3:1:17-1:18 2:1:18-1:30 1:1:30-1:30 0:1:30-1:30
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0 0,0 0,0 0,0
+kept -
+# 31
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:17: unexpected character '$'
+tokens 2:1:1-1:2 1:1:17-1:18 3:1:19-1:20 2:1:20-1:23 3:1:23-1:24 1:1:25-1:26 1:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+skipped 5:1:3-1:16 "/* b a a a */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 32
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:40-1:41 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:41-1:42 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:43-1:44 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:19-1:20 1:1:20-1:21 2:1:22-1:23 3:1:24-1:25 2:1:25-1:38 3:1:38-1:39 1:1:40-1:41 1:1:41-1:42 1:1:43-1:44 0:1:44-1:44
+skipped 5:1:4-1:18 "/* ` ` /* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 33
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 34
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `s`, which begins at 1:12" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 3:1:12-1:13 2:1:13-1:18 1:1:18-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 35
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 36
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:33-1:33 :message "end of input inside `s`, which begins at 1:21" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:6 3:1:6-1:7 1:1:8-1:9 1:1:9-1:10 2:1:19-1:20 3:1:21-1:22 2:1:22-1:33 1:1:33-1:33 0:1:33-1:33
+skipped 5:1:11-1:18 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 37
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:18-1:18
+skipped 5:1:1-1:18 "/* a /* a /* c */"
+around 1,0
+kept 1
+# 38
+rejected
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:35-1:35 :message "end of input inside `c`, which begins at 1:27" :expected [] :found "end of input"}
+strict error 1:24: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:20 3:1:20-1:21 2:1:22-1:23 1:1:24-1:25 1:1:25-1:26 1:1:35-1:35 0:1:35-1:35
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 39
+accepted
+value [" $ a $ /* /* c */ /* " "b"]
+state Marks ["b" " $ a $ /* /* c */ /* "]
+strict ok [" $ a $ /* /* c */ /* " "b"]
+tokens 3:1:1-1:2 2:1:2-1:23 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+around 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 40
+rejected
+error {SyntaxError :loc @1:43-1:44 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:44-1:45 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:43: unexpected character '*'
+tokens 3:1:9-1:10 2:1:10-1:25 3:1:25-1:26 3:1:35-1:36 2:1:36-1:39 3:1:39-1:40 2:1:41-1:42 1:1:43-1:44 1:1:44-1:45 0:1:45-1:45
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:27-1:34 "/* c */"
+around 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 41
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:8-1:9 1:1:10-1:11 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 1:1:20-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 42
+rejected
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `s`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:18: end of input inside `s`, which begins at 1:3
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:18 1:1:18-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 43
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:46-1:46 :message "end of input inside `s`, which begins at 1:16" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:16-1:17 2:1:17-1:46 1:1:46-1:46 0:1:46-1:46
+skipped 5:1:8-1:15 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 44
+accepted
+value ["a" "again a" "again a"]
+state Marks ["a"]
+strict ok ["a" "again a" "again a"]
+tokens 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0
+kept 1
+# 45
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:36-1:36 :message "end of input inside `c`, which begins at 1:32" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 2:1:9-1:28 3:1:28-1:29 2:1:30-1:31 1:1:36-1:36 0:1:36-1:36
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 46
+accepted
+value ["a"]
+state Marks ["a"]
+strict ok ["a"]
+tokens 2:1:1-1:2 0:1:23-1:23
+skipped 5:1:3-1:23 "/* a b a ` a /* c */"
+around 0,1 1,0
+kept 1
+# 47
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:28-1:28 :message "end of input inside `s`, which begins at 1:27" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:10 3:1:10-1:11 2:1:20-1:21 1:1:22-1:23 1:1:23-1:24 2:1:25-1:26 3:1:27-1:28 1:1:28-1:28 0:1:28-1:28
+skipped 5:1:12-1:19 "/* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 48
+rejected
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:26: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:24 3:1:24-1:25 1:1:26-1:27 1:1:27-1:28 2:1:37-1:38 0:1:38-1:38
+skipped 5:1:29-1:36 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 49
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `c`, which begins at 1:29" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 1:1:8-1:9 1:1:9-1:10 3:1:11-1:12 2:1:12-1:19 3:1:19-1:20 1:1:31-1:31 0:1:31-1:31
+skipped 5:1:21-1:28 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 1,0
+kept -
+# 50
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:20-1:20 :message "end of input inside `c`, which begins at 1:5" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:20-1:20 0:1:20-1:20
+around 0,0 0,0 0,0 0,0
+kept -
+# 51
+rejected
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:40-1:40 :message "end of input inside `s`, which begins at 1:32" :expected [] :found "end of input"}
+strict error 1:27: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:17 3:1:17-1:18 1:1:27-1:28 1:1:29-1:30 1:1:30-1:31 3:1:32-1:33 2:1:33-1:40 1:1:40-1:40 0:1:40-1:40
+skipped 5:1:19-1:26 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 52
+rejected
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `c`, which begins at 1:35" :expected [] :found "end of input"}
+strict error 1:25: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:21 3:1:21-1:22 2:1:23-1:24 1:1:25-1:26 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:27-1:34 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 1,0
+kept -
+# 53
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 54
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:2: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 1:1:2-1:2 0:1:2-1:2
+around 0,0 0,0 0,0
+kept -
+# 55
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:7 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:7 1:1:7-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 56
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 0:1:3-1:3
+around 0,0 0,0 0,0
+kept -
+# 57
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:7-1:8 0:1:8-1:8
+skipped 5:1:1-1:6 "/* */"
+around 1,0 0,0
+kept 1
+# 58
+rejected
+error {SyntaxError :loc @1:34-1:35 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:34: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:32 3:1:32-1:33 1:1:34-1:35 3:1:36-1:37 2:1:37-1:38 3:1:38-1:39 2:1:40-1:41 0:1:41-1:41
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 59
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:23-1:23 :message "end of input inside `s`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 1:1:6-1:7 1:1:7-1:8 1:1:9-1:10 1:1:10-1:11 3:1:20-1:21 2:1:21-1:23 1:1:23-1:23 0:1:23-1:23
+skipped 5:1:12-1:19 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 60
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 61
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 62
+rejected
+error {SyntaxError :loc @1:32-1:32 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:32: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:32 1:1:32-1:32 0:1:32-1:32
+around 0,0 0,0 0,0 0,0
+kept -
+# 63
+rejected
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `s`, which begins at 1:21" :expected [] :found "end of input"}
+strict error 1:22: end of input inside `s`, which begins at 1:21
+tokens 2:1:1-1:2 3:1:11-1:12 2:1:12-1:15 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 1:1:22-1:22 0:1:22-1:22
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 64
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `s`, which begins at 1:28" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 2:1:9-1:10 3:1:10-1:11 3:1:12-1:13 2:1:13-1:26 3:1:26-1:27 3:1:28-1:29 2:1:29-1:31 1:1:31-1:31 0:1:31-1:31
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 65
+rejected
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `s`, which begins at 1:11" :expected [] :found "end of input"}
+strict error 1:22: end of input inside `s`, which begins at 1:11
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:12-1:22 1:1:22-1:22 0:1:22-1:22
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0
+kept -
+# 66
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:11: unexpected character '*'
+tokens 2:1:1-1:2 1:1:11-1:12 1:1:12-1:13 2:1:14-1:15 2:1:16-1:17 2:1:18-1:19 1:1:20-1:21 0:1:21-1:21
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 67
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: unexpected character '*'
+tokens 1:1:9-1:10 1:1:10-1:11 0:1:11-1:11
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0
+kept -
+# 68
+rejected
+error {SyntaxError :loc @1:27-1:27 :message "end of input inside `c`, which begins at 1:25" :expected [] :found "end of input"}
+strict error 1:27: end of input inside `c`, which begins at 1:25
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:23 3:1:23-1:24 1:1:27-1:27 0:1:27-1:27
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 69
+rejected
+error {SyntaxError :loc @1:9-1:9 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:9: end of input inside `c`, which begins at 1:1
+tokens 1:1:9-1:9 0:1:9-1:9
+around 0,0 0,0
+kept -
+# 70
+rejected
+error {SyntaxError :loc @1:43-1:43 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:43: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:43 1:1:43-1:43 0:1:43-1:43
+around 0,0 0,0 0,0 0,0
+kept -
+# 71
+rejected
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:8: end of input inside `s`, which begins at 1:7
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 72
+rejected
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `s`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:22: end of input inside `s`, which begins at 1:13
+tokens 2:1:1-1:2 2:1:11-1:12 3:1:13-1:14 2:1:14-1:22 1:1:22-1:22 0:1:22-1:22
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 73
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:8-1:17 3:1:17-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 74
+rejected
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:29: unexpected character '*'
+tokens 3:1:21-1:22 2:1:22-1:23 3:1:23-1:24 2:1:25-1:26 2:1:27-1:28 1:1:29-1:30 1:1:30-1:31 0:1:31-1:31
+skipped 5:1:1-1:12 "/* a $ ` */"
+skipped 5:1:13-1:20 "/* c */"
+around 2,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 75
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 76
+rejected
+error {SyntaxError :loc @1:16-1:16 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:16: end of input inside `c`, which begins at 1:1
+tokens 1:1:16-1:16 0:1:16-1:16
+around 0,0 0,0
+kept -
+# 77
+rejected
+error {SyntaxError :loc @1:20-1:20 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:20: end of input inside `c`, which begins at 1:1
+tokens 1:1:20-1:20 0:1:20-1:20
+around 0,0 0,0
+kept -
+# 78
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 79
+accepted
+value ["a"]
+state Marks ["a"]
+strict ok ["a"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 80
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 3:1:6-1:7 2:1:7-1:23 3:1:23-1:24 1:1:25-1:26 1:1:26-1:27 0:1:27-1:27
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 81
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:16-1:16
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0
+kept 2
+# 82
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 83
+accepted
+value [" " "b"]
+state Marks ["b" " "]
+strict ok [" " "b"]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 84
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:27 3:1:27-1:28 2:1:37-1:38 0:1:38-1:38
+skipped 5:1:29-1:36 "/* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 85
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:25-1:25 :message "end of input inside `s`, which begins at 1:24" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:7-1:8 3:1:17-1:18 2:1:18-1:22 3:1:22-1:23 3:1:24-1:25 1:1:25-1:25 0:1:25-1:25
+skipped 5:1:9-1:16 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 86
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 87
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:6: end of input inside `c`, which begins at 1:1
+tokens 1:1:6-1:6 0:1:6-1:6
+around 0,0 0,0
+kept -
+# 88
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:7: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 1:1:7-1:8 1:1:8-1:9 0:1:23-1:23
+skipped 5:1:10-1:15 "/* */"
+skipped 5:1:16-1:23 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,2 2,0
+kept -
+# 89
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:41-1:41 :message "end of input inside `s`, which begins at 1:40" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:13-1:14 2:1:14-1:38 3:1:38-1:39 3:1:40-1:41 1:1:41-1:41 0:1:41-1:41
+skipped 5:1:5-1:12 "/* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 90
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:8-1:8
+skipped 5:1:1-1:8 "/* c */"
+around 1,0
+kept 1
+# 91
+rejected
+error {SyntaxError :loc @1:11-1:11 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:11: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:11 1:1:11-1:11 0:1:11-1:11
+around 0,0 0,0 0,0 0,0
+kept -
+# 92
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:44-1:44 :message "end of input inside `s`, which begins at 1:16" :expected [] :found "end of input"}
+strict error 1:12: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:8 3:1:8-1:9 2:1:10-1:11 1:1:12-1:13 2:1:14-1:15 3:1:16-1:17 2:1:17-1:44 1:1:44-1:44 0:1:44-1:44
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 93
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:25-1:26 2:1:26-1:32 3:1:32-1:33 2:1:34-1:35 2:1:44-1:45 0:1:45-1:45
+skipped 5:1:3-1:24 "/* a /* a ` $ /* c */"
+skipped 5:1:36-1:43 "/* c */"
+around 0,1 1,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 94
+rejected
+error {SyntaxError :loc @1:38-1:38 :message "end of input inside `s`, which begins at 1:27" :expected [] :found "end of input"}
+strict error 1:38: end of input inside `s`, which begins at 1:27
+tokens 3:1:7-1:8 2:1:8-1:11 3:1:11-1:12 3:1:13-1:14 2:1:14-1:17 3:1:17-1:18 3:1:27-1:28 2:1:28-1:38 1:1:38-1:38 0:1:38-1:38
+skipped 5:1:1-1:6 "/* */"
+skipped 5:1:19-1:26 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 95
+rejected
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:25: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:23 3:1:23-1:24 1:1:25-1:26 1:1:26-1:27 1:1:28-1:29 1:1:29-1:30 0:1:38-1:38
+skipped 5:1:31-1:38 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 96
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:47-1:47 :message "end of input inside `s`, which begins at 1:46" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:12-1:13 2:1:14-1:15 3:1:16-1:17 2:1:17-1:21 3:1:21-1:22 2:1:44-1:45 3:1:46-1:47 1:1:47-1:47 0:1:47-1:47
+skipped 5:1:4-1:11 "/* c */"
+skipped 5:1:23-1:30 "/* c */"
+skipped 5:1:31-1:43 "/* ` /* $ */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 97
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:26-1:26 :message "end of input inside `s`, which begins at 1:19" :expected [] :found "end of input"}
+strict error 1:9: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 3:1:19-1:20 2:1:20-1:26 1:1:26-1:26 0:1:26-1:26
+skipped 5:1:11-1:18 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 98
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 99
+rejected
+error {SyntaxError :loc @1:28-1:28 :message "end of input inside `s`, which begins at 1:27" :expected [] :found "end of input"}
+strict error 1:28: end of input inside `s`, which begins at 1:27
+tokens 3:1:1-1:2 2:1:2-1:15 3:1:15-1:16 2:1:25-1:26 3:1:27-1:28 1:1:28-1:28 0:1:28-1:28
+skipped 5:1:17-1:24 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 100
+rejected
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:22: unexpected character '$'
+tokens 1:1:22-1:23 2:1:24-1:25 0:1:25-1:25
+skipped 5:1:1-1:21 "/* ` ` a a b /* c */"
+around 1,0 0,0 0,0
+kept -
+# 101
+accepted
+value ["b" "a" "again a"]
+state Marks ["a" "b"]
+strict ok ["b" "a" "again a"]
+tokens 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0 0,0 0,0 0,0
+kept 2
+# 102
+rejected
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:46-1:46 :message "end of input inside `s`, which begins at 1:41" :expected [] :found "end of input"}
+strict error 1:30: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 3:1:5-1:6 2:1:6-1:28 3:1:28-1:29 1:1:30-1:31 1:1:31-1:32 3:1:41-1:42 2:1:42-1:46 1:1:46-1:46 0:1:46-1:46
+skipped 5:1:33-1:40 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 103
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:37-1:37 :message "end of input inside `s`, which begins at 1:23" :expected [] :found "end of input"}
+strict error 1:17: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:17-1:18 2:1:19-1:20 1:1:21-1:22 3:1:23-1:24 2:1:24-1:37 1:1:37-1:37 0:1:37-1:37
+skipped 5:1:9-1:16 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 104
+rejected
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `c`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:21: end of input inside `c`, which begins at 1:7
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 1:1:21-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 105
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:32-1:32 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:32 1:1:32-1:32 0:1:32-1:32
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 106
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 107
+accepted
+value ["a" "again a" " " "again a" "again a"]
+state Marks [" " "a"]
+strict ok ["a" "again a" " " "again a" "again a"]
+tokens 2:1:16-1:17 2:1:18-1:19 3:1:20-1:21 2:1:21-1:22 3:1:22-1:23 2:1:24-1:25 2:1:34-1:35 0:1:35-1:35
+skipped 5:1:1-1:15 "/* b a /* c */"
+skipped 5:1:26-1:33 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept 2
+# 108
+rejected
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:40-1:40 :message "end of input inside `c`, which begins at 1:38" :expected [] :found "end of input"}
+strict error 1:22: unexpected character '$'
+tokens 2:1:18-1:19 2:1:20-1:21 1:1:22-1:23 2:1:32-1:33 2:1:34-1:35 2:1:36-1:37 1:1:40-1:40 0:1:40-1:40
+skipped 5:1:1-1:17 "/* a $ a /* $ */"
+skipped 5:1:24-1:31 "/* c */"
+around 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 109
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:26-1:26 :message "end of input inside `s`, which begins at 1:16" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:6-1:7 2:1:8-1:9 2:1:10-1:11 3:1:12-1:13 2:1:13-1:14 3:1:14-1:15 3:1:16-1:17 2:1:17-1:26 1:1:26-1:26 0:1:26-1:26
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 110
+rejected
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:31: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:31 1:1:31-1:31 0:1:31-1:31
+around 0,0 0,0 0,0 0,0
+kept -
+# 111
+rejected
+error {SyntaxError :loc @1:43-1:43 :message "end of input inside `s`, which begins at 1:39" :expected [] :found "end of input"}
+strict error 1:43: end of input inside `s`, which begins at 1:39
+tokens 3:1:1-1:2 2:1:2-1:7 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:21-1:22 3:1:23-1:24 2:1:24-1:25 3:1:25-1:26 2:1:27-1:28 2:1:37-1:38 3:1:39-1:40 2:1:40-1:43 1:1:43-1:43 0:1:43-1:43
+skipped 5:1:13-1:20 "/* c */"
+skipped 5:1:29-1:36 "/* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 112
+accepted
+value ["a" " " "b"]
+state Marks ["b" " " "a"]
+strict ok ["a" " " "b"]
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 2:1:32-1:33 0:1:33-1:33
+skipped 5:1:7-1:31 "/* ` a b ` ` a a /* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0
+kept 1
+# 113
+accepted
+value [" b /* c */ " "a"]
+state Marks ["a" " b /* c */ "]
+strict ok [" b /* c */ " "a"]
+tokens 3:1:25-1:26 2:1:26-1:37 3:1:37-1:38 2:1:56-1:57 0:1:57-1:57
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:24 "/* /* ` /* c */"
+skipped 5:1:39-1:55 "/* a ` $ /* c */"
+around 2,0 0,0 0,1 1,0 0,0
+kept 3
+# 114
+rejected
+error {SyntaxError :loc @1:16-1:16 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:16: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:16 1:1:16-1:16 0:1:16-1:16
+around 0,0 0,0 0,0 0,0
+kept -
+# 115
+accepted
+value ["a" "again a" " /* c */ /* c */ /* c */ "]
+state Marks [" /* c */ /* c */ /* c */ " "a"]
+strict ok ["a" "again a" " /* c */ /* c */ /* c */ "]
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:31 3:1:31-1:32 0:1:32-1:32
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 116
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:10-1:11 3:1:11-1:12 3:1:13-1:14 2:1:14-1:15 3:1:15-1:16 0:1:32-1:32
+skipped 5:1:17-1:24 "/* c */"
+skipped 5:1:25-1:32 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,2 2,0
+kept -
+# 117
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 118
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:13-1:13 :message "end of input inside `s`, which begins at 1:8" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 2:1:9-1:13 1:1:13-1:13 0:1:13-1:13
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 119
+rejected
+error {SyntaxError :loc @1:34-1:34 :message "end of input inside `s`, which begins at 1:30" :expected [] :found "end of input"}
+strict error 1:34: end of input inside `s`, which begins at 1:30
+tokens 2:1:22-1:23 3:1:24-1:25 2:1:25-1:26 3:1:26-1:27 2:1:28-1:29 3:1:30-1:31 2:1:31-1:34 1:1:34-1:34 0:1:34-1:34
+skipped 5:1:1-1:21 "/* ` a b ` a /* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 120
+rejected
+error {SyntaxError :loc @1:29-1:29 :message "end of input inside `s`, which begins at 1:17" :expected [] :found "end of input"}
+strict error 1:29: end of input inside `s`, which begins at 1:17
+tokens 3:1:17-1:18 2:1:18-1:29 1:1:29-1:29 0:1:29-1:29
+skipped 5:1:1-1:16 "/* $ ` $ a a */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 121
+rejected
+error {SyntaxError :loc @1:15-1:15 :message "end of input inside `c`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:15: end of input inside `c`, which begins at 1:7
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 1:1:15-1:15 0:1:15-1:15
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 122
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:10 3:1:10-1:11 3:1:12-1:13 2:1:13-1:14 3:1:14-1:15 2:1:16-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 123
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:12 :message "end of input inside `s`, which begins at 1:6" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 3:1:6-1:7 2:1:7-1:12 1:1:12-1:12 0:1:12-1:12
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 124
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:33-1:33 :message "end of input inside `c`, which begins at 1:29" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 1:1:14-1:15 1:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:33-1:33 0:1:33-1:33
+skipped 5:1:6-1:13 "/* c */"
+skipped 5:1:21-1:28 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,1 1,0 1,0
+kept -
+# 125
+rejected
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:10: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0
+kept -
+# 126
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:15-1:15 :message "end of input inside `s`, which begins at 1:14" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:12-1:13 3:1:14-1:15 1:1:15-1:15 0:1:15-1:15
+skipped 5:1:4-1:11 "/* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 127
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:6-1:11 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 1:1:20-1:21 2:1:22-1:23 0:1:23-1:23
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 128
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 3:1:7-1:8 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 129
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:34 3:1:34-1:35 0:1:43-1:43
+skipped 5:1:36-1:43 "/* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 130
+accepted
+value [" " "a"]
+state Marks ["a" " "]
+strict ok [" " "a"]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 131
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:30-1:30 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:30 1:1:30-1:30 0:1:30-1:30
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 132
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 133
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:33-1:33 :message "end of input inside `s`, which begins at 1:30" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:24-1:25 2:1:26-1:27 2:1:28-1:29 3:1:30-1:31 2:1:31-1:33 1:1:33-1:33 0:1:33-1:33
+skipped 5:1:5-1:23 "/* b ` b ` /* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 134
+accepted
+value [" b a /* b " " " "a" "b"]
+state Marks ["b" "a" " " " b a /* b "]
+strict ok [" b a /* b " " " "a" "b"]
+tokens 3:1:14-1:15 2:1:15-1:25 3:1:25-1:26 3:1:27-1:28 2:1:28-1:29 3:1:29-1:30 2:1:31-1:32 2:1:33-1:34 0:1:34-1:34
+skipped 5:1:1-1:13 "/* a /* $ */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 1
+# 135
+accepted
+value ["a" "b" "again a"]
+state Marks ["b" "a"]
+strict ok ["a" "b" "again a"]
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:14-1:14
+skipped 5:1:7-1:14 "/* c */"
+around 0,0 0,0 0,1 1,0
+kept 1
+# 136
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 137
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:2: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 1:1:2-1:2 0:1:2-1:2
+around 0,0 0,0 0,0
+kept -
+# 138
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:11: unexpected character '$'
+tokens 2:1:1-1:2 1:1:11-1:12 3:1:13-1:14 2:1:14-1:21 3:1:21-1:22 0:1:22-1:22
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 139
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0
+kept -
+# 140
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0
+kept -
+# 141
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 2:1:6-1:7 3:1:16-1:17 2:1:17-1:18 3:1:18-1:19 0:1:19-1:19
+skipped 5:1:8-1:15 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 142
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 143
+rejected
+error {SyntaxError :loc @1:36-1:36 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:36: end of input inside `s`, which begins at 1:9
+tokens 3:1:9-1:10 2:1:10-1:36 1:1:36-1:36 0:1:36-1:36
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 144
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:27-1:27 :message "end of input inside `s`, which begins at 1:19" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:16-1:17 1:1:17-1:18 3:1:19-1:20 2:1:20-1:27 1:1:27-1:27 0:1:27-1:27
+skipped 5:1:3-1:15 "/* b /* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 145
+rejected
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:25: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:15 3:1:15-1:16 3:1:17-1:18 2:1:18-1:23 3:1:23-1:24 1:1:25-1:26 1:1:27-1:28 0:1:28-1:28
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 146
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 147
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:14-1:14 :message "end of input inside `s`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:11: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 1:1:14-1:14 0:1:14-1:14
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 148
+accepted
+value ["b" " /* c */ $ a $ */ a "]
+state Marks [" /* c */ $ a $ */ a " "b"]
+strict ok ["b" " /* c */ $ a $ */ a "]
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:24 3:1:24-1:25 0:1:41-1:41
+skipped 5:1:26-1:33 "/* c */"
+skipped 5:1:34-1:41 "/* c */"
+around 0,0 0,0 0,0 0,2 2,0
+kept 2
+# 149
+rejected
+error {SyntaxError :loc @1:12-1:12 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:12: end of input inside `s`, which begins at 1:9
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 2:1:7-1:8 3:1:9-1:10 2:1:10-1:12 1:1:12-1:12 0:1:12-1:12
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 150
+rejected
+error {SyntaxError :loc @1:3-1:3 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:3: end of input inside `c`, which begins at 1:1
+tokens 1:1:3-1:3 0:1:3-1:3
+around 0,0 0,0
+kept -
+# 151
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 152
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:24-1:24 :message "end of input inside `s`, which begins at 1:21" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 2:1:6-1:7 3:1:8-1:9 2:1:9-1:10 3:1:10-1:11 2:1:12-1:13 1:1:14-1:15 1:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:22-1:24 1:1:24-1:24 0:1:24-1:24
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 153
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 154
+accepted
+value ["b" " "]
+state Marks [" " "b"]
+strict ok ["b" " "]
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:12-1:13 3:1:13-1:14 0:1:14-1:14
+skipped 5:1:1-1:8 "/* a */"
+around 1,0 0,0 0,0 0,0 0,0
+kept 1
+# 155
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:4: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:4 1:1:4-1:4 0:1:4-1:4
+around 0,0 0,0 0,0 0,0
+kept -
+# 156
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:17: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:18-1:19 2:1:20-1:21 2:1:22-1:23 0:1:23-1:23
+skipped 5:1:5-1:12 "/* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 157
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 1:1:6-1:7 2:1:8-1:9 2:1:10-1:11 0:1:11-1:11
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 158
+rejected
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:32-1:32 :message "end of input inside `s`, which begins at 1:31" :expected [] :found "end of input"}
+strict error 1:27: unexpected character '$'
+tokens 3:1:17-1:18 2:1:18-1:23 3:1:23-1:24 2:1:25-1:26 1:1:27-1:28 2:1:29-1:30 3:1:31-1:32 1:1:32-1:32 0:1:32-1:32
+skipped 5:1:1-1:8 "/* $ */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 159
+accepted
+value ["a" "again a" "again a" "b"]
+state Marks ["b" "a"]
+strict ok ["a" "again a" "again a" "b"]
+tokens 2:1:33-1:34 2:1:35-1:36 2:1:37-1:38 2:1:39-1:40 0:1:40-1:40
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:32 "/* ` ` ` a /* a /* c */"
+around 2,0 0,0 0,0 0,0 0,0
+kept 2
+# 160
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:37-1:38 0:1:38-1:38
+skipped 5:1:3-1:28 "/* ` ` ` a a /* ` /* ` */"
+skipped 5:1:29-1:36 "/* c */"
+around 0,2 2,0 0,0
+kept -
+# 161
+rejected
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:28: unexpected character '*'
+tokens 2:1:18-1:19 2:1:20-1:21 3:1:22-1:23 2:1:23-1:26 3:1:26-1:27 1:1:28-1:29 1:1:29-1:30 3:1:31-1:32 2:1:32-1:33 3:1:33-1:34 2:1:35-1:36 0:1:36-1:36
+skipped 5:1:1-1:17 "/* b ` a /* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 162
+rejected
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:21: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:21 1:1:21-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0
+kept -
+# 163
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:35-1:36 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `c`, which begins at 1:37" :expected [] :found "end of input"}
+strict error 1:7: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:8-1:9 2:1:10-1:11 2:1:12-1:13 1:1:35-1:36 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:14-1:26 "/* b /* c */"
+skipped 5:1:27-1:34 "/* b */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0 0,0
+kept -
+# 164
+rejected
+error {SyntaxError :loc @1:26-1:26 :message "end of input inside `s`, which begins at 1:23" :expected [] :found "end of input"}
+strict error 1:26: end of input inside `s`, which begins at 1:23
+tokens 3:1:1-1:2 2:1:2-1:19 3:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:24-1:26 1:1:26-1:26 0:1:26-1:26
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 165
+rejected
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:18: end of input inside `s`, which begins at 1:7
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 3:1:7-1:8 2:1:8-1:18 1:1:18-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 166
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:13 3:1:13-1:14 1:1:15-1:16 1:1:16-1:17 2:1:18-1:19 1:1:20-1:21 1:1:21-1:22 0:1:22-1:22
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 167
+rejected
+error {SyntaxError :loc @1:41-1:41 :message "end of input inside `c`, which begins at 1:39" :expected [] :found "end of input"}
+strict error 1:41: end of input inside `c`, which begins at 1:39
+tokens 1:1:41-1:41 0:1:41-1:41
+skipped 5:1:1-1:30 "/* ` b /* ` a a b ` ` /* c */"
+skipped 5:1:31-1:38 "/* c */"
+around 2,0 2,0
+kept -
+# 168
+rejected
+error {SyntaxError :loc @1:26-1:26 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:26: end of input inside `s`, which begins at 1:7
+tokens 3:1:7-1:8 2:1:8-1:26 1:1:26-1:26 0:1:26-1:26
+skipped 5:1:1-1:6 "/* */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 169
+accepted
+value [" a b /* c */ */ a "]
+state Marks [" a b /* c */ */ a "]
+strict ok [" a b /* c */ */ a "]
+tokens 3:1:1-1:2 2:1:2-1:20 3:1:20-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0
+kept 0
+# 170
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:33-1:33 :message "end of input inside `s`, which begins at 1:32" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:30-1:31 3:1:32-1:33 1:1:33-1:33 0:1:33-1:33
+skipped 5:1:3-1:13 "/* /* c */"
+skipped 5:1:14-1:21 "/* c */"
+skipped 5:1:22-1:29 "/* c */"
+around 0,3 3,0 0,0 0,0 0,0
+kept -
+# 171
+accepted
+value [" $ b " " a a /* c */ a " "b" "a"]
+state Marks ["a" "b" " a a /* c */ a " " $ b "]
+strict ok [" $ b " " a a /* c */ a " "b" "a"]
+tokens 3:1:1-1:2 2:1:2-1:7 3:1:7-1:8 3:1:9-1:10 2:1:10-1:25 3:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 172
+accepted
+value ["a" "again a" " */ $ */ a /* c */ $ " "again a"]
+state Marks [" */ $ */ a /* c */ $ " "a"]
+strict ok ["a" "again a" " */ $ */ a /* c */ $ " "again a"]
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:27 3:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 173
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:5: end of input inside `c`, which begins at 1:1
+tokens 1:1:5-1:5 0:1:5-1:5
+around 0,0 0,0
+kept -
+# 174
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:8-1:8
+skipped 5:1:1-1:8 "/* c */"
+around 1,0
+kept 1
+# 175
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:38-1:39 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:39-1:40 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 3:1:6-1:7 2:1:7-1:36 3:1:36-1:37 1:1:38-1:39 1:1:39-1:40 2:1:41-1:42 0:1:42-1:42
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 176
+accepted
+value ["b" "a" " a */ /* /* "]
+state Marks [" a */ /* /* " "a" "b"]
+strict ok ["b" "a" " a */ /* /* "]
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:18 3:1:18-1:19 0:1:19-1:19
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 177
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:8 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 178
+rejected
+error {SyntaxError :loc @1:32-1:32 :message "end of input inside `s`, which begins at 1:31" :expected [] :found "end of input"}
+strict error 1:32: end of input inside `s`, which begins at 1:31
+tokens 3:1:1-1:2 2:1:2-1:7 3:1:7-1:8 3:1:9-1:10 2:1:10-1:29 3:1:29-1:30 3:1:31-1:32 1:1:32-1:32 0:1:32-1:32
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 179
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 0:1:24-1:24
+skipped 5:1:8-1:24 "/* ` $ a /* c */"
+around 0,0 0,0 0,0 0,1 1,0
+kept -
+# 180
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:30-1:30 :message "end of input inside `s`, which begins at 1:19" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 2:1:9-1:15 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:20-1:30 1:1:30-1:30 0:1:30-1:30
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 181
+accepted
+value ["b" " " " /* c */ "]
+state Marks [" /* c */ " " " "b"]
+strict ok ["b" " " " /* c */ "]
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 3:1:7-1:8 2:1:8-1:17 3:1:17-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 182
+rejected
+error {SyntaxError :loc @1:33-1:33 :message "end of input inside `s`, which begins at 1:26" :expected [] :found "end of input"}
+strict error 1:33: end of input inside `s`, which begins at 1:26
+tokens 3:1:1-1:2 2:1:2-1:16 3:1:16-1:17 3:1:18-1:19 2:1:19-1:24 3:1:24-1:25 3:1:26-1:27 2:1:27-1:33 1:1:33-1:33 0:1:33-1:33
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 183
+accepted
+value ["b" "again b" " /* c */ /* "]
+state Marks [" /* c */ /* " "b"]
+strict ok ["b" "again b" " /* c */ /* "]
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:21-1:22 2:1:22-1:34 3:1:34-1:35 0:1:35-1:35
+skipped 5:1:5-1:20 "/* /* $ /* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0
+kept 1
+# 184
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 185
+accepted
+value ["a" " /* c */ b /* c */ /* $ $ b /* a a "]
+state Marks [" /* c */ b /* c */ /* $ $ b /* a a " "a"]
+strict ok ["a" " /* c */ b /* c */ /* $ $ b /* a a "]
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:39 3:1:39-1:40 0:1:40-1:40
+around 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 186
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `s`, which begins at 1:8" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 2:1:9-1:21 1:1:21-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 187
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:33-1:33 :message "end of input inside `s`, which begins at 1:25" :expected [] :found "end of input"}
+strict error 1:7: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 3:1:25-1:26 2:1:26-1:33 1:1:33-1:33 0:1:33-1:33
+skipped 5:1:9-1:16 "/* c */"
+skipped 5:1:17-1:24 "/* c */"
+around 0,0 0,0 0,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 188
+rejected
+error {SyntaxError :loc @1:34-1:34 :message "end of input inside `s`, which begins at 1:11" :expected [] :found "end of input"}
+strict error 1:34: end of input inside `s`, which begins at 1:11
+tokens 2:1:1-1:2 3:1:11-1:12 2:1:12-1:34 1:1:34-1:34 0:1:34-1:34
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0
+kept -
+# 189
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `s`, which begins at 1:18" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:4-1:5 3:1:6-1:7 2:1:7-1:14 3:1:14-1:15 1:1:16-1:17 3:1:18-1:19 2:1:19-1:21 1:1:21-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 190
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:14 3:1:14-1:15 2:1:24-1:25 0:1:25-1:25
+skipped 5:1:16-1:23 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 191
+rejected
+error {SyntaxError :loc @1:26-1:26 :message "end of input inside `s`, which begins at 1:25" :expected [] :found "end of input"}
+strict error 1:26: end of input inside `s`, which begins at 1:25
+tokens 2:1:1-1:2 3:1:11-1:12 2:1:12-1:23 3:1:23-1:24 3:1:25-1:26 1:1:26-1:26 0:1:26-1:26
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 192
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:7 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 193
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:29 :message "end of input inside `s`, which begins at 1:24" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 3:1:12-1:13 2:1:13-1:20 3:1:20-1:21 1:1:22-1:23 3:1:24-1:25 2:1:25-1:29 1:1:29-1:29 0:1:29-1:29
+skipped 5:1:6-1:11 "/* */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 194
+rejected
+error {SyntaxError :loc @1:35-1:35 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:35: end of input inside `c`, which begins at 1:1
+tokens 1:1:35-1:35 0:1:35-1:35
+around 0,0 0,0
+kept -
+# 195
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 196
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 2:1:14-1:15 0:1:15-1:15
+skipped 5:1:6-1:13 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0
+kept -
+# 197
+rejected
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:8: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0
+kept -
+# 198
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 199
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:15: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:15-1:16 1:1:16-1:17 0:1:17-1:17
+skipped 5:1:7-1:14 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 200
+accepted
+value [" $ b /* c */ /* b a a */ " "a" "again a"]
+state Marks ["a" " $ b /* c */ /* b a a */ "]
+strict ok [" $ b /* c */ /* b a a */ " "a" "again a"]
+tokens 3:1:9-1:10 2:1:10-1:35 3:1:35-1:36 2:1:37-1:38 2:1:39-1:40 0:1:48-1:48
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:41-1:48 "/* c */"
+around 1,0 0,0 0,0 0,0 0,1 1,0
+kept 2
+# 201
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:10 3:1:10-1:11 3:1:12-1:13 2:1:13-1:16 3:1:16-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 202
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:18-1:19 0:1:19-1:19
+skipped 5:1:1-1:17 "/* $ $ a /* c */"
+around 1,0 0,0
+kept 1
+# 203
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 204
+accepted
+value ["b" " /* c */ b b a */ a "]
+state Marks [" /* c */ b b a */ a " "b"]
+strict ok ["b" " /* c */ b b a */ a "]
+tokens 2:1:9-1:10 3:1:19-1:20 2:1:20-1:40 3:1:40-1:41 0:1:41-1:41
+skipped 5:1:1-1:8 "/* ` */"
+skipped 5:1:11-1:18 "/* c */"
+around 1,1 1,0 0,0 0,0 0,0
+kept 2
+# 205
+rejected
+error {SyntaxError :loc @1:44-1:44 :message "end of input inside `s`, which begins at 1:39" :expected [] :found "end of input"}
+strict error 1:44: end of input inside `s`, which begins at 1:39
+tokens 3:1:1-1:2 2:1:2-1:11 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:25-1:26 3:1:27-1:28 2:1:28-1:37 3:1:37-1:38 3:1:39-1:40 2:1:40-1:44 1:1:44-1:44 0:1:44-1:44
+skipped 5:1:17-1:24 "/* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 206
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:13 :message "end of input inside `c`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 1:1:7-1:8 1:1:13-1:13 0:1:13-1:13
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 207
+rejected
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `s`, which begins at 1:30" :expected [] :found "end of input"}
+strict error 1:31: end of input inside `s`, which begins at 1:30
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:12-1:28 3:1:28-1:29 3:1:30-1:31 1:1:31-1:31 0:1:31-1:31
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 208
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 209
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 1:1:12-1:13 1:1:13-1:14 0:1:28-1:28
+skipped 5:1:15-1:28 "/* ` b a ` */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 210
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 211
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `c`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:11-1:12 1:1:21-1:21 0:1:21-1:21
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0
+kept -
+# 212
+rejected
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `s`, which begins at 1:34" :expected [] :found "end of input"}
+strict error 1:39: end of input inside `s`, which begins at 1:34
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:26 3:1:26-1:27 2:1:28-1:29 2:1:30-1:31 2:1:32-1:33 3:1:34-1:35 2:1:35-1:39 1:1:39-1:39 0:1:39-1:39
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 213
+rejected
+error {SyntaxError :loc @1:24-1:24 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:24: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:24 1:1:24-1:24 0:1:24-1:24
+around 0,0 0,0 0,0 0,0
+kept -
+# 214
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `s`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 2:1:14-1:15 2:1:16-1:17 2:1:18-1:19 3:1:20-1:21 1:1:21-1:21 0:1:21-1:21
+skipped 5:1:6-1:13 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 215
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:30-1:30 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:6-1:7 1:1:7-1:8 3:1:9-1:10 2:1:10-1:30 1:1:30-1:30 0:1:30-1:30
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 216
+accepted
+value ["a" " $ "]
+state Marks [" $ " "a"]
+strict ok ["a" " $ "]
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:7 3:1:7-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 217
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 218
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:12: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:8 3:1:8-1:9 2:1:10-1:11 1:1:12-1:13 1:1:13-1:14 0:1:14-1:14
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 219
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:35-1:35 :message "end of input inside `c`, which begins at 1:24" :expected [] :found "end of input"}
+strict error 1:21: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:19 3:1:19-1:20 1:1:21-1:22 1:1:22-1:23 1:1:35-1:35 0:1:35-1:35
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 220
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:29 :message "end of input inside `s`, which begins at 1:23" :expected [] :found "end of input"}
+strict error 1:21: unexpected character '$'
+tokens 1:1:21-1:22 3:1:23-1:24 2:1:24-1:29 1:1:29-1:29 0:1:29-1:29
+skipped 5:1:1-1:12 "/* $ ` a */"
+skipped 5:1:13-1:20 "/* ` */"
+around 2,0 0,0 0,0 0,0 0,0
+kept -
+# 221
+accepted
+value [" $ " " $ a a " "a" "again a"]
+state Marks ["a" " $ a a " " $ "]
+strict ok [" $ " " $ a a " "a" "again a"]
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 3:1:13-1:14 2:1:14-1:21 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:34-1:34
+skipped 5:1:7-1:12 "/* */"
+skipped 5:1:27-1:34 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,1 1,0
+kept 2
+# 222
+rejected
+error {SyntaxError :loc @1:25-1:25 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:25: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:25 1:1:25-1:25 0:1:25-1:25
+around 0,0 0,0 0,0 0,0
+kept -
+# 223
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:27-1:27 :message "end of input inside `c`, which begins at 1:23" :expected [] :found "end of input"}
+strict error 1:13: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:13-1:14 1:1:27-1:27 0:1:27-1:27
+skipped 5:1:5-1:12 "/* c */"
+skipped 5:1:15-1:22 "/* a */"
+around 0,0 0,1 1,1 1,0 1,0
+kept -
+# 224
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 225
+rejected
+error {SyntaxError :loc @1:30-1:30 :message "end of input inside `s`, which begins at 1:25" :expected [] :found "end of input"}
+strict error 1:30: end of input inside `s`, which begins at 1:25
+tokens 3:1:9-1:10 2:1:10-1:15 3:1:15-1:16 3:1:17-1:18 2:1:18-1:19 3:1:19-1:20 3:1:21-1:22 2:1:22-1:23 3:1:23-1:24 3:1:25-1:26 2:1:26-1:30 1:1:30-1:30 0:1:30-1:30
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 226
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 0:1:5-1:5
+around 0,0 0,0 0,0 0,0
+kept -
+# 227
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:36-1:37 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:41-1:41 :message "end of input inside `s`, which begins at 1:40" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 1:1:8-1:9 1:1:36-1:37 2:1:38-1:39 3:1:40-1:41 1:1:41-1:41 0:1:41-1:41
+skipped 5:1:10-1:24 "/* b a /* c */"
+skipped 5:1:25-1:35 "/* /* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 228
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:20-1:20 :message "end of input inside `c`, which begins at 1:16" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:10-1:11 1:1:12-1:13 2:1:14-1:15 1:1:20-1:20 0:1:20-1:20
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 229
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:7 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:7 1:1:7-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 230
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:34-1:34 :message "end of input inside `c`, which begins at 1:24" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:15-1:16 1:1:16-1:17 2:1:18-1:19 2:1:20-1:21 2:1:22-1:23 1:1:34-1:34 0:1:34-1:34
+skipped 5:1:5-1:14 "/* b a */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 231
+accepted
+value ["a" "b"]
+state Marks ["b" "a"]
+strict ok ["a" "b"]
+tokens 2:1:1-1:2 2:1:11-1:12 0:1:40-1:40
+skipped 5:1:3-1:10 "/* c */"
+skipped 5:1:13-1:40 "/* ` b $ /* ` b ` ` /* c */"
+around 0,1 1,1 1,0
+kept 2
+# 232
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:40-1:40 :message "end of input inside `c`, which begins at 1:26" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 2:1:8-1:9 2:1:10-1:11 2:1:12-1:13 1:1:14-1:15 2:1:16-1:17 1:1:40-1:40 0:1:40-1:40
+skipped 5:1:18-1:25 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 1,0
+kept -
+# 233
+rejected
+error {SyntaxError :loc @1:37-1:37 :message "end of input inside `s`, which begins at 1:28" :expected [] :found "end of input"}
+strict error 1:37: end of input inside `s`, which begins at 1:28
+tokens 2:1:26-1:27 3:1:28-1:29 2:1:29-1:37 1:1:37-1:37 0:1:37-1:37
+skipped 5:1:1-1:25 "/* a ` a a a $ a /* c */"
+around 1,0 0,0 0,0 0,0 0,0
+kept -
+# 234
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:46-1:47 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:47-1:48 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:42 3:1:42-1:43 2:1:44-1:45 1:1:46-1:47 1:1:47-1:48 0:1:48-1:48
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 235
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:16-1:16 :message "end of input inside `c`, which begins at 1:8" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 1:1:16-1:16 0:1:16-1:16
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 236
+accepted
+value [" " "a" "again a" "b" "again b" " " " /* c */ a /* "]
+state Marks [" /* c */ a /* " " " "b" "a" " "]
+strict ok [" " "a" "again a" "b" "again b" " " " /* c */ a /* "]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:5-1:6 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:22-1:23 3:1:23-1:24 3:1:25-1:26 2:1:26-1:40 3:1:40-1:41 0:1:41-1:41
+skipped 5:1:7-1:14 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 1
+# 237
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:41-1:42 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:42-1:43 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:20 3:1:20-1:21 1:1:22-1:23 1:1:23-1:24 1:1:41-1:42 1:1:42-1:43 2:1:52-1:53 0:1:53-1:53
+skipped 5:1:25-1:32 "/* c */"
+skipped 5:1:33-1:40 "/* c */"
+skipped 5:1:44-1:51 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,2 2,0 0,1 1,0 0,0
+kept -
+# 238
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 239
+rejected
+error {SyntaxError :loc @1:39-1:40 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:40-1:41 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:39: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:6 3:1:6-1:7 3:1:8-1:9 2:1:9-1:28 3:1:28-1:29 3:1:30-1:31 2:1:31-1:37 3:1:37-1:38 1:1:39-1:40 1:1:40-1:41 0:1:49-1:49
+skipped 5:1:42-1:49 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 240
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "end of input inside `s`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:6: end of input inside `s`, which begins at 1:3
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:6 1:1:6-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 241
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 1:1:11-1:12 2:1:28-1:29 1:1:30-1:31 1:1:31-1:32 2:1:33-1:34 0:1:42-1:42
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:13-1:27 "/* a b /* c */"
+skipped 5:1:35-1:42 "/* c */"
+around 1,0 0,1 1,0 0,0 0,0 0,1 1,0
+kept -
+# 242
+rejected
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:53-1:53 :message "end of input inside `s`, which begins at 1:40" :expected [] :found "end of input"}
+strict error 1:27: unexpected character '*'
+tokens 2:1:9-1:10 1:1:27-1:28 1:1:28-1:29 3:1:40-1:41 2:1:41-1:53 1:1:53-1:53 0:1:53-1:53
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:11-1:18 "/* c */"
+skipped 5:1:19-1:26 "/* c */"
+skipped 5:1:30-1:39 "/* $ a */"
+around 1,2 2,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 243
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:4-1:5 3:1:6-1:7 2:1:7-1:28 3:1:28-1:29 0:1:29-1:29
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 244
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 2:1:6-1:7 1:1:8-1:9 1:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 245
+accepted
+value ["a" "again a" "again a" "again a" "again a"]
+state Marks ["a"]
+strict ok ["a" "again a" "again a" "again a" "again a"]
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:21-1:21
+skipped 5:1:11-1:21 "/* /* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0
+kept 1
+# 246
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:21: unexpected character '*'
+tokens 2:1:1-1:2 2:1:19-1:20 1:1:21-1:22 1:1:22-1:23 0:1:47-1:47
+skipped 5:1:3-1:10 "/* c */"
+skipped 5:1:11-1:18 "/* c */"
+skipped 5:1:24-1:31 "/* c */"
+skipped 5:1:32-1:47 "/* /* a /* c */"
+around 0,2 2,0 0,0 0,2 2,0
+kept -
+# 247
+rejected
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `c`, which begins at 1:5" :expected [] :found "end of input"}
+strict error 1:10: end of input inside `c`, which begins at 1:5
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0
+kept -
+# 248
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:14-1:14 :message "end of input inside `s`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:11: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:7 3:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 1:1:14-1:14 0:1:14-1:14
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 249
+accepted
+value ["b" " b /* c */ "]
+state Marks [" b /* c */ " "b"]
+strict ok ["b" " b /* c */ "]
+tokens 2:1:1-1:2 3:1:11-1:12 2:1:12-1:23 3:1:23-1:24 0:1:32-1:32
+skipped 5:1:3-1:10 "/* c */"
+skipped 5:1:25-1:32 "/* c */"
+around 0,1 1,0 0,0 0,1 1,0
+kept 2
+# 250
+rejected
+error {SyntaxError :loc @1:3-1:3 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:3: end of input inside `c`, which begins at 1:1
+tokens 1:1:3-1:3 0:1:3-1:3
+around 0,0 0,0
+kept -
+# 251
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:34-1:34 :message "end of input inside `s`, which begins at 1:22" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 2:1:8-1:9 3:1:10-1:11 2:1:11-1:12 3:1:12-1:13 2:1:14-1:15 1:1:16-1:17 1:1:17-1:18 1:1:19-1:20 1:1:20-1:21 3:1:22-1:23 2:1:23-1:34 1:1:34-1:34 0:1:34-1:34
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 252
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 0:1:3-1:3
+around 0,0 0,0 0,0
+kept -
+# 253
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 254
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 255
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:17: unexpected character '$'
+tokens 1:1:17-1:18 3:1:19-1:20 2:1:20-1:21 3:1:21-1:22 0:1:22-1:22
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0 0,0 0,0 0,0 0,0
+kept -
+# 256
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:13-1:13 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:13 1:1:13-1:13 0:1:13-1:13
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 257
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:4: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:4 1:1:4-1:4 0:1:4-1:4
+around 0,0 0,0 0,0 0,0
+kept -
+# 258
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:35-1:35 :message "end of input inside `s`, which begins at 1:12" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:10-1:11 3:1:12-1:13 2:1:13-1:35 1:1:35-1:35 0:1:35-1:35
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 259
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `c`, which begins at 1:6" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:22-1:22 0:1:22-1:22
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 260
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `s`, which begins at 1:5" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:6-1:8 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 261
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:43-1:43 :message "end of input inside `c`, which begins at 1:33" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:28 3:1:28-1:29 1:1:30-1:31 1:1:31-1:32 1:1:43-1:43 0:1:43-1:43
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 262
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:6-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 263
+rejected
+error {SyntaxError :loc @1:15-1:15 :message "end of input inside `s`, which begins at 1:14" :expected [] :found "end of input"}
+strict error 1:15: end of input inside `s`, which begins at 1:14
+tokens 3:1:14-1:15 1:1:15-1:15 0:1:15-1:15
+skipped 5:1:1-1:13 "/* ` /* c */"
+around 1,0 0,0 0,0
+kept -
+# 264
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:11: unexpected character '*'
+tokens 2:1:1-1:2 1:1:11-1:12 1:1:12-1:13 1:1:14-1:15 1:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 265
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:19-1:19 :message "end of input inside `c`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:10: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:8 3:1:8-1:9 1:1:10-1:11 1:1:11-1:12 1:1:19-1:19 0:1:19-1:19
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 266
+rejected
+error {SyntaxError :loc @1:33-1:34 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:33: unexpected character '$'
+tokens 2:1:9-1:10 2:1:11-1:12 2:1:21-1:22 2:1:23-1:24 1:1:33-1:34 0:1:54-1:54
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:13-1:20 "/* c */"
+skipped 5:1:25-1:32 "/* c */"
+skipped 5:1:35-1:54 "/* ` a a /* /* c */"
+around 1,0 0,1 1,0 0,1 1,1 1,0
+kept -
+# 267
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 3:1:6-1:7 2:1:7-1:19 3:1:19-1:20 0:1:20-1:20
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 268
+accepted
+value ["a"]
+state Marks ["a"]
+strict ok ["a"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 269
+rejected
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `c`, which begins at 1:10" :expected [] :found "end of input"}
+strict error 1:18: end of input inside `c`, which begins at 1:10
+tokens 3:1:1-1:2 2:1:2-1:6 3:1:6-1:7 2:1:8-1:9 1:1:18-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 270
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 3:1:7-1:8 2:1:8-1:12 3:1:12-1:13 2:1:14-1:15 2:1:16-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 271
+rejected
+error {SyntaxError :loc @1:12-1:12 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:12: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:12 1:1:12-1:12 0:1:12-1:12
+around 0,0 0,0 0,0 0,0
+kept -
+# 272
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 0:1:17-1:17
+skipped 5:1:4-1:17 "/* $ $ a $ */"
+around 0,0 0,1 1,0
+kept -
+# 273
+rejected
+error {SyntaxError :loc @1:3-1:3 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:3: end of input inside `c`, which begins at 1:1
+tokens 1:1:3-1:3 0:1:3-1:3
+around 0,0 0,0
+kept -
+# 274
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 275
+rejected
+error {SyntaxError :loc @1:17-1:17 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:17: end of input inside `c`, which begins at 1:1
+tokens 1:1:17-1:17 0:1:17-1:17
+around 0,0 0,0
+kept -
+# 276
+rejected
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `s`, which begins at 1:38" :expected [] :found "end of input"}
+strict error 1:39: end of input inside `s`, which begins at 1:38
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 3:1:7-1:8 2:1:8-1:9 3:1:9-1:10 3:1:38-1:39 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:11-1:21 "/* /* c */"
+skipped 5:1:22-1:29 "/* c */"
+skipped 5:1:30-1:37 "/* a */"
+around 0,0 0,0 0,0 0,0 0,0 0,3 3,0 0,0 0,0
+kept -
+# 277
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 278
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:10-1:13 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:19-1:20 1:1:21-1:22 1:1:22-1:23 2:1:24-1:25 1:1:26-1:27 0:1:27-1:27
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 279
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:9 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:18-1:19 3:1:20-1:21 2:1:21-1:22 3:1:22-1:23 3:1:24-1:25 2:1:25-1:26 3:1:26-1:27 2:1:28-1:29 0:1:29-1:29
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 280
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:7: end of input inside `c`, which begins at 1:1
+tokens 1:1:7-1:7 0:1:7-1:7
+around 0,0 0,0
+kept -
+# 281
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 282
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:8-1:8 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:8-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 283
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:33-1:34 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:43-1:43 :message "end of input inside `c`, which begins at 1:39" :expected [] :found "end of input"}
+strict error 1:14: unexpected character '*'
+tokens 2:1:1-1:2 1:1:14-1:15 1:1:15-1:16 2:1:17-1:18 3:1:25-1:26 2:1:26-1:30 3:1:30-1:31 1:1:32-1:33 1:1:33-1:34 2:1:35-1:36 2:1:37-1:38 1:1:43-1:43 0:1:43-1:43
+skipped 5:1:3-1:13 "/* /* c */"
+skipped 5:1:19-1:24 "/* */"
+around 0,1 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 284
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:2: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 1:1:2-1:2 0:1:2-1:2
+around 0,0 0,0 0,0
+kept -
+# 285
+accepted
+value [" " " /* a " "a"]
+state Marks ["a" " /* a " " "]
+strict ok [" " " /* a " "a"]
+tokens 3:1:9-1:10 2:1:10-1:11 3:1:11-1:12 3:1:13-1:14 2:1:14-1:20 3:1:20-1:21 2:1:30-1:31 0:1:31-1:31
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:22-1:29 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept 2
+# 286
+rejected
+error {SyntaxError :loc @1:17-1:17 :message "end of input inside `c`, which begins at 1:5" :expected [] :found "end of input"}
+strict error 1:17: end of input inside `c`, which begins at 1:5
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 1:1:17-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 287
+accepted
+value [" /* a */ /* c */ a b " "b"]
+state Marks ["b" " /* a */ /* c */ a b "]
+strict ok [" /* a */ /* c */ a b " "b"]
+tokens 3:1:1-1:2 2:1:2-1:23 3:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+around 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 288
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:5: end of input inside `c`, which begins at 1:1
+tokens 1:1:5-1:5 0:1:5-1:5
+around 0,0 0,0
+kept -
+# 289
+accepted
+value [" a */ " "b" "a" "again a" " "]
+state Marks [" " "a" "b" " a */ "]
+strict ok [" a */ " "b" "a" "again a" " "]
+tokens 3:1:14-1:15 2:1:15-1:21 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:30 2:1:30-1:31 3:1:31-1:32 0:1:32-1:32
+skipped 5:1:1-1:13 "/* ` /* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 1
+# 290
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:36-1:36 :message "end of input inside `s`, which begins at 1:22" :expected [] :found "end of input"}
+strict error 1:13: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:13-1:14 1:1:14-1:15 2:1:16-1:17 2:1:18-1:19 2:1:20-1:21 3:1:22-1:23 2:1:23-1:36 1:1:36-1:36 0:1:36-1:36
+skipped 5:1:5-1:12 "/* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 291
+rejected
+error {SyntaxError :loc @1:11-1:11 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:11: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:11 1:1:11-1:11 0:1:11-1:11
+around 0,0 0,0 0,0 0,0
+kept -
+# 292
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 293
+rejected
+error {SyntaxError :loc @1:21-1:21 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:21: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:21-1:21 0:1:21-1:21
+around 0,0 0,0 0,0
+kept -
+# 294
+rejected
+error {SyntaxError :loc @1:27-1:27 :message "end of input inside `c`, which begins at 1:21" :expected [] :found "end of input"}
+strict error 1:27: end of input inside `c`, which begins at 1:21
+tokens 2:1:1-1:2 2:1:11-1:12 1:1:27-1:27 0:1:27-1:27
+skipped 5:1:3-1:10 "/* c */"
+skipped 5:1:13-1:20 "/* c */"
+around 0,1 1,1 1,0 1,0
+kept -
+# 295
+accepted
+value [" "]
+state Marks [" "]
+strict ok [" "]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0 0,0
+kept 0
+# 296
+rejected
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:43-1:43 :message "end of input inside `s`, which begins at 1:42" :expected [] :found "end of input"}
+strict error 1:28: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:24 3:1:24-1:25 2:1:26-1:27 1:1:28-1:29 3:1:30-1:31 2:1:31-1:34 3:1:34-1:35 3:1:36-1:37 2:1:37-1:38 3:1:38-1:39 2:1:40-1:41 3:1:42-1:43 1:1:43-1:43 0:1:43-1:43
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 297
+rejected
+error {SyntaxError :loc @1:38-1:38 :message "end of input inside `s`, which begins at 1:35" :expected [] :found "end of input"}
+strict error 1:38: end of input inside `s`, which begins at 1:35
+tokens 3:1:1-1:2 2:1:2-1:16 3:1:16-1:17 2:1:18-1:19 2:1:20-1:21 2:1:22-1:23 3:1:35-1:36 2:1:36-1:38 1:1:38-1:38 0:1:38-1:38
+skipped 5:1:24-1:34 "/* /* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 298
+rejected
+error {SyntaxError :loc @1:34-1:35 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:46-1:47 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:47-1:48 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:50-1:50 :message "end of input inside `s`, which begins at 1:49" :expected [] :found "end of input"}
+strict error 1:34: unexpected character '$'
+tokens 3:1:9-1:10 2:1:10-1:20 3:1:20-1:21 2:1:30-1:31 2:1:32-1:33 1:1:34-1:35 2:1:44-1:45 1:1:46-1:47 1:1:47-1:48 3:1:49-1:50 1:1:50-1:50 0:1:50-1:50
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:22-1:29 "/* c */"
+skipped 5:1:36-1:43 "/* c */"
+around 1,0 0,0 0,1 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 299
+rejected
+error {SyntaxError :loc @1:23-1:23 :message "end of input inside `s`, which begins at 1:22" :expected [] :found "end of input"}
+strict error 1:23: end of input inside `s`, which begins at 1:22
+tokens 3:1:22-1:23 1:1:23-1:23 0:1:23-1:23
+skipped 5:1:1-1:13 "/* ` /* c */"
+skipped 5:1:14-1:21 "/* c */"
+around 2,0 0,0 0,0
+kept -
+# 300
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:5: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:5-1:5 0:1:5-1:5
+around 0,0 0,0 0,0
+kept -
+# 301
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 302
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 303
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 304
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `c`, which begins at 1:33" :expected [] :found "end of input"}
+strict error 1:7: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 1:1:7-1:8 1:1:8-1:9 1:1:18-1:19 2:1:20-1:21 3:1:22-1:23 2:1:23-1:27 3:1:27-1:28 2:1:29-1:30 2:1:31-1:32 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:10-1:17 "/* c */"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 305
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:34 3:1:34-1:35 2:1:44-1:45 0:1:45-1:45
+skipped 5:1:36-1:43 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 306
+accepted
+value [" /* c */ /* */ a "]
+state Marks [" /* c */ /* */ a "]
+strict ok [" /* c */ /* */ a "]
+tokens 3:1:14-1:15 2:1:15-1:32 3:1:32-1:33 0:1:33-1:33
+skipped 5:1:1-1:13 "/* ` $ /* */"
+around 1,0 0,0 0,0 0,0
+kept 1
+# 307
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 308
+rejected
+error {SyntaxError :loc @1:11-1:11 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:11: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:11-1:11 0:1:11-1:11
+around 0,0 0,0 0,0
+kept -
+# 309
+rejected
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `s`, which begins at 1:11" :expected [] :found "end of input"}
+strict error 1:39: end of input inside `s`, which begins at 1:11
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:12-1:39 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0
+kept -
+# 310
+rejected
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:34-1:35 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:35-1:36 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:37-1:38 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:41-1:41 :message "end of input inside `c`, which begins at 1:39" :expected [] :found "end of input"}
+strict error 1:32: unexpected character '$'
+tokens 2:1:1-1:2 2:1:11-1:12 2:1:13-1:14 2:1:30-1:31 1:1:32-1:33 1:1:34-1:35 1:1:35-1:36 1:1:37-1:38 1:1:41-1:41 0:1:41-1:41
+skipped 5:1:3-1:10 "/* c */"
+skipped 5:1:15-1:29 "/* a $ /* c */"
+around 0,1 1,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 311
+accepted
+value ["a"]
+state Marks ["a"]
+strict ok ["a"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 312
+accepted
+value [" "]
+state Marks [" "]
+strict ok [" "]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0 0,0
+kept 0
+# 313
+accepted
+value [" $ b "]
+state Marks [" $ b "]
+strict ok [" $ b "]
+tokens 3:1:11-1:12 2:1:12-1:17 3:1:17-1:18 0:1:18-1:18
+skipped 5:1:1-1:10 "/* $ b */"
+around 1,0 0,0 0,0 0,0
+kept 1
+# 314
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:2: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 1:1:2-1:2 0:1:2-1:2
+around 0,0 0,0 0,0
+kept -
+# 315
+rejected
+error {SyntaxError :loc @1:38-1:38 :message "end of input inside `s`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:38: end of input inside `s`, which begins at 1:13
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:11 3:1:11-1:12 3:1:13-1:14 2:1:14-1:38 1:1:38-1:38 0:1:38-1:38
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 316
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:10-1:11 2:1:12-1:13 3:1:14-1:15 2:1:15-1:35 3:1:35-1:36 2:1:37-1:38 0:1:38-1:38
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 317
+rejected
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:22: end of input inside `s`, which begins at 1:9
+tokens 3:1:9-1:10 2:1:10-1:22 1:1:22-1:22 0:1:22-1:22
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 318
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:34-1:34 :message "end of input inside `s`, which begins at 1:17" :expected [] :found "end of input"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 1:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:18-1:34 1:1:34-1:34 0:1:34-1:34
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 319
+rejected
+error {SyntaxError :loc @1:50-1:50 :message "end of input inside `s`, which begins at 1:18" :expected [] :found "end of input"}
+strict error 1:50: end of input inside `s`, which begins at 1:18
+tokens 2:1:1-1:2 3:1:14-1:15 2:1:15-1:16 3:1:16-1:17 3:1:18-1:19 2:1:19-1:50 1:1:50-1:50 0:1:50-1:50
+skipped 5:1:3-1:13 "/* /* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 320
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:24-1:24 :message "end of input inside `s`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:24 1:1:24-1:24 0:1:24-1:24
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 321
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:8-1:8
+skipped 5:1:1-1:8 "/* c */"
+around 1,0
+kept 1
+# 322
+rejected
+error {SyntaxError :loc @1:24-1:24 :message "end of input inside `c`, which begins at 1:13" :expected [] :found "end of input"}
+strict error 1:24: end of input inside `c`, which begins at 1:13
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:9 3:1:9-1:10 2:1:11-1:12 1:1:24-1:24 0:1:24-1:24
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 323
+rejected
+error {SyntaxError :loc @1:40-1:40 :message "end of input inside `s`, which begins at 1:11" :expected [] :found "end of input"}
+strict error 1:40: end of input inside `s`, which begins at 1:11
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:12-1:40 1:1:40-1:40 0:1:40-1:40
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0
+kept -
+# 324
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:13 3:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:18-1:19 1:1:20-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 325
+accepted
+value ["b" "again b" " a a */ a */ " "a" "again a"]
+state Marks ["a" " a a */ a */ " "b"]
+strict ok ["b" "again b" " a a */ a */ " "a" "again a"]
+tokens 2:1:1-1:2 2:1:11-1:12 3:1:13-1:14 2:1:14-1:27 3:1:27-1:28 2:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept 1
+# 326
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 327
+rejected
+error {SyntaxError :loc @1:32-1:32 :message "end of input inside `s`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:32: end of input inside `s`, which begins at 1:20
+tokens 3:1:1-1:2 2:1:2-1:8 3:1:8-1:9 2:1:10-1:11 3:1:20-1:21 2:1:21-1:32 1:1:32-1:32 0:1:32-1:32
+skipped 5:1:12-1:19 "/* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 328
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:13: unexpected character '*'
+tokens 2:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:14-1:15 1:1:24-1:25 1:1:25-1:26 0:1:26-1:26
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:16-1:23 "/* c */"
+around 1,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 329
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `c`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:7: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 1:1:7-1:8 1:1:8-1:9 2:1:10-1:11 2:1:12-1:13 2:1:14-1:15 1:1:16-1:17 2:1:18-1:19 1:1:22-1:22 0:1:22-1:22
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 330
+accepted
+value ["b" "a"]
+state Marks ["a" "b"]
+strict ok ["b" "a"]
+tokens 2:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0
+kept 1
+# 331
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 332
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "end of input inside `s`, which begins at 1:5" :expected [] :found "end of input"}
+strict error 1:6: end of input inside `s`, which begins at 1:5
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:6-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 333
+rejected
+error {SyntaxError :loc @1:17-1:17 :message "end of input inside `s`, which begins at 1:9" :expected [] :found "end of input"}
+strict error 1:17: end of input inside `s`, which begins at 1:9
+tokens 3:1:9-1:10 2:1:10-1:17 1:1:17-1:17 0:1:17-1:17
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 334
+rejected
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:20 :message "end of input inside `s`, which begins at 1:19" :expected [] :found "end of input"}
+strict error 1:16: unexpected character '*'
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:4-1:14 3:1:14-1:15 1:1:16-1:17 1:1:17-1:18 3:1:19-1:20 1:1:20-1:20 0:1:20-1:20
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 335
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:20-1:20 :message "end of input inside `s`, which begins at 1:17" :expected [] :found "end of input"}
+strict error 1:13: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:9 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 2:1:15-1:16 3:1:17-1:18 2:1:18-1:20 1:1:20-1:20 0:1:20-1:20
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 336
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `s`, which begins at 1:4" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 2:1:5-1:10 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 337
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:22-1:23 3:1:23-1:24 3:1:25-1:26 2:1:26-1:29 3:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+skipped 5:1:7-1:14 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 338
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 339
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:12: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:10 3:1:10-1:11 1:1:12-1:13 1:1:13-1:14 1:1:15-1:16 1:1:16-1:17 3:1:18-1:19 2:1:19-1:20 3:1:20-1:21 0:1:21-1:21
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 340
+rejected
+error {SyntaxError :loc @1:59-1:59 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:59: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:59 1:1:59-1:59 0:1:59-1:59
+around 0,0 0,0 0,0 0,0
+kept -
+# 341
+accepted
+value ["a" "again a" "again a" "again a" "again a" "again a" "again a" "again a" "again a"]
+state Marks ["a"]
+strict ok ["a" "again a" "again a" "again a" "again a" "again a" "again a" "again a" "again a"]
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:26-1:26
+skipped 5:1:19-1:26 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept 1
+# 342
+rejected
+error {SyntaxError :loc @1:27-1:27 :message "end of input inside `s`, which begins at 1:23" :expected [] :found "end of input"}
+strict error 1:27: end of input inside `s`, which begins at 1:23
+tokens 3:1:1-1:2 2:1:2-1:15 3:1:15-1:16 3:1:17-1:18 2:1:18-1:21 3:1:21-1:22 3:1:23-1:24 2:1:24-1:27 1:1:27-1:27 0:1:27-1:27
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 343
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:29 :message "end of input inside `s`, which begins at 1:28" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 3:1:6-1:7 2:1:7-1:22 3:1:22-1:23 2:1:24-1:25 1:1:26-1:27 3:1:28-1:29 1:1:29-1:29 0:1:29-1:29
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 344
+rejected
+error {SyntaxError :loc @1:29-1:29 :message "end of input inside `s`, which begins at 1:5" :expected [] :found "end of input"}
+strict error 1:29: end of input inside `s`, which begins at 1:5
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:29 1:1:29-1:29 0:1:29-1:29
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 345
+rejected
+error {SyntaxError :loc @1:11-1:11 :message "end of input inside `c`, which begins at 1:3" :expected [] :found "end of input"}
+strict error 1:11: end of input inside `c`, which begins at 1:3
+tokens 2:1:1-1:2 1:1:11-1:11 0:1:11-1:11
+around 0,0 0,0 0,0
+kept -
+# 346
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:26-1:26 :message "end of input inside `s`, which begins at 1:19" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 3:1:6-1:7 2:1:7-1:15 3:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:20-1:26 1:1:26-1:26 0:1:26-1:26
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 347
+rejected
+error {SyntaxError :loc @1:7-1:7 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:7: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:7 1:1:7-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0
+kept -
+# 348
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:33-1:34 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:32-1:33 1:1:33-1:34 2:1:43-1:44 0:1:52-1:52
+skipped 5:1:6-1:16 "/* /* ` */"
+skipped 5:1:17-1:31 "/* b b /* c */"
+skipped 5:1:35-1:42 "/* c */"
+skipped 5:1:45-1:52 "/* c */"
+around 0,0 0,0 0,2 2,0 0,1 1,1 1,0
+kept -
+# 349
+rejected
+error {SyntaxError :loc @1:15-1:15 :message "end of input inside `c`, which begins at 1:11" :expected [] :found "end of input"}
+strict error 1:15: end of input inside `c`, which begins at 1:11
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 3:1:5-1:6 2:1:6-1:9 3:1:9-1:10 1:1:15-1:15 0:1:15-1:15
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 350
+rejected
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `c`, which begins at 1:16" :expected [] :found "end of input"}
+strict error 1:18: end of input inside `c`, which begins at 1:16
+tokens 1:1:18-1:18 0:1:18-1:18
+skipped 5:1:1-1:15 "/* ` ` /* a */"
+around 1,0 1,0
+kept -
+# 351
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 2:1:6-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 352
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:12 :message "end of input inside `c`, which begins at 1:8" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 1:1:5-1:6 1:1:6-1:7 1:1:12-1:12 0:1:12-1:12
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 353
+rejected
+error {SyntaxError :loc @1:5-1:5 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:5: end of input inside `c`, which begins at 1:1
+tokens 1:1:5-1:5 0:1:5-1:5
+around 0,0 0,0
+kept -
+# 354
+rejected
+error {SyntaxError :loc @1:19-1:19 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:19: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:19 1:1:19-1:19 0:1:19-1:19
+around 0,0 0,0 0,0 0,0
+kept -
+# 355
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:43-1:44 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:45-1:46 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: unexpected character '*'
+tokens 1:1:9-1:10 1:1:10-1:11 1:1:20-1:21 3:1:30-1:31 2:1:31-1:37 3:1:37-1:38 2:1:39-1:40 2:1:41-1:42 1:1:43-1:44 1:1:45-1:46 0:1:46-1:46
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:12-1:19 "/* c */"
+skipped 5:1:22-1:29 "/* c */"
+around 1,0 0,1 1,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 356
+accepted
+value [" "]
+state Marks [" "]
+strict ok [" "]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0 0,0
+kept 0
+# 357
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:8-1:8
+skipped 5:1:1-1:8 "/* c */"
+around 1,0
+kept 1
+# 358
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 0:1:33-1:33
+skipped 5:1:5-1:16 "/* $ b a */"
+skipped 5:1:17-1:33 "/* /* ` ` ` ` */"
+around 0,0 0,2 2,0
+kept -
+# 359
+accepted
+value [" $ "]
+state Marks [" $ "]
+strict ok [" $ "]
+tokens 3:1:1-1:2 2:1:2-1:5 3:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0
+kept 0
+# 360
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:38-1:38 :message "end of input inside `s`, which begins at 1:15" :expected [] :found "end of input"}
+strict error 1:13: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:11 3:1:11-1:12 1:1:13-1:14 3:1:15-1:16 2:1:16-1:38 1:1:38-1:38 0:1:38-1:38
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 361
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 362
+accepted
+value [" "]
+state Marks [" "]
+strict ok [" "]
+tokens 3:1:9-1:10 2:1:10-1:11 3:1:11-1:12 0:1:12-1:12
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0
+kept 1
+# 363
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 2:1:8-1:9 2:1:26-1:27 0:1:27-1:27
+skipped 5:1:10-1:17 "/* c */"
+skipped 5:1:18-1:25 "/* c */"
+around 0,0 0,0 0,0 0,0 0,2 2,0 0,0
+kept -
+# 364
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 0:1:3-1:3
+around 0,0 0,0 0,0
+kept -
+# 365
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `s`, which begins at 1:22" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:4-1:5 3:1:5-1:6 3:1:7-1:8 2:1:8-1:14 3:1:14-1:15 2:1:16-1:17 2:1:18-1:19 1:1:20-1:21 3:1:22-1:23 2:1:23-1:31 1:1:31-1:31 0:1:31-1:31
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 366
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:29-1:29 :message "end of input inside `c`, which begins at 1:27" :expected [] :found "end of input"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:6-1:7 2:1:8-1:9 1:1:10-1:11 2:1:12-1:13 1:1:22-1:23 1:1:23-1:24 2:1:25-1:26 1:1:29-1:29 0:1:29-1:29
+skipped 5:1:14-1:21 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 367
+rejected
+error {SyntaxError :loc @1:36-1:36 :message "end of input inside `s`, which begins at 1:35" :expected [] :found "end of input"}
+strict error 1:36: end of input inside `s`, which begins at 1:35
+tokens 3:1:35-1:36 1:1:36-1:36 0:1:36-1:36
+skipped 5:1:1-1:34 "/* a ` /* a /* a ` /* $ a /* c */"
+around 1,0 0,0 0,0
+kept -
+# 368
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 369
+rejected
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `s`, which begins at 1:28" :expected [] :found "end of input"}
+strict error 1:39: end of input inside `s`, which begins at 1:28
+tokens 3:1:1-1:2 2:1:2-1:11 3:1:11-1:12 2:1:13-1:14 3:1:28-1:29 2:1:29-1:39 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:15-1:27 "/* b /* c */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 370
+accepted
+value ["a"]
+state Marks ["a"]
+strict ok ["a"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 371
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `c`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:17: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:11 3:1:11-1:12 2:1:13-1:14 2:1:15-1:16 1:1:17-1:18 1:1:18-1:19 1:1:22-1:22 0:1:22-1:22
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 372
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:14 :message "end of input inside `c`, which begins at 1:8" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 1:1:6-1:7 1:1:14-1:14 0:1:14-1:14
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 373
+accepted
+value ["b"]
+state Marks ["b"]
+strict ok ["b"]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 374
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "end of input inside `c`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:6: end of input inside `c`, which begins at 1:1
+tokens 1:1:6-1:6 0:1:6-1:6
+around 0,0 0,0
+kept -
+# 375
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 376
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `s`, which begins at 1:18" :expected [] :found "end of input"}
+strict error 1:15: unexpected character '*'
+tokens 2:1:1-1:2 2:1:11-1:12 2:1:13-1:14 1:1:15-1:16 1:1:16-1:17 3:1:18-1:19 2:1:19-1:39 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 377
+rejected
+error {SyntaxError :loc @1:12-1:12 :message "end of input inside `s`, which begins at 1:11" :expected [] :found "end of input"}
+strict error 1:12: end of input inside `s`, which begins at 1:11
+tokens 2:1:9-1:10 3:1:11-1:12 1:1:12-1:12 0:1:12-1:12
+skipped 5:1:1-1:8 "/* c */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 378
+rejected
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `c`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:18: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:16 3:1:16-1:17 1:1:18-1:19 1:1:22-1:22 0:1:22-1:22
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 379
+rejected
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:39-1:39 :message "end of input inside `c`, which begins at 1:31" :expected [] :found "end of input"}
+strict error 1:16: unexpected character '*'
+tokens 3:1:9-1:10 2:1:10-1:14 3:1:14-1:15 1:1:16-1:17 1:1:17-1:18 2:1:19-1:20 1:1:21-1:22 1:1:39-1:39 0:1:39-1:39
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:23-1:30 "/* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 1,0
+kept -
+# 380
+rejected
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `s`, which begins at 1:30" :expected [] :found "end of input"}
+strict error 1:31: end of input inside `s`, which begins at 1:30
+tokens 3:1:12-1:13 2:1:13-1:28 3:1:28-1:29 3:1:30-1:31 1:1:31-1:31 0:1:31-1:31
+skipped 5:1:1-1:11 "/* /* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 381
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:22 :message "end of input inside `c`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 1:1:13-1:14 1:1:15-1:16 1:1:16-1:17 2:1:18-1:19 1:1:22-1:22 0:1:22-1:22
+skipped 5:1:5-1:12 "/* c */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 382
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept -
+# 383
+accepted
+value [" " "a" "again a" "b" "again b" "again b"]
+state Marks ["b" "a" " "]
+strict ok [" " "a" "again a" "b" "again b" "again b"]
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+skipped 5:1:5-1:12 "/* c */"
+skipped 5:1:19-1:26 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,1 1,0 0,0 0,0
+kept 2
+# 384
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:11: unexpected character '*'
+tokens 2:1:9-1:10 1:1:11-1:12 1:1:12-1:13 0:1:34-1:34
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:14-1:34 "/* b b b a ` /* c */"
+around 1,0 0,0 0,1 1,0
+kept -
+# 385
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 0:1:5-1:5
+around 0,0 0,0 0,0 0,0
+kept -
+# 386
+rejected
+error {SyntaxError :loc @1:25-1:25 :message "end of input inside `c`, which begins at 1:23" :expected [] :found "end of input"}
+strict error 1:25: end of input inside `c`, which begins at 1:23
+tokens 3:1:1-1:2 2:1:2-1:21 3:1:21-1:22 1:1:25-1:25 0:1:25-1:25
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 387
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:31-1:31 :message "end of input inside `c`, which begins at 1:25" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:17 3:1:17-1:18 2:1:19-1:20 3:1:21-1:22 2:1:22-1:23 3:1:23-1:24 1:1:31-1:31 0:1:31-1:31
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 388
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:24-1:24 :message "end of input inside `c`, which begins at 1:20" :expected [] :found "end of input"}
+strict error 1:13: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:9 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 1:1:14-1:15 2:1:16-1:17 2:1:18-1:19 1:1:24-1:24 0:1:24-1:24
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 389
+rejected
+error {SyntaxError :loc @1:17-1:17 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:17: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:17 1:1:17-1:17 0:1:17-1:17
+around 0,0 0,0 0,0 0,0
+kept -
+# 390
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:40-1:40 :message "end of input inside `s`, which begins at 1:31" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:15-1:16 1:1:17-1:18 1:1:19-1:20 1:1:20-1:21 3:1:22-1:23 2:1:23-1:29 3:1:29-1:30 3:1:31-1:32 2:1:32-1:40 1:1:40-1:40 0:1:40-1:40
+skipped 5:1:7-1:14 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 391
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `s`, which begins at 1:7" :expected [] :found "end of input"}
+strict error 1:5: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:8-1:10 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 392
+accepted
+value []
+state Marks []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 393
+accepted
+value ["b" "a"]
+state Marks ["a" "b"]
+strict ok ["b" "a"]
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:20-1:20
+skipped 5:1:5-1:12 "/* c */"
+skipped 5:1:13-1:20 "/* c */"
+around 0,0 0,2 2,0
+kept 2
+# 394
+rejected
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:25: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:14 3:1:14-1:15 2:1:16-1:17 3:1:18-1:19 2:1:19-1:23 3:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 395
+accepted
+value ["a" "again a" " /* c */ a a /* "]
+state Marks [" /* c */ a a /* " "a"]
+strict ok ["a" "again a" " /* c */ a a /* "]
+tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 2:1:6-1:22 3:1:22-1:23 0:1:23-1:23
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept 0
+# 396
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 0:1:12-1:12
+skipped 5:1:5-1:12 "/* c */"
+around 0,0 0,1 1,0
+kept -
+# 397
+rejected
+error {SyntaxError :loc @1:34-1:35 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:34: unexpected character '$'
+tokens 2:1:1-1:2 2:1:11-1:12 3:1:13-1:14 2:1:14-1:30 3:1:30-1:31 2:1:32-1:33 1:1:34-1:35 0:1:35-1:35
+skipped 5:1:3-1:10 "/* c */"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 398
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:8-1:9 1:1:10-1:11 2:1:12-1:13 0:1:21-1:21
+skipped 5:1:14-1:21 "/* c */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 399
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 1:1:4-1:5 0:1:13-1:13
+skipped 5:1:6-1:13 "/* c */"
+around 0,0 0,0 0,1 1,0
+kept -
+# 400
+rejected
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:33-1:34 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:32: unexpected character '*'
+tokens 3:1:1-1:2 2:1:2-1:7 3:1:7-1:8 3:1:17-1:18 2:1:18-1:22 3:1:22-1:23 1:1:32-1:33 1:1:33-1:34 0:1:34-1:34
+skipped 5:1:9-1:16 "/* ` */"
+skipped 5:1:24-1:31 "/* c */"
+around 0,0 0,0 0,1 1,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 401
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:43-1:43 :message "end of input inside `c`, which begins at 1:36" :expected [] :found "end of input"}
+strict error 1:17: unexpected character '$'
+tokens 1:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:26-1:30 3:1:30-1:31 1:1:32-1:33 2:1:34-1:35 1:1:43-1:43 0:1:43-1:43
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:9-1:16 "/* c */"
+around 2,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 402
+rejected
+error {SyntaxError :loc @1:10-1:10 :message "end of input inside `s`, which begins at 1:1" :expected [] :found "end of input"}
+strict error 1:10: end of input inside `s`, which begins at 1:1
+tokens 3:1:1-1:2 2:1:2-1:10 1:1:10-1:10 0:1:10-1:10
+around 0,0 0,0 0,0 0,0
+kept -
+# 403
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:18-1:18 :message "end of input inside `s`, which begins at 1:15" :expected [] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:8-1:13 3:1:13-1:14 3:1:15-1:16 2:1:16-1:18 1:1:18-1:18 0:1:18-1:18
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 404
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 2:1:15-1:16 2:1:32-1:33 0:1:33-1:33
+skipped 5:1:7-1:14 "/* c */"
+skipped 5:1:17-1:31 "/* b $ /* c */"
+around 0,0 0,0 0,1 1,1 1,0 0,0
+kept -
+# 405
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 1:1:11-1:12 1:1:13-1:14 1:1:15-1:16 1:1:16-1:17 2:1:18-1:19 2:1:20-1:21 0:1:32-1:32
+skipped 5:1:1-1:8 "/* c */"
+skipped 5:1:22-1:32 "/* /* c */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 406
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:7: unexpected character '$'
+tokens 3:1:1-1:2 2:1:2-1:3 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 1:1:12-1:13 1:1:14-1:15 2:1:16-1:17 2:1:18-1:19 0:1:19-1:19
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -

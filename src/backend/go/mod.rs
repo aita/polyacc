@@ -7,7 +7,7 @@ use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
 use crate::grammar::lalr::Tables;
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use std::fmt::Write as _;
 use types::Cx;
 
@@ -143,7 +143,7 @@ impl<'a> Emitter<'a> {
         self.line(")");
         self.line("");
         self.table_types();
-        self.out.push_str(&super::runtime(&crate::backend::select(RUNTIME, &crate::backend::parts(self.c)), "//", c.has_effects()));
+        self.out.push_str(&super::runtime_for(RUNTIME, c));
         self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -190,7 +190,7 @@ impl<'a> Emitter<'a> {
         self.line("// Token kinds (Token.Kind).");
         self.line("const (");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = &self.g.terminals[i].name;
+            let disp = super::kind_name(self.g, self.c, i);
             self.line(format!("\t{} = {} // {}", name, i, disp));
         }
         self.line(")");
@@ -544,6 +544,15 @@ impl<'a> Emitter<'a> {
             self.line(format!("var {} = {}", name, t));
             self.line("");
         }
+        if c.uses_contexts() {
+            let l = self.lex.as_ref().unwrap();
+            let special: Vec<String> = l.special.iter().map(|s| format!("{{{}, {}, {}}}", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| go_str(n)).collect();
+            self.line(format!("var tyLexSpecial = [][3]int{{{}}}", special.join(", ")));
+            self.line("");
+            self.line(format!("var tyLexContexts = []string{{{}}}", names.join(", ")));
+            self.line("");
+        }
         self.converters();
         if !c.tokens_vary {
             self.lexer_tables("tyLexer", 0);
@@ -565,15 +574,24 @@ impl<'a> Emitter<'a> {
     /// Lexer `i`
     fn lexer_tables(&mut self, name: &str, i: usize) {
         let l = self.lex.as_ref().unwrap();
-        self.line(format!("var {} = &tyLexTables{{tyLexClasses, {}, tyLexTransitions, tyLexAccepts, {}, tyConverters}}", name, l.num_classes, l.starts[i]));
+        let mut more = String::new();
+        if !self.c.kept.is_empty() {
+            let _ = write!(more, ", {}", self.g.terminals.len());
+        }
+        if self.c.uses_contexts() {
+            let starts: Vec<String> = l.context_starts[i].iter().map(|s| s.to_string()).collect();
+            let _ = write!(more, ", {}, tyLexSpecial, []int{{{}}}, tyLexContexts", l.special_from, starts.join(", "));
+        }
+        self.line(format!("var {} = &tyLexTables{{tyLexClasses, {}, tyLexTransitions, tyLexAccepts, {}, tyConverters{}}}", name, l.num_classes, l.starts[i], more));
         self.line("");
     }
 
     /// The conversions of tokens' texts to their values
     fn converters(&mut self) {
         self.line("var tyConverters = map[int]tyConverter{");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let body = match tok.convert {
+        for (code, k, convert) in layout::conversions(self.c) {
+            let tok = &self.c.tokens[k];
+            let body = match Some(convert) {
                 None => continue,
                 Some(Convert::Identity) => "return s".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "return tyIntOfString(s, l)".to_string(),
@@ -582,7 +600,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Expr(k)) => format!("return {}", body::call(self.x, self.x.p.code.tokens[k], "x", &["s".into()], "l")),
                 Some(Convert::Extern(i)) => format!("return x.{}(s)", self.x.p.names.externs[i]),
             };
-            self.line(format!("\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));
+            self.line(format!("\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", code, body, tok.display()));
         }
         self.line("}");
         self.line("");
@@ -613,6 +631,11 @@ impl<'a> Emitter<'a> {
         }
         self.line("\t// If set, it is where the reports of the `#[check]` function go, also those of a parse that succeeds");
         self.line("\tReports *[]Report");
+        if !self.c.kept.is_empty() {
+            self.line("\t// If set, it gets what the skips with names matched, such as comments (not if the tokens come from");
+            self.line("\t// elsewhere)");
+            self.line("\tSkipped *SkippedList");
+        }
         self.line("}");
         self.line("");
         self.line("func tyOptions(o *ParseOptions) *ParseOptions {");
@@ -635,7 +658,13 @@ impl<'a> Emitter<'a> {
                 params.push_str(&format!(", features {}", self.x.p.names.features));
             }
             self.line("// Tokenize splits the input into tokens. The last token is EOF; lexical errors become ERROR tokens.");
-            self.line(format!("func Tokenize(text string{}) []Token {{ return tyLex({}, text, {}) }}", params, lex, ext_arg));
+            let mut pass = String::new();
+            if !c.kept.is_empty() {
+                self.line("// skipped, if it is not nil, gets what the skips with names matched.");
+                params.push_str(", skipped *SkippedList");
+                pass = ", skipped".into();
+            }
+            self.line(format!("func Tokenize(text string{}) []Token {{ return tyLex({}, text, {}{}) }}", params, lex, ext_arg, pass));
             self.line("");
         }
         let multi = !c.features.is_empty();
@@ -655,7 +684,8 @@ impl<'a> Emitter<'a> {
                 self.line("// error. If its HasValue is set, the value is returned beside it.");
                 self.line(format!("func Parse{}(text string{}, opts *ParseOptions) ({}, error) {{", base, ext_param, ret));
                 let olex = if c.tokens_vary { "tyLexerFor(tyOptions(opts).Features)" } else { "tyLexer" };
-                self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}){}, opts)", base, olex, ext_arg, ext_pass));
+                let skipped = if c.kept.is_empty() { "" } else { ", tyOptions(opts).Skipped" };
+                self.line(format!("\treturn Parse{}Tokens(tyLex({}, text, {}{}){}, opts)", base, olex, ext_arg, skipped, ext_pass));
                 self.line("}");
                 self.line("");
             }

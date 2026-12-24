@@ -565,7 +565,44 @@ struct TyLexTables {
     const TyLexAccept* accept;
     size_t start;
     TyConvertFn convert;
+    //@if kept
+    int kinds;  // the first kind of a kept skip
+    //@end
+    //@if contexts
+    // Of the codes in accept from special_from on: the kind, the code for convert, and what happens to
+    // the lexical context (0: nothing, 1: leave it, 2 + c: enter context c)
+    int special_from;
+    const int (*special)[3];
+    // By context: where its tokens start, and what messages call it ("" for main)
+    const size_t* starts;
+    const char* const* contexts;
+    //@end
 };
+//@if kept
+
+std::vector<SkippedText> SkippedList::find(bool before, size_t offset) const {
+    auto at = [&](const std::pair<size_t, size_t>& g) { return before ? g.second : g.first; };
+    auto lo = std::partition_point(gaps_.begin(), gaps_.end(), [&](const auto& g) { return at(g) < offset; });
+    auto hi = std::partition_point(lo, gaps_.end(), [&](const auto& g) { return at(g) <= offset; });
+    return {items_.begin() + (lo - gaps_.begin()), items_.begin() + (hi - gaps_.begin())};
+}
+
+void SkippedList::add(int kind, std::string_view text, Loc loc) {
+    items_.push_back(SkippedText{kind, text, loc});
+    gaps_.emplace_back(end_, SIZE_MAX);
+}
+
+/// For each token
+void SkippedList::token(Loc loc) {
+    for (; closed_ < gaps_.size(); closed_++) gaps_[closed_].second = loc.start.offset;
+    end_ = loc.end.offset;
+}
+//@end
+//@if contexts
+
+/// Lexical contexts nested deeper than this are an error.
+static constexpr size_t TY_MAX_CONTEXTS = 10000;
+//@end
 
 static Pos ty_advance(const char* data, Pos pos, size_t n) {
     size_t line = pos.line, col = pos.col, end = pos.offset + n;
@@ -613,25 +650,115 @@ struct TyLexer final : TySource {
     // The states remembered at each multiple of TY_FAR (empty: nothing yet), and up to where
     std::vector<std::vector<uint32_t>> far;
     size_t far_end = 0;
-
-    //@fx
-    /// Give the tokens from the first one again
-    void restart() { pos = START_POS; }
+    //@if modes
 
     //@end
-    TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x)
-        : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC} {}
+    //@if contexts
+    // The contexts that were entered, and where; the start state of the innermost
+    std::vector<std::pair<size_t, Pos>> stack;
+    size_t first;
+    //@end
+    //@if kept
+    SkippedList* skipped;  // or null
+    //@end
+    //@if pieces
+    // Of the kept skip that is being read: its kind (0: none), where it starts, and how many contexts are
+    // around it
+    int piece = 0;
+    Pos piece_start = START_POS;
+    size_t piece_depth = 0;
+    //@end
+    //@fx
+
+    /// Give the tokens from the first one again
+    void restart() {
+        pos = START_POS;
+        //@if contexts
+        stack.clear();
+        first = t->start;
+        //@end
+        //@if kept
+        if (skipped) *skipped = SkippedList();
+        //@end
+        //@if pieces
+        piece = 0;
+        //@end
+    }
+    //@end
+
+    //@if pieces
+    TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x, SkippedList* skips)
+        : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC}, first(tables->start), skipped(skips) {
+        if (skipped) *skipped = SkippedList();
+    }
+    //@else
+    //@if contexts
+    //@- TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x)
+        //@- : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC}, first(tables->start) {}
+    //@else
+    //@if kept
+    //@- TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x, SkippedList* skips)
+        //@- : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC}, skipped(skips) {
+        //@- if (skipped) *skipped = SkippedList();
+    //@- }
+    //@else
+    //@- TyLexer(Arena& a, const TyLexTables* tables, std::string_view input, const Externs* x)
+        //@- : arena(a), t(tables), text(a.str(input)), cx{&a, x, {}, NO_LOC} {}
+    //@end
+    //@end
+    //@end
 
     const Token& error(const SyntaxError& e, Loc loc, std::string_view lexeme) {
         tok = Token{1, StackValue(), loc, lexeme};
         ty_put(arena, tok.value, ErrorValue::of(arena, e));
         return tok;
     }
+    //@if contexts
+
+    /// Leave the context, or enter another at a text from `at` on. False if there are too many
+    bool step(int step, Pos at) {
+        if (step > 1) {
+            if (stack.size() == TY_MAX_CONTEXTS) return false;
+            stack.emplace_back((size_t)step - 2, at);
+        } else if (step == 1 && !stack.empty()) {
+            stack.pop_back();
+        }
+        first = stack.empty() ? t->start : t->starts[stack.back().first];
+        return true;
+    }
+
+    /// Too many contexts: the rest of the input is not read
+    const Token& too_deep(Loc loc) {
+        stack.clear();
+        pos = ty_advance(text.data(), loc.end, text.size() - loc.end.offset);
+        std::string_view lexeme = text.substr(loc.start.offset, loc.end.offset - loc.start.offset);
+        std::string message = ty_msg("lexical contexts are nested too deeply (more than {0})", {std::to_string(TY_MAX_CONTEXTS)});
+        return error(ty_error(loc, message, {}, ty_py_repr(lexeme)), loc, lexeme);
+    }
+
+    /// The error at the end of the input, if it is inside a context with a name, or null
+    const Token* unclosed() {
+        std::vector<std::pair<size_t, Pos>> open;
+        open.swap(stack);
+        for (auto c = open.rbegin(); c != open.rend(); ++c) {
+            if (c->first == 0) continue;
+            std::string at = std::to_string(c->second.line) + ":" + std::to_string(c->second.col);
+            Loc loc{pos, pos};
+            std::string message = ty_msg("end of input inside {0}, which begins at {1}", {ty_text(t->contexts[c->first]), at});
+            return &error(ty_error(loc, message, {}, "end of input"), loc, std::string_view());
+        }
+        return nullptr;
+    }
+    //@end
 
     /// The length of the longest match from start on (0: none), as in `next`, using and extending what is
     /// remembered
     size_t match_far(size_t start, int& acc) {
-        size_t n = text.size(), i = start, last = start, state = t->start, last_state = state;
+        //@if contexts
+        size_t n = text.size(), i = start, last = start, state = first, last_state = state;
+        //@else
+        //@- size_t n = text.size(), i = start, last = start, state = t->start, last_state = state;
+        //@end
         while (i < n) {
             state = ty_lex_step(t, state, text[i]);
             if (state == 0) break;
@@ -662,7 +789,11 @@ struct TyLexer final : TySource {
         size_t n = text.size();
         while (pos.offset < n) {
             size_t start = pos.offset, i = start;
-            size_t state = t->start;
+            //@if contexts
+            size_t state = first;
+            //@else
+            //@- size_t state = t->start;
+            //@end
             size_t last_len = 0;
             int last_acc = 0;
             if (start < far_end) i = n + 3 * TY_FAR;  // (only match_far scans)
@@ -685,6 +816,9 @@ struct TyLexer final : TySource {
                 if (!w) w = 1;
                 Loc loc{pos, ty_advance(data, pos, w)};
                 pos = loc.end;
+                //@if kept
+                if (skipped) skipped->token(loc);
+                //@end
                 std::string r = ty_py_repr(ch);
                 return error(ty_error(loc, ty_msg("unexpected character {0}", {r}), {}, r), loc, text.substr(start, w));
             }
@@ -692,12 +826,63 @@ struct TyLexer final : TySource {
             pos = loc.end;
             if (last_acc == 1) continue;
             std::string_view lexeme(data + start, last_len);
-            tok.kind = last_acc;
+            //@if modes
+            int kind = last_acc;
+            //@end
+            //@if contexts
+            if (last_acc >= t->special_from) {
+                const int* special = t->special[last_acc - t->special_from];
+                kind = special[0];
+                last_acc = special[1];
+                //@if pieces
+                if (kind >= t->kinds && special[2] > 1) {
+                    piece = kind;
+                    piece_start = loc.start;
+                    piece_depth = stack.size();
+                }
+                //@end
+                if (!step(special[2], loc.start)) {
+                    //@if kept
+                    if (skipped) skipped->token(loc);
+                    //@end
+                    return too_deep(loc);
+                }
+                //@if pieces
+                if (piece) {
+                    if (stack.size() == piece_depth) {
+                        if (skipped) skipped->add(piece, text.substr(piece_start.offset, pos.offset - piece_start.offset), Loc{piece_start, pos});
+                        piece = 0;
+                    }
+                    continue;
+                }
+                //@end
+                if (kind == 1) continue;
+            }
+            //@end
+            //@if kept
+            if (kind >= t->kinds) {
+                if (skipped) skipped->add(kind, lexeme, loc);
+                continue;
+            }
+            if (skipped) skipped->token(loc);
+            //@end
+            //@if modes
+            tok.kind = kind;
+            //@else
+            //@- tok.kind = last_acc;
+            //@end
             tok.loc = loc;
             tok.text = lexeme;
             if (!t->convert(cx, last_acc, lexeme, loc, tok.value)) return error(ty_error(cx.err_loc, cx.err_msg, {}, ty_py_repr(lexeme)), loc, lexeme);
             return tok;
         }
+        //@if contexts
+        if (!stack.empty())
+            if (const Token* e = unclosed()) return *e;
+        //@end
+        //@if kept
+        if (skipped) skipped->token(Loc{pos, pos});
+        //@end
         tok = Token{0, StackValue(), Loc{pos, pos}, std::string_view()};
         return tok;
     }

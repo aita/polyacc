@@ -22,7 +22,7 @@ use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
 use crate::grammar::lalr::Tables;
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use crate::ir::code::FunId;
 use std::collections::HashSet;
 use types::Cx;
@@ -88,12 +88,12 @@ fn namespace(c: &Checked) -> String {
 }
 
 /// Identifiers that occur in the runtime.
-fn runtime_names() -> HashSet<String> {
+fn runtime_names(c: &Checked) -> HashSet<String> {
     let mut out = HashSet::new();
     for src in [RUNTIME_HPP, RUNTIME_API_HPP, RUNTIME_CPP, STRINGS] {
         let mut cur = String::new();
         // Without comments and strings
-        let code: String = src
+        let code: String = super::runtime_for(src, c)
             .lines()
             .map(|l| l.split("//").next().unwrap_or(""))
             .map(|l| l.split('"').step_by(2).collect::<Vec<_>>().join(" "))
@@ -208,8 +208,7 @@ impl<'a> Emitter<'a> {
         self.hl("");
         self.hl(format!("namespace {} {{", n.ns));
         self.hl("");
-        let parts = crate::backend::parts(c);
-        self.h.push_str(&crate::backend::select(RUNTIME_HPP, &parts).replace("POLYPACT_NS", &n.ns));
+        self.h.push_str(&super::runtime_for(RUNTIME_HPP, c).replace("POLYPACT_NS", &n.ns));
         if !c.locales.is_empty() {
             let names: Vec<String> = c.locales.iter().map(|l| cpp_lit(&l.name)).collect();
             self.hl("");
@@ -225,8 +224,7 @@ impl<'a> Emitter<'a> {
         self.states();
         self.parse_options();
         self.value_type();
-        let fx = c.has_effects();
-        self.h.push_str(&super::runtime(RUNTIME_API_HPP, "//", fx));
+        self.h.push_str(&super::runtime_for(RUNTIME_API_HPP, self.c));
         self.hl("");
 
         self.line(crate::emit::line_header(&c.name, "// "));
@@ -244,8 +242,8 @@ impl<'a> Emitter<'a> {
         }
         self.line("");
         // Internal helpers may be unused by a given grammar
-        let strings = if self.x.p.code.uses_strings() { crate::backend::select(STRINGS, &parts) } else { String::new() };
-        let runtime = super::runtime(&crate::backend::select(RUNTIME_CPP, &parts), "//", fx).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
+        let strings = if self.x.p.code.uses_strings() { super::runtime_for(STRINGS, c) } else { String::new() };
+        let runtime = super::runtime_for(RUNTIME_CPP, c).replace("/*@@LOCALES@@*/\n", &locales(c)).replace("POLYPACT_NS", &n.ns);
         for l in runtime.lines().chain(strings.lines()) {
             if l.starts_with("static ") && l.contains('(') {
                 self.line(format!("[[maybe_unused]] {}", l));
@@ -269,7 +267,7 @@ impl<'a> Emitter<'a> {
     fn token_kinds(&mut self) {
         self.hl("// Token kinds (Token::kind).");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = comment(&self.g.terminals[i].name);
+            let disp = comment(super::kind_name(self.g, self.c, i));
             self.hl(format!("inline constexpr int {} = {}; // {}", name, i, disp));
         }
         self.hl("");
@@ -734,6 +732,16 @@ impl<'a> Emitter<'a> {
         for (elem, name, items) in self.tables.lex_arrays() {
             self.table(&elem, &name, &items);
         }
+        if c.uses_contexts() {
+            let l = self.tables.lex.as_ref().unwrap();
+            let special: Vec<String> = l.special.iter().map(|s| format!("{{{}, {}, {}}}", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| cpp_lit(n)).collect();
+            let starts: Vec<String> = l.context_starts.iter().map(|x| format!("{{{}}}", x.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", "))).collect();
+            let n = names.len();
+            self.line(format!("static const int ty_special[][3] = {{{}}};", special.join(", ")));
+            self.line(format!("static const char* const ty_contexts[] = {{{}}};", names.join(", ")));
+            self.line(format!("static const size_t ty_context_starts[][{}] = {{{}}};", n, starts.join(", ")));
+        }
         if !c.tokens_vary {
             self.lexer_tables("", 0);
             self.line("");
@@ -756,7 +764,14 @@ impl<'a> Emitter<'a> {
     /// `ty_lexer{suffix}`: lexer `i`
     fn lexer_tables(&mut self, suffix: &str, i: usize) {
         let l = self.tables.lex.as_ref().unwrap();
-        let s = format!("static const TyLexTables ty_lexer{} = {{ty_byte_class, {}, ty_trans, ty_accept, {}, ty_convert}};", suffix, l.num_classes, l.starts[i]);
+        let mut more = String::new();
+        if !self.c.kept.is_empty() {
+            more.push_str(&format!(", {}", self.g.terminals.len()));
+        }
+        if self.c.uses_contexts() {
+            more.push_str(&format!(", {}, ty_special, ty_context_starts[{}], ty_contexts", l.special_from, i));
+        }
+        let s = format!("static const TyLexTables ty_lexer{} = {{ty_byte_class, {}, ty_trans, ty_accept, {}, ty_convert{}}};", suffix, l.num_classes, l.starts[i], more);
         self.line(s);
     }
 
@@ -765,9 +780,9 @@ impl<'a> Emitter<'a> {
         self.line("static bool ty_convert(TyCtx& cx, int kind, std::string_view s, Loc loc, StackValue& out) {");
         self.line("    (void)cx, (void)s, (void)loc;");
         self.line("    switch (kind) {");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let Some(conv) = &tok.convert else { continue };
-            self.line(format!("    case {}: {{ // {}", k + FIRST_TOKEN, comment(&tok.display())));
+        for (code, k, conv) in super::layout::conversions(self.c) {
+            let tok = &self.c.tokens[k];
+            self.line(format!("    case {}: {{ // {}", code, comment(&tok.display())));
             match conv {
                 Convert::Identity => self.line("        out.emplace<std::string_view>(s);"),
                 Convert::Builtin(Builtin::IntOfString) => {
@@ -782,7 +797,7 @@ impl<'a> Emitter<'a> {
                 }
                 Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
                 Convert::Expr(i) => {
-                    let f = x.p.code.tokens[*i];
+                    let f = x.p.code.tokens[i];
                     let t = x.ct(x.p.code.fun(f).ret);
                     let call = body::call(x, f, &["s".into()], || "loc".into(), "", Some("r"));
                     if body::can_fail(x, f) {
@@ -794,9 +809,9 @@ impl<'a> Emitter<'a> {
                     self.line(format!("        ty_put<{}>(*cx.a, out, r);", t));
                 }
                 Convert::Extern(i) => {
-                    self.line(format!("        auto r = cx.x->{}(*cx.a, s);", x.p.names.externs[*i]));
+                    self.line(format!("        auto r = cx.x->{}(*cx.a, s);", x.p.names.externs[i]));
                     self.line("        if (!r) return ty_fail(cx, ty_text(r.error()), loc);");
-                    self.line(format!("        ty_put<{}>(*cx.a, out, *r);", x.ct(x.p.code.externs[*i].ret)));
+                    self.line(format!("        ty_put<{}>(*cx.a, out, *r);", x.ct(x.p.code.externs[i].ret)));
                 }
             }
             self.line("        return true;");
@@ -858,10 +873,15 @@ impl<'a> Emitter<'a> {
             }
             self.hl("/// Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens. The");
             self.hl("/// text is copied into the arena; the tokens' texts and values point into it.");
+            if !c.kept.is_empty() {
+                self.hl("/// `skipped`, if it is not null, gets what the skips with names matched.");
+                dp.push("SkippedList* skipped = nullptr".to_string());
+                fp.push("SkippedList* skipped".to_string());
+            }
             self.hl(format!("std::vector<Token> tokenize(Arena& arena, std::string_view text{});", tail(&dp)));
             self.hl("");
             self.line(format!("std::vector<Token> tokenize(Arena& arena, std::string_view text{}) {{", tail(&fp)));
-            self.line(format!("    return TyLexer(arena, {}, text, {}).all();", lex, ext_arg));
+            self.line(format!("    return TyLexer(arena, {}, text, {}{}).all();", lex, ext_arg, if c.kept.is_empty() { "" } else { ", skipped" }));
             self.line("}");
             self.line("");
         }
@@ -928,7 +948,14 @@ impl<'a> Emitter<'a> {
                 self.hl(format!("/// Parse the whole input as `{}`, into the arena.", r.name));
                 self.hl(format!("{} {}(Arena& arena, std::string_view text{}, const ParseOptions& options = {{}});", res, f_parse, externs));
                 self.line(format!("{} {}(Arena& arena, std::string_view text{}, const ParseOptions& options) {{", res, f_parse, externs));
-                self.line(format!("    return {}(arena, TyLexer(arena, {}, text, {}){});", t_parse, olex, ext_arg, args));
+                if c.kept.is_empty() {
+                    self.line(format!("    return {}(arena, TyLexer(arena, {}, text, {}){});", t_parse, olex, ext_arg, args));
+                } else {
+                    self.line("    SkippedList skipped;");
+                    self.line(format!("    auto r = {}(arena, TyLexer(arena, {}, text, {}, &skipped){});", t_parse, olex, ext_arg, args));
+                    self.line("    r.skipped = std::move(skipped);");
+                    self.line("    return r;");
+                }
                 self.line("}");
                 self.line("");
             }

@@ -243,6 +243,15 @@ fn table(t: &Table) -> Tree {
     )
 }
 
+fn convert(c: &Convert) -> Tree {
+    match c {
+        Convert::Identity => var("Identity", vec![]),
+        Convert::Builtin(n) => var("Builtin", vec![("name", s(n))]),
+        Convert::Extern(i) => var("Extern", vec![("id", int(*i))]),
+        Convert::Expr(e) => var("Expr", vec![("expr", expr(e))]),
+    }
+}
+
 fn lexer(l: &Lexer) -> Tree {
     rec(
         "Lexer",
@@ -258,11 +267,20 @@ fn lexer(l: &Lexer) -> Tree {
                 list(&l.patterns, |p| {
                     let target = match p.target {
                         PatternTarget::Token(t) => var("Token", vec![("terminal", int(t))]),
-                        PatternTarget::Skip(k) => var("Skip", vec![("skip", int(k))]),
+                        PatternTarget::Skip(k) => var("Skip", vec![("kept", opt(&k, |k| int(*k)))]),
                     };
-                    rec("Pattern", vec![("target", target), ("priority", int(p.priority as usize))])
+                    let step = match p.step {
+                        Step::Stay => var("Stay", vec![]),
+                        Step::Leave => var("Leave", vec![]),
+                        Step::Enter(c) => var("Enter", vec![("context", int(c))]),
+                    };
+                    rec(
+                        "Pattern",
+                        vec![("target", target), ("priority", int(p.priority as usize)), ("context", int(p.context)), ("step", step), ("convert", opt(&p.convert, convert))],
+                    )
                 }),
             ),
+            ("starts", list(&l.starts, |x| opt(x, |p| int(*p)))),
         ],
     )
 }
@@ -311,15 +329,7 @@ pub fn to_tree(ir: &Ir) -> Tree {
                             ("token", opt(&t.token, |k| int(*k))),
                             ("token_name", opt(&t.token_name, |n| s(n))),
                             ("literal", opt(&t.literal, |n| s(n))),
-                            (
-                                "convert",
-                                opt(&t.convert, |c| match c {
-                                    Convert::Identity => var("Identity", vec![]),
-                                    Convert::Builtin(n) => var("Builtin", vec![("name", s(n))]),
-                                    Convert::Extern(i) => var("Extern", vec![("id", int(*i))]),
-                                    Convert::Expr(e) => var("Expr", vec![("expr", expr(e))]),
-                                }),
-                            ),
+                            ("convert", opt(&t.convert, convert)),
                             ("external", Tree::Bool(t.external)),
                             ("guard", opt(&t.guard, |k| int(*k))),
                         ],
@@ -377,6 +387,8 @@ pub fn to_tree(ir: &Ir) -> Tree {
             ),
             ("lexer_varies", Tree::Bool(ir.lexer_varies)),
             ("lexers", list(&ir.lexers, lexer)),
+            ("contexts", list(&ir.contexts, |c| rec("Context", vec![("name", s(&c.name)), ("shown", s(&c.shown))]))),
+            ("kept", list(&ir.kept, |k| rec("KeptSkip", vec![("name", s(&k.name)), ("ident", s(&k.ident)), ("kind", int(k.kind))]))),
             ("tables", list(&ir.tables, table)),
             ("repair_tables", rec("RepairTables", vec![("terminals", ints(&ir.repair_tables.terminals)), ("nonterminals", pairs(&ir.repair_tables.nonterminals)), ("brackets", ints(&ir.repair_tables.brackets))])),
             ("externs", list(&ir.externs, |e| rec("Extern", vec![("name", s(&e.name)), ("params", list(&e.params, ty)), ("ret", ty(&e.ret))]))),

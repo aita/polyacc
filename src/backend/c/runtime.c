@@ -1205,7 +1205,32 @@ typedef struct {
     /* whether each terminal has a value, which convert computes from its text */
     const bool *has_value;
     TyConvertFn convert;
+    //@if kept
+    int kinds; /* the first kind of a kept skip */
+    //@end
+    //@if contexts
+    /* Of the codes in accept from special_from on: the kind, the code for convert, and what happens to
+     * the lexical context (0: nothing, 1: leave it, 2 + c: enter context c) */
+    int special_from;
+    const int (*special)[3];
+    /* By context: where its tokens start, and what messages call it ("" for main) */
+    const size_t *starts;
+    const char *const *contexts;
+    //@end
 } TyLexTables;
+//@if contexts
+
+/* Lexical contexts nested deeper than this are an error */
+#define TY_MAX_CONTEXTS 10000
+
+/* A context that was entered, where, and how many there are with it */
+typedef struct TyContext {
+    size_t context;
+    TyPPos pos;
+    size_t depth;
+    struct TyContext *below;
+} TyContext;
+//@end
 
 /* Matching the longest token may look far ahead for nothing: a comment that is never closed is known to
  * be none only at the end of the input. So that the next one does not do the same again, what such a scan
@@ -1228,11 +1253,136 @@ typedef struct {
     TyFar **far; /* what is remembered at each multiple of TY_FAR (NULL: nothing yet) */
     size_t far_end; /* and up to where */
     size_t plain_end; /* where ty_lex_next has to look whether something is remembered, or the end of data */
+    //@if kept
+    TyPSkippedList *skipped; /* or NULL */
+    //@end
+    //@if contexts
+    size_t start; /* the start state of the innermost context */
+    TyContext *stack, *unused; /* the contexts that were entered, and entries to use again */
+    //@end
+    //@if pieces
+    /* Of the kept skip that is being read: its kind (0: none), where it starts, and how many contexts are
+     * around it */
+    int piece;
+    TyPPos piece_start;
+    size_t piece_depth;
+    //@end
 } TyLexer;
 
-static TyLexer ty_lexer_new(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
-    return (TyLexer){t, a, data, n, x, {0, 1, 1}, NULL, 0, n};
+//@if kept
+static TyLexer ty_lexer_new(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x, TyPSkippedList *skipped) {
+    TyLexer lx = {0};
+    lx.skipped = skipped;
+    if (skipped) memset(skipped, 0, sizeof *skipped);
+    //@else
+//@- static TyLexer ty_lexer_new(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
+    //@if contexts
+    //@- TyLexer lx = {0};
+    //@end
+    //@end
+    //@if modes
+    lx.t = t;
+    lx.a = a;
+    lx.data = data;
+    lx.n = lx.plain_end = n;
+    lx.x = x;
+    lx.pos = (TyPPos){0, 1, 1};
+    //@if contexts
+    lx.start = t->start;
+    //@end
+    return lx;
+    //@else
+    //@- return (TyLexer){t, a, data, n, x, {0, 1, 1}, NULL, 0, n};
+    //@end
 }
+//@if kept
+
+static void ty_skipped_add(TyLexer *lx, int kind, TyPLoc loc) {
+    TyPSkippedList *s = lx->skipped;
+    if (!s) return;
+    if (s->len == s->ty_cap) {
+        size_t cap = s->ty_cap ? ty_size(s->ty_cap, 2) : 8;
+        TyPSkippedText *items = ty_alloc_n(lx->a, cap, sizeof *items);
+        if (s->len) memcpy(items, s->items, s->len * sizeof *items);
+        s->items = items;
+        s->ty_cap = cap;
+    }
+    size_t at = loc.start.offset;
+    s->items[s->len++] = (TyPSkippedText){kind, ty_strndup(lx->a, lx->data + at, loc.end.offset - at), loc, s->ty_end, SIZE_MAX};
+}
+
+/* For each token */
+static void ty_skipped_token(TyLexer *lx, TyPLoc loc) {
+    TyPSkippedList *s = lx->skipped;
+    if (!s) return;
+    for (; s->ty_closed < s->len; s->ty_closed++) s->items[s->ty_closed].ty_before = loc.start.offset;
+    s->ty_end = loc.end.offset;
+}
+
+static TyPSkippedList ty_skipped_find(const TyPSkippedList *s, bool before, size_t offset) {
+    size_t lo = 0, hi = s->len;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if ((before ? s->items[mid].ty_before : s->items[mid].ty_after) < offset) lo = mid + 1;
+        else hi = mid;
+    }
+    size_t end = lo;
+    while (end < s->len && (before ? s->items[end].ty_before : s->items[end].ty_after) == offset) end++;
+    TyPSkippedList out = {0};
+    out.len = end - lo;
+    out.items = out.len ? s->items + lo : NULL;
+    return out;
+}
+
+TyPSkippedList tyP_skipped_before(const TyPSkippedList *list, TyPLoc loc) { return ty_skipped_find(list, true, loc.start.offset); }
+TyPSkippedList tyP_skipped_after(const TyPSkippedList *list, TyPLoc loc) { return ty_skipped_find(list, false, loc.end.offset); }
+//@end
+//@if contexts
+
+/* Leave the context, or enter another at a text from pos on. Returns false if there are too many. */
+static bool ty_step_context(TyLexer *lx, int step, TyPPos pos) {
+    if (step > 1) {
+        size_t depth = lx->stack ? lx->stack->depth : 0;
+        if (depth == TY_MAX_CONTEXTS) return false;
+        TyContext *c = lx->unused;
+        if (c) lx->unused = c->below;
+        else c = ty_alloc(lx->a, sizeof *c);
+        *c = (TyContext){(size_t)step - 2, pos, depth + 1, lx->stack};
+        lx->stack = c;
+    } else if (step == 1 && lx->stack) {
+        TyContext *c = lx->stack;
+        lx->stack = c->below;
+        c->below = lx->unused;
+        lx->unused = c;
+    }
+    lx->start = lx->stack ? lx->t->starts[lx->stack->context] : lx->t->start;
+    return true;
+}
+
+static inline TyPPos ty_advance(const char *data, TyPPos pos, size_t end);
+
+/* Too many contexts: the rest of the input is not read */
+static void ty_too_deep(TyLexer *lx, TyPToken *out, TyPLoc loc) {
+    tyP_str message = ty_msg(lx->a, "lexical contexts are nested too deeply (more than {0})", TY_ARGS(ty_string_of_int(lx->a, TY_MAX_CONTEXTS)));
+    tyP_str text = ty_strndup(lx->a, lx->data + loc.start.offset, loc.end.offset - loc.start.offset);
+    *out = (TyPToken){1, ty_failure(lx->a, loc, message, ty_py_repr(lx->a, text)), loc, text};
+    lx->stack = NULL;
+    lx->pos = ty_advance(lx->data, loc.end, lx->n);
+}
+
+/* The error at the end of the input, if it is inside a context with a name */
+static bool ty_unclosed(TyLexer *lx, TyPToken *out) {
+    TyContext *c = lx->stack;
+    lx->stack = NULL;
+    while (c && c->context == 0) c = c->below;
+    if (!c) return false;
+    tyP_str name = ty_name(lx->a, lx->t->contexts[c->context]);
+    tyP_str message = ty_msg(lx->a, "end of input inside {0}, which begins at {1}", TY_ARGS(name, ty_pos_string(lx->a, c->pos)));
+    TyPLoc loc = {lx->pos, lx->pos};
+    *out = (TyPToken){1, ty_failure(lx->a, loc, message, TY_STR("end of input")), loc, TY_STR("")};
+    return true;
+}
+//@end
 
 static inline TyPPos ty_advance(const char *data, TyPPos pos, size_t end) {
     size_t line = pos.line, col = pos.col;
@@ -1255,7 +1405,11 @@ static inline size_t ty_lex_step(const TyLexTables *t, size_t state, char c) {
 /* The longest match from start on, as in ty_lex_next, using and extending what is remembered */
 static size_t ty_lex_far(TyLexer *lx, size_t start, int *acc) {
     const TyLexTables *t = lx->t;
-    size_t state = t->start, last = start, last_state = state, i = start;
+    //@if contexts
+    size_t state = lx->start, last = start, last_state = state, i = start;
+    //@else
+    //@- size_t state = t->start, last = start, last_state = state, i = start;
+    //@end
     while (i < lx->n) {
         state = ty_lex_step(t, state, lx->data[i]);
         if (state == 0) break;
@@ -1302,13 +1456,23 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
         size_t start = pos.offset, last = start, i = start;
         if (start >= lx->plain_end) {
             if (start >= n) {
+                //@if contexts
+                if (lx->stack && ty_unclosed(lx, out)) return;
+                //@end
+                //@if kept
+                ty_skipped_token(lx, (TyPLoc){pos, pos});
+                //@end
                 *out = (TyPToken){0, NULL, {pos, pos}, TY_STR("")};
                 return;
             }
             if (start < lx->far_end) i = n + 3 * TY_FAR; /* (only ty_lex_far scans) */
             else lx->plain_end = n;
         }
-        size_t state = t->start;
+        //@if contexts
+        size_t state = lx->start;
+        //@else
+        //@- size_t state = t->start;
+        //@end
         int acc = 0;
         while (i < n) {
             state = ty_lex_step(t, state, data[i]);
@@ -1332,11 +1496,60 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
             TyPSyntaxError *info = ty_failure(a, loc, ty_msg(a, "unexpected character {0}", TY_ARGS(r)), r);
             *out = (TyPToken){1, info, loc, ty_strndup(a, data + start, w)};
             lx->pos = loc.end;
+            //@if kept
+            ty_skipped_token(lx, loc);
+            //@end
             return;
         }
         lx->pos = ty_advance(data, pos, last);
         if (acc == 1) continue;
-        out->kind = acc;
+        //@if modes
+        int kind = acc;
+        //@end
+        //@if contexts
+        if (acc >= t->special_from) {
+            const int *special = t->special[acc - t->special_from];
+            kind = special[0];
+            acc = special[1];
+            //@if pieces
+            if (kind >= t->kinds && special[2] > 1) {
+                lx->piece = kind;
+                lx->piece_start = pos;
+                lx->piece_depth = lx->stack ? lx->stack->depth : 0;
+            }
+            //@end
+            if (!ty_step_context(lx, special[2], pos)) {
+                TyPLoc loc = {pos, lx->pos};
+                //@if kept
+                ty_skipped_token(lx, loc);
+                //@end
+                ty_too_deep(lx, out, loc);
+                return;
+            }
+            //@if pieces
+            if (lx->piece) {
+                if ((lx->stack ? lx->stack->depth : 0) == lx->piece_depth) {
+                    ty_skipped_add(lx, lx->piece, (TyPLoc){lx->piece_start, lx->pos});
+                    lx->piece = 0;
+                }
+                continue;
+            }
+            //@end
+            if (kind == 1) continue;
+        }
+        //@end
+        //@if kept
+        if (kind >= t->kinds) {
+            ty_skipped_add(lx, kind, (TyPLoc){pos, lx->pos});
+            continue;
+        }
+        ty_skipped_token(lx, (TyPLoc){pos, lx->pos});
+        //@end
+        //@if modes
+        out->kind = kind;
+        //@else
+        //@- out->kind = acc;
+        //@end
         out->value = NULL;
         out->loc = (TyPLoc){pos, lx->pos};
         out->text = TY_STR("");
@@ -1378,8 +1591,13 @@ static TyPTokens ty_lex_all(TyLexer *lx, const TyPToken *first, bool text) {
     return (TyPTokens){len, (TyPToken *)(void *)c->data};
 }
 
-static TyPTokens ty_lex(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
-    TyLexer lx = ty_lexer_new(t, a, data, n, x);
+//@if kept
+static TyPTokens ty_lex(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x, TyPSkippedList *skipped) {
+    TyLexer lx = ty_lexer_new(t, a, data, n, x, skipped);
+    //@else
+//@- static TyPTokens ty_lex(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
+    //@- TyLexer lx = ty_lexer_new(t, a, data, n, x);
+    //@end
     return ty_lex_all(&lx, NULL, true);
 }
 
@@ -1393,11 +1611,19 @@ typedef struct {
     size_t i; /* the next token of the array */
 } TySource;
 
-static TySource ty_from_text(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
+//@if kept
+static TySource ty_from_text(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x, TyPSkippedList *skipped) {
+    //@else
+//@- static TySource ty_from_text(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
+    //@end
     TySource s;
     memset(&s, 0, sizeof s);
     s.lexing = true;
-    s.lexer = ty_lexer_new(t, a, data, n, x);
+    //@if kept
+    s.lexer = ty_lexer_new(t, a, data, n, x, skipped);
+    //@else
+    //@- s.lexer = ty_lexer_new(t, a, data, n, x);
+    //@end
     return s;
 }
 
@@ -2969,6 +3195,9 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
 static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, void **value, TyPErrors *errors, TyStates states) {
     TySource again = *src;
     if (ty_fast(t, state, a, src, x, value, states)) return true;
+    //@if kept
+    if (again.lexing && again.lexer.skipped) memset(again.lexer.skipped, 0, sizeof *again.lexer.skipped);
+    //@end
     return ty_go_on(ty_start(t, state, a, x, states), &again, max ? max : TY_MAX_ERRORS, value, errors);
 }
 //@plain

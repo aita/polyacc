@@ -19,6 +19,15 @@ impl Spec {
         (self.order.iter().position(|s| (s.lo..s.hi).contains(&at)).unwrap_or(self.order.len()), at)
     }
 
+    /// The `token` and `skip` declarations, in order, with the context they are in
+    pub fn lexical(&self) -> impl Iterator<Item = (Option<&InsideDecl>, &Decl)> {
+        self.decls.iter().flat_map(|d| match d {
+            Decl::Inside(x) => x.decls.iter().map(|d| (Some(x), d)).collect(),
+            Decl::Tokens(_) | Decl::Skip(_) => vec![(None, d)],
+            _ => vec![],
+        })
+    }
+
     /// Whether something is from an imported file
     pub fn imported(&self, sp: Span) -> bool {
         self.order.last().is_some_and(|main| sp.lo >= main.hi)
@@ -31,8 +40,9 @@ pub enum Decl {
     Import(Spanned<String>),
     Data(TypeDef),
     Tokens(Vec<TokenDecl>),
-    /// `skip /re/`, with its attributes
-    Skip(Spanned<String>, Vec<Annotation>),
+    Skip(SkipDecl),
+    /// `inside template =` and its tokens and skips
+    Inside(InsideDecl),
     /// `precedence =` or `precedence name =` and its levels, loosest first
     Prec(Option<Name>, Vec<PrecLevel>, Span),
     Start(Vec<Name>),
@@ -160,6 +170,25 @@ pub struct TokenDecl {
     pub others: Vec<Spanned<PatternSrc>>,
     /// `{ hex($text) }`: the value, with `$text` as a variable
     pub convert: Option<Expr>,
+    pub span: Span,
+}
+
+/// `skip /re/`, thrown away, or `skip NAME = /re/`, kept
+#[derive(Debug, Clone)]
+pub struct SkipDecl {
+    pub annotations: Vec<Annotation>,
+    pub name: Option<Name>,
+    pub re: Spanned<String>,
+    pub span: Span,
+}
+
+/// `#[name = "a template"] inside template =`: the tokens and skips of a lexical context
+#[derive(Debug, Clone)]
+pub struct InsideDecl {
+    pub annotations: Vec<Annotation>,
+    pub name: Name,
+    /// `Tokens` and `Skip` only
+    pub decls: Vec<Decl>,
     pub span: Span,
 }
 
@@ -296,7 +325,7 @@ pub struct RuleDecl {
 #[derive(Debug, Clone)]
 pub struct Annotation {
     pub name: Name,
-    /// The string after `=`, if any
+    /// The string after `=`, or the name in parentheses, as in `#[enter(template)]`
     pub args: Vec<Spanned<String>>,
     /// The condition in parentheses, as in `#[when(...)]`
     pub cond: Option<Cond>,

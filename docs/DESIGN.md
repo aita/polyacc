@@ -367,8 +367,41 @@ skip /#[^\n]*/
 
   That is not worth its price: conversions (`text[a as usize..b as usize]` in Rust, `int(...)` in Go), other formats for `printf`, and a limit on the size of the input. Two offsets alone, with a table of the lines, would save more in Python, where positions take two thirds of a tree's memory, though only 7 % of the time of a parse; but `loc.start.line` then needs the table, so each location would refer to it, and a location that the user makes, a comparison, a pickle and a tree that outlives its input would each need a rule.
 - **Several files** (`#include`, `#line`). A location has no file. A lexer of the user's own lets the offsets go on from one part of the input to the next, and a table of where the parts start gives the file, as in Go's `token.FileSet`; lines and columns are the file's (docs/reference/api.md has an example). The runtimes only compare offsets with each other, and never use them as indexes into the text after lexing, so this needs nothing from them.
+- **Lexical contexts** are described below, and kept skips.
 - Lexical error recovery: skip one character, record the error, continue. The parser receives an `error` token (§7).
 - `polypact lex spec.polypact input` runs the DFA directly. It is the reference implementation for cross-language tests.
+
+#### Lexical contexts
+
+```rust
+#[enter(template)]
+token "`"
+
+#[name = "a template string"]
+inside template =
+  #[leave]
+  token "`"
+  #[enter(main)]
+  token "${"
+  token CHARS(string) = /[^`$\\]+/
+```
+
+- `inside NAME =` has indented `token` and `skip` declarations and nothing else. Those outside form the context `main`. Longest match and priorities apply within one context, and nothing is inherited. A token is identified by its name or its literal, and may be declared once in each context, with one value type. Its pattern, conversion and `#[enter]` / `#[leave]` may differ (`Checked::lex` has the declarations, `TokenInfo` what they share). If one has a name and a literal, the others may use either.
+- `#[enter(c)]` pushes a context and `#[leave]` pops one. With an empty stack `#[leave]` does nothing. There is no switch without a stack, and a token cannot do both.
+- **The lexer decides alone**, by the tokens. The parser does not influence it, so tokenizing on demand and `tokenize` give the same tokens, a repair (§7.3) never changes the context, and the stack belongs to the source of the tokens, not to checkpoints, which are given their tokens by the host. A host that goes back to an older checkpoint keeps the tokens and its place in them.
+- **The end of the input** in a context with a name is one lexical error, an ERROR token with an empty text before EOF. It names the innermost such context, by its `#[name]` or as `` `template` ``, and where the text that entered it starts. `main` is not named: after `` `a ${ b `` the error is about the template; after `{ b`, where all is `main`, the parser says that `}` is missing. The parser's own error at EOF does not follow: a syntax error within three tokens of a lexical error is not reported (§7).
+- **Depth.** At most 10,000 contexts are nested. The next one is a lexical error, and the rest of the input is not read. (A constant in each runtime, `TY_MAX_CONTEXTS`.)
+- `#[when]` on `inside` applies to all in it. Each configuration is checked by itself.
+- Errors: an unknown context, or one that does not exist where the token does; a context that is entered and has no `#[leave]`; `#[leave]` in `main` if nothing enters `main`; two of `#[enter]` and `#[leave]` on one declaration; two value types. Warnings: a context that nothing enters; a context of skips only in which some character alone matches nothing (`Dfa::unmatched_char`), such as the `*` in a comment whose text is `/[^*]+/`; and a `{`, `(` or `[` that enters nothing in a context where the bracket that closes it leaves.
+- **Implementation.** The DFAs of the contexts of a configuration are merged into one with a start state for each (`lexgen::merge`), as those of the configurations are, so equal states are shared. What a state accepts is a number: 1 for a skip, the terminal, a kept skip, or from `special_from` on an index into a table with the kind, the conversion and the step of the stack (`layout::Special`). So a token that does nothing else costs one comparison more than without contexts.
+- The runtimes have this code in parts that only the specs that use it get (`backend::runtime_for`). The generated code of all others is the same as if there were no contexts.
+
+#### Kept skips
+
+- `skip NAME = /re/` is kept, `skip /re/` is thrown away. The names are in the namespace of the tokens; the kinds are constants after those of the terminals. Rules cannot use them, and actions cannot see them.
+- A kept skip that enters a context covers everything up to its leave as one piece, nested comments included. So the contexts reachable from it have no tokens and no named skips (an error). A piece that is not closed is not in the list; there is a lexical error for it.
+- The caller gets the list, `SkippedList`, of `SkippedText`s (kind, text, location) in input order. In Rust and C++ it is a field of `Parsed`, with `skipped_before(loc)` and `skipped_after(loc)`; where the parse functions return the value or raise an error it is an option that takes a list, as `reports` does, with the lookups as its methods. `tokenize` takes the list too. A call replaces what the list had.
+- For the lookups the list notes for each piece where the token before it ends and the one after it starts, and searches by these offsets. All pieces between two tokens are after the one and before the other: whether a comment belongs to the line it is on is for the program to decide. ERROR tokens count as tokens.
 
 #### Guarded terminals (planned in C and C++, M7)
 
@@ -430,7 +463,7 @@ rule stmt =
   #[when(gnu)]
   skip /#[^\n]*/
   ```
-  Where the condition fails, the lexer does not have the pattern at all: `asm` lexes as an IDENT, `**` as two `*` tokens, and `#` starts no comment. Alternatives that use the token are left out, as with a disabled rule. Each distinct set of patterns gets its own lexer DFA (configurations with the same set share one), chosen by the features like the parse tables; then `tokenize` takes the features as well. Without `#[when]` on tokens and skips, there is one lexer and `tokenize` does not take them. `#[when]` is the only attribute that skips take; tokens also take `#[missing]` (§7.3).
+  Where the condition fails, the lexer does not have the pattern at all: `asm` lexes as an IDENT, `**` as two `*` tokens, and `#` starts no comment. Alternatives that use the token are left out, as with a disabled rule. Each distinct set of patterns gets its own lexer DFA (configurations with the same set share one), chosen by the features like the parse tables; then `tokenize` takes the features as well. Without `#[when]` on tokens and skips, there is one lexer and `tokenize` does not take them. Skips take `#[when]`, `#[enter]` and `#[leave]`; tokens also take `#[missing]` (§7.3).
 - The generated code has a `Features` type (one field per feature; enumerated features get an enum type named after the feature), taken by every parse and `start_*` function: Python `parse_unit(text, features=Features(gnu=True, std=Std.C17))` (keyword-only, defaults to `Features()`), Go `ParseUnit(text, Features{Gnu: true, Std: StdC17})`, Rust `parse_unit(text, Features { gnu: true, std: Std::C17 })` (`Features` implements `Default`), Java `parseUnit(text, new Features().withGnu(true).withStd(Std.C17))` (a record; `new Features()` is the defaults), C `p_parse_unit(a, text, len, (PFeatures){.gnu = true, .std = P_STD_C17}, &out, &err)` (zero-initialized means the defaults). Specs without features generate the same API as before.
 - `polypact states` prints each table with the configurations that use it, and `polypact dump` each lexer. `polypact lex` runs the lexer of the default configuration. The cross-language tests run every case of `tests/cross/dialects.polypact` in five configurations, and of `tests/cross/lexdialects.polypact` (tokens and skips with `#[when]`) in four.
 
@@ -484,7 +517,7 @@ rule type_name = | n=IDENT if is_typedef(n) -> n
 
 - **Values.** `Map` is the persistent map of §3.5 (rerooted hash tables). A state is shared, never copied, so storing it on every frame costs one pointer.
 - **Two loops.** Until the first error no state is ever used twice: each operation takes the current state and leaves a new one. So the fast loop of the parse functions (§6.7) keeps no states on its stack; the current ones are variables that the actions change in place, and an operation costs what its clause does. To go on after an error, the parser needs the states at every frame. It gets them by starting again: the parse runs a second time from the first token, with the loop of the checkpoint API, whose frames keep the states. (Actions, conversions and externs are pure, so nobody sees it. It happens once in a parse, and only if there is an error.) Nothing about undecided lookaheads or the state before a reduction has to be passed from one loop to the other either.
-- **What a grammar does not use costs nothing.** The runtimes mark the parts for effects and guards (`//@fx` ... `//@plain` ... `//@end`, `backend::runtime`), and a parser gets one of the two versions. The interpreter includes the one of Rust with effects, for all specs.
+- **What a grammar does not use costs nothing.** The runtimes mark the parts for effects and guards (`//@fx` ... `//@plain` ... `//@end`, `backend::runtime_for`, which also takes the parts of lexical contexts, §3.6), and a parser gets one of the two versions. The interpreter includes the one of Rust with effects, for all specs.
 - **Reading a token** (`layout::Classify`). For each state and each terminal that has hidden ones there is a number, 0 where the token is plain, else a place in a shared table of steps. A token of another terminal costs one look at a small array.
 - **Elaboration.** Effect sets are inferred with the rule types (§3.3). Errors: unknown and duplicate effects, operations and handlers; a handler missing a clause or with a clause for an unknown operation; an effect that is used but has no handler; operations where they are not allowed; non-structural recursion; effects or guards with `#[glr]`; a guard on a nonterminal, or not of type `bool`. Warnings: an effect, operation or clause argument that is never used; a guarded occurrence that is never tried; a guard that may be asked too early (§3.6).
 - **Tests.** `tests/cross/effects.polypact` and `effects_repair.polypact` (states per frame, markers, guards in several orders, guards that fail, deferred classification, recovery, repair, features, initial states) and `examples/c/c.polypact` with typedef names are in the conformance manifest, with expected outputs from the interpreter checked by hand. `guards.polypact` has guards without effects, and `effects_init.polypact` an initial state that raises an error. The drivers of tests/cross.rs print the states that the checkpoint API gives at the end of a parse. An external backend joins by returning true from `supports_effects`.
@@ -543,6 +576,7 @@ A file with syntax errors is reported with the usual diagnostics and left as it 
 - *Rule actions.* In a rule whose alternatives are on lines of their own, the `->` of the actions that fit on the line of their right-hand side start in one column: one past the longest of these right-hand sides (with `  | ` and the alternative's attributes when on the same line). Any other action goes on the lines after its `->`, indented by 6, and does not count for the column. A right-hand side longer than the width wraps, continuing under its first symbol (column 4).
 - *Rows of alternatives* (`| "+" -> Add | "-" -> Sub`): when a rule has several, their cells are aligned as a grid if it fits in the width, else printed as written; consecutive rows that do not all fit are refilled, as many alternatives per row as fit.
 - *Token patterns.* In a run of `token` and `skip` declarations not separated by a blank line, the `=` of single-token declarations is aligned one past the longest `token NAME(T)` among those that end by column 60 and fit with their pattern. A pattern too long for the line goes on the next one, indented by 2, and so does a value `-> ...`, indented by 4, that does not fit after its pattern.
+- *Lexical contexts.* The declarations below `inside NAME =` are indented by 2 and laid out like those outside. A comment after the last one belongs to the context if it is indented.
 - *Trailing comments.* Trailing comments start 2 spaces after their code. Within a block they are aligned in one column, 2 past the longest code among their lines that end by column 60; longer lines keep 2 spaces. A block is a type declaration, a rule, a precedence declaration, or a run of one-line declarations not separated by a blank line. Comments are not wrapped, so an aligned comment may go past the width.
 
 The symbols of precedence levels are aligned after the longest associativity, if the levels are on lines of their own. The `=` of consecutive type declarations are not aligned.
@@ -1594,7 +1628,7 @@ polypact/
     lexer.rs, parser.rs   lexer and recursive-descent parser for .polypact (recovers per declaration)
     ast.rs                spec AST
     elab/
-      mod.rs              declaration collection, name resolution, grammar checks, lexer DFA
+      mod.rs              declaration collection, name resolution, grammar checks
       types.rs            type table, unification, built-in functions
       expr.rs             bidirectional type checking of actions and function bodies
       funs.rs             `fn` declarations and the structural recursion check
@@ -1602,6 +1636,7 @@ polypact/
       texpr.rs            typed actions (input to the lowering)
       exhaust.rs          exhaustiveness and redundancy checking
       checks_tests.rs     tests of inference, exhaustiveness and structural recursion against their definitions
+      contexts.rs         lexical contexts, kept skips and the lexer DFAs (§3.6)
       features.rs         features, `#[when]` conditions and configurations
       params.rs           expansion of parameterized rules and groups
       std.polypact         the standard parameterized rules (§3.4)

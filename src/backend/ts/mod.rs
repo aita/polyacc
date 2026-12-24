@@ -16,7 +16,7 @@ use super::{camel_case, OutputFile};
 use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use crate::ir::code::{FunId, Type};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -148,7 +148,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::line_header(&c.name, "// "));
         self.line("/* eslint-disable */");
         self.line("");
-        self.out.push_str(&super::runtime(&super::select(RUNTIME, &super::parts(c)), "//", c.has_effects()));
+        self.out.push_str(&super::runtime_for(RUNTIME, self.c));
         self.locales();
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -195,7 +195,7 @@ impl<'a> Emitter<'a> {
         self.line("/** Terminal numbers (`Token.kind`). */");
         self.line("export const TokenKind = {");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = &self.g.terminals[i].name;
+            let disp = super::kind_name(self.g, self.c, i);
             self.line(format!("  {}: {}, // {}", name, i, disp));
         }
         self.line("} as const;");
@@ -489,8 +489,8 @@ impl<'a> Emitter<'a> {
             return;
         }
         let mut convs = Vec::new();
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let conv = match tok.convert {
+        for (code, _, convert) in layout::conversions(c) {
+            let conv = match Some(convert) {
                 None => continue,
                 Some(Convert::Identity) => "(s) => s".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "(s, l) => $intOfString(s, l)".to_string(),
@@ -502,7 +502,7 @@ impl<'a> Emitter<'a> {
                 }
                 Some(Convert::Extern(i)) => format!("(s, _l, x) => (x as Externs).{}(s)", self.x.p.names.externs[i]),
             };
-            convs.push(format!("{}: {}", k + FIRST_TOKEN, conv));
+            convs.push(format!("{}: {}", code, conv));
         }
         // One table for all, loaded when first used
         let l = layout::lex_layout(c);
@@ -511,7 +511,18 @@ impl<'a> Emitter<'a> {
         let starts: Vec<String> = l.starts.iter().map(|s| s.to_string()).collect();
         self.line("let $lexers: readonly $LexTables[] | null = null;");
         self.line("function $lexer(i: number): $LexTables {");
-        self.line(format!("  return ($lexers ??= $loadLexers({}, [{}], {{ {} }}))[i]!;", Self::reader(&data), starts.join(", "), convs.join(", ")));
+        let mut modes = Vec::new();
+        if !c.kept.is_empty() {
+            modes.push(format!("kinds: {}", self.g.terminals.len()));
+        }
+        if c.uses_contexts() {
+            let special: Vec<String> = l.special.iter().map(|s| format!("[{}, {}, {}]", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| ts_str(n)).collect();
+            let starts: Vec<String> = l.context_starts.iter().map(|x| format!("[{}]", x.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", "))).collect();
+            modes.push(format!("specialFrom: {}, special: [{}], contexts: [{}], starts: [{}]", l.special_from, special.join(", "), names.join(", "), starts.join(", ")));
+        }
+        let modes = if modes.is_empty() { String::new() } else { format!(", {{ {} }}", modes.join(", ")) };
+        self.line(format!("  return ($lexers ??= $loadLexers({}, [{}], {{ {} }}{}))[i]!;", Self::reader(&data), starts.join(", "), convs.join(", "), modes));
         self.line("}");
         if c.tokens_vary {
             let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
@@ -552,6 +563,10 @@ impl<'a> Emitter<'a> {
         }
         self.line("  /** What the start rule's `#[check]` function reports is added to this array, also if the parse succeeds. */");
         self.line(format!("  readonly reports?: Report<{}>[];", dty));
+        if !c.kept.is_empty() {
+            self.line("  /** It gets what the skips with names matched, such as comments (not if the tokens come from elsewhere). `tokenize` takes it too. */");
+            self.line("  readonly skipped?: SkippedList;");
+        }
         self.line("}");
         self.line("");
         let ext_param = if has_ext { ", externs: Externs" } else { "" };
@@ -565,12 +580,13 @@ impl<'a> Emitter<'a> {
             (true, true) => format!("$host({})", ext_arg),
             (true, false) => format!("$host({}, options.states)", ext_arg),
         };
+        let skipped = if c.kept.is_empty() { "" } else { ", options.skipped" };
         let level_of = if diags { "$levelOf(options.levels)" } else { "null" };
         if !c.lexers.is_empty() {
-            let params = format!("text: string{}{}", ext_param, if c.tokens_vary { opt_param } else { "" });
+            let params = format!("text: string{}{}", ext_param, if c.tokens_vary || !c.kept.is_empty() { opt_param } else { "" });
             self.line("/** Split the input into tokens with the generated lexer. The last token is EOF; lexical errors are ERROR tokens. */");
             self.line(format!("export function tokenize({}): Token[] {{", params));
-            self.line(format!("  return $lex({}, text, {});", lex, ext_arg));
+            self.line(format!("  return $lex({}, text, {}{});", lex, ext_arg, skipped));
             self.line("}");
             self.line("");
         }
@@ -588,7 +604,7 @@ impl<'a> Emitter<'a> {
             if !c.lexers.is_empty() {
                 self.line(format!("/** Parse the whole input as `{}`. Throws ParseError if it has errors. */", r.name));
                 self.line(format!("export function parse{}(text: string{}{}): {} {{", base, ext_param, opt_param, ret));
-                self.line(format!("  return {};", parse(&format!("$lex({}, text, {})", lex, ext_arg))));
+                self.line(format!("  return {};", parse(&format!("$lex({}, text, {}{})", lex, ext_arg, skipped))));
                 self.line("}");
                 self.line("");
             }

@@ -15,6 +15,7 @@
 //! What is not promised is that the *actions* accept a sentence: they may call `fail`, a number may
 //! be out of range, and a GLR parser may find two readings that no `#[prefer]` tells apart.
 
+use crate::elab::contexts::Step as Move;
 use crate::elab::{Checked, LexTarget, LexerInfo};
 use crate::grammar::lalr::{Action, ConflictKind, Tables};
 use crate::grammar::{GSym, Grammar, NontermKind, Prec, Variants, Winner, FIRST_TOKEN, T_EOF, T_ERROR};
@@ -131,6 +132,9 @@ pub struct Generator<'a> {
     rejected: usize,
 }
 
+/// A token of a text: its terminal, start and end, and the lexical contexts it is read in
+type Lexed = (usize, usize, usize, Vec<usize>);
+
 impl<'a> Generator<'a> {
     /// A generator of sentences of the start rule `start` in the configuration `config` (a number,
     /// as [`crate::interp::config`] gives).
@@ -181,7 +185,7 @@ impl<'a> Generator<'a> {
         }
         gen.targets = gen.reachable();
         for w in gen.opts.words.clone() {
-            if let Some(k) = gen.single(w.as_bytes()) {
+            if let Some(k) = (0..c.contexts.len()).find_map(|x| gen.single(w.as_bytes(), if x == 0 { &[] } else { std::slice::from_ref(&x) })) {
                 gen.words[k].push(w);
             }
         }
@@ -554,24 +558,34 @@ impl<'a> Generator<'a> {
 
     // ---------------- Texts ----------------
 
-    /// The tokens of a text: terminal, start and end; None if it does not lex
-    fn lex(&self, text: &[u8]) -> Option<Vec<(usize, usize, usize)>> {
+    /// The tokens of a text in the lexical contexts `stack` (the innermost last; `main` if there is
+    /// none), which become those at the end of the text: terminal, start, end and the contexts it is
+    /// read in. None if it does not lex
+    fn lex_in(&self, text: &[u8], stack: &mut Vec<usize>) -> Option<Vec<Lexed>> {
         let mut out = Vec::new();
         let mut i = 0;
         while i < text.len() {
-            let (n, p) = self.lexer.dfa.longest_match(text, i)?;
+            let start = self.lexer.starts[stack.last().copied().unwrap_or(0)]?;
+            let (n, p) = self.lexer.dfa.longest_match_from(start, text, i)?;
             if let LexTarget::Token(k) = self.lexer.targets[p] {
-                out.push((k + FIRST_TOKEN, i, i + n));
+                out.push((k + FIRST_TOKEN, i, i + n, stack.clone()));
+            }
+            match self.c.lex[self.lexer.decls[p]].step {
+                Move::Stay => {}
+                Move::Leave => {
+                    stack.pop();
+                }
+                Move::Enter(c) => stack.push(c),
             }
             i += n;
         }
         Some(out)
     }
 
-    /// The terminal a text is one token of
-    fn single(&self, text: &[u8]) -> Option<usize> {
-        match self.lex(text)?[..] {
-            [(t, 0, n)] if n == text.len() => Some(t),
+    /// The terminal a text is one token of in the contexts `stack`
+    fn single(&self, text: &[u8], stack: &[usize]) -> Option<usize> {
+        match self.lex_in(text, &mut stack.to_vec())?[..] {
+            [(t, 0, n, _)] if n == text.len() => Some(t),
             _ => None,
         }
     }
@@ -579,15 +593,43 @@ impl<'a> Generator<'a> {
     /// Collect texts the lexer skips.
     fn separators(&mut self) {
         let mut seps: Vec<String> = [" ", "\n", "\t"].iter().map(|s| s.to_string()).collect();
-        for sk in self.c.skips.clone() {
+        let lex = self.c.lex.clone();
+        for sk in lex.iter().filter(|d| matches!(d.target, LexTarget::Skip(_))) {
             for _ in 0..4 {
                 let mut b = Vec::new();
                 self.sample(&sk.re, &mut b);
+                // With a context: something of it, perhaps twice, and out again
+                if let Move::Enter(c) = sk.step {
+                    let of = |leave: bool| -> Vec<_> { lex.iter().filter(|d| d.context == c && (d.step == Move::Leave) == leave && matches!(d.target, LexTarget::Skip(_))).collect() };
+                    let (stay, leave) = (of(false), of(true));
+                    if leave.is_empty() {
+                        break;
+                    }
+                    let mut open = 1;
+                    if !stay.is_empty() {
+                        for _ in 0..self.rng.below(4) {
+                            let d = stay[self.rng.below(stay.len())];
+                            open += usize::from(d.step == Move::Enter(c));
+                            self.sample(&d.re, &mut b);
+                        }
+                    }
+                    for _ in 0..open {
+                        let k = self.rng.below(leave.len());
+                        self.sample(&leave[k].re, &mut b);
+                    }
+                }
                 seps.extend(String::from_utf8(b));
             }
         }
         // (a skip pattern may be off in this configuration, or lose to a token)
-        seps.retain(|s| !s.is_empty() && self.lex(s.as_bytes()).is_some_and(|ts| ts.is_empty()));
+        seps.retain(|s| {
+            !s.is_empty()
+                && (0..self.c.contexts.len()).any(|c| {
+                    let before = if c == 0 { vec![] } else { vec![c] };
+                    let mut stack = before.clone();
+                    self.lex_in(s.as_bytes(), &mut stack).is_some_and(|ts| ts.is_empty()) && stack == before
+                })
+        });
         for s in seps {
             if !self.seps.contains(&s) {
                 self.seps.push(s);
@@ -675,48 +717,50 @@ impl<'a> Generator<'a> {
     }
 
     /// A text of terminal t
-    fn text_of(&mut self, t: usize) -> Option<String> {
+    fn text_of(&mut self, t: usize, stack: &[usize]) -> Option<String> {
         if !self.opts.plain {
-            return self.any_text(t);
+            return self.any_text(t, stack);
         }
         // The most readable of a few
         let odd = |s: &String| s.chars().filter(|c| !c.is_ascii_alphanumeric()).count();
-        (0..12).filter_map(|_| self.any_text(t)).min_by_key(odd)
+        (0..12).filter_map(|_| self.any_text(t, stack)).min_by_key(odd)
     }
 
-    fn any_text(&mut self, t: usize) -> Option<String> {
-        let tok = &self.c.tokens[t - FIRST_TOKEN];
+    fn any_text(&mut self, t: usize, stack: &[usize]) -> Option<String> {
         if !self.words[t].is_empty() && self.rng.one_in(2) {
             let k = self.rng.below(self.words[t].len());
             return Some(self.words[t][k].clone());
         }
-        let re = tok.pattern.clone()?;
+        // The pattern it has in this context
+        let at = stack.last().copied().unwrap_or(0);
+        let own = |d: &&crate::elab::contexts::LexDecl| d.context == at && d.target == LexTarget::Token(t - FIRST_TOKEN);
+        let re = self.c.lex.iter().find(own)?.re.clone();
         for _ in 0..50 {
             let mut b = Vec::new();
             self.sample(&re, &mut b);
             if let Ok(s) = String::from_utf8(b) {
-                if self.single(s.as_bytes()) == Some(t) {
+                if self.single(s.as_bytes(), stack) == Some(t) {
                     return Some(s);
                 }
             }
         }
-        self.shortest(t)
+        self.shortest(t, self.lexer.starts[at]?)
     }
 
     /// The shortest text of terminal t, from the lexer's DFA: for patterns that nearly always give
     /// another token
-    fn shortest(&self, t: usize) -> Option<String> {
+    fn shortest(&self, t: usize, start: usize) -> Option<String> {
         let d = &self.lexer.dfa;
         let mut from: Vec<Option<(usize, u8)>> = vec![None; d.trans.len()];
-        let mut queue = VecDeque::from([0usize]);
+        let mut queue = VecDeque::from([start]);
         while let Some(s) = queue.pop_front() {
-            if (s != 0 || from[0].is_some()) && d.accept[s].is_some_and(|p| matches!(self.lexer.targets[p], LexTarget::Token(k) if k + FIRST_TOKEN == t)) {
+            if (s != start || from[start].is_some()) && d.accept[s].is_some_and(|p| matches!(self.lexer.targets[p], LexTarget::Token(k) if k + FIRST_TOKEN == t)) {
                 let mut out = Vec::new();
                 let mut at = s;
                 while let Some((q, b)) = from[at] {
                     out.push(b);
                     at = q;
-                    if at == 0 {
+                    if at == start {
                         break;
                     }
                 }
@@ -742,12 +786,15 @@ impl<'a> Generator<'a> {
         // Where each token starts, and its text
         let mut at: Vec<usize> = Vec::new();
         let mut words: Vec<String> = Vec::new();
+        // The lexical contexts at the start of each, and at the end of the text
+        let mut stacks: Vec<Vec<usize>> = Vec::new();
+        let mut stack: Vec<usize> = Vec::new();
         for (i, &t) in tokens.iter().enumerate() {
             let mut done = false;
             for _ in 0..8 {
                 // Often a text the sentence already has: a name used again
                 let same: Vec<usize> = (0..i).filter(|&j| tokens[j] == t).collect();
-                let word = if !same.is_empty() && self.rng.one_in(3) { words[same[self.rng.below(same.len())]].clone() } else { self.text_of(t)? };
+                let word = if !same.is_empty() && self.rng.one_in(3) { words[same[self.rng.below(same.len())]].clone() } else { self.text_of(t, &stack)? };
                 for sep in self.sep_order(i == 0) {
                     // Lex again from a few tokens back, as this text may change how they end
                     let k = i.saturating_sub(4);
@@ -756,14 +803,17 @@ impl<'a> Generator<'a> {
                     tail.push_str(&sep);
                     let start = from + tail.len();
                     tail.push_str(&word);
-                    let ok = self.lex(tail.as_bytes()).is_some_and(|ts| {
+                    let mut after = stacks.get(k).cloned().unwrap_or_default();
+                    let lexed = self.lex_in(tail.as_bytes(), &mut after).filter(|ts| {
                         ts.len() == i + 1 - k
-                            && ts.iter().enumerate().all(|(j, &(u, lo, hi))| {
+                            && ts.iter().enumerate().all(|(j, &(u, lo, hi, _))| {
                                 let (want, len) = if k + j == i { (start, word.len()) } else { (at[k + j], words[k + j].len()) };
                                 u == tokens[k + j] && from + lo == want && hi - lo == len
                             })
                     });
-                    if ok {
+                    if let Some(mut ts) = lexed {
+                        stack = after;
+                        stacks.push(ts.pop().unwrap().3);
                         text.truncate(from);
                         text.push_str(&tail);
                         at.push(start);
@@ -781,8 +831,11 @@ impl<'a> Generator<'a> {
             }
         }
         // The whole text, as the parser will lex it
-        let ts = self.lex(text.as_bytes())?;
-        (ts.len() == tokens.len() && ts.iter().zip(tokens).zip(&at).all(|((x, &t), &a)| x.0 == t && x.1 == a)).then_some(text)
+        let mut end = Vec::new();
+        let ts = self.lex_in(text.as_bytes(), &mut end)?;
+        // (The end of the input inside a named context is an error)
+        let ok = end.iter().all(|&c| c == 0);
+        (ok && ts.len() == tokens.len() && ts.iter().zip(tokens).zip(&at).all(|((x, &t), &a)| x.0 == t && x.1 == a)).then_some(text)
     }
 
     /// The separators to try before a token, in order

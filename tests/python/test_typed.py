@@ -85,7 +85,7 @@ def classes(m):
 
 # Dataclasses of the runtime stay as they are
 RUNTIME = {"SyntaxErrorInfo", "Env", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected"}
-RUNTIME |= {"DiagnosticInfo", "Report", "Pos", "Loc", "Token", "StackElement", "LrItem", "Levels", "Features", "Some"}
+RUNTIME |= {"DiagnosticInfo", "Report", "Pos", "Loc", "Token", "StackElement", "LrItem", "Levels", "Features", "Some", "SkippedText", "SkippedList"}
 NODES = classes(PURE)
 assert NODES == classes(TYPED)
 

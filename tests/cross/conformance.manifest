@@ -198,6 +198,30 @@ starts = ["prog"]
 vocab = ["1", "x", "lambda", "*", "**", "+", "(", ")", ":", ";", "#", "#c\n"]
 configs = [[], ["ext=true"], ["ext=false", "level=full"], ["ext=true", "level=full"]]
 
+[contexts]
+path = tests/cross/contexts.polypact
+inputs = tests/cross/contexts.inputs
+expected = tests/cross/contexts.expected
+starts = ["exprs", "expr"]
+vocab = ["`", "`", "${", "{", "}", "}", ";", "a", "12", "\\n", "\\u41", "\\u99999999999999999", "/*", "*/", "//c\n", "r'", "'", "$", "+"]
+configs = [[], ["raw=true"]]
+
+[kept]
+path = tests/cross/kept.polypact
+inputs = tests/cross/kept.inputs
+expected = tests/cross/kept.expected
+starts = ["items"]
+vocab = ["a", "doc", "(", ")", "/// d\n", "// l\n", "/**/", "/* b */", "/*", "*/", "$"]
+configs = []
+
+[nesting]
+path = tests/cross/nesting.polypact
+inputs = tests/cross/nesting.inputs
+expected = tests/cross/nesting.expected
+starts = ["expr"]
+vocab = ["a", "\"", "\"", ",", "(", ")", "\\(", "(*", "*)", "*", "”", "\\\"", "$"]
+configs = []
+
 [params]
 path = tests/cross/params.polypact
 inputs = tests/cross/params.inputs
@@ -335,6 +359,14 @@ starts = ["prog", "expr"]
 vocab = ["T", "T", "x", "u", "let", "print", "async", "boom", "nameless", "typedef", "int", "for", "goto", "leave", "(", ")", "{", "}", ";", ";", ";", "=", "+", ":", "#", "1", "$"]
 configs = [[], ["ext=true"]]
 init = ["Counter=100", "Scopes=Names { scopes: [map_empty(), map_set(map_set(map_empty(), \"x\", true), \"T\", false)], asked: 7 }"]
+
+[effects_contexts]
+path = tests/cross/effects_contexts.polypact
+inputs = tests/cross/effects_contexts.inputs
+expected = tests/cross/effects_contexts.expected
+starts = ["items"]
+vocab = ["a", "a", "b", "`", "`", "/* c */", "/*", "*/", "$"]
+configs = []
 
 [effects_repair]
 path = tests/cross/effects_repair.polypact

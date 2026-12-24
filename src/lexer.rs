@@ -175,7 +175,13 @@ pub fn lex(src: &str, diags: &mut Diagnostics) -> Vec<Token> {
     // Whether the last token is the `skip` of a declaration
     let after_skip = |out: &Vec<Token>| match &out[..] {
         [rest @ .., t] if t.tok == Tok::LIdent("skip".into()) => {
-            t.span.lo == 0 || b[t.span.lo as usize - 1] == b'\n' || rest.last().is_some_and(|p| p.tok == Tok::RBracket)
+            let line = |t: &Token| b[..t.span.lo as usize].iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1);
+            let at = |t: &Token| t.span.lo as usize == line(t);
+            at(t)
+                || rest.last().is_some_and(|p| p.tok == Tok::RBracket)
+                // In `inside template =`, whose lines are indented
+                || b[line(t)..t.span.lo as usize].iter().all(|c| c.is_ascii_whitespace())
+                    && rest.iter().rev().find(|t| at(t)).is_some_and(|t| t.tok == Tok::LIdent("inside".into()))
         }
         _ => false,
     };

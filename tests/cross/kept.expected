@@ -1,0 +1,4498 @@
+# 0
+accepted
+value [(Item "a") (Item "b")]
+strict ok [(Item "a") (Item "b")]
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept 0
+# 1
+accepted
+value [(Item "a") (Item "b") (Marked [])]
+strict ok [(Item "a") (Item "b") (Marked [])]
+tokens 2:1:1-1:2 2:1:6-1:7 3:1:12-1:13 4:1:23-1:24 0:1:36-1:36
+skipped 8:1:2-1:6 "/**/"
+skipped 8:1:7-1:12 "/***/"
+skipped 8:1:14-1:22 "/* in */"
+skipped 8:1:25-1:36 "/* after */"
+around 0,1 1,1 1,1 1,1 1,0
+kept 4
+# 2
+accepted
+value [(Marked [])]
+strict ok [(Marked [])]
+tokens 3:1:1-1:2 4:1:14-1:15 0:1:15-1:15
+skipped 8:1:3-1:13 "/* only */"
+around 0,1 1,0 0,0
+kept 1
+# 3
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:1:12-1:12
+skipped 6:1:5-1:12 "/// doc"
+around 0,1 1,0
+kept 1
+# 4
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '/'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0
+kept -
+# 5
+rejected
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:16: unexpected character '/'
+tokens 1:1:16-1:17 1:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+skipped 8:1:1-1:15 "/* open ( a */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 6
+rejected
+error {SyntaxError :loc @1:22-1:22 :message "expected \")\" after `(...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 1:22: expected ")" after `(...`, found end of input
+tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 0:1:22-1:22
+skipped 8:1:7-1:14 "/* 1 */"
+skipped 8:1:15-1:22 "/* 2 */"
+around 0,0 0,0 0,2 2,0
+kept -
+# 7
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:1:11-1:12 0:1:12-1:12
+skipped 8:1:3-1:10 "/* 3 */"
+around 0,1 1,0 0,0
+kept -
+# 8
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:2:7-2:8 0:2:16-2:16
+skipped 8:1:1-2:6 "/* é\n日本 */"
+skipped 8:2:9-2:16 "/* ü */"
+around 1,1 1,0
+kept 2
+# 9
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:58-1:59 :message "unexpected character ','" :expected [] :found "','"}
+strict error 1:1: unexpected character '/'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 2:1:6-1:10 2:1:11-1:18 2:1:19-1:23 2:1:24-1:28 2:1:29-1:31 2:1:32-1:35 2:1:36-1:37 2:1:38-1:43 2:1:44-1:51 2:1:52-1:54 2:1:55-1:58 1:1:58-1:59 2:1:60-1:62 2:1:63-1:67 2:1:68-1:71 2:1:72-1:77 2:1:78-1:83 2:1:84-1:87 2:1:88-1:90 2:1:91-1:94 2:1:95-1:100 2:1:101-1:102 2:1:103-1:104 2:1:105-1:106 2:1:107-1:108 2:1:109-1:110 0:1:110-1:110
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 10
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:1-1:2 0:1:10-1:10
+skipped 8:1:3-1:10 "/* b */"
+around 0,1 1,0
+kept 1
+# 11
+accepted
+value []
+strict ok []
+tokens 0:1:13-1:13
+skipped 8:1:1-1:8 "/* /**/"
+skipped 8:1:9-1:13 "/**/"
+around 2,0
+kept 2
+# 12
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 13
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @3:4-3:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 4:2:19-2:20 2:2:21-2:22 2:3:2-3:3 1:3:4-3:5 0:3:5-3:5
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:4-2:18 "/* /* ( $ /**/"
+skipped 6:2:23-2:28 "/// d"
+around 1,1 1,0 0,1 1,0 0,0 0,0
+kept -
+# 14
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 5:1:13-1:16 1:1:17-1:18 1:1:18-1:19 0:1:19-1:19
+skipped 8:1:5-1:12 "/* b */"
+around 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 15
+accepted
+value [(Item "doc") (Item "doc") (Item "doc")]
+strict ok [(Item "doc") (Item "doc") (Item "doc")]
+tokens 5:1:1-1:4 5:1:10-1:13 5:1:14-1:17 0:3:1-3:1
+skipped 8:1:5-1:9 "/**/"
+skipped 8:1:18-2:9 "/* /// d\n /* b */"
+skipped 7:2:10-2:14 "// l"
+around 0,1 1,0 0,2 2,0
+kept 3
+# 16
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:5:13-5:13
+skipped 6:1:5-1:10 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:2-3:6 "// l"
+skipped 8:4:2-5:13 "/* a // l\n doc /* b */"
+around 0,4 4,0
+kept 4
+# 17
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:3: expected end of input, found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept -
+# 18
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:5: expected end of input, found ")"
+tokens 5:1:1-1:4 4:1:5-1:6 2:1:15-1:16 2:1:28-1:29 2:1:30-1:31 3:1:32-1:33 1:1:34-1:35 1:1:35-1:36 1:1:37-1:38 0:1:38-1:38
+skipped 8:1:7-1:14 "/* b */"
+skipped 8:1:17-1:27 "/* /* b */"
+around 0,0 0,1 1,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 19
+rejected
+error {SyntaxError :loc @3:16-3:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:16: unexpected character '$'
+tokens 1:3:16-3:17 0:3:17-3:17
+skipped 8:1:1-3:15 "/* // l\n // l\n doc ) /* b */"
+around 1,0 0,0
+kept -
+# 20
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 21
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:1:9-1:12 0:1:12-1:12
+skipped 8:1:3-1:8 "/* */"
+around 0,1 1,0 0,0
+kept -
+# 22
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @5:2-5:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @5:3-5:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 2:1:1-1:2 1:2:2-2:3 1:2:3-2:4 5:2:5-2:8 1:5:2-5:3 1:5:3-5:4 0:5:4-5:4
+skipped 6:1:3-1:8 "/// d"
+skipped 6:2:9-2:14 "/// d"
+skipped 7:3:2-3:6 "// l"
+skipped 7:4:2-4:6 "// l"
+around 0,1 1,0 0,0 0,3 3,0 0,0 0,0
+kept -
+# 23
+rejected
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:3-4:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 3:2: unexpected character '$'
+tokens 2:2:2-2:3 3:2:4-2:5 3:2:6-2:7 1:3:2-3:3 2:3:4-3:5 4:3:6-3:7 5:3:8-3:11 3:3:12-3:13 4:3:14-3:15 3:3:24-3:25 1:4:2-4:3 1:4:3-4:4 0:4:4-4:4
+skipped 6:1:1-1:6 "/// d"
+skipped 6:2:8-2:13 "/// d"
+skipped 8:3:16-3:23 "/* b */"
+skipped 6:3:26-3:31 "/// d"
+around 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,1 1,1 1,0 0,0 0,0
+kept -
+# 24
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:5: expected end of input, found ")"
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0
+kept -
+# 25
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept -
+# 26
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:21: expected end of input, found ")"
+tokens 2:1:19-1:20 4:1:21-1:22 3:2:2-2:3 4:2:9-2:10 3:2:11-2:12 0:2:12-2:12
+skipped 8:1:1-1:10 "/* a /**/"
+skipped 8:1:11-1:18 "/* a */"
+skipped 7:1:23-1:27 "// l"
+skipped 8:2:4-2:8 "/**/"
+around 2,0 0,1 1,1 1,0 0,0 0,0
+kept -
+# 27
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 28
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:13: expected end of input, found ")"
+tokens 5:1:1-1:4 2:1:5-1:6 5:1:7-1:10 2:1:11-1:12 4:1:13-1:14 4:1:15-1:16 1:1:27-1:28 1:1:28-1:29 5:1:30-1:33 0:1:33-1:33
+skipped 8:1:17-1:21 "/**/"
+skipped 8:1:22-1:26 "/**/"
+around 0,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 29
+accepted
+value []
+strict ok []
+tokens 0:1:10-1:10
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:10 "/**/"
+around 2,0
+kept 2
+# 30
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 4:1:9-1:10 2:1:11-1:12 5:1:21-1:24 1:1:25-1:26 1:1:26-1:27 1:1:28-1:29 1:1:29-1:30 1:1:31-1:32 4:1:33-1:34 1:1:35-1:36 1:1:36-1:37 0:3:1-3:1
+skipped 8:1:4-1:8 "/**/"
+skipped 8:1:13-1:20 "/* b */"
+skipped 6:1:38-1:43 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 6:2:7-2:12 "/// d"
+around 0,0 0,1 1,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,3 3,0
+kept -
+# 31
+rejected
+error {SyntaxError :loc @6:2-6:3 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 6:2: expected end of input, found ")"
+tokens 5:4:12-4:15 4:6:2-6:3 2:6:4-6:5 1:6:6-6:7 0:6:7-6:7
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:2-4:11 "/* /// d\n /* doc /// d\n /* ) /**/"
+skipped 6:4:16-4:21 "/// d"
+skipped 6:5:2-5:7 "/// d"
+around 2,2 2,0 0,0 0,0 0,0
+kept -
+# 32
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 33
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:1:11-1:14 4:1:15-1:16 5:1:17-1:20 1:2:2-2:3 1:2:3-2:4 0:2:9-2:9
+skipped 8:1:3-1:10 "/* /**/"
+skipped 6:1:21-1:26 "/// d"
+skipped 8:2:5-2:9 "/**/"
+around 0,1 1,0 0,0 0,1 1,0 0,1 1,0
+kept -
+# 34
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:3: expected end of input, found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 5:1:5-1:8 5:3:2-3:5 1:3:6-3:7 2:3:8-3:9 5:3:10-3:13 1:3:14-3:15 1:3:15-3:16 1:3:17-3:18 2:4:2-4:3 0:4:3-4:3
+skipped 6:1:9-1:14 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:19-3:23 "// l"
+around 0,0 0,0 0,2 2,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 35
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:4-3:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:5-3:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:19-3:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:20-3:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:17: unexpected character '*'
+tokens 1:1:17-1:18 1:1:18-1:19 5:1:36-1:39 3:3:2-3:3 1:3:4-3:5 1:3:5-3:6 2:3:15-3:16 4:3:17-3:18 1:3:19-3:20 1:3:20-3:21 0:3:21-3:21
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:16 "/* b */"
+skipped 8:1:20-1:27 "/* b */"
+skipped 8:1:28-1:35 "/* b */"
+skipped 6:1:40-1:45 "/// d"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:7-3:14 "/* b */"
+around 2,0 0,2 2,2 2,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 36
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 37
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:14: unexpected character '$'
+tokens 5:1:6-1:9 2:1:10-1:11 2:1:12-1:13 1:1:14-1:15 1:1:16-1:17 5:1:18-1:21 0:1:26-1:26
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:22-1:26 "/**/"
+around 1,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 38
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 39
+rejected
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:33-1:34 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:35-1:36 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:36-1:37 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:16: unexpected character '*'
+tokens 5:1:1-1:4 2:1:5-1:6 3:1:12-1:13 4:1:14-1:15 1:1:16-1:17 1:1:17-1:18 3:1:19-1:20 3:1:21-1:22 5:1:23-1:26 1:1:32-1:33 1:1:33-1:34 1:1:35-1:36 1:1:36-1:37 0:1:37-1:37
+skipped 8:1:7-1:11 "/**/"
+skipped 8:1:27-1:31 "/**/"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 40
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 5:1:3-1:6 1:2:2-2:3 1:2:3-2:4 0:3:1-3:1
+skipped 6:1:7-1:12 "/// d"
+skipped 7:2:5-2:9 "// l"
+around 0,0 0,1 1,0 0,1 1,0
+kept -
+# 41
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:5-4:5 :message "expected \")\" after `(...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 2:2: unexpected character '*'
+tokens 1:2:2-2:3 1:2:3-2:4 2:2:5-2:6 1:2:7-2:8 1:2:8-2:9 5:2:10-2:13 3:3:2-3:3 2:3:4-3:5 5:3:6-3:9 3:4:2-4:3 2:4:4-4:5 0:4:5-4:5
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:14-2:21 "/* b */"
+skipped 7:2:22-2:26 "// l"
+skipped 6:3:10-3:15 "/// d"
+around 1,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 42
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:11-2:11 :message "expected \")\" at end of input; \"(\" at 1:11 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 2:1:5-1:6 5:1:7-1:10 3:1:11-1:12 5:1:13-1:16 2:2:2-2:3 0:2:11-2:11
+skipped 7:1:17-1:21 "// l"
+skipped 8:2:4-2:11 "/* b */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,1 1,0
+kept -
+# 43
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:23-3:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:24-3:25 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 4:1:4-1:5 5:2:2-2:5 1:3:10-3:11 1:3:11-3:12 2:3:13-3:14 1:3:23-3:24 1:3:24-3:25 4:3:26-3:27 0:5:1-5:1
+skipped 6:1:6-1:11 "/// d"
+skipped 7:2:6-2:10 "// l"
+skipped 8:3:2-3:9 "/* b */"
+skipped 8:3:15-3:22 "/* b */"
+skipped 6:3:28-3:33 "/// d"
+skipped 6:4:2-4:7 "/// d"
+around 0,0 0,0 0,1 1,2 2,0 0,0 0,1 1,0 0,0 0,2 2,0
+kept -
+# 44
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:23-2:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:27-2:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 1:2:23-2:24 3:2:25-2:26 1:2:27-2:28 0:2:28-2:28
+skipped 6:1:6-1:11 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:7-2:14 "/* b */"
+skipped 8:2:15-2:22 "/* b */"
+around 0,0 0,0 0,4 4,0 0,0 0,0 0,0
+kept -
+# 45
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 5:1:12-1:15 1:2:2-2:3 1:2:3-2:4 4:3:2-3:3 0:3:3-3:3
+skipped 8:1:6-1:11 "/* */"
+skipped 6:1:16-1:21 "/// d"
+skipped 6:2:5-2:10 "/// d"
+around 0,0 0,0 0,1 1,1 1,0 0,1 1,0 0,0
+kept -
+# 46
+rejected
+error {SyntaxError :loc @2:16-2:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:17-2:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:5-3:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:16: unexpected character '*'
+tokens 1:2:16-2:17 1:2:17-2:18 4:2:19-2:20 4:2:26-2:27 1:3:2-3:3 1:3:3-3:4 1:3:5-3:6 1:3:6-3:7 0:3:7-3:7
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-2:15 "/* $ /// d\n ) ) a /* b */"
+skipped 8:2:21-2:25 "/**/"
+skipped 6:2:28-2:33 "/// d"
+around 2,0 0,0 0,1 1,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 47
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 5:1:1-1:4 1:1:5-1:6 2:1:15-1:16 0:1:16-1:16
+skipped 8:1:7-1:14 "/* b */"
+around 0,0 0,1 1,0 0,0
+kept -
+# 48
+rejected
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @4:6-4:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:7-4:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 3:7: unexpected character '$'
+tokens 1:3:7-3:8 2:3:17-3:18 3:3:27-3:28 3:3:29-3:30 2:4:2-4:3 3:4:4-4:5 1:4:6-4:7 1:4:7-4:8 0:4:8-4:8
+skipped 7:1:1-1:5 "// l"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:2-3:6 "/**/"
+skipped 8:3:9-3:16 "/* b */"
+skipped 8:3:19-3:26 "/* b */"
+skipped 6:3:31-3:36 "/// d"
+around 3,1 1,1 1,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 49
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:6: unexpected character '$'
+tokens 1:1:6-1:7 0:3:8-3:8
+skipped 8:1:1-1:5 "/**/"
+skipped 7:1:8-1:12 "// l"
+skipped 8:2:2-3:8 "/* a // l\n $ /**/"
+around 1,2 2,0
+kept -
+# 50
+rejected
+error {SyntaxError :loc @3:11-3:12 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 3:11: expected end of input, found ")"
+tokens 5:3:7-3:10 4:3:11-3:12 1:3:13-3:14 1:3:23-3:24 0:4:1-4:1
+skipped 7:1:1-1:5 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 8:3:2-3:6 "/**/"
+skipped 8:3:15-3:22 "/* b */"
+skipped 8:3:25-3:32 "/* b */"
+skipped 7:3:33-3:37 "// l"
+around 3,0 0,0 0,1 1,2 2,0
+kept -
+# 51
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @5:15-5:15 :message "expected \")\" at end of input; \"(\" at 5:12 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:5:10-5:11 3:5:12-5:13 2:5:14-5:15 0:5:15-5:15
+skipped 6:1:3-1:8 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 8:3:2-3:9 "/* /**/"
+skipped 6:3:10-3:15 "/// d"
+skipped 7:4:2-4:6 "// l"
+skipped 8:5:2-5:9 "/* /**/"
+around 0,6 6,0 0,0 0,0 0,0
+kept -
+# 52
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 4:1:4-1:5 3:1:6-1:7 2:2:2-2:3 1:2:4-2:5 4:3:2-3:3 5:4:2-4:5 0:4:5-4:5
+skipped 8:1:8-1:15 "/* b */"
+skipped 7:1:16-1:20 "// l"
+skipped 7:2:6-2:10 "// l"
+skipped 7:3:4-3:8 "// l"
+around 0,0 0,0 0,0 0,2 2,0 0,1 1,1 1,0 0,0
+kept -
+# 53
+rejected
+error {SyntaxError :loc @2:1-2:1 :message "expected \")\" at end of input; \"(\" at 1:30 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 2:1: expected ")" at end of input; "(" at 1:30 has no matching ")"
+tokens 2:1:1-1:2 5:1:11-1:14 2:1:15-1:16 3:1:30-1:31 0:2:1-2:1
+skipped 8:1:3-1:10 "/* b */"
+skipped 8:1:17-1:21 "/**/"
+skipped 8:1:22-1:29 "/* b */"
+skipped 8:1:32-1:39 "/* b */"
+skipped 7:1:40-1:44 "// l"
+around 0,1 1,0 0,2 2,2 2,0
+kept -
+# 54
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:14: unexpected character '*'
+tokens 3:1:12-1:13 1:1:14-1:15 1:1:15-1:16 4:1:17-1:18 4:1:19-1:20 2:1:21-1:22 3:1:23-1:24 4:1:25-1:26 4:1:27-1:28 0:1:48-1:48
+skipped 8:1:1-1:11 "/* /* b */"
+skipped 8:1:29-1:48 "/* /* $ doc /* b */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 55
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '$'
+tokens 5:1:1-1:4 1:1:5-1:6 2:1:7-1:8 3:2:2-2:3 1:2:4-2:5 1:2:5-2:6 5:2:7-2:10 2:2:11-2:12 5:2:13-2:16 3:2:17-2:18 5:2:24-2:27 2:3:2-3:3 0:3:3-3:3
+skipped 6:1:9-1:14 "/// d"
+skipped 8:2:19-2:23 "/**/"
+skipped 6:2:28-2:33 "/// d"
+around 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,1 1,1 1,0 0,0
+kept -
+# 56
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 57
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:1:4-1:4
+around 0,0 0,0
+kept 0
+# 58
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '*'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 0:1:9-1:9
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 59
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:1:4-1:4
+around 0,0 0,0
+kept 0
+# 60
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 1:1:6-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 61
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:4-1:5 3:1:6-1:7 1:1:8-1:9 5:3:2-3:5 5:3:6-3:9 1:3:10-3:11 1:3:11-3:12 5:3:13-3:16 0:3:16-3:16
+skipped 8:1:10-1:22 "/* /* $ /**/"
+skipped 7:1:23-1:27 "// l"
+skipped 6:2:2-2:7 "/// d"
+around 0,0 0,0 0,0 0,0 0,3 3,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 62
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 5:1:13-1:16 3:1:17-1:18 1:1:19-1:20 1:1:20-1:21 0:2:1-2:1
+skipped 8:1:5-1:12 "/* b */"
+skipped 7:1:22-1:26 "// l"
+around 0,0 0,1 1,0 0,0 0,0 0,1 1,0
+kept -
+# 63
+rejected
+error {SyntaxError :loc @2:9-2:9 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 2:9: expected an items or ")" after `(`, found end of input
+tokens 5:2:2-2:5 3:2:6-2:7 3:2:8-2:9 0:2:9-2:9
+skipped 6:1:1-1:6 "/// d"
+around 1,0 0,0 0,0 0,0
+kept -
+# 64
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 65
+rejected
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:19-2:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:24-2:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:4: unexpected character '*'
+tokens 2:2:2-2:3 1:2:4-2:5 1:2:5-2:6 3:2:7-2:8 3:2:9-2:10 5:2:11-2:14 5:2:15-2:18 1:2:19-2:20 1:2:20-2:21 4:2:22-2:23 1:2:24-2:25 5:2:26-2:29 0:2:34-2:34
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:30-2:34 "/**/"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 66
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:1:3-1:4 1:1:5-1:6 1:1:6-1:7 5:1:8-1:11 5:1:17-1:20 1:1:21-1:22 1:1:22-1:23 3:1:24-1:25 0:1:25-1:25
+skipped 8:1:12-1:16 "/**/"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 67
+accepted
+value [(Item "doc") (Item "doc")]
+strict ok [(Item "doc") (Item "doc")]
+tokens 5:3:18-3:21 5:3:22-3:25 0:4:12-4:12
+skipped 8:1:1-3:9 "/* ) a /// d\n /// d\n /* b */"
+skipped 8:3:10-3:17 "/* b */"
+skipped 7:3:26-3:30 "// l"
+skipped 8:4:2-4:12 "/* /* b */"
+around 2,0 0,2 2,0
+kept 4
+# 68
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 3:1:15-1:16 1:1:17-1:18 1:1:18-1:19 0:1:19-1:19
+skipped 8:1:7-1:14 "/* b */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 69
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:15: expected end of input, found ")"
+tokens 5:1:1-1:4 5:1:5-1:8 2:1:9-1:10 5:1:11-1:14 4:1:15-1:16 2:2:2-2:3 0:2:3-2:3
+skipped 6:1:17-1:22 "/// d"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 70
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '/'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 0:1:5-1:5
+around 0,0 0,0 0,0 0,0
+kept -
+# 71
+rejected
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 3:7: unexpected character '/'
+tokens 5:1:1-1:4 1:3:7-3:8 1:3:8-3:9 0:3:9-3:9
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:2-3:6 "/* /* $ ) /// d\n $ */"
+around 0,2 2,0 0,0 0,0
+kept -
+# 72
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 2:2:2-2:3 0:2:3-2:3
+skipped 6:1:7-1:12 "/// d"
+around 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 73
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:2:24-2:27 0:3:9-3:9
+skipped 8:1:1-2:8 "/* ( // l\n ) /**/"
+skipped 8:2:9-2:23 "/* ) $ /* b */"
+skipped 8:2:28-2:32 "/**/"
+skipped 6:2:33-2:38 "/// d"
+skipped 8:3:2-3:9 "/* b */"
+around 2,3 3,0
+kept 5
+# 74
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 0:3:1-3:1
+skipped 8:1:3-1:10 "/* b */"
+skipped 7:1:11-1:15 "// l"
+skipped 6:2:2-2:7 "/// d"
+around 0,3 3,0
+kept -
+# 75
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:14-1:14
+skipped 8:1:3-1:14 "/* ( a /**/"
+around 0,1 1,0
+kept -
+# 76
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:18-1:18 :message "expected \")\" after `(...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:9-1:10 3:1:11-1:12 3:1:13-1:14 5:1:15-1:18 0:1:18-1:18
+skipped 8:1:4-1:8 "/**/"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 77
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 2:2:4-2:5 5:2:6-2:9 3:2:10-2:11 1:2:20-2:21 1:4:2-4:3 0:4:3-4:3
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:12-2:19 "/* /**/"
+skipped 6:2:22-2:27 "/// d"
+skipped 6:3:2-3:7 "/// d"
+around 1,0 0,0 0,0 0,1 1,2 2,0 0,0
+kept -
+# 78
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 79
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 1:1:7-1:8 1:1:8-1:9 4:1:10-1:11 1:1:12-1:13 2:2:2-2:3 0:2:3-2:3
+skipped 7:1:14-1:18 "// l"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 80
+rejected
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:16: unexpected character '$'
+tokens 1:1:16-1:17 5:1:18-1:21 4:1:22-1:23 1:1:24-1:25 1:1:25-1:26 1:1:27-1:28 1:1:28-1:29 0:1:29-1:29
+skipped 8:1:1-1:15 "/* ( $ /* b */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 81
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 82
+accepted
+value []
+strict ok []
+tokens 0:1:8-1:8
+skipped 8:1:1-1:8 "/* b */"
+around 1,0
+kept 1
+# 83
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 2:2: expected end of input, found ")"
+tokens 5:1:1-1:4 4:2:2-2:3 1:3:7-3:8 1:3:8-3:9 1:3:10-3:11 1:3:11-3:12 4:3:13-3:14 0:3:14-3:14
+skipped 8:1:5-1:12 "/* b */"
+skipped 6:1:13-1:18 "/// d"
+skipped 7:2:4-2:8 "// l"
+skipped 8:3:2-3:6 "/**/"
+around 0,2 2,2 2,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 84
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:9: unexpected character '/'
+tokens 1:1:9-1:10 1:1:10-1:11 0:1:11-1:11
+skipped 8:1:1-1:8 "/* b */"
+around 1,0 0,0 0,0
+kept -
+# 85
+accepted
+value [(Item "a") (Marked [])]
+strict ok [(Item "a") (Marked [])]
+tokens 2:1:1-1:2 3:1:3-1:4 4:2:2-2:3 0:3:1-3:1
+skipped 6:1:5-1:10 "/// d"
+skipped 6:2:4-2:9 "/// d"
+around 0,0 0,1 1,1 1,0
+kept 2
+# 86
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:1:8-1:11 0:1:11-1:11
+skipped 8:1:3-1:7 "/**/"
+around 0,1 1,0 0,0
+kept -
+# 87
+rejected
+error {SyntaxError :loc @5:8-5:8 :message "expected \")\" at end of input; \"(\" at 3:2 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 5:8: expected ")" at end of input; "(" at 3:2 has no matching ")"
+tokens 3:3:2-3:3 3:3:4-3:5 5:4:10-4:13 2:4:14-4:15 5:4:16-4:19 4:5:2-5:3 0:5:8-5:8
+skipped 6:1:1-1:6 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:6-3:10 "// l"
+skipped 8:4:2-4:9 "/* b */"
+skipped 7:4:20-4:24 "// l"
+skipped 8:5:4-5:8 "/**/"
+around 2,0 0,2 2,0 0,0 0,1 1,1 1,0
+kept -
+# 88
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:3-4:3 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:1: unexpected character '/'
+tokens 1:1:1-1:2 1:1:2-1:3 5:1:4-1:7 5:2:2-2:5 5:2:6-2:9 3:2:10-2:11 3:4:2-4:3 0:4:3-4:3
+skipped 7:1:8-1:12 "// l"
+skipped 7:2:12-2:16 "// l"
+skipped 6:3:2-3:7 "/// d"
+around 0,0 0,0 0,1 1,0 0,0 0,2 2,0 0,0
+kept -
+# 89
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 4:1:5-1:6 4:1:7-1:8 0:2:1-2:1
+skipped 6:1:9-1:14 "/// d"
+around 0,0 0,0 0,0 0,1 1,0
+kept -
+# 90
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:1-1:2 0:2:1-2:1
+skipped 7:1:3-1:7 "// l"
+around 0,1 1,0
+kept 1
+# 91
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 5:1:3-1:6 1:1:7-1:8 1:1:9-1:10 1:1:10-1:11 2:1:12-1:13 1:1:14-1:15 0:2:1-2:1
+skipped 6:1:16-1:21 "/// d"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 92
+rejected
+error {SyntaxError :loc @2:28-2:29 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:28: unexpected character '$'
+tokens 5:1:1-1:4 2:1:5-1:6 3:2:2-2:3 3:2:12-2:13 5:2:22-2:25 3:2:26-2:27 1:2:28-2:29 2:2:30-2:31 3:2:32-2:33 2:3:2-3:3 0:3:3-3:3
+skipped 7:1:7-1:11 "// l"
+skipped 8:2:4-2:11 "/* b */"
+skipped 8:2:14-2:21 "/* b */"
+skipped 6:2:34-2:39 "/// d"
+around 0,0 0,1 1,1 1,1 1,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 93
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:1:4-1:4
+around 0,0 0,0
+kept 0
+# 94
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:3: expected end of input, found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 1:3:2-3:3 1:3:3-3:4 0:3:4-3:4
+skipped 6:1:5-1:10 "/// d"
+skipped 7:2:2-2:6 "// l"
+around 0,0 0,2 2,0 0,0 0,0
+kept -
+# 95
+rejected
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:6: unexpected character '$'
+tokens 2:3:2-3:3 3:3:4-3:5 1:3:6-3:7 5:4:2-4:5 0:4:5-4:5
+skipped 8:1:1-1:22 "/* a ) /* doc /* b */"
+skipped 8:1:23-1:30 "/* b */"
+skipped 6:1:31-1:36 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 7:2:7-2:11 "// l"
+skipped 6:3:8-3:13 "/// d"
+around 5,0 0,0 0,1 1,0 0,0
+kept -
+# 96
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:2:10-2:13 4:2:14-2:15 5:2:16-2:19 5:2:20-2:23 1:2:24-2:25 1:2:25-2:26 3:2:32-2:33 2:2:34-2:35 4:2:36-2:37 4:2:38-2:39 2:2:40-2:41 1:2:42-2:43 0:2:43-2:43
+skipped 6:1:4-1:9 "/// d"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:27-2:31 "/**/"
+around 0,0 0,2 2,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 97
+rejected
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:21-2:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:23-2:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:20: unexpected character '*'
+tokens 2:2:10-2:11 5:2:12-2:15 5:2:16-2:19 1:2:20-2:21 1:2:21-2:22 1:2:23-2:24 3:3:2-3:3 5:3:4-3:7 0:3:7-3:7
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:13 "/**/"
+skipped 7:1:14-1:18 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:25-2:30 "/// d"
+around 4,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 98
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:7: expected end of input, found ")"
+tokens 5:1:1-1:4 2:1:5-1:6 4:1:7-1:8 5:1:9-1:12 2:1:13-1:14 3:2:2-2:3 5:2:14-2:17 5:2:18-2:21 3:2:22-2:23 0:2:23-2:23
+skipped 7:1:15-1:19 "// l"
+skipped 8:2:4-2:8 "/**/"
+skipped 8:2:9-2:13 "/**/"
+around 0,0 0,0 0,0 0,0 0,1 1,2 2,0 0,0 0,0 0,0
+kept -
+# 99
+rejected
+error {SyntaxError :loc @5:2-5:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @5:3-5:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @5:5-5:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @5:6-5:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 5:2: unexpected character '*'
+tokens 2:1:12-1:13 5:3:2-3:5 5:4:2-4:5 5:4:6-4:9 5:4:18-4:21 1:5:2-5:3 1:5:3-5:4 1:5:5-5:6 1:5:6-5:7 0:5:7-5:7
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:11 "/* */"
+skipped 6:1:14-1:19 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 6:3:6-3:11 "/// d"
+skipped 8:4:10-4:17 "/* b */"
+skipped 7:4:22-4:26 "// l"
+around 2,2 2,1 1,0 0,1 1,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 100
+accepted
+value []
+strict ok []
+tokens 0:2:29-2:29
+skipped 8:1:1-2:19 "/* /// d\n $ /* ) doc $ /**/"
+skipped 8:2:20-2:24 "/**/"
+skipped 8:2:25-2:29 "/**/"
+around 3,0
+kept 3
+# 101
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 102
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:21: unexpected character '/'
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:21-1:22 1:1:22-1:23 5:1:24-1:27 0:1:27-1:27
+skipped 8:1:5-1:20 "/* a ( ) a /**/"
+around 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 103
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:1:11-1:14 1:1:15-1:16 1:1:17-1:18 1:1:18-1:19 4:1:20-1:21 1:1:22-1:23 0:3:1-3:1
+skipped 8:1:3-1:10 "/* b */"
+skipped 7:1:24-1:28 "// l"
+skipped 6:2:2-2:7 "/// d"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,2 2,0
+kept -
+# 104
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:1:4-1:7 4:1:8-1:9 1:2:2-2:3 1:2:3-2:4 0:2:4-2:4
+skipped 7:1:10-1:14 "// l"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 105
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: unexpected character '*'
+tokens 1:1:9-1:10 1:1:10-1:11 2:1:17-1:18 1:1:19-1:20 1:1:20-1:21 4:1:22-1:23 5:2:2-2:5 4:2:6-2:7 4:2:8-2:9 2:2:15-2:16 2:4:2-4:3 0:4:3-4:3
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:12-1:16 "/**/"
+skipped 7:1:24-1:28 "// l"
+skipped 8:2:10-2:14 "/**/"
+skipped 7:2:17-2:21 "// l"
+skipped 6:3:2-3:7 "/// d"
+around 1,0 0,1 1,0 0,0 0,0 0,1 1,0 0,0 0,1 1,2 2,0 0,0
+kept -
+# 106
+rejected
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:19: unexpected character '*'
+tokens 3:1:1-1:2 2:1:9-1:10 1:1:19-1:20 1:1:20-1:21 1:1:22-1:23 1:1:23-1:24 4:2:2-2:3 5:2:4-2:7 1:2:8-2:9 2:2:10-2:11 0:2:11-2:11
+skipped 8:1:3-1:8 "/* */"
+skipped 8:1:11-1:18 "/* b */"
+skipped 6:1:25-1:30 "/// d"
+around 0,1 1,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 107
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:4-3:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:5-3:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:5: unexpected character '$'
+tokens 5:1:1-1:4 1:1:5-1:6 5:1:7-1:10 2:3:2-3:3 1:3:4-3:5 1:3:5-3:6 0:3:6-3:6
+skipped 8:1:11-1:15 "/**/"
+skipped 6:1:16-1:21 "/// d"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:10-2:15 "/// d"
+around 0,0 0,0 0,4 4,0 0,0 0,0 0,0
+kept -
+# 108
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 1:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 1:1:11-1:12 1:1:12-1:13 3:2:2-2:3 2:2:4-2:5 0:2:5-2:5
+skipped 6:1:14-1:19 "/// d"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 109
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 110
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:11: unexpected character '$'
+tokens 1:1:11-1:12 1:1:13-1:14 1:1:14-1:15 5:1:16-1:19 1:2:5-2:6 1:2:6-2:7 4:3:2-3:3 0:3:3-3:3
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:10 "/**/"
+skipped 8:1:20-2:4 "/* /// d\n */"
+skipped 7:2:8-2:12 "// l"
+around 2,0 0,0 0,0 0,1 1,0 0,1 1,0 0,0
+kept -
+# 111
+rejected
+error {SyntaxError :loc @5:2-5:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 5:2: unexpected character '$'
+tokens 1:5:2-5:3 2:5:4-5:5 0:8:6-8:6
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-4:6 "/* ) /// d\n /// d\n ( /// d\n /**/"
+skipped 7:4:7-4:11 "// l"
+skipped 7:5:6-5:10 "// l"
+skipped 6:6:2-6:7 "/// d"
+skipped 6:7:2-7:7 "/// d"
+skipped 8:8:2-8:6 "/**/"
+around 3,0 0,4 4,0
+kept -
+# 112
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @4:1-4:1 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:2:2-2:3 2:2:4-2:5 1:2:6-2:7 1:2:7-2:8 1:3:2-3:3 5:3:4-3:7 3:3:8-3:9 3:3:10-3:11 3:3:12-3:13 0:4:1-4:1
+skipped 6:1:3-1:8 "/// d"
+skipped 7:2:9-2:13 "// l"
+skipped 7:3:14-3:18 "// l"
+around 0,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 113
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:13 "/* b */"
+skipped 8:1:14-1:27 "/* doc doc */"
+skipped 8:1:28-1:35 "/* b */"
+skipped 7:1:36-1:40 "// l"
+around 5,0
+kept 5
+# 114
+rejected
+error {SyntaxError :loc @3:9-3:10 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:12-3:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 3:9: expected "(" before ")"
+tokens 4:3:9-3:10 1:3:11-3:12 1:3:12-3:13 0:3:13-3:13
+skipped 8:1:1-2:10 "/* ( doc a // l\n a $ /**/"
+skipped 8:2:11-3:8 "/* /// d\n a a */"
+around 2,0 0,0 0,0 0,0
+kept -
+# 115
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 1:1:7-1:8 5:1:14-1:17 1:1:31-1:32 1:1:32-1:33 5:1:34-1:37 2:2:2-2:3 1:2:4-2:5 1:2:5-2:6 0:2:6-2:6
+skipped 8:1:9-1:13 "/**/"
+skipped 8:1:18-1:25 "/* b */"
+skipped 8:1:26-1:30 "/**/"
+skipped 8:1:38-1:42 "/**/"
+skipped 7:1:43-1:47 "// l"
+around 0,0 0,0 0,0 0,0 0,1 1,2 2,0 0,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 116
+rejected
+error {SyntaxError :loc @2:12-2:13 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 2:12: expected end of input, found ")"
+tokens 5:1:9-1:12 2:2:10-2:11 4:2:12-2:13 5:2:14-2:17 4:2:18-2:19 1:2:28-2:29 1:2:35-2:36 3:2:37-2:38 0:2:43-2:43
+skipped 8:1:1-1:8 "/* b */"
+skipped 7:1:13-1:17 "// l"
+skipped 8:2:2-2:9 "/* /**/"
+skipped 8:2:20-2:27 "/* b */"
+skipped 8:2:30-2:34 "/**/"
+skipped 8:2:39-2:43 "/**/"
+around 1,2 2,0 0,0 0,0 0,1 1,1 1,0 0,1 1,0
+kept -
+# 117
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 0:3:1-3:1
+skipped 7:1:5-1:9 "// l"
+skipped 6:2:2-2:7 "/// d"
+around 0,0 0,2 2,0
+kept -
+# 118
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 2:1:11-1:12 3:1:21-1:22 4:2:2-2:3 0:2:3-2:3
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:13-1:20 "/* b */"
+skipped 6:1:23-1:28 "/// d"
+around 1,0 0,1 1,1 1,0 0,0
+kept -
+# 119
+rejected
+error {SyntaxError :loc @3:13-3:13 :message "expected \")\" after `(...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 3:13: expected ")" after `(...`, found end of input
+tokens 3:2:15-2:16 3:2:17-2:18 5:3:2-3:5 0:3:13-3:13
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:10-2:14 "/**/"
+skipped 7:2:19-2:23 "// l"
+skipped 8:3:6-3:13 "/* ( */"
+around 3,0 0,1 1,1 1,0
+kept -
+# 120
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 5:2:10-2:13 0:2:13-2:13
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:2-2:9 "/* b */"
+around 0,0 0,2 2,0 0,0
+kept -
+# 121
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:14-1:15 5:1:16-1:19 0:1:19-1:19
+skipped 8:1:3-1:7 "/**/"
+skipped 8:1:8-1:13 "/* */"
+around 0,2 2,0 0,0 0,0
+kept -
+# 122
+rejected
+error {SyntaxError :loc @5:1-5:1 :message "expected \")\" at end of input; \"(\" at 2:13 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 5:1: expected ")" at end of input; "(" at 2:13 has no matching ")"
+tokens 5:1:1-1:4 3:2:13-2:14 2:2:15-2:16 5:2:17-2:20 5:3:2-3:5 5:4:2-4:5 2:4:6-4:7 0:5:1-5:1
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:2-2:12 "/* /* b */"
+skipped 6:2:21-2:26 "/// d"
+skipped 7:3:6-3:10 "// l"
+skipped 6:4:8-4:13 "/// d"
+around 0,2 2,0 0,0 0,1 1,1 1,0 0,1 1,0
+kept -
+# 123
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:1:17-1:20 2:1:21-1:22 1:1:23-1:24 1:1:24-1:25 1:3:2-3:3 1:3:3-3:4 0:3:4-3:4
+skipped 8:1:4-1:11 "/* b */"
+skipped 8:1:12-1:16 "/**/"
+skipped 6:1:26-1:31 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 6:2:7-2:12 "/// d"
+around 0,0 0,2 2,0 0,0 0,0 0,3 3,0 0,0 0,0
+kept -
+# 124
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:17 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:5: unexpected character '$'
+tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 4:1:7-1:8 3:1:14-1:15 3:1:16-1:17 0:1:17-1:17
+skipped 8:1:9-1:13 "/**/"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 125
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 4:1:12-1:13 3:1:14-1:15 5:1:16-1:19 1:1:20-1:21 1:1:21-1:22 1:1:23-1:24 1:1:24-1:25 1:1:26-1:27 1:1:27-1:28 0:1:28-1:28
+skipped 8:1:4-1:11 "/* b */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 126
+rejected
+error {SyntaxError :loc @3:1-3:1 :message "expected \")\" at end of input; \"(\" at 2:5 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 3:1: expected ")" at end of input; "(" at 2:5 has no matching ")"
+tokens 3:2:5-2:6 0:3:1-3:1
+skipped 8:1:1-2:4 "/* /// d\n */"
+skipped 6:2:7-2:12 "/// d"
+around 1,1 1,0
+kept -
+# 127
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 1:3:2-3:3 1:3:3-3:4 4:3:5-3:6 2:3:7-3:8 0:3:8-3:8
+skipped 8:1:5-2:9 "/* /// d\n /* b */"
+skipped 6:2:10-2:15 "/// d"
+around 0,0 0,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 128
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:2:7-2:7
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:2-2:7 "/* */"
+around 0,2 2,0
+kept 2
+# 129
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:2:2-2:3 0:2:11-2:11
+skipped 7:1:3-1:7 "// l"
+skipped 8:2:4-2:11 "/* b */"
+around 0,1 1,1 1,0
+kept -
+# 130
+rejected
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 3:2: unexpected character '*'
+tokens 1:3:2-3:3 1:3:3-3:4 0:5:1-5:1
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:10-2:17 "/* b */"
+skipped 8:2:18-2:25 "/* b */"
+skipped 8:2:26-2:30 "/**/"
+skipped 8:2:31-2:38 "/* b */"
+skipped 6:2:39-2:44 "/// d"
+skipped 8:3:5-3:12 "/* b */"
+skipped 7:3:13-3:17 "// l"
+skipped 6:4:2-4:7 "/// d"
+around 7,0 0,3 3,0
+kept -
+# 131
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 0:1:16-1:16
+skipped 8:1:4-1:8 "/**/"
+skipped 8:1:9-1:16 "/* b */"
+around 0,0 0,2 2,0
+kept -
+# 132
+rejected
+error {SyntaxError :loc @2:10-2:11 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 2:10: expected end of input, found ")"
+tokens 5:1:6-1:9 2:1:10-1:11 4:2:10-2:11 5:2:17-2:20 5:2:21-2:24 1:2:25-2:26 1:2:26-2:27 3:2:28-2:29 2:2:30-2:31 5:2:32-2:35 0:2:43-2:43
+skipped 8:1:1-1:5 "/**/"
+skipped 7:1:12-1:16 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:12-2:16 "/**/"
+skipped 8:2:36-2:43 "/* b */"
+around 1,0 0,2 2,1 1,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 133
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:1:3-1:4 0:1:12-1:12
+skipped 8:1:5-1:12 "/* b */"
+around 0,0 0,1 1,0
+kept -
+# 134
+rejected
+error {SyntaxError :loc @4:14-4:14 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 4:14: expected an items or ")" after `(`, found end of input
+tokens 3:2:10-2:11 3:3:2-3:3 0:4:14-4:14
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:12-2:17 "/// d"
+skipped 8:3:4-4:9 "/* ) ( // l\n /* b */"
+skipped 8:4:10-4:14 "/**/"
+around 2,1 1,2 2,0
+kept -
+# 135
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 136
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:11: unexpected character '*'
+tokens 3:1:1-1:2 1:1:11-1:12 1:1:12-1:13 5:1:14-1:17 4:2:2-2:3 1:2:4-2:5 4:3:7-3:8 2:3:9-3:10 5:3:11-3:14 5:3:15-3:18 0:3:18-3:18
+skipped 8:1:3-1:10 "/* b */"
+skipped 7:1:18-1:22 "// l"
+skipped 7:2:6-2:10 "// l"
+skipped 8:3:2-3:6 "/**/"
+around 0,1 1,0 0,0 0,1 1,0 0,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 137
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:16-2:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:2:2-2:5 1:2:16-2:17 4:3:2-3:3 3:3:4-3:5 1:3:6-3:7 0:5:1-5:1
+skipped 6:1:3-1:8 "/// d"
+skipped 8:2:6-2:10 "/**/"
+skipped 8:2:11-2:15 "/**/"
+skipped 7:2:18-2:22 "// l"
+skipped 7:3:8-3:12 "// l"
+skipped 8:4:2-4:6 "/**/"
+skipped 8:4:7-4:12 "/* */"
+skipped 7:4:13-4:17 "// l"
+around 0,1 1,2 2,1 1,0 0,0 0,4 4,0
+kept -
+# 138
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:11: unexpected character '*'
+tokens 1:1:11-1:12 1:1:12-1:13 0:1:13-1:13
+skipped 8:1:1-1:10 "/* ( /**/"
+around 1,0 0,0 0,0
+kept -
+# 139
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 140
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 141
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 4:2:2-2:3 5:2:4-2:7 0:3:1-3:1
+skipped 8:1:5-1:9 "/**/"
+skipped 7:1:10-1:14 "// l"
+skipped 7:2:8-2:12 "// l"
+around 0,0 0,2 2,0 0,1 1,0
+kept -
+# 142
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:5: unexpected character '/'
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:5-1:6 1:1:6-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 143
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:12: unexpected character '$'
+tokens 1:1:12-1:13 0:1:13-1:13
+skipped 8:1:1-1:11 "/* /* b */"
+around 1,0 0,0
+kept -
+# 144
+accepted
+value [(Marked [])]
+strict ok [(Marked [])]
+tokens 3:2:5-2:6 4:2:7-2:8 0:2:8-2:8
+skipped 8:1:1-2:4 "/* a // l\n */"
+around 1,0 0,0 0,0
+kept 1
+# 145
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:16-2:17 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:2:15-2:16 1:2:16-2:17 0:2:17-2:17
+skipped 7:1:4-1:8 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:10-2:14 "/**/"
+around 0,0 0,3 3,0 0,0 0,0
+kept -
+# 146
+rejected
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:28: unexpected character '/'
+tokens 5:1:22-1:25 3:1:26-1:27 1:1:28-1:29 1:1:29-1:30 1:1:31-1:32 1:1:32-1:33 2:3:2-3:3 3:3:4-3:5 0:3:5-3:5
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:13 "/* b */"
+skipped 8:1:14-1:21 "/* b */"
+skipped 6:1:34-1:39 "/// d"
+skipped 6:2:2-2:7 "/// d"
+around 3,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0 0,0
+kept -
+# 147
+rejected
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:21-2:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:20: unexpected character '*'
+tokens 1:2:20-2:21 1:2:21-2:22 4:2:28-2:29 0:2:34-2:34
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:2-2:19 "/* /* doc /* b */"
+skipped 8:2:23-2:27 "/**/"
+skipped 8:2:30-2:34 "/**/"
+around 2,0 0,1 1,1 1,0
+kept -
+# 148
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @4:2-4:3 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 3:1:3-1:4 4:1:5-1:6 5:2:2-2:5 5:2:6-2:9 4:4:2-4:3 1:4:4-4:5 0:5:6-5:6
+skipped 6:1:7-1:12 "/// d"
+skipped 7:2:10-2:14 "// l"
+skipped 6:3:2-3:7 "/// d"
+skipped 8:4:6-4:10 "/**/"
+skipped 6:4:11-4:16 "/// d"
+skipped 8:5:2-5:6 "/**/"
+around 0,0 0,0 0,1 1,0 0,2 2,0 0,3 3,0
+kept -
+# 149
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 150
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 1:2:2-2:3 1:2:3-2:4 0:2:18-2:18
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:10 "/**/"
+skipped 7:1:11-1:15 "// l"
+skipped 8:2:5-2:10 "/* */"
+skipped 8:2:11-2:18 "/* b */"
+around 3,0 0,2 2,0
+kept -
+# 151
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:7: unexpected character '*'
+tokens 1:1:7-1:8 1:1:8-1:9 4:1:10-1:11 1:1:12-1:13 1:1:13-1:14 1:1:15-1:16 1:1:17-1:18 1:1:18-1:19 1:1:20-1:21 2:1:22-1:23 5:1:24-1:27 1:1:28-1:29 1:1:29-1:30 0:1:30-1:30
+skipped 8:1:1-1:6 "/* */"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 152
+rejected
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:22: unexpected character '*'
+tokens 1:1:22-1:23 1:1:23-1:24 0:2:1-2:1
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:13 "/**/"
+skipped 8:1:14-1:21 "/* b */"
+skipped 8:1:25-1:32 "/* b */"
+skipped 7:1:33-1:37 "// l"
+around 3,0 0,2 2,0
+kept -
+# 153
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 154
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 155
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 0:5:14-5:14
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:4-5:14 "/* ) // l\n /// d\n /// d\n $ doc a /**/"
+around 1,1 1,0
+kept -
+# 156
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 157
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:2:7-2:8 0:3:1-3:1
+skipped 8:1:1-2:6 "/* ( /// d\n /**/"
+skipped 7:2:9-2:13 "// l"
+around 1,1 1,0
+kept 2
+# 158
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:4: expected an items or ")" after `(`, found end of input
+tokens 3:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept -
+# 159
+rejected
+error {SyntaxError :loc @2:4-2:5 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 2:4: expected end of input, found ")"
+tokens 2:2:2-2:3 4:2:4-2:5 3:2:6-2:7 1:2:8-2:9 1:2:9-2:10 2:2:11-2:12 4:2:18-2:19 0:2:19-2:19
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:13-2:17 "/**/"
+around 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 160
+accepted
+value [(Marked [])]
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:12: unexpected character '/'
+tokens 3:1:1-1:2 5:1:3-1:6 1:1:12-1:13 1:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+skipped 8:1:7-1:11 "/**/"
+around 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 161
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:3:2-3:5 0:3:11-3:11
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:7-2:19 "/* /* ( /**/"
+skipped 8:2:20-2:27 "/* b */"
+skipped 8:2:28-2:32 "/**/"
+skipped 7:2:33-2:37 "// l"
+skipped 8:3:6-3:11 "/* */"
+around 6,1 1,0
+kept 7
+# 162
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:3:7-3:10 0:5:15-5:15
+skipped 7:1:4-1:8 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 8:3:2-3:6 "/**/"
+skipped 8:3:11-3:18 "/* b */"
+skipped 8:3:19-5:15 "/* /// d\n /* /// d\n $ doc /* b */"
+around 0,0 0,3 3,2 2,0
+kept -
+# 163
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:13-2:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:14-2:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:22-2:23 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 1:1:3-1:4 3:2:2-2:3 2:2:4-2:5 1:2:6-2:7 1:2:7-2:8 3:2:9-2:10 4:2:11-2:12 1:2:13-2:14 1:2:14-2:15 5:2:16-2:19 3:2:20-2:21 1:2:22-2:23 3:2:24-2:25 3:2:26-2:27 0:2:27-2:27
+skipped 7:1:5-1:9 "// l"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 164
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:24-3:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:26-3:27 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:27-3:28 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 1:2:2-2:3 1:2:3-2:4 2:2:5-2:6 3:3:2-3:3 5:3:4-3:7 5:3:8-3:11 5:3:12-3:15 3:3:16-3:17 4:3:18-3:19 2:3:20-3:21 4:3:22-3:23 1:3:24-3:25 1:3:26-3:27 1:3:27-3:28 0:3:28-3:28
+skipped 6:1:1-1:6 "/// d"
+skipped 7:2:7-2:11 "// l"
+around 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 165
+rejected
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 3:7: unexpected character '*'
+tokens 3:1:1-1:2 3:1:3-1:4 1:3:7-3:8 1:3:8-3:9 4:3:10-3:11 0:3:11-3:11
+skipped 8:1:5-2:4 "/* // l\n */"
+skipped 6:2:5-2:10 "/// d"
+skipped 8:3:2-3:6 "/**/"
+around 0,0 0,3 3,0 0,0 0,0 0,0
+kept -
+# 166
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:13-2:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:14-2:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:23-2:24 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:24-2:25 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:6: unexpected character '$'
+tokens 1:1:6-1:7 5:2:5-2:8 5:2:9-2:12 1:2:13-2:14 1:2:14-2:15 3:2:21-2:22 1:2:23-2:24 1:2:24-2:25 4:2:26-2:27 5:2:28-2:31 0:2:39-2:39
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:8-2:4 "/* /// d\n */"
+skipped 8:2:16-2:20 "/**/"
+skipped 8:2:32-2:39 "/* b */"
+around 1,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 167
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:6-4:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 1:1:8-1:9 1:1:9-1:10 1:1:11-1:12 1:1:12-1:13 5:4:2-4:5 1:4:6-4:7 5:5:2-5:5 0:5:5-5:5
+skipped 7:1:14-1:18 "// l"
+skipped 6:2:2-2:7 "/// d"
+skipped 7:3:2-3:6 "// l"
+skipped 6:4:8-4:13 "/// d"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,3 3,0 0,1 1,0 0,0
+kept -
+# 168
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:5-2:5 :message "expected \")\" at end of input; \"(\" at 2:2 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:8-1:9 3:2:2-2:3 2:2:4-2:5 0:2:5-2:5
+skipped 8:1:3-1:7 "/**/"
+skipped 7:1:10-1:14 "// l"
+around 0,1 1,1 1,0 0,0 0,0
+kept -
+# 169
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 1:2:2-2:3 1:2:3-2:4 5:3:2-3:5 3:3:6-3:7 1:3:8-3:9 0:3:9-3:9
+skipped 8:1:3-1:7 "/**/"
+skipped 8:1:8-1:15 "/* b */"
+skipped 6:1:16-1:21 "/// d"
+skipped 6:2:5-2:10 "/// d"
+around 0,3 3,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 170
+rejected
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 3:2: unexpected character '*'
+tokens 1:3:2-3:3 1:3:3-3:4 3:3:5-3:6 1:3:7-3:8 1:3:8-3:9 2:3:10-3:11 2:3:12-3:13 0:4:9-4:9
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:2-2:11 "/* a /**/"
+skipped 6:2:12-2:17 "/// d"
+skipped 7:3:14-3:18 "// l"
+skipped 8:4:2-4:9 "/* /**/"
+around 3,0 0,0 0,0 0,0 0,0 0,0 0,2 2,0
+kept -
+# 171
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '$'
+tokens 1:2:2-2:3 2:2:4-2:5 1:3:7-3:8 1:3:8-3:9 1:3:10-3:11 1:3:11-3:12 0:3:12-3:12
+skipped 8:1:1-1:5 "/**/"
+skipped 7:1:6-1:10 "// l"
+skipped 6:2:6-2:11 "/// d"
+skipped 8:3:2-3:6 "/**/"
+around 2,0 0,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 172
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:1:29-1:30 0:1:30-1:30
+skipped 8:1:3-1:10 "/* b */"
+skipped 8:1:11-1:18 "/* /**/"
+skipped 8:1:19-1:23 "/**/"
+skipped 8:1:24-1:28 "/**/"
+around 0,4 4,0 0,0
+kept -
+# 173
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '/'
+tokens 1:2:2-2:3 1:2:3-2:4 3:2:5-2:6 4:3:2-3:3 5:4:2-4:5 0:4:5-4:5
+skipped 6:1:1-1:6 "/// d"
+skipped 6:2:7-2:12 "/// d"
+skipped 7:3:4-3:8 "// l"
+around 1,0 0,0 0,1 1,1 1,0 0,0
+kept -
+# 174
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:3: unexpected character '*'
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:4-1:5 3:1:6-1:7 1:1:25-1:26 1:1:26-1:27 1:1:28-1:29 1:1:30-1:31 1:1:31-1:32 0:1:32-1:32
+skipped 8:1:8-1:24 "/* /* /* /* ) */"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 175
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:1:4-1:7 4:1:8-1:9 4:1:10-1:11 4:1:12-1:13 4:1:14-1:15 0:2:17-2:17
+skipped 8:1:16-1:26 "/* /* b */"
+skipped 7:1:27-1:31 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:10-2:17 "/* b */"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,4 4,0
+kept -
+# 176
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:10-1:10
+skipped 8:1:3-1:10 "/* b */"
+around 0,1 1,0
+kept -
+# 177
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 0:1:3-1:3
+around 0,0 0,0 0,0
+kept -
+# 178
+rejected
+error {SyntaxError :loc @2:23-2:24 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 2:23: expected end of input, found ")"
+tokens 5:2:2-2:5 2:2:19-2:20 2:2:21-2:22 4:2:23-2:24 1:2:25-2:26 2:2:27-2:28 5:2:29-2:32 1:2:33-2:34 4:2:35-2:36 2:2:37-2:38 0:2:38-2:38
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:6-2:13 "/* b */"
+skipped 8:2:14-2:18 "/**/"
+around 1,2 2,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 179
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 5:1:1-1:4 1:1:5-1:6 1:3:2-3:3 0:3:3-3:3
+skipped 8:1:7-2:8 "/* // l\n a /**/"
+skipped 6:2:9-2:14 "/// d"
+around 0,0 0,2 2,0 0,0
+kept -
+# 180
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '/'
+tokens 1:2:2-2:3 1:2:3-2:4 2:2:5-2:6 0:2:6-2:6
+skipped 6:1:1-1:6 "/// d"
+around 1,0 0,0 0,0 0,0
+kept -
+# 181
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '$'
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:5-1:6 2:1:15-1:16 2:2:2-2:3 1:2:4-2:5 1:2:5-2:6 5:2:7-2:10 3:2:11-2:12 0:2:38-2:38
+skipped 8:1:7-1:14 "/* b */"
+skipped 7:1:17-1:21 "// l"
+skipped 8:2:13-2:22 "/* doc */"
+skipped 8:2:23-2:30 "/* b */"
+skipped 8:2:31-2:38 "/* b */"
+around 0,0 0,0 0,1 1,1 1,0 0,0 0,0 0,0 0,3 3,0
+kept -
+# 182
+rejected
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:25: unexpected character '*'
+tokens 5:1:1-1:4 1:1:25-1:26 1:1:26-1:27 4:1:28-1:29 0:1:29-1:29
+skipped 8:1:5-1:9 "/**/"
+skipped 8:1:10-1:24 "/* ( ( /* b */"
+around 0,2 2,0 0,0 0,0 0,0
+kept -
+# 183
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:3: expected end of input, found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:2:8-2:8
+skipped 8:1:7-2:8 "/* ) $ a /* doc ) // l\n a /**/"
+around 0,0 0,0 0,1 1,0
+kept -
+# 184
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 3:1:6-1:7 4:1:8-1:9 1:1:10-1:11 1:1:11-1:12 0:2:1-2:1
+skipped 7:1:13-1:17 "// l"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 185
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:18-2:19 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:19-2:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:3-4:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:2:7-2:8 1:2:8-2:9 2:2:10-2:11 1:2:18-2:19 1:2:19-2:20 1:4:2-4:3 1:4:3-4:4 4:4:5-4:6 0:4:6-4:6
+skipped 6:1:6-1:11 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:12-2:17 "/* */"
+skipped 7:2:21-2:25 "// l"
+skipped 7:3:2-3:6 "// l"
+around 0,0 0,0 0,2 2,0 0,0 0,1 1,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 186
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: expected "(" before ")"
+tokens 4:1:9-1:10 1:1:11-1:12 1:1:12-1:13 2:1:22-1:23 1:1:32-1:33 0:2:1-2:1
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:14-1:21 "/* b */"
+skipped 8:1:24-1:31 "/* b */"
+skipped 8:1:34-1:39 "/* */"
+skipped 6:1:40-1:45 "/// d"
+around 1,0 0,0 0,1 1,1 1,2 2,0
+kept -
+# 187
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 188
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:12-3:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:13-3:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:3: unexpected character '$'
+tokens 3:1:1-1:2 1:1:3-1:4 4:1:11-1:12 5:1:13-1:16 3:3:10-3:11 1:3:12-3:13 1:3:13-3:14 2:3:15-3:16 0:4:1-4:1
+skipped 8:1:5-1:10 "/* */"
+skipped 7:1:17-1:21 "// l"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:2-3:9 "/* b */"
+skipped 6:3:17-3:22 "/// d"
+around 0,0 0,1 1,0 0,3 3,0 0,0 0,0 0,1 1,0
+kept -
+# 189
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:3:2-3:3 1:3:3-3:4 0:4:1-4:1
+skipped 8:1:3-1:10 "/* b */"
+skipped 8:1:11-1:18 "/* b */"
+skipped 7:1:19-1:23 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:5-3:9 "// l"
+around 0,4 4,0 0,1 1,0
+kept -
+# 190
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 4:1:6-1:7 4:1:16-1:17 1:2:7-2:8 1:2:8-2:9 0:2:17-2:17
+skipped 8:1:8-1:15 "/* b */"
+skipped 8:1:18-1:25 "/* b */"
+skipped 7:1:26-1:30 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:10-2:17 "/* b */"
+around 0,0 0,0 0,0 0,1 1,3 3,0 0,1 1,0
+kept -
+# 191
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:21: expected end of input, found ")"
+tokens 5:1:9-1:12 4:1:21-1:22 1:1:23-1:24 1:1:25-1:26 1:1:26-1:27 1:2:2-2:3 1:2:3-2:4 5:2:13-2:16 2:2:17-2:18 3:2:19-2:20 0:2:20-2:20
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:13-1:20 "/* b */"
+skipped 7:1:28-1:32 "// l"
+skipped 8:2:5-2:12 "/* b */"
+around 1,1 1,0 0,0 0,0 0,1 1,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 192
+rejected
+error {SyntaxError :loc @1:32-1:33 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:32: unexpected character '$'
+tokens 3:1:1-1:2 4:1:3-1:4 5:1:18-1:21 2:1:30-1:31 1:1:32-1:33 0:1:38-1:38
+skipped 8:1:5-1:17 "/* a /* b */"
+skipped 8:1:22-1:29 "/* b */"
+skipped 8:1:34-1:38 "/**/"
+around 0,0 0,1 1,1 1,0 0,1 1,0
+kept -
+# 193
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 5:1:3-1:6 1:1:28-1:29 1:1:29-1:30 0:3:1-3:1
+skipped 8:1:7-1:14 "/* b */"
+skipped 8:1:15-1:22 "/* /**/"
+skipped 8:1:23-1:27 "/**/"
+skipped 6:1:31-1:36 "/// d"
+skipped 7:2:2-2:6 "// l"
+around 0,0 0,3 3,0 0,2 2,0
+kept -
+# 194
+rejected
+error {SyntaxError :loc @3:12-3:12 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 3:12: expected an items or ")" after `(`, found end of input
+tokens 3:3:2-3:3 3:3:4-3:5 3:3:11-3:12 0:3:12-3:12
+skipped 8:1:1-1:5 "/**/"
+skipped 6:1:6-1:11 "/// d"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:6-3:10 "/**/"
+around 3,0 0,1 1,0 0,0
+kept -
+# 195
+accepted
+value [(Item "doc") (Item "doc")]
+strict ok [(Item "doc") (Item "doc")]
+tokens 5:1:1-1:4 5:1:13-1:16 0:1:32-1:32
+skipped 8:1:5-1:12 "/* b */"
+skipped 8:1:17-1:24 "/* b */"
+skipped 8:1:25-1:32 "/* b */"
+around 0,1 1,2 2,0
+kept 3
+# 196
+rejected
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:4: unexpected character '$'
+tokens 2:2:2-2:3 1:2:4-2:5 4:3:2-3:3 2:3:9-3:10 5:3:11-3:14 1:3:15-3:16 1:3:16-3:17 3:3:26-3:27 0:4:1-4:1
+skipped 8:1:1-1:5 "/**/"
+skipped 6:1:6-1:11 "/// d"
+skipped 6:2:6-2:11 "/// d"
+skipped 8:3:4-3:8 "/**/"
+skipped 8:3:18-3:25 "/* b */"
+skipped 6:3:28-3:33 "/// d"
+around 2,0 0,1 1,1 1,0 0,0 0,0 0,1 1,1 1,0
+kept -
+# 197
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 2:1:16-1:17 4:1:18-1:19 2:4:7-4:8 1:4:9-4:10 5:4:19-4:22 0:4:22-4:22
+skipped 8:1:8-1:15 "/* b */"
+skipped 8:1:20-1:27 "/* b */"
+skipped 6:1:28-1:33 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:2-3:6 "// l"
+skipped 8:4:2-4:6 "/**/"
+skipped 8:4:11-4:18 "/* b */"
+around 0,0 0,0 0,0 0,1 1,0 0,5 5,0 0,1 1,0 0,0
+kept -
+# 198
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 199
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '/'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 1:1:8-1:9 1:1:10-1:11 0:1:11-1:11
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 200
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 0:1:15-1:15
+skipped 8:1:3-1:7 "/**/"
+skipped 8:1:8-1:15 "/* b */"
+around 0,2 2,0
+kept -
+# 201
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 202
+accepted
+value []
+strict ok []
+tokens 0:1:23-1:23
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:23 "/* ( a /* b */"
+around 2,0
+kept 2
+# 203
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:5: expected end of input, found ")"
+tokens 5:1:1-1:4 4:1:5-1:6 3:1:23-1:24 3:1:25-1:26 5:1:27-1:30 5:3:2-3:5 2:3:6-3:7 3:3:8-3:9 2:3:10-3:11 1:3:12-3:13 1:3:13-3:14 0:3:14-3:14
+skipped 8:1:7-1:14 "/* b */"
+skipped 8:1:15-1:22 "/* b */"
+skipped 7:1:31-1:35 "// l"
+skipped 6:2:2-2:7 "/// d"
+around 0,0 0,2 2,0 0,0 0,2 2,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 204
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: unexpected character '*'
+tokens 1:1:9-1:10 1:1:10-1:11 4:1:12-1:13 2:1:14-1:15 1:1:21-1:22 1:1:22-1:23 0:1:23-1:23
+skipped 8:1:1-1:8 "/* a */"
+skipped 8:1:16-1:20 "/**/"
+around 1,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 205
+accepted
+value []
+strict ok []
+tokens 0:2:16-2:16
+skipped 8:1:1-1:8 "/* b */"
+skipped 6:1:9-1:14 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:7-2:16 "/* doc */"
+around 4,0
+kept 4
+# 206
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 207
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:2:7-2:8 1:2:9-2:10 1:2:10-2:11 3:2:12-2:13 3:2:25-2:26 5:2:27-2:30 5:3:2-3:5 1:3:6-3:7 1:3:7-3:8 0:3:8-3:8
+skipped 6:1:3-1:8 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:14-2:24 "/* /* b */"
+skipped 7:2:31-2:35 "// l"
+around 0,2 2,0 0,0 0,0 0,1 1,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 208
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @4:10-4:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:11-4:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:13-4:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 4:3:2-3:3 5:4:2-4:5 5:4:6-4:9 1:4:10-4:11 1:4:11-4:12 1:4:13-4:14 0:4:14-4:14
+skipped 8:1:7-1:14 "/* b */"
+skipped 7:1:15-1:19 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 8:3:4-3:11 "/* b */"
+skipped 7:3:12-3:16 "// l"
+around 0,0 0,0 0,3 3,2 2,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 209
+rejected
+error {SyntaxError :loc @3:6-3:6 :message "expected \")\" at end of input; \"(\" at 1:5 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 3:6: expected ")" at end of input; "(" at 1:5 has no matching ")"
+tokens 5:1:1-1:4 3:1:5-1:6 0:3:6-3:6
+skipped 7:1:7-1:11 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:10-2:15 "/// d"
+skipped 8:3:2-3:6 "/**/"
+around 0,0 0,4 4,0
+kept -
+# 210
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:4:2-4:5 0:4:13-4:13
+skipped 8:1:1-1:8 "/* /**/"
+skipped 7:1:9-1:13 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:10-2:15 "/// d"
+skipped 8:3:2-3:12 "/* /* b */"
+skipped 6:3:13-3:18 "/// d"
+skipped 8:4:6-4:13 "/* /**/"
+around 6,1 1,0
+kept 7
+# 211
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 212
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 3:1:1-1:2 4:1:11-1:12 1:2:2-2:3 1:2:3-2:4 2:2:13-2:14 2:2:15-2:16 0:3:1-3:1
+skipped 8:1:3-1:10 "/* b */"
+skipped 8:1:13-1:17 "/**/"
+skipped 6:1:18-1:23 "/// d"
+skipped 8:2:5-2:12 "/* ( */"
+skipped 6:2:17-2:22 "/// d"
+around 0,1 1,2 2,0 0,1 1,0 0,1 1,0
+kept -
+# 213
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 214
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:21-2:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '$'
+tokens 1:2:2-2:3 1:2:20-2:21 1:2:21-2:22 2:2:31-2:32 0:2:32-2:32
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:4-2:11 "/* b */"
+skipped 8:2:12-2:19 "/* b */"
+skipped 8:2:23-2:30 "/* b */"
+around 1,2 2,0 0,1 1,0 0,0
+kept -
+# 215
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:2:2-2:3 4:3:7-3:8 0:3:13-3:13
+skipped 6:1:3-1:8 "/// d"
+skipped 8:2:4-2:17 "/* ( a $ $ */"
+skipped 8:2:18-3:6 "/* // l\n ( */"
+skipped 8:3:9-3:13 "/**/"
+around 0,1 1,2 2,1 1,0
+kept -
+# 216
+accepted
+value [(Item "a") (Item "a") (Item "doc")]
+strict ok [(Item "a") (Item "a") (Item "doc")]
+tokens 2:1:1-1:2 2:1:3-1:4 5:2:7-2:10 0:2:15-2:15
+skipped 8:1:5-2:6 "/* doc /// d\n /**/"
+skipped 8:2:11-2:15 "/**/"
+around 0,0 0,1 1,1 1,0
+kept 2
+# 217
+accepted
+value [(Marked [])]
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:6: unexpected character '*'
+tokens 3:2:2-2:3 2:2:4-2:5 1:2:6-2:7 1:2:7-2:8 4:2:9-2:10 0:2:10-2:10
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:13 "/**/"
+skipped 6:1:14-1:19 "/// d"
+around 3,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 218
+rejected
+error {SyntaxError :loc @2:18-2:19 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:19-2:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:21-2:22 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:22-2:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:18: unexpected character '*'
+tokens 3:2:7-2:8 5:2:9-2:12 1:2:18-2:19 1:2:19-2:20 1:2:21-2:22 1:2:22-2:23 0:3:1-3:1
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:13-2:17 "/**/"
+skipped 6:2:24-2:29 "/// d"
+around 2,0 0,1 1,0 0,0 0,0 0,1 1,0
+kept -
+# 219
+rejected
+error {SyntaxError :loc @2:12-2:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:13-2:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:12: unexpected character '*'
+tokens 3:2:10-2:11 1:2:12-2:13 1:2:13-2:14 0:2:14-2:14
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:2-2:9 "/* b */"
+around 2,0 0,0 0,0 0,0
+kept -
+# 220
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 221
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:9-1:10 1:1:11-1:12 1:1:12-1:13 5:1:14-1:17 2:1:18-1:19 0:1:19-1:19
+skipped 8:1:4-1:8 "/**/"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 222
+rejected
+error {SyntaxError :loc @2:14-2:15 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 2:14: expected end of input, found ")"
+tokens 3:2:10-2:11 4:2:12-2:13 4:2:14-2:15 4:2:16-2:17 1:2:23-2:24 1:2:24-2:25 2:2:34-2:35 1:2:36-2:37 1:2:37-2:38 0:2:38-2:38
+skipped 8:1:1-2:9 "/* $ ( a // l\n /* b */"
+skipped 8:2:18-2:22 "/**/"
+skipped 8:2:26-2:33 "/* b */"
+around 1,0 0,0 0,0 0,1 1,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 223
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:12-2:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:14-2:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:17-2:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:19-2:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 4:1:3-1:4 5:2:2-2:5 3:2:6-2:7 2:2:8-2:9 3:2:10-2:11 1:2:12-2:13 1:2:14-2:15 1:2:15-2:16 1:2:17-2:18 1:2:19-2:20 1:2:20-2:21 2:2:22-2:23 0:2:23-2:23
+skipped 7:1:5-1:9 "// l"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 224
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:2:10-2:11 0:4:11-4:11
+skipped 8:1:1-1:12 "/* a ) /**/"
+skipped 7:1:13-1:17 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:12-2:17 "/// d"
+skipped 6:3:2-3:7 "/// d"
+skipped 8:4:2-4:11 "/* a ) */"
+around 3,3 3,0
+kept 6
+# 225
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:17: unexpected character '*'
+tokens 1:1:17-1:18 1:1:18-1:19 3:3:7-3:8 5:3:9-3:12 4:3:13-3:14 0:3:14-3:14
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:16 "/* b */"
+skipped 7:1:20-1:24 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 8:3:2-3:6 "/**/"
+around 2,0 0,3 3,0 0,0 0,0 0,0
+kept -
+# 226
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:17-2:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:24-2:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:2:17-2:18 1:2:24-2:25 0:2:25-2:25
+skipped 8:1:3-2:11 "/* // l\n a /* b */"
+skipped 8:2:12-2:16 "/**/"
+skipped 8:2:19-2:23 "/**/"
+around 0,2 2,1 1,0 0,0
+kept -
+# 227
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 228
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:14-2:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:17-2:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:19-2:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:1:3-1:4 1:2:14-2:15 1:2:15-2:16 1:2:17-2:18 1:2:19-2:20 5:2:29-2:32 0:3:1-3:1
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:2-2:13 "/* doc /**/"
+skipped 8:2:21-2:28 "/* b */"
+skipped 7:2:33-2:37 "// l"
+around 0,0 0,2 2,0 0,0 0,0 0,1 1,1 1,0
+kept -
+# 229
+accepted
+value []
+strict ok []
+tokens 0:2:9-2:9
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:9 "/* b */"
+around 2,0
+kept 2
+# 230
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:1:16-1:19 2:2:2-2:3 1:2:4-2:5 5:2:6-2:9 1:2:15-2:16 2:2:25-2:26 0:2:26-2:26
+skipped 8:1:3-1:15 "/* a /* b */"
+skipped 7:1:20-1:24 "// l"
+skipped 8:2:10-2:14 "/**/"
+skipped 8:2:17-2:24 "/* b */"
+around 0,1 1,1 1,0 0,0 0,1 1,1 1,0 0,0
+kept -
+# 231
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:4-3:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:5-3:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 2:1:6-1:7 2:1:8-1:9 2:2:2-2:3 1:3:2-3:3 1:3:4-3:5 1:3:5-3:6 0:3:6-3:6
+skipped 6:1:10-1:15 "/// d"
+skipped 7:2:4-2:8 "// l"
+around 0,0 0,0 0,0 0,0 0,1 1,1 1,0 0,0 0,0 0,0
+kept -
+# 232
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:5: unexpected character '/'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 0:1:9-1:9
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 233
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:30-1:31 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:35-1:36 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:36-1:37 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:38-1:39 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:39-1:40 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:41-1:42 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:42-1:43 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:13: unexpected character '$'
+tokens 2:1:1-1:2 2:1:11-1:12 1:1:13-1:14 5:1:15-1:18 3:1:19-1:20 4:1:26-1:27 2:1:28-1:29 1:1:30-1:31 1:1:31-1:32 2:1:33-1:34 1:1:35-1:36 1:1:36-1:37 1:1:38-1:39 1:1:39-1:40 1:1:41-1:42 1:1:42-1:43 5:1:44-1:47 0:1:47-1:47
+skipped 8:1:3-1:10 "/* b */"
+skipped 8:1:21-1:25 "/**/"
+around 0,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 234
+rejected
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:12: unexpected character '*'
+tokens 3:1:1-1:2 5:1:8-1:11 1:1:12-1:13 1:1:13-1:14 1:1:15-1:16 1:1:17-1:18 1:1:18-1:19 4:1:20-1:21 3:1:22-1:23 1:2:2-2:3 1:2:3-2:4 0:3:1-3:1
+skipped 8:1:3-1:7 "/**/"
+skipped 8:1:24-1:31 "/* b */"
+skipped 8:1:32-1:36 "/**/"
+skipped 7:1:37-1:41 "// l"
+skipped 6:2:5-2:10 "/// d"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,3 3,0 0,1 1,0
+kept -
+# 235
+rejected
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:10: unexpected character '$'
+tokens 3:1:1-1:2 2:1:3-1:4 1:2:10-2:11 5:3:2-3:5 1:3:6-3:7 1:3:7-3:8 0:5:1-5:1
+skipped 8:1:5-1:12 "/* b */"
+skipped 8:1:13-1:17 "/**/"
+skipped 7:1:18-1:22 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:12-2:17 "/// d"
+skipped 8:3:9-4:4 "/* ( /// d\n */"
+skipped 7:4:5-4:9 "// l"
+around 0,0 0,4 4,1 1,0 0,0 0,2 2,0
+kept -
+# 236
+rejected
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:2: unexpected character '$'
+tokens 1:3:2-3:3 4:4:10-4:11 4:4:12-4:13 0:4:13-4:13
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 6:2:10-2:15 "/// d"
+skipped 8:3:4-3:24 "/* ( /* /* ( /* b */"
+skipped 7:3:25-3:29 "// l"
+skipped 8:4:2-4:9 "/* b */"
+around 3,3 3,0 0,0 0,0
+kept -
+# 237
+rejected
+error {SyntaxError :loc @2:27-2:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:27: unexpected character '$'
+tokens 2:1:1-1:2 5:2:19-2:22 5:2:23-2:26 1:2:27-2:28 0:2:28-2:28
+skipped 8:1:3-1:7 "/**/"
+skipped 8:1:8-2:18 "/* ( ( /* // l\n $ ) ) /* /* b */"
+around 0,2 2,0 0,0 0,0 0,0
+kept -
+# 238
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:6: expected "(" before ")"
+tokens 4:1:6-1:7 3:1:8-1:9 1:1:20-1:21 1:1:21-1:22 0:2:1-2:1
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:10-1:14 "/**/"
+skipped 8:1:15-1:19 "/**/"
+skipped 7:1:23-1:27 "// l"
+around 1,0 0,2 2,0 0,1 1,0
+kept -
+# 239
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:2:2-2:3 1:2:3-2:4 1:2:5-2:6 1:2:6-2:7 4:2:8-2:9 2:2:10-2:11 2:5:10-5:11 0:5:11-5:11
+skipped 7:1:4-1:8 "// l"
+skipped 8:2:12-5:9 "/* // l\n doc // l\n $ // l\n /* b */"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 240
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:6: expected "(" before ")"
+tokens 4:1:6-1:7 4:1:21-1:22 1:2:2-2:3 1:2:3-2:4 5:2:5-2:8 4:2:9-2:10 1:2:11-2:12 1:2:12-2:13 2:3:2-3:3 5:3:4-3:7 1:3:8-3:9 0:4:1-4:1
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:8-1:12 "/**/"
+skipped 8:1:13-1:20 "/* b */"
+skipped 6:1:23-1:28 "/// d"
+skipped 6:2:14-2:19 "/// d"
+skipped 7:3:10-3:14 "// l"
+around 1,2 2,1 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,1 1,0
+kept -
+# 241
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+skipped 6:1:1-1:6 "/// d"
+around 1,0
+kept 1
+# 242
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:51-1:52 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:52-1:53 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 3:1:11-1:12 2:1:41-1:42 1:1:51-1:52 1:1:52-1:53 0:1:53-1:53
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:13-1:17 "/**/"
+skipped 8:1:18-1:32 "/* ( a /* /**/"
+skipped 8:1:33-1:40 "/* /**/"
+skipped 8:1:43-1:50 "/* b */"
+around 1,0 0,3 3,1 1,0 0,0 0,0
+kept -
+# 243
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 0:1:9-1:9
+skipped 8:1:5-1:9 "/**/"
+around 0,0 0,1 1,0
+kept -
+# 244
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:28-1:29 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:37-1:37 :message "expected \")\" at end of input; \"(\" at 1:36 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:5: unexpected character '*'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 5:1:21-1:24 3:1:25-1:26 1:1:27-1:28 1:1:28-1:29 4:1:30-1:31 5:1:32-1:35 3:1:36-1:37 0:1:37-1:37
+skipped 8:1:8-1:15 "/* /**/"
+skipped 8:1:16-1:20 "/**/"
+around 0,0 0,0 0,2 2,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 245
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 3:2:4-2:5 4:2:16-2:17 0:3:1-3:1
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:6-2:15 "/* a ) */"
+skipped 8:2:18-2:25 "/* b */"
+skipped 8:2:26-2:33 "/* b */"
+skipped 8:2:34-2:39 "/* */"
+skipped 6:2:40-2:45 "/// d"
+around 1,0 0,1 1,4 4,0
+kept -
+# 246
+rejected
+error {SyntaxError :loc @4:8-4:9 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 4:8: expected end of input, found ")"
+tokens 2:4:2-4:3 5:4:4-4:7 4:4:8-4:9 1:4:10-4:11 1:4:11-4:12 1:4:13-4:14 0:4:27-4:27
+skipped 6:1:1-1:6 "/// d"
+skipped 6:2:2-2:7 "/// d"
+skipped 7:3:2-3:6 "// l"
+skipped 8:4:15-4:27 "/* ) /* b */"
+around 3,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 247
+accepted
+value [(Marked [])]
+strict ok [(Marked [])]
+tokens 3:1:1-1:2 4:1:11-1:12 0:1:12-1:12
+skipped 8:1:3-1:10 "/* $ */"
+around 0,1 1,0 0,0
+kept 1
+# 248
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:12-1:13 4:1:22-1:23 1:1:24-1:25 1:1:25-1:26 0:1:34-1:34
+skipped 8:1:4-1:11 "/* b */"
+skipped 8:1:14-1:21 "/* b */"
+skipped 8:1:27-1:34 "/* b */"
+around 0,0 0,1 1,1 1,0 0,0 0,1 1,0
+kept -
+# 249
+rejected
+error {SyntaxError :loc @3:23-3:23 :message "expected \")\" after `(...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 3:23: expected ")" after `(...`, found end of input
+tokens 3:1:1-1:2 3:1:3-1:4 3:3:7-3:8 4:3:9-3:10 0:3:23-3:23
+skipped 7:1:5-1:9 "// l"
+skipped 8:2:2-3:6 "/* /// d\n /**/"
+skipped 8:3:11-3:15 "/**/"
+skipped 8:3:16-3:23 "/* b */"
+around 0,0 0,2 2,0 0,2 2,0
+kept -
+# 250
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:7: unexpected character '$'
+tokens 3:1:1-1:2 3:1:3-1:4 3:1:5-1:6 1:1:7-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 251
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 5:1:3-1:6 2:1:7-1:8 3:1:9-1:10 1:2:2-2:3 1:2:3-2:4 1:2:5-2:6 1:2:6-2:7 0:2:7-2:7
+skipped 6:1:11-1:16 "/// d"
+around 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 252
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:3: expected end of input, found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 1:1:13-1:14 3:2:2-2:3 1:2:4-2:5 1:2:5-2:6 0:2:6-2:6
+skipped 8:1:5-1:12 "/* b */"
+skipped 7:1:15-1:19 "// l"
+around 0,0 0,1 1,1 1,0 0,0 0,0 0,0
+kept -
+# 253
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 254
+rejected
+error {SyntaxError :loc @5:2-5:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @5:3-5:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 5:2: unexpected character '*'
+tokens 3:2:2-2:3 5:2:4-2:7 5:2:8-2:11 2:3:2-3:3 1:5:2-5:3 1:5:3-5:4 0:5:4-5:4
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:12-2:19 "/* b */"
+skipped 7:2:20-2:24 "// l"
+skipped 8:3:4-3:11 "/* b */"
+skipped 6:3:12-3:17 "/// d"
+skipped 8:4:2-4:6 "/**/"
+skipped 7:4:7-4:11 "// l"
+around 1,0 0,0 0,2 2,4 4,0 0,0 0,0
+kept -
+# 255
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+skipped 7:1:1-1:5 "// l"
+around 1,0
+kept 1
+# 256
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 257
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 258
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '*'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 2:1:8-1:9 1:1:10-1:11 1:1:11-1:12 5:1:13-1:16 0:1:16-1:16
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 259
+accepted
+value [(Marked []) (Item "a")]
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '$'
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:6-1:7 4:1:8-1:9 2:1:10-1:11 0:1:11-1:11
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 260
+accepted
+value []
+strict ok []
+tokens 0:1:10-1:10
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:10 "/**/"
+around 2,0
+kept 2
+# 261
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:6-4:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:1:6-1:7 1:1:7-1:8 5:4:2-4:5 1:4:6-4:7 5:4:13-4:16 4:5:2-5:3 0:5:3-5:3
+skipped 7:1:9-1:13 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 6:2:7-2:12 "/// d"
+skipped 7:3:2-3:6 "// l"
+skipped 8:4:8-4:12 "/**/"
+skipped 7:4:17-4:21 "// l"
+around 0,0 0,0 0,0 0,0 0,4 4,0 0,1 1,1 1,0 0,0
+kept -
+# 262
+rejected
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:11-2:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:12-2:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:9: unexpected character '$'
+tokens 3:2:7-2:8 1:2:9-2:10 1:2:11-2:12 1:2:12-2:13 2:2:14-2:15 2:2:29-2:30 0:2:30-2:30
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:16-2:23 "/* b */"
+skipped 8:2:24-2:28 "/**/"
+around 2,0 0,0 0,0 0,0 0,2 2,0 0,0
+kept -
+# 263
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:7: unexpected character '*'
+tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 1:1:7-1:8 1:1:8-1:9 0:1:9-1:9
+around 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 264
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '*'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 1:1:10-1:11 4:1:12-1:13 4:1:14-1:15 3:1:16-1:17 1:1:18-1:19 3:1:20-1:21 2:1:27-1:28 1:3:2-3:3 0:3:3-3:3
+skipped 8:1:22-1:26 "/**/"
+skipped 7:1:29-1:33 "// l"
+skipped 7:2:2-2:6 "// l"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,2 2,0 0,0
+kept -
+# 265
+rejected
+error {SyntaxError :loc @2:7-2:8 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 2:7: expected "(" before ")"
+tokens 4:2:7-2:8 0:2:8-2:8
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:6 "/**/"
+around 2,0 0,0
+kept -
+# 266
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 3:2:4-2:5 4:2:6-2:7 0:2:7-2:7
+skipped 7:1:1-1:5 "// l"
+around 1,0 0,0 0,0 0,0
+kept -
+# 267
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: expected "(" before ")"
+tokens 4:1:9-1:10 1:1:11-1:12 1:1:12-1:13 0:2:1-2:1
+skipped 8:1:1-1:8 "/* /**/"
+skipped 6:1:14-1:19 "/// d"
+around 1,0 0,0 0,1 1,0
+kept -
+# 268
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:3: expected end of input, found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 3:2:2-2:3 3:2:12-2:13 1:2:14-2:15 1:2:15-2:16 5:2:17-2:20 0:2:20-2:20
+skipped 7:1:5-1:9 "// l"
+skipped 8:2:4-2:11 "/* b */"
+around 0,0 0,1 1,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 269
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:23-3:24 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:24-3:25 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 1:2:2-2:3 1:2:3-2:4 1:3:23-3:24 1:3:24-3:25 3:4:7-4:8 0:4:8-4:8
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:5-2:9 "/**/"
+skipped 7:2:10-2:14 "// l"
+skipped 8:3:2-3:22 "/* /* doc ) doc /**/"
+skipped 6:3:26-3:31 "/// d"
+skipped 8:4:2-4:6 "/**/"
+around 1,0 0,3 3,0 0,2 2,0 0,0
+kept -
+# 270
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '*'
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:5-1:6 1:1:6-1:7 3:1:8-1:9 1:1:10-1:11 1:1:11-1:12 4:2:7-2:8 0:2:8-2:8
+skipped 6:1:13-1:18 "/// d"
+skipped 8:2:2-2:6 "/**/"
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0
+kept -
+# 271
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 272
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:5: expected end of input, found ")"
+tokens 5:1:1-1:4 4:1:5-1:6 1:1:7-1:8 1:1:8-1:9 5:1:10-1:13 1:2:2-2:3 1:2:3-2:4 0:3:1-3:1
+skipped 6:1:14-1:19 "/// d"
+skipped 8:2:5-2:12 "/* b */"
+skipped 7:2:13-2:17 "// l"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,2 2,0
+kept -
+# 273
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 4:1:4-1:5 5:1:6-1:9 4:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+skipped 8:1:10-1:17 "/* b */"
+skipped 8:1:18-1:22 "/**/"
+around 0,0 0,0 0,0 0,2 2,0 0,0 0,0
+kept -
+# 274
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '/'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:6-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0 0,0
+kept -
+# 275
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:5: expected end of input, found ")"
+tokens 5:1:1-1:4 4:1:5-1:6 4:1:15-1:16 0:1:26-1:26
+skipped 8:1:7-1:14 "/* b */"
+skipped 8:1:17-1:26 "/* $ /**/"
+around 0,0 0,1 1,1 1,0
+kept -
+# 276
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 277
+accepted
+value []
+strict ok []
+tokens 0:2:1-2:1
+skipped 6:1:1-1:6 "/// d"
+around 1,0
+kept 1
+# 278
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:5: unexpected character '*'
+tokens 5:1:1-1:4 1:1:5-1:6 1:1:6-1:7 1:1:8-1:9 1:2:2-2:3 1:2:3-2:4 0:3:1-3:1
+skipped 8:1:10-1:15 "/* */"
+skipped 6:1:16-1:21 "/// d"
+skipped 6:2:5-2:10 "/// d"
+around 0,0 0,0 0,0 0,2 2,0 0,1 1,0
+kept -
+# 279
+rejected
+error {SyntaxError :loc @1:19-1:20 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:19: expected "(" before ")"
+tokens 4:1:19-1:20 5:1:21-1:24 1:2:2-2:3 1:2:3-2:4 1:2:5-2:6 3:2:7-2:8 0:3:1-3:1
+skipped 8:1:1-1:10 "/* ( /**/"
+skipped 8:1:11-1:18 "/* b */"
+skipped 8:1:25-1:32 "/* b */"
+skipped 7:1:33-1:37 "// l"
+skipped 6:2:9-2:14 "/// d"
+around 2,0 0,2 2,0 0,0 0,0 0,1 1,0
+kept -
+# 280
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 281
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:3: unexpected character '*'
+tokens 2:1:1-1:2 1:1:3-1:4 1:1:4-1:5 4:2:10-2:11 4:2:12-2:13 1:2:19-2:20 2:2:21-2:22 1:2:23-2:24 1:2:30-2:31 0:2:31-2:31
+skipped 7:1:6-1:10 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:14-2:18 "/**/"
+skipped 8:2:25-2:29 "/**/"
+around 0,0 0,0 0,2 2,0 0,1 1,0 0,0 0,1 1,0 0,0
+kept -
+# 282
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:9: expected end of input, found ")"
+tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:2:2-2:3 2:2:4-2:5 1:2:6-2:7 4:2:8-2:9 5:3:8-3:11 0:3:11-3:11
+skipped 6:1:11-1:16 "/// d"
+skipped 7:2:10-2:14 "// l"
+skipped 8:3:2-3:7 "/* */"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,2 2,0 0,0
+kept -
+# 283
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:6: expected "(" before ")"
+tokens 4:1:6-1:7 0:1:15-1:15
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:8-1:15 "/* b */"
+around 1,1 1,0
+kept -
+# 284
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 285
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '$'
+tokens 1:2:2-2:3 1:3:2-3:3 1:3:3-3:4 0:3:4-3:4
+skipped 6:1:1-1:6 "/// d"
+skipped 7:2:4-2:8 "// l"
+around 1,1 1,0 0,0 0,0
+kept -
+# 286
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:2: unexpected character '$'
+tokens 2:1:1-1:2 1:2:2-2:3 4:3:2-3:3 3:4:2-4:3 1:4:4-4:5 0:4:20-4:20
+skipped 6:1:3-1:8 "/// d"
+skipped 6:2:4-2:9 "/// d"
+skipped 8:3:4-3:11 "/* b */"
+skipped 8:3:12-3:16 "/**/"
+skipped 6:3:17-3:22 "/// d"
+skipped 8:4:6-4:20 "/* ( /* a /**/"
+around 0,1 1,1 1,3 3,0 0,1 1,0
+kept -
+# 287
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \")\" at end of input; \"(\" at 1:1 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:2: expected ")" at end of input; "(" at 1:1 has no matching ")"
+tokens 3:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 288
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:3:8-3:9 0:3:9-3:9
+skipped 8:1:3-2:8 "/* // l\n ( /**/"
+skipped 7:2:9-2:13 "// l"
+skipped 8:3:2-3:7 "/* */"
+around 0,3 3,0 0,0
+kept -
+# 289
+rejected
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:16: unexpected character '$'
+tokens 5:1:6-1:9 2:1:10-1:11 2:1:12-1:13 3:1:14-1:15 1:1:16-1:17 1:1:18-1:19 1:1:19-1:20 5:1:21-1:24 0:1:24-1:24
+skipped 8:1:1-1:5 "/**/"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 290
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:33-1:34 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:34-1:35 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:36-1:37 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:37-1:38 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:6: unexpected character '*'
+tokens 1:1:6-1:7 1:1:7-1:8 4:1:17-1:18 1:1:19-1:20 1:1:20-1:21 1:1:22-1:23 1:1:23-1:24 1:1:33-1:34 1:1:34-1:35 1:1:36-1:37 1:1:37-1:38 0:1:38-1:38
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:9-1:16 "/* b */"
+skipped 8:1:25-1:32 "/* b */"
+around 1,0 0,1 1,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 291
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:2: unexpected character '$'
+tokens 1:2:2-2:3 0:2:3-2:3
+skipped 7:1:1-1:5 "// l"
+around 1,0 0,0
+kept -
+# 292
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:23-2:24 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:24-2:25 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:26-2:27 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:28-2:29 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:29-2:30 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 2:2:4-2:5 2:2:11-2:12 2:2:13-2:14 1:2:23-2:24 1:2:24-2:25 1:2:26-2:27 1:2:28-2:29 1:2:29-2:30 2:2:31-2:32 0:2:32-2:32
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:6-2:10 "/**/"
+skipped 8:2:15-2:22 "/* /**/"
+around 1,0 0,1 1,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 293
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:17: unexpected character '$'
+tokens 1:1:17-1:18 0:2:22-2:22
+skipped 8:1:1-1:16 "/* a /* /* b */"
+skipped 6:1:19-1:24 "/// d"
+skipped 8:2:2-2:14 "/* ( /* b */"
+skipped 8:2:15-2:22 "/* /**/"
+around 1,3 3,0
+kept -
+# 294
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:2:2-2:3 4:2:4-2:5 0:3:1-3:1
+skipped 6:1:4-1:9 "/// d"
+skipped 6:2:6-2:11 "/// d"
+around 0,0 0,1 1,0 0,1 1,0
+kept -
+# 295
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 296
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:2:2-2:3 1:2:4-2:5 4:2:6-2:7 1:2:8-2:9 1:2:9-2:10 2:2:16-2:17 3:2:18-2:19 5:2:20-2:23 0:2:23-2:23
+skipped 7:1:3-1:7 "// l"
+skipped 8:2:11-2:15 "/**/"
+around 0,1 1,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 297
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @3:4-3:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:5-3:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 4:2:2-2:3 2:2:4-2:5 3:3:2-3:3 1:3:4-3:5 1:3:5-3:6 0:3:6-3:6
+skipped 6:1:3-1:8 "/// d"
+skipped 7:2:6-2:10 "// l"
+around 0,1 1,0 0,1 1,0 0,0 0,0 0,0
+kept -
+# 298
+accepted
+value []
+strict ok []
+tokens 0:1:8-1:8
+skipped 8:1:1-1:8 "/* /**/"
+around 1,0
+kept 1
+# 299
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:14-1:15 1:1:15-1:16 5:1:27-1:30 3:1:31-1:32 3:1:33-1:34 5:1:35-1:38 2:1:44-1:45 1:2:2-2:3 0:2:8-2:8
+skipped 8:1:4-1:8 "/**/"
+skipped 8:1:9-1:13 "/**/"
+skipped 8:1:17-1:21 "/**/"
+skipped 8:1:22-1:26 "/**/"
+skipped 8:1:39-1:43 "/**/"
+skipped 7:1:46-1:50 "// l"
+skipped 8:2:4-2:8 "/**/"
+around 0,0 0,2 2,0 0,2 2,0 0,0 0,0 0,1 1,1 1,1 1,0
+kept -
+# 300
+rejected
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:9-3:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:31: unexpected character '$'
+tokens 2:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 3:1:25-1:26 5:1:27-1:30 1:1:31-1:32 4:1:33-1:34 1:3:8-3:9 1:3:9-3:10 0:3:10-3:10
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:17-1:24 "/* b */"
+skipped 7:1:35-1:39 "// l"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:2-3:7 "/* */"
+around 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,3 3,0 0,0 0,0
+kept -
+# 301
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: expected "(" before ")"
+tokens 4:1:9-1:10 2:1:11-1:12 5:1:13-1:16 1:1:31-1:32 5:1:33-1:36 3:3:7-3:8 0:3:8-3:8
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:17-1:30 "/* /* /* b */"
+skipped 8:1:37-1:41 "/**/"
+skipped 8:1:42-3:6 "/* /// d\n // l\n /**/"
+around 1,0 0,0 0,1 1,0 0,2 2,0 0,0
+kept -
+# 302
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:2:2-2:3 0:3:1-3:1
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:13 "/**/"
+skipped 7:1:14-1:18 "// l"
+skipped 6:2:4-2:9 "/// d"
+around 3,1 1,0
+kept 4
+# 303
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept -
+# 304
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 305
+accepted
+value []
+strict ok []
+tokens 0:1:8-1:8
+skipped 8:1:1-1:8 "/* b */"
+around 1,0
+kept 1
+# 306
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 307
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:9: expected "(" before ")"
+tokens 4:1:9-1:10 3:1:16-1:17 2:2:2-2:3 3:2:4-2:5 1:2:6-2:7 1:2:7-2:8 1:2:9-2:10 1:2:10-2:11 2:2:12-2:13 5:2:14-2:17 0:4:9-4:9
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:11-1:15 "/**/"
+skipped 6:1:18-1:23 "/// d"
+skipped 8:2:18-4:9 "/* // l\n /// d\n /* b */"
+around 1,1 1,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 308
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 1:2:2-2:3 1:2:3-2:4 5:2:5-2:8 4:3:2-3:3 1:4:14-4:15 4:4:16-4:17 5:4:18-4:21 1:4:27-4:28 1:4:28-4:29 0:4:29-4:29
+skipped 7:1:1-1:5 "// l"
+skipped 7:2:9-2:13 "// l"
+skipped 8:3:4-4:13 "/* // l\n $ $ /* b */"
+skipped 8:4:22-4:26 "/**/"
+around 1,0 0,0 0,1 1,1 1,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 309
+rejected
+error {SyntaxError :loc @1:18-1:19 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:7-3:7 :message "expected an items or \")\" after `(`, found end of input" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:18: unexpected character '$'
+tokens 2:1:1-1:2 5:1:3-1:6 1:1:18-1:19 1:1:20-1:21 3:3:2-3:3 2:3:4-3:5 3:3:6-3:7 0:3:7-3:7
+skipped 8:1:7-1:17 "/* /* b */"
+skipped 7:1:22-1:26 "// l"
+skipped 6:2:2-2:7 "/// d"
+around 0,0 0,1 1,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 310
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 311
+rejected
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:3-4:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 4:2: unexpected character '*'
+tokens 3:1:1-1:2 1:4:2-4:3 1:4:3-4:4 0:4:4-4:4
+skipped 6:1:3-1:8 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 6:3:2-3:7 "/// d"
+around 0,3 3,0 0,0 0,0
+kept -
+# 312
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:19-2:20 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:20-2:21 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '$'
+tokens 5:1:1-1:4 3:1:5-1:6 1:2:2-2:3 3:2:4-2:5 3:2:6-2:7 1:2:8-2:9 4:2:10-2:11 2:2:17-2:18 1:2:19-2:20 1:2:20-2:21 4:2:22-2:23 0:2:23-2:23
+skipped 7:1:7-1:11 "// l"
+skipped 8:2:12-2:16 "/**/"
+around 0,0 0,1 1,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 313
+rejected
+error {SyntaxError :loc @2:16-2:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:17-2:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:16: unexpected character '*'
+tokens 2:1:6-1:7 1:2:16-2:17 1:2:17-2:18 2:3:18-3:19 0:3:19-3:19
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:8-1:15 "/* b */"
+skipped 8:1:16-2:15 "/* /// d\n doc ( /* b */"
+skipped 6:2:19-2:24 "/// d"
+skipped 8:3:2-3:9 "/* b */"
+skipped 8:3:10-3:17 "/* b */"
+around 1,2 2,0 0,3 3,0 0,0
+kept -
+# 314
+accepted
+value []
+strict ok []
+tokens 0:1:8-1:8
+skipped 8:1:1-1:8 "/* b */"
+around 1,0
+kept 1
+# 315
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected \")\" at end of input; \"(\" at 1:3 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:4: expected ")" at end of input; "(" at 1:3 has no matching ")"
+tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+around 0,0 0,0 0,0
+kept -
+# 316
+rejected
+error {SyntaxError :loc @4:12-4:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 4:12: unexpected character '$'
+tokens 3:1:1-1:2 1:4:12-4:13 0:4:13-4:13
+skipped 7:1:3-1:7 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:2-3:6 "// l"
+skipped 8:4:2-4:11 "/* ) /**/"
+around 0,4 4,0 0,0
+kept -
+# 317
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 318
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:3-4:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @7:2-7:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @7:3-7:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '$'
+tokens 1:2:2-2:3 1:4:2-4:3 1:4:3-4:4 1:7:2-7:3 1:7:3-7:4 2:9:2-9:3 3:9:9-9:10 0:9:10-9:10
+skipped 6:1:1-1:6 "/// d"
+skipped 7:2:4-2:8 "// l"
+skipped 8:3:2-3:6 "/**/"
+skipped 6:3:7-3:12 "/// d"
+skipped 6:4:5-4:10 "/// d"
+skipped 7:5:2-5:6 "// l"
+skipped 6:6:2-6:7 "/// d"
+skipped 6:7:5-7:10 "/// d"
+skipped 7:8:2-8:6 "// l"
+skipped 8:9:4-9:8 "/**/"
+around 1,3 3,0 0,3 3,0 0,2 2,1 1,0 0,0
+kept -
+# 319
+rejected
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:4-3:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:5-3:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:3-4:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:6: unexpected character '*'
+tokens 3:1:1-1:2 3:2:2-2:3 4:2:4-2:5 1:2:6-2:7 1:2:7-2:8 1:3:2-3:3 1:3:4-3:5 1:3:5-3:6 4:3:7-3:8 5:3:9-3:12 1:4:2-4:3 1:4:3-4:4 0:4:4-4:4
+skipped 7:1:3-1:7 "// l"
+skipped 6:2:9-2:14 "/// d"
+skipped 8:3:13-3:20 "/* b */"
+skipped 8:3:21-3:25 "/**/"
+skipped 8:3:26-3:33 "/* b */"
+skipped 6:3:34-3:39 "/// d"
+around 0,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,4 4,0 0,0 0,0
+kept -
+# 320
+accepted
+value []
+strict ok []
+tokens 0:4:1-4:1
+skipped 8:1:1-3:8 "/* /* /// d\n // l\n $ /**/"
+skipped 6:3:9-3:14 "/// d"
+around 2,0
+kept 2
+# 321
+rejected
+error {SyntaxError :loc @2:14-2:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:14: unexpected character '*'
+tokens 3:1:1-1:2 2:1:11-1:12 1:2:14-2:15 1:2:15-2:16 0:2:16-2:16
+skipped 8:1:3-1:10 "/* b */"
+skipped 8:1:13-1:17 "/**/"
+skipped 8:1:18-2:13 "/* doc ( /// d\n ( /* ( /**/"
+around 0,1 1,2 2,0 0,0 0,0
+kept -
+# 322
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:24-3:25 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:25-3:26 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 2:1:4-1:5 5:1:16-1:19 1:2:2-2:3 1:2:3-2:4 1:3:2-3:3 3:3:22-3:23 1:3:24-3:25 1:3:25-3:26 0:3:26-3:26
+skipped 8:1:6-1:15 "/* doc */"
+skipped 7:1:20-1:24 "// l"
+skipped 6:2:5-2:10 "/// d"
+skipped 8:3:4-3:11 "/* b */"
+skipped 8:3:12-3:16 "/**/"
+skipped 8:3:17-3:21 "/**/"
+around 0,0 0,0 0,1 1,1 1,0 0,1 1,3 3,0 0,0 0,0 0,0
+kept -
+# 323
+rejected
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:21: unexpected character '$'
+tokens 3:1:6-1:7 2:1:19-1:20 1:1:21-1:22 1:1:23-1:24 0:2:1-2:1
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:8-1:18 "/* /* b */"
+skipped 6:1:25-1:30 "/// d"
+around 1,1 1,0 0,0 0,1 1,0
+kept -
+# 324
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept 0
+# 325
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:25-2:26 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:26-2:27 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '*'
+tokens 1:2:2-2:3 1:2:3-2:4 3:2:5-2:6 1:2:15-2:16 1:2:25-2:26 1:2:26-2:27 5:3:2-3:5 3:3:6-3:7 0:4:1-4:1
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:7-2:14 "/* b */"
+skipped 8:2:17-2:24 "/* b */"
+skipped 6:2:28-2:33 "/// d"
+skipped 7:3:8-3:12 "// l"
+around 1,0 0,0 0,1 1,1 1,0 0,1 1,0 0,1 1,0
+kept -
+# 326
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 4:2:2-2:3 1:2:9-2:10 1:2:10-2:11 3:2:21-2:22 0:2:22-2:22
+skipped 7:1:7-1:11 "// l"
+skipped 8:2:4-2:8 "/**/"
+skipped 8:2:12-2:20 "/* /* */"
+around 0,0 0,0 0,0 0,1 1,1 1,0 0,1 1,0 0,0
+kept -
+# 327
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:9: unexpected character '$'
+tokens 1:1:9-1:10 3:1:25-1:26 0:2:6-2:6
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:11-1:18 "/* b */"
+skipped 8:1:19-1:24 "/* */"
+skipped 8:1:27-2:6 "/* a /// d\n /**/"
+around 1,2 2,1 1,0
+kept -
+# 328
+rejected
+error {SyntaxError :loc @1:17-1:18 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:17: expected "(" before ")"
+tokens 4:1:17-1:18 1:1:19-1:20 1:1:20-1:21 1:1:22-1:23 1:1:23-1:24 4:1:25-1:26 2:5:2-5:3 1:5:4-5:5 1:5:5-5:6 0:5:6-5:6
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:16 "/* b */"
+skipped 7:1:27-1:31 "// l"
+skipped 7:2:2-2:6 "// l"
+skipped 7:3:2-3:6 "// l"
+skipped 6:4:2-4:7 "/// d"
+around 2,0 0,0 0,0 0,0 0,0 0,4 4,0 0,0 0,0 0,0
+kept -
+# 329
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 330
+rejected
+error {SyntaxError :loc @2:15-2:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:29-2:30 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:15: unexpected character '$'
+tokens 3:1:1-1:2 1:2:15-2:16 3:2:27-2:28 1:2:29-2:30 2:2:31-2:32 3:2:33-2:34 0:2:34-2:34
+skipped 7:1:3-1:7 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:7-2:14 "/* /**/"
+skipped 8:2:17-2:21 "/**/"
+skipped 8:2:22-2:26 "/**/"
+around 0,3 3,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 331
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:2:2-2:3 1:2:4-2:5 1:2:5-2:6 1:2:7-2:8 4:2:9-2:10 0:2:10-2:10
+skipped 6:1:3-1:8 "/// d"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 332
+rejected
+error {SyntaxError :loc @3:2-3:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:12-3:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:2-4:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @4:3-4:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:5-4:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @4:6-4:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 3:2: expected "(" before ")"
+tokens 4:3:2-3:3 4:3:9-3:10 1:3:11-3:12 1:3:12-3:13 1:4:2-4:3 1:4:3-4:4 1:4:5-4:6 1:4:6-4:7 0:5:1-5:1
+skipped 6:1:1-1:6 "/// d"
+skipped 7:2:2-2:6 "// l"
+skipped 8:3:4-3:8 "/**/"
+skipped 6:3:14-3:19 "/// d"
+skipped 7:4:8-4:12 "// l"
+around 2,1 1,0 0,0 0,1 1,0 0,0 0,0 0,1 1,0
+kept -
+# 333
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '/'
+tokens 1:2:2-2:3 1:2:3-2:4 0:3:1-3:1
+skipped 7:1:1-1:5 "// l"
+skipped 7:2:5-2:9 "// l"
+around 1,0 0,1 1,0
+kept -
+# 334
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 335
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+around 0,0 0,0 0,0 0,0
+kept -
+# 336
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:16-1:17 0:1:17-1:17
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:15 "/* ( /**/"
+around 2,0 0,0
+kept 2
+# 337
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:2: unexpected character '*'
+tokens 3:1:1-1:2 1:2:2-2:3 1:2:3-2:4 4:2:5-2:6 1:2:7-2:8 1:2:8-2:9 1:2:10-2:11 5:2:20-2:23 0:2:23-2:23
+skipped 8:1:3-1:7 "/**/"
+skipped 7:1:8-1:12 "// l"
+skipped 8:2:12-2:19 "/* b */"
+around 0,2 2,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 338
+rejected
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:14: unexpected character '*'
+tokens 1:1:14-1:15 1:1:15-1:16 3:1:17-1:18 4:1:19-1:20 1:1:21-1:22 2:1:23-1:24 0:2:1-2:1
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:13 "/* b */"
+skipped 8:1:25-1:32 "/* b */"
+skipped 8:1:33-1:37 "/**/"
+skipped 6:1:38-1:43 "/// d"
+around 2,0 0,0 0,0 0,0 0,0 0,3 3,0
+kept -
+# 339
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:3:1-3:1
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:2-2:6 "/**/"
+skipped 6:2:7-2:12 "/// d"
+around 0,3 3,0
+kept 3
+# 340
+rejected
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:7: unexpected character '$'
+tokens 5:1:1-1:4 1:2:7-2:8 4:3:9-3:10 0:3:15-3:15
+skipped 8:1:5-2:6 "/* // l\n a */"
+skipped 8:2:9-2:16 "/* b */"
+skipped 8:2:17-3:8 "/* /// d\n ( /**/"
+skipped 8:3:11-3:15 "/**/"
+around 0,1 1,2 2,1 1,0
+kept -
+# 341
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 342
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:14-1:15 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 5:1:3-1:6 4:1:12-1:13 1:1:14-1:15 1:1:15-1:16 2:1:22-1:23 4:1:24-1:25 0:1:33-1:33
+skipped 8:1:7-1:11 "/**/"
+skipped 8:1:17-1:21 "/**/"
+skipped 8:1:26-1:33 "/* b */"
+around 0,0 0,1 1,0 0,0 0,1 1,0 0,1 1,0
+kept -
+# 343
+rejected
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:13-3:14 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:14-3:15 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:20-3:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:22-3:23 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:23-3:24 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 3:7: unexpected character '*'
+tokens 1:3:7-3:8 1:3:8-3:9 1:3:10-3:11 1:3:11-3:12 1:3:13-3:14 1:3:14-3:15 4:3:16-3:17 2:3:18-3:19 1:3:20-3:21 1:3:22-3:23 1:3:23-3:24 0:4:1-4:1
+skipped 8:1:1-3:6 "/* doc doc // l\n /// d\n /**/"
+skipped 6:3:25-3:30 "/// d"
+around 1,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 344
+rejected
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:6: unexpected character '$'
+tokens 3:2:2-2:3 5:2:4-2:7 3:2:13-2:14 4:3:2-3:3 3:3:4-3:5 1:3:6-3:7 0:4:1-4:1
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:8-2:12 "/**/"
+skipped 6:2:15-2:20 "/// d"
+skipped 6:3:8-3:13 "/// d"
+around 1,0 0,1 1,1 1,0 0,0 0,1 1,0
+kept -
+# 345
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:16-1:17 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:26-1:27 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:1:4-1:7 1:1:16-1:17 1:1:17-1:18 2:1:19-1:20 1:1:26-1:27 3:1:28-1:29 4:1:30-1:31 4:1:32-1:33 5:2:2-2:5 0:2:5-2:5
+skipped 8:1:8-1:15 "/* b */"
+skipped 8:1:21-1:25 "/**/"
+skipped 6:1:34-1:39 "/// d"
+around 0,0 0,0 0,1 1,0 0,0 0,1 1,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 346
+rejected
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:6: unexpected character '*'
+tokens 1:1:6-1:7 1:1:7-1:8 2:1:9-1:10 5:1:11-1:14 4:2:2-2:3 2:2:4-2:5 5:2:6-2:9 1:2:10-2:11 1:2:11-2:12 1:2:13-2:14 1:2:14-2:15 5:4:2-4:5 0:4:5-4:5
+skipped 8:1:1-1:5 "/**/"
+skipped 6:1:15-1:20 "/// d"
+skipped 7:2:16-2:20 "// l"
+skipped 7:3:2-3:6 "// l"
+around 1,0 0,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,2 2,0 0,0
+kept -
+# 347
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:11-2:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 4:1:10-1:11 1:1:12-1:13 1:2:10-2:11 1:2:11-2:12 4:2:13-2:14 5:2:15-2:18 0:2:18-2:18
+skipped 8:1:5-1:9 "/**/"
+skipped 7:1:14-1:18 "// l"
+skipped 8:2:2-2:9 "/* b */"
+around 0,0 0,1 1,0 0,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 348
+rejected
+error {SyntaxError :loc @2:11-2:11 :message "expected \")\" after `(...`, found end of input" :expected ["\")\""] :found "end of input"}
+strict error 2:11: expected ")" after `(...`, found end of input
+tokens 3:1:1-1:2 3:1:3-1:4 2:2:2-2:3 0:2:11-2:11
+skipped 6:1:5-1:10 "/// d"
+skipped 8:2:4-2:11 "/* b */"
+around 0,0 0,1 1,1 1,0
+kept -
+# 349
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:37-1:38 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:10: unexpected character '$'
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:10-1:11 1:1:17-1:18 5:1:19-1:22 2:1:23-1:24 5:1:25-1:28 1:1:37-1:38 5:1:39-1:42 0:1:42-1:42
+skipped 8:1:5-1:9 "/**/"
+skipped 8:1:12-1:16 "/**/"
+skipped 8:1:29-1:36 "/* b */"
+around 0,0 0,1 1,1 1,0 0,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 350
+accepted
+value [(Item "doc") (Item "doc")]
+strict ok [(Item "doc") (Item "doc")]
+tokens 5:1:6-1:9 5:1:10-1:13 0:1:13-1:13
+skipped 8:1:1-1:5 "/**/"
+around 1,0 0,0 0,0
+kept 1
+# 351
+rejected
+error {SyntaxError :loc @2:24-2:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:24: unexpected character '$'
+tokens 2:1:1-1:2 1:2:24-2:25 4:2:26-2:27 0:2:27-2:27
+skipped 8:1:3-2:17 "/* $ a $ /// d\n ) ( doc /* b */"
+skipped 8:2:18-2:23 "/* */"
+around 0,2 2,0 0,0 0,0
+kept -
+# 352
+rejected
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:4: unexpected character '*'
+tokens 2:1:1-1:2 2:2:2-2:3 1:2:4-2:5 1:2:5-2:6 5:2:7-2:10 5:2:11-2:14 0:2:14-2:14
+skipped 8:1:3-1:7 "/**/"
+skipped 6:1:8-1:13 "/// d"
+around 0,2 2,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 353
+rejected
+error {SyntaxError :loc @4:8-4:8 :message "expected \")\" at end of input; \"(\" at 4:7 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 4:8: expected ")" at end of input; "(" at 4:7 has no matching ")"
+tokens 2:2:2-2:3 3:4:7-4:8 0:4:8-4:8
+skipped 6:1:1-1:6 "/// d"
+skipped 6:2:4-2:9 "/// d"
+skipped 8:3:2-3:6 "/**/"
+skipped 7:3:7-3:11 "// l"
+skipped 8:4:2-4:6 "/**/"
+around 1,4 4,0 0,0
+kept -
+# 354
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '/'
+tokens 1:2:2-2:3 1:2:3-2:4 3:2:5-2:6 0:2:6-2:6
+skipped 7:1:1-1:5 "// l"
+around 1,0 0,0 0,0 0,0
+kept -
+# 355
+rejected
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:15: unexpected character '$'
+tokens 2:1:1-1:2 5:1:11-1:14 1:1:15-1:16 0:2:1-2:1
+skipped 8:1:3-1:10 "/* b */"
+skipped 7:1:17-1:21 "// l"
+around 0,1 1,0 0,1 1,0
+kept -
+# 356
+accepted
+value [(Item "a")]
+strict ok [(Item "a")]
+tokens 2:1:1-1:2 0:1:7-1:7
+skipped 8:1:3-1:7 "/**/"
+around 0,1 1,0
+kept 1
+# 357
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 1:1:7-1:8 1:1:8-1:9 2:1:10-1:11 0:1:19-1:19
+skipped 8:1:12-1:19 "/* b */"
+around 0,0 0,0 0,0 0,0 0,0 0,1 1,0
+kept -
+# 358
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:2-3:3 :message "expected end of input, found \")\"" :expected ["end of input"] :found "\")\""}
+strict error 1:5: unexpected character '$'
+tokens 5:1:1-1:4 1:1:5-1:6 3:1:7-1:8 2:2:2-2:3 4:2:4-2:5 4:3:2-3:3 3:3:4-3:5 1:4:2-4:3 1:4:3-4:4 3:4:5-4:6 3:4:7-4:8 0:4:8-4:8
+skipped 7:1:9-1:13 "// l"
+skipped 7:2:6-2:10 "// l"
+skipped 6:3:6-3:11 "/// d"
+around 0,0 0,0 0,1 1,0 0,1 1,0 0,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 359
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:7-1:7
+skipped 8:1:3-1:7 "/**/"
+around 0,1 1,0
+kept -
+# 360
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 361
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:2:10-2:11 1:3:10-3:11 1:3:11-3:12 5:3:13-3:16 5:3:17-3:20 0:3:20-3:20
+skipped 8:1:9-2:4 "/* // l\n */"
+skipped 8:2:5-2:9 "/**/"
+skipped 6:2:12-2:17 "/// d"
+skipped 8:3:2-3:9 "/* b */"
+around 0,0 0,0 0,0 0,2 2,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 362
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:9-1:12 0:1:12-1:12
+skipped 8:1:1-1:8 "/* /**/"
+around 1,0 0,0
+kept 1
+# 363
+rejected
+error {SyntaxError :loc @3:7-3:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:7: unexpected character '$'
+tokens 2:2:2-2:3 1:3:7-3:8 4:4:2-4:3 1:4:4-4:5 1:5:2-5:3 1:5:3-5:4 3:5:5-5:6 2:5:7-5:8 2:5:9-5:10 5:5:11-5:14 0:5:14-5:14
+skipped 7:1:1-1:5 "// l"
+skipped 7:2:4-2:8 "// l"
+skipped 8:3:2-3:6 "/**/"
+skipped 6:3:9-3:14 "/// d"
+skipped 6:4:6-4:11 "/// d"
+around 1,2 2,1 1,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 364
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 365
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:8 0:1:8-1:8
+around 0,0 0,0 0,0 0,0
+kept -
+# 366
+rejected
+error {SyntaxError :loc @3:9-3:10 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 3:9: unexpected character '/'
+tokens 5:1:1-1:4 3:3:2-3:3 1:3:9-3:10 1:3:10-3:11 0:3:11-3:11
+skipped 8:1:5-1:12 "/* b */"
+skipped 7:1:13-1:17 "// l"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:4-3:8 "/**/"
+around 0,3 3,1 1,0 0,0 0,0
+kept -
+# 367
+accepted
+value []
+strict ok []
+tokens 0:1:5-1:5
+skipped 8:1:1-1:5 "/**/"
+around 1,0
+kept 1
+# 368
+accepted
+value []
+strict ok []
+tokens 0:2:31-2:31
+skipped 8:1:1-2:11 "/* /* $ ( doc $ /// d\n a /* b */"
+skipped 8:2:12-2:31 "/* /* doc $ /* b */"
+around 2,0
+kept 2
+# 369
+accepted
+value [(Marked [])]
+strict ok [(Marked [])]
+tokens 3:1:6-1:7 4:1:8-1:9 0:2:20-2:20
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:10-2:12 "/* doc /// d\n doc doc */"
+skipped 8:2:13-2:20 "/* b */"
+around 1,0 0,2 2,0
+kept 3
+# 370
+rejected
+error {SyntaxError :loc @2:38-2:39 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:38: unexpected character '$'
+tokens 2:2:15-2:16 3:2:17-2:18 3:2:19-2:20 1:2:38-2:39 2:2:40-2:41 0:2:41-2:41
+skipped 8:1:1-1:8 "/* b */"
+skipped 7:1:9-1:13 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:10-2:14 "/**/"
+skipped 8:2:21-2:37 "/* ( doc /* b */"
+around 4,0 0,0 0,1 1,0 0,0 0,0
+kept -
+# 371
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 372
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:26-2:27 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:27-2:28 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:44-2:45 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:45-2:46 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:47-2:48 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:48-2:49 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 1:2:4-2:5 1:2:6-2:7 1:2:7-2:8 2:2:9-2:10 3:2:19-2:20 1:2:26-2:27 1:2:27-2:28 3:2:29-2:30 4:2:42-2:43 1:2:44-2:45 1:2:45-2:46 1:2:47-2:48 1:2:48-2:49 0:2:49-2:49
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:11-2:18 "/* b */"
+skipped 8:2:21-2:25 "/**/"
+skipped 8:2:31-2:41 "/* /* b */"
+around 1,0 0,0 0,0 0,0 0,1 1,1 1,0 0,0 0,1 1,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 373
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \")\" at end of input; \"(\" at 1:1 has no matching \")\"" :expected ["NAME" "\"(\"" "\")\"" "\"doc\""] :found "end of input"}
+strict error 1:2: expected ")" at end of input; "(" at 1:1 has no matching ")"
+tokens 3:1:1-1:2 0:1:2-1:2
+around 0,0 0,0
+kept -
+# 374
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:6-2:7 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '/'
+tokens 3:1:1-1:2 1:1:3-1:4 1:1:4-1:5 1:1:6-1:7 1:1:7-1:8 5:2:2-2:5 1:2:6-2:7 1:2:7-2:8 3:2:9-2:10 1:3:2-3:3 0:3:3-3:3
+skipped 6:1:9-1:14 "/// d"
+skipped 7:2:11-2:15 "// l"
+around 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,0 0,1 1,0 0,0
+kept -
+# 375
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:12-2:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:13-2:14 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 1:2:12-2:13 1:2:13-2:14 4:2:20-2:21 0:2:21-2:21
+skipped 6:1:1-1:6 "/// d"
+skipped 8:2:4-2:11 "/* b */"
+skipped 8:2:15-2:19 "/**/"
+around 1,1 1,0 0,1 1,0 0,0
+kept -
+# 376
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:1:4-1:4
+around 0,0 0,0
+kept 0
+# 377
+accepted
+value [(Item "doc")]
+strict ok [(Item "doc")]
+tokens 5:1:1-1:4 0:2:1-2:1
+skipped 6:1:5-1:10 "/// d"
+around 0,1 1,0
+kept 1
+# 378
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 379
+accepted
+value [(Marked [])]
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:10-2:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: unexpected character '*'
+tokens 3:1:6-1:7 1:2:2-2:3 1:2:3-2:4 5:2:5-2:8 1:2:9-2:10 1:2:10-2:11 3:2:12-2:13 4:2:19-2:20 0:4:1-4:1
+skipped 8:1:1-1:5 "/**/"
+skipped 7:1:8-1:12 "// l"
+skipped 8:2:14-2:18 "/**/"
+skipped 8:2:21-2:28 "/* b */"
+skipped 6:2:29-2:34 "/// d"
+skipped 6:3:2-3:7 "/// d"
+around 1,1 1,0 0,0 0,0 0,0 0,0 0,1 1,3 3,0
+kept -
+# 380
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:11: unexpected character '/'
+tokens 2:1:9-1:10 1:1:11-1:12 1:1:12-1:13 0:1:13-1:13
+skipped 8:1:1-1:8 "/* b */"
+around 1,0 0,0 0,0 0,0
+kept -
+# 381
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:6-1:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 3:1:4-1:5 1:1:6-1:7 4:1:13-1:14 0:2:9-2:9
+skipped 8:1:8-1:12 "/**/"
+skipped 7:1:15-1:19 "// l"
+skipped 8:2:2-2:9 "/* b */"
+around 0,0 0,0 0,0 0,1 1,2 2,0
+kept -
+# 382
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:47-1:48 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:20-1:21 1:1:47-1:48 0:1:48-1:48
+skipped 8:1:4-1:11 "/* b */"
+skipped 8:1:12-1:19 "/* b */"
+skipped 8:1:22-1:29 "/* b */"
+skipped 8:1:30-1:46 "/* ( ( ( /* /**/"
+around 0,0 0,2 2,2 2,0 0,0
+kept -
+# 383
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:3-3:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 2:2: unexpected character '$'
+tokens 3:1:1-1:2 1:2:2-2:3 1:3:2-3:3 1:3:3-3:4 0:3:4-3:4
+skipped 6:1:3-1:8 "/// d"
+skipped 8:2:4-2:17 "/* $ ( a /**/"
+skipped 7:2:18-2:22 "// l"
+around 0,1 1,2 2,0 0,0 0,0
+kept -
+# 384
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:7: unexpected character '$'
+tokens 5:1:1-1:4 2:1:5-1:6 1:1:7-1:8 1:2:2-2:3 2:2:9-2:10 0:2:10-2:10
+skipped 7:1:9-1:13 "// l"
+skipped 8:2:4-2:8 "/**/"
+around 0,0 0,0 0,1 1,1 1,0 0,0
+kept -
+# 385
+accepted
+value []
+strict ok []
+tokens 0:2:6-2:6
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:6 "/**/"
+around 2,0
+kept 2
+# 386
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:2: unexpected character '$'
+tokens 1:2:2-2:3 5:2:12-2:15 5:2:16-2:19 5:3:2-3:5 0:3:5-3:5
+skipped 8:1:1-1:11 "/* /* b */"
+skipped 6:1:12-1:17 "/// d"
+skipped 8:2:4-2:11 "/* b */"
+skipped 6:2:20-2:25 "/// d"
+around 2,1 1,0 0,1 1,0 0,0
+kept -
+# 387
+rejected
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:20: unexpected character '$'
+tokens 3:1:1-1:2 2:1:3-1:4 3:1:13-1:14 1:1:20-1:21 1:2:2-2:3 1:2:4-2:5 1:2:5-2:6 1:2:7-2:8 0:2:8-2:8
+skipped 8:1:5-1:12 "/* b */"
+skipped 8:1:15-1:19 "/**/"
+skipped 6:1:22-1:27 "/// d"
+around 0,0 0,1 1,1 1,1 1,0 0,0 0,0 0,0 0,0
+kept -
+# 388
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '/'
+tokens 1:1:1-1:2 1:1:2-1:3 5:1:4-1:7 0:1:7-1:7
+around 0,0 0,0 0,0 0,0
+kept -
+# 389
+rejected
+error {SyntaxError :loc @2:12-2:13 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 2:12: unexpected character '$'
+tokens 3:1:6-1:7 2:1:8-1:9 4:2:10-2:11 1:2:12-2:13 2:2:14-2:15 0:2:15-2:15
+skipped 8:1:1-1:5 "/**/"
+skipped 7:1:10-1:14 "// l"
+skipped 8:2:2-2:9 "/* b */"
+around 1,0 0,2 2,0 0,0 0,0 0,0
+kept -
+# 390
+rejected
+error {SyntaxError :loc @2:2-2:3 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @2:14-2:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @3:12-3:13 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:2: expected "(" before ")"
+tokens 4:2:2-2:3 1:2:14-2:15 5:3:7-3:10 1:3:11-3:12 1:3:12-3:13 0:3:29-3:29
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:4-2:8 "/**/"
+skipped 8:2:9-2:13 "/**/"
+skipped 7:2:16-2:20 "// l"
+skipped 8:3:2-3:6 "/**/"
+skipped 8:3:14-3:24 "/* /* b */"
+skipped 8:3:25-3:29 "/**/"
+around 1,2 2,2 2,0 0,0 0,2 2,0
+kept -
+# 391
+rejected
+error {SyntaxError :loc @8:2-8:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @8:3-8:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @8:5-8:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 8:2: unexpected character '*'
+tokens 1:8:2-8:3 1:8:3-8:4 1:8:5-8:6 0:8:6-8:6
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:9 "/* b */"
+skipped 8:2:10-2:14 "/**/"
+skipped 7:2:15-2:19 "// l"
+skipped 7:3:2-3:6 "// l"
+skipped 7:4:2-4:6 "// l"
+skipped 6:5:2-5:7 "/// d"
+skipped 6:6:2-6:7 "/// d"
+skipped 7:7:2-7:6 "// l"
+around 9,0 0,0 0,0 0,0
+kept -
+# 392
+rejected
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:8-2:9 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:7: unexpected character '*'
+tokens 1:2:7-2:8 1:2:8-2:9 3:3:10-3:11 0:3:11-3:11
+skipped 7:1:1-1:5 "// l"
+skipped 8:2:2-2:6 "/**/"
+skipped 8:2:10-2:15 "/* */"
+skipped 6:2:16-2:21 "/// d"
+skipped 8:3:2-3:9 "/* b */"
+around 2,0 0,3 3,0 0,0
+kept -
+# 393
+rejected
+error {SyntaxError :loc @2:7-2:7 :message "expected \")\" at end of input; \"(\" at 1:11 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 2:7: expected ")" at end of input; "(" at 1:11 has no matching ")"
+tokens 2:1:9-1:10 3:1:11-1:12 5:1:33-1:36 2:2:2-2:3 5:2:4-2:7 0:2:7-2:7
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:13-1:20 "/* b */"
+skipped 8:1:21-1:32 "/* ( ( ) */"
+skipped 6:1:37-1:42 "/// d"
+around 1,0 0,2 2,1 1,0 0,0 0,0
+kept -
+# 394
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:8-1:9 5:1:10-1:13 4:1:14-1:15 0:1:15-1:15
+skipped 8:1:3-1:7 "/**/"
+around 0,1 1,0 0,0 0,0 0,0
+kept -
+# 395
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+around 0,0
+kept 0
+# 396
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:2:2-2:3 1:2:3-2:4 0:3:1-3:1
+skipped 6:1:3-1:8 "/// d"
+skipped 6:2:5-2:10 "/// d"
+around 0,1 1,0 0,1 1,0
+kept -
+# 397
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:2:2-2:3 1:2:4-2:5 3:3:2-3:3 4:3:4-3:5 0:5:1-5:1
+skipped 6:1:3-1:8 "/// d"
+skipped 6:2:6-2:11 "/// d"
+skipped 7:3:6-3:10 "// l"
+skipped 8:4:2-4:6 "/**/"
+skipped 8:4:7-4:11 "/**/"
+skipped 8:4:12-4:16 "/**/"
+skipped 6:4:17-4:22 "/// d"
+around 0,1 1,0 0,1 1,0 0,5 5,0
+kept -
+# 398
+rejected
+error {SyntaxError :loc @3:8-3:9 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:8: unexpected character '$'
+tokens 2:1:1-1:2 3:1:3-1:4 5:3:2-3:5 3:3:6-3:7 1:3:8-3:9 1:3:10-3:11 0:3:11-3:11
+skipped 6:1:5-1:10 "/// d"
+skipped 7:2:2-2:6 "// l"
+around 0,0 0,2 2,0 0,0 0,0 0,0 0,0
+kept -
+# 399
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 4:1:3-1:4 0:1:12-1:12
+skipped 8:1:5-1:12 "/* b */"
+around 0,0 0,1 1,0
+kept -
+# 400
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @3:9-3:9 :message "expected \")\" at end of input; \"(\" at 2:2 has no matching \")\"" :expected ["\")\""] :found "end of input"}
+strict error 1:11: expected "(" before ")"
+tokens 4:1:11-1:12 2:1:21-1:22 2:1:23-1:24 3:2:2-2:3 5:3:2-3:5 5:3:6-3:9 0:3:9-3:9
+skipped 8:1:1-1:5 "/**/"
+skipped 8:1:6-1:10 "/**/"
+skipped 8:1:13-1:20 "/* b */"
+skipped 6:1:25-1:30 "/// d"
+skipped 6:2:4-2:9 "/// d"
+around 2,1 1,0 0,1 1,1 1,0 0,0 0,0
+kept -
+# 401
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 4:1:4-1:5 5:1:6-1:9 5:1:10-1:13 0:2:12-2:12
+skipped 6:1:14-1:19 "/// d"
+skipped 8:2:2-2:12 "/* /* b */"
+around 0,0 0,0 0,0 0,0 0,2 2,0
+kept -
+# 402
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @1:8-1:9 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 1:1:4-1:5 1:1:5-1:6 1:1:7-1:8 1:1:8-1:9 0:1:9-1:9
+around 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 403
+rejected
+error {SyntaxError :loc @2:4-2:5 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:5-2:6 :message "unexpected character '/'" :expected [] :found "'/'"}
+strict error 2:4: unexpected character '*'
+tokens 5:1:1-1:4 2:1:5-1:6 3:2:2-2:3 1:2:4-2:5 1:2:5-2:6 5:2:23-2:26 0:2:26-2:26
+skipped 6:1:7-1:12 "/// d"
+skipped 8:2:7-2:22 "/* $ doc a ( */"
+around 0,0 0,1 1,0 0,0 0,1 1,0 0,0
+kept -
+# 404
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"(\" before \")\"" :expected ["end of input" "NAME" "\"(\"" "\"doc\""] :found "\")\""}
+error {SyntaxError :loc @1:20-1:21 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:22-1:23 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:24-1:25 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "(" before ")"
+tokens 4:1:1-1:2 5:1:8-1:11 5:1:12-1:15 5:1:16-1:19 1:1:20-1:21 1:1:22-1:23 1:1:24-1:25 3:2:2-2:3 4:2:4-2:5 4:2:6-2:7 4:3:2-3:3 0:3:3-3:3
+skipped 8:1:3-1:7 "/**/"
+skipped 7:1:26-1:30 "// l"
+skipped 6:2:8-2:13 "/// d"
+around 0,1 1,0 0,0 0,0 0,0 0,0 0,1 1,0 0,0 0,1 1,0 0,0
+kept -
+# 405
+accepted
+value []
+strict ok []
+tokens 0:1:16-1:16
+skipped 8:1:1-1:8 "/* b */"
+skipped 8:1:9-1:16 "/* b */"
+around 2,0
+kept 2
+# 406
+rejected
+error {SyntaxError :loc @3:14-3:15 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:28-3:29 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:14: unexpected character '$'
+tokens 2:3:2-3:3 3:3:12-3:13 1:3:14-3:15 5:3:16-3:19 1:3:28-3:29 0:3:29-3:29
+skipped 7:1:1-1:5 "// l"
+skipped 6:2:2-2:7 "/// d"
+skipped 8:3:4-3:11 "/* b */"
+skipped 8:3:20-3:27 "/* b */"
+around 2,1 1,0 0,0 0,1 1,0 0,0
+kept -
+# 407
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:2-2:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @2:3-2:4 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @2:7-2:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @2:9-2:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 1:2:2-2:3 1:2:3-2:4 2:2:5-2:6 1:2:7-2:8 1:2:9-2:10 5:2:11-2:14 4:2:15-2:16 0:2:16-2:16
+skipped 8:1:5-1:9 "/**/"
+skipped 6:1:10-1:15 "/// d"
+around 0,0 0,2 2,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -
+# 408
+rejected
+error {SyntaxError :loc @3:2-3:3 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 3:2: unexpected character '$'
+tokens 1:3:2-3:3 4:3:4-3:5 0:3:5-3:5
+skipped 8:1:1-2:4 "/* /* ( $ /// d\n */"
+skipped 7:2:5-2:9 "// l"
+around 2,0 0,0 0,0
+kept -
+# 409
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '*'" :expected [] :found "'*'"}
+error {SyntaxError :loc @1:2-1:3 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:6-3:7 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @3:10-3:11 :message "unexpected character '/'" :expected [] :found "'/'"}
+error {SyntaxError :loc @3:11-3:12 :message "unexpected character '*'" :expected [] :found "'*'"}
+strict error 1:1: unexpected character '*'
+tokens 1:1:1-1:2 1:1:2-1:3 5:2:2-2:5 5:3:2-3:5 1:3:6-3:7 2:3:8-3:9 1:3:10-3:11 1:3:11-3:12 3:3:13-3:14 0:3:14-3:14
+skipped 7:1:4-1:8 "// l"
+skipped 6:2:6-2:11 "/// d"
+around 0,0 0,1 1,1 1,0 0,0 0,0 0,0 0,0 0,0 0,0
+kept -

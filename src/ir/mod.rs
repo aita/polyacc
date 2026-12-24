@@ -32,7 +32,7 @@ use crate::elab::{Checked, LexTarget};
 use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 9;
+pub const IR_VERSION: u32 = 10;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -73,6 +73,10 @@ pub struct Ir {
     pub lexer_varies: bool,
     /// The lexers; empty if no token has a pattern (tokens come from an external lexer)
     pub lexers: Vec<Lexer>,
+    /// The lexical contexts, `main` first
+    pub contexts: Vec<Context>,
+    /// The skips with names
+    pub kept: Vec<KeptSkip>,
     /// The parse tables; configurations with the same productions share one
     pub tables: Vec<Table>,
     /// What repairs and recovery need
@@ -348,7 +352,25 @@ pub struct Config {
     pub lexer: Option<usize>,
 }
 
-/// A lexer DFA. State 0 is the start state.
+/// A lexical context: `main`, or one of an `inside` declaration
+#[derive(Clone, Debug)]
+pub struct Context {
+    pub name: String,
+    /// What messages call it: its `#[name]`, or its name in backquotes. Empty for `main`
+    pub shown: String,
+}
+
+/// A skip with a name, whose texts a parser gives to its caller
+#[derive(Clone, Debug)]
+pub struct KeptSkip {
+    pub name: String,
+    /// An identifier for generated code, unique among these and the terminals'
+    pub ident: String,
+    /// Its kind: they follow the terminals
+    pub kind: usize,
+}
+
+/// A lexer DFA. State 0 is the start state, of the context `main`.
 #[derive(Clone, Debug)]
 pub struct Lexer {
     /// The class of each byte (256 entries)
@@ -363,6 +385,9 @@ pub struct Lexer {
     /// Per state: the pattern it accepts (index into `patterns`)
     pub accept_pattern: Vec<Option<usize>>,
     pub patterns: Vec<Pattern>,
+    /// The start state of each context (as `Ir::contexts`); None if it does not exist in the
+    /// configurations of this lexer
+    pub starts: Vec<Option<usize>>,
 }
 
 /// A pattern of a lexer. Conflicts are already resolved in the DFA (for the same length, priority
@@ -371,14 +396,30 @@ pub struct Lexer {
 pub struct Pattern {
     pub target: PatternTarget,
     pub priority: u32,
+    /// The context it belongs to
+    pub context: usize,
+    /// What a match does to the stack of contexts
+    pub step: Step,
+    /// How a token's value is made from this text. It is `Terminal::convert`, unless the token is
+    /// declared in several contexts
+    pub convert: Option<Convert>,
+}
+
+/// What a match does to the stack of contexts
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Stay,
+    /// Back to the context before, if there is one
+    Leave,
+    Enter(usize),
 }
 
 #[derive(Clone, Debug)]
 pub enum PatternTarget {
     /// A terminal number
     Token(usize),
-    /// A `skip` declaration (its index)
-    Skip(usize),
+    /// A `skip` declaration; with a name, its index into `Ir::kept`
+    Skip(Option<usize>),
 }
 
 /// The LR(1) automaton of a set of configurations
@@ -835,6 +876,12 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
         })
         .collect();
     let idents = crate::backend::terminal_idents(g, c);
+    let convert = |cv: crate::elab::Convert| match cv {
+        crate::elab::Convert::Identity => Convert::Identity,
+        crate::elab::Convert::Builtin(b) => Convert::Builtin(b.name().to_string()),
+        crate::elab::Convert::Extern(e) => Convert::Extern(e),
+        crate::elab::Convert::Expr(k) => Convert::Expr(expr(&c.token_values[k])),
+    };
     let terminals = g
         .terminals
         .iter()
@@ -850,14 +897,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
                 token: tok.map(|(k, _)| k),
                 token_name: tok.and_then(|(_, tk)| tk.name.clone()),
                 literal: tok.and_then(|(_, tk)| tk.literal.clone()),
-                convert: tok.and_then(|(_, tk)| {
-                    tk.convert.map(|cv| match cv {
-                        crate::elab::Convert::Identity => Convert::Identity,
-                        crate::elab::Convert::Builtin(b) => Convert::Builtin(b.name().to_string()),
-                        crate::elab::Convert::Extern(e) => Convert::Extern(e),
-                        crate::elab::Convert::Expr(k) => Convert::Expr(expr(&c.token_values[k])),
-                    })
-                }),
+                convert: tok.and_then(|(_, tk)| tk.convert.map(convert)),
                 external: tok.is_some_and(|(_, tk)| tk.pattern.is_none()),
                 guard: t.guarded.map(|(_, k)| k),
             }
@@ -928,7 +968,9 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
             lexer: if c.lexers.is_empty() { None } else { Some(c.lexer_by_config.get(k).copied().unwrap_or(0)) },
         })
         .collect();
-    let lexers = c.lexers.iter().map(|l| lexer(c, l)).collect();
+    let lexers = c.lexers.iter().map(|l| lexer(c, l, &convert)).collect();
+    let contexts = c.contexts.iter().enumerate().map(|(k, x)| Context { name: x.name.clone(), shown: if k == 0 { String::new() } else { x.show() } }).collect();
+    let kept = c.kept.iter().zip(&idents[g.terminals.len()..]).enumerate().map(|(k, (n, i))| KeptSkip { name: n.clone(), ident: i.clone(), kind: g.terminals.len() + k }).collect();
     let tables = v.tables.iter().map(|(rg, t)| table(c, rg, t)).collect();
     let r = crate::backend::repair_tables(c, g);
     Ir {
@@ -951,6 +993,8 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
         configs,
         lexer_varies: c.tokens_vary,
         lexers,
+        contexts,
+        kept,
         tables,
         repair_tables: RepairTables { terminals: r.terms, nonterminals: r.nts, brackets: r.brackets },
         externs: c.externs.iter().map(|e| Extern { name: e.name.clone(), params: e.params.iter().map(ty).collect(), ret: ty(&e.ret) }).collect(),
@@ -993,7 +1037,7 @@ pub fn build(c: &Checked, g: &Grammar, v: &Variants) -> Ir {
     }
 }
 
-fn lexer(c: &Checked, l: &crate::elab::LexerInfo) -> Lexer {
+fn lexer(c: &Checked, l: &crate::elab::LexerInfo, convert: &dyn Fn(crate::elab::Convert) -> Convert) -> Lexer {
     let d = &l.dfa;
     let trans: Vec<Vec<i64>> = d.trans.iter().map(|row| row.iter().map(|t| t.map_or(-1, |t| t as i64)).collect()).collect();
     let ranges = trans
@@ -1023,14 +1067,27 @@ fn lexer(c: &Checked, l: &crate::elab::LexerInfo) -> Lexer {
         })
         .collect();
     let patterns = l
-        .targets
+        .decls
         .iter()
-        .map(|t| match *t {
-            LexTarget::Token(k) => Pattern { target: PatternTarget::Token(k + crate::grammar::FIRST_TOKEN), priority: if c.tokens[k].pattern_is_literal { 0 } else { 1 } },
-            LexTarget::Skip(k) => Pattern { target: PatternTarget::Skip(k), priority: 1 },
+        .map(|&d| {
+            let d = &c.lex[d];
+            Pattern {
+                target: match d.target {
+                    LexTarget::Token(k) => PatternTarget::Token(k + crate::grammar::FIRST_TOKEN),
+                    LexTarget::Skip(k) => PatternTarget::Skip(k),
+                },
+                priority: if d.literal { 0 } else { 1 },
+                context: d.context,
+                step: match d.step {
+                    crate::elab::contexts::Step::Stay => Step::Stay,
+                    crate::elab::contexts::Step::Leave => Step::Leave,
+                    crate::elab::contexts::Step::Enter(x) => Step::Enter(x),
+                },
+                convert: d.convert.map(convert),
+            }
         })
         .collect();
-    Lexer { byte_class: d.byte_class.iter().map(|&x| x as usize).collect(), num_classes: d.num_classes, trans, ranges, accept, accept_pattern: d.accept.clone(), patterns }
+    Lexer { byte_class: d.byte_class.iter().map(|&x| x as usize).collect(), num_classes: d.num_classes, trans, ranges, accept, accept_pattern: d.accept.clone(), patterns, starts: l.starts.clone() }
 }
 
 fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {

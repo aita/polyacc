@@ -72,6 +72,8 @@ pub struct Printer<'a> {
     /// Alignment columns end by this column; longer lines do not take part
     cap: usize,
     next_block: usize,
+    /// How far the declarations are indented: those of a lexical context
+    indent: usize,
     /// Lay out on one line, leaving the comments where they are (see [`Printer::flat`])
     flat: bool,
 }
@@ -162,6 +164,7 @@ impl<'a> Printer<'a> {
             // 3/5 of the width, without overflow
             cap: width / 5 * 3 + width % 5 * 3 / 5,
             next_block: 0,
+            indent: 0,
             flat: false,
         }
     }
@@ -423,7 +426,9 @@ impl<'a> Printer<'a> {
         Some(match d {
             Decl::Data(t) => self.tok_idx(t.span.lo as usize),
             Decl::Tokens(ts) => self.tok_idx(ts[0].span.lo as usize) - 1,
-            Decl::Skip(r, _) | Decl::Import(r) => self.tok_idx(r.span.lo as usize) - 1,
+            Decl::Import(r) => self.tok_idx(r.span.lo as usize) - 1,
+            Decl::Skip(s) => self.tok_idx(s.span.lo as usize),
+            Decl::Inside(x) => self.tok_idx(x.span.lo as usize),
             Decl::Start(ns) => self.tok_idx(ns[0].span.lo as usize) - 1,
             Decl::Extern(x) => self.tok_idx(x.span.lo as usize),
             Decl::Fun(f) => self.tok_idx(f.span.lo as usize),
@@ -443,7 +448,9 @@ impl<'a> Printer<'a> {
         (match d {
             Decl::Data(t) => t.span.hi,
             Decl::Tokens(ts) => ts.last().unwrap().span.hi,
-            Decl::Skip(r, _) | Decl::Import(r) => r.span.hi,
+            Decl::Import(r) => r.span.hi,
+            Decl::Skip(s) => s.span.hi,
+            Decl::Inside(x) => x.span.hi,
             Decl::Start(ns) => ns.last().unwrap().span.hi,
             Decl::Extern(x) => x.span.hi,
             Decl::Fun(f) => f.span.hi,
@@ -458,9 +465,9 @@ impl<'a> Printer<'a> {
         }) as usize
     }
 
-    fn tops(&self, spec: &'a Spec) -> Vec<Top<'a>> {
+    fn tops(&self, decls: &'a [Decl]) -> Vec<Top<'a>> {
         let mut out: Vec<Top<'a>> = Vec::new();
-        for d in &spec.decls {
+        for d in decls {
             let Some(kw) = self.keyword_of(d) else { continue };
             let attrs = self.attrs_before(kw);
             let start = attrs.first().map_or(self.toks[kw].span.lo as usize, |&g| self.groups[g].lo);
@@ -496,8 +503,17 @@ impl<'a> Printer<'a> {
         if !spec.name.node.is_empty() {
             self.grammar_line(spec, &mut first, &mut out);
         }
+        out.extend(self.declarations(&spec.decls, &mut first));
+        // The comments at the end, after a blank line if one comes before them
+        let mut first = false;
+        out.extend(self.leading(usize::MAX, &mut first));
+        concat(out)
+    }
 
-        let tops = self.tops(spec);
+    /// The declarations of the spec or of a lexical context, each followed by a newline
+    fn declarations(&mut self, decls: &'a [Decl], first: &mut bool) -> Vec<Doc> {
+        let mut out = Vec::new();
+        let tops = self.tops(decls);
         // Runs of `token` and `skip` declarations without blank lines between them align their `=`
         let mut eq_col: Vec<Option<usize>> = vec![None; tops.len()];
         let mut i = 0;
@@ -515,13 +531,16 @@ impl<'a> Printer<'a> {
             }
             let mut col = 0;
             for t in &tops[i..j] {
-                if let TopKind::Decl(Decl::Tokens(ts)) = t.kind {
-                    if let Some((head, tail)) = self.token_head_tail(ts) {
-                        // The value goes on the next line if it does not fit
-                        let h = width(&head) + 1;
-                        if h <= self.cap && h + width(&tail) + 2 <= self.width {
-                            col = col.max(h);
-                        }
+                let parts = match t.kind {
+                    TopKind::Decl(Decl::Tokens(ts)) => self.token_head_tail(ts),
+                    TopKind::Decl(Decl::Skip(s)) => self.skip_head_tail(s),
+                    _ => None,
+                };
+                if let Some((head, tail)) = parts {
+                    // The value goes on the next line if it does not fit
+                    let h = self.indent + width(&head) + 1;
+                    if h <= self.cap && h + width(&tail) + 2 <= self.width {
+                        col = col.max(h);
                     }
                 }
             }
@@ -533,7 +552,7 @@ impl<'a> Printer<'a> {
 
         let mut run_block = self.new_block();
         for (k, t) in tops.iter().enumerate() {
-            let lead = self.leading(t.start, &mut first);
+            let lead = self.leading(t.start, first);
             if k == 0 || self.blank_in(tops[k - 1].end, t.start) {
                 run_block = self.new_block();
             }
@@ -550,9 +569,35 @@ impl<'a> Printer<'a> {
             // blank line before the next item
             out.extend(self.leading_inner(t.end));
         }
-        // The comments at the end, after a blank line if one comes before them
-        let mut first = false;
-        out.extend(self.leading(usize::MAX, &mut first));
+        out
+    }
+
+    /// `inside NAME =` and its declarations
+    fn inside(&mut self, x: &'a InsideDecl) -> Doc {
+        let eq = self.toks[self.tok_idx(x.name.span.hi as usize)].span.hi as usize;
+        let mut out = self.leading_inner(eq);
+        out.push(text(format!("inside {} =", x.name.node)));
+        let block = self.new_block();
+        out.push(self.trailing(eq, block));
+        self.indent = 2;
+        let mut inner = vec![Doc::HardLine];
+        inner.extend(self.declarations(&x.decls, &mut true));
+        // The comments below that are indented as well
+        let below = |c: &Comment| c.lo >= x.span.hi as usize && c.lo > self.line_starts[self.line_of(c.lo) - 1];
+        let next = self.toks[self.tok_idx(x.span.hi as usize)].span.lo as usize;
+        let own = self.comments.iter().zip(&self.taken).filter(|(c, t)| !**t && c.lo >= x.span.hi as usize);
+        if let Some((c, _)) = own.take_while(|(c, _)| c.lo < next && below(c)).last() {
+            let end = c.lo + 1;
+            let mut lead = self.leading(end, &mut false);
+            // (No blank line after them)
+            while lead.len() > 1 && matches!(lead[lead.len() - 2..], [Doc::HardLine, Doc::HardLine]) {
+                lead.pop();
+            }
+            inner.extend(lead);
+        }
+        inner.pop();
+        self.indent = 0;
+        out.push(nest(2, concat(inner)));
         concat(out)
     }
 
@@ -563,6 +608,9 @@ impl<'a> Printer<'a> {
             TopKind::Decl(d) => *d,
         };
         // Declarations that print no comments of their own: the comments inside go before them
+        if let Decl::Inside(x) = d {
+            return self.inside(x);
+        }
         if matches!(d, Decl::Import(_) | Decl::Tokens(_) | Decl::Skip(..) | Decl::Start(_) | Decl::Extern(_) | Decl::Feature(_)) {
             let lead = self.leading_inner(t.end);
             let d = self.top_item_doc(d, t, run_block, eq_col);
@@ -586,7 +634,13 @@ impl<'a> Printer<'a> {
                 let d = self.tokens(ts, eq_col.unwrap_or(0));
                 line(self, d)
             }
-            Decl::Skip(r, _) => line(self, text(format!("skip {}", self.slice(r.span)))),
+            Decl::Skip(s) => {
+                let d = match self.skip_head_tail(s) {
+                    Some((head, tail)) => self.defined(head, tail, eq_col.unwrap_or(0), Doc::Nil),
+                    None => text(format!("skip {}", self.slice(s.re.span))),
+                };
+                line(self, d)
+            }
             Decl::Start(ns) => {
                 let words: Vec<String> = ns.iter().map(|n| n.node.clone()).collect();
                 let d = self.fill("start ", &words);
@@ -637,20 +691,20 @@ impl<'a> Printer<'a> {
             Decl::Effect(e) => self.effect(e, run_block),
             Decl::Handler(h) => self.handler(h),
             Decl::Locale(l) => self.locale(l),
-            Decl::Glr(_) | Decl::Expect(..) | Decl::Repair(_) | Decl::Missing(..) | Decl::Prec(..) => Doc::Nil,
+            Decl::Glr(_) | Decl::Expect(..) | Decl::Repair(_) | Decl::Missing(..) | Decl::Prec(..) | Decl::Inside(_) => Doc::Nil,
         }
     }
 
     /// `prefix` and the words, filling lines and continuing at `CONT_INDENT`
     fn fill(&self, prefix: &str, words: &[String]) -> Doc {
         let mut out = vec![text(prefix.trim_end())];
-        let mut col = width(prefix.trim_end());
+        let mut col = self.indent + width(prefix.trim_end());
         for (i, w) in words.iter().enumerate() {
             let wl = width(w);
             if i > 0 && col + 1 + wl > self.width {
                 out.push(Doc::HardLine);
                 out.push(text(" ".repeat(CONT_INDENT)));
-                col = CONT_INDENT;
+                col = self.indent + CONT_INDENT;
             } else {
                 out.push(text(" "));
                 col += 1;
@@ -850,8 +904,6 @@ impl<'a> Printer<'a> {
 
     fn tokens(&mut self, ts: &'a [TokenDecl], eq_col: usize) -> Doc {
         if let Some((head, tail)) = self.token_head_tail(ts) {
-            let h = width(&head);
-            let col = if h < eq_col { eq_col } else { h + 1 };
             let value = match &ts[0].convert {
                 Some(e) => {
                     let lead = self.leading_inner(self.toks[self.tok_idx(e.span.lo as usize) - 1].span.lo as usize);
@@ -860,13 +912,25 @@ impl<'a> Printer<'a> {
                 }
                 None => Doc::Nil,
             };
-            if col + 2 + width(&tail) <= self.width {
-                return concat(vec![text(head), Doc::PadTo(col), text(format!("= {}", tail)), value]);
-            }
-            return concat(vec![text(format!("{} =", head)), nest(2, concat(vec![Doc::HardLine, text(tail), value]))]);
+            return self.defined(head, tail, eq_col, value);
         }
         let words: Vec<String> = ts.iter().map(|t| self.token_item(t)).collect();
         self.fill("token ", &words)
+    }
+
+    /// `skip NAME` and the pattern
+    fn skip_head_tail(&self, s: &SkipDecl) -> Option<(String, String)> {
+        Some((format!("skip {}", s.name.as_ref()?.node), self.slice(s.re.span).to_string()))
+    }
+
+    /// `token NAME(T) = /re/ -> value`, with the `=` at `eq_col` if the head is not longer
+    fn defined(&self, head: String, tail: String, eq_col: usize, value: Doc) -> Doc {
+        let h = self.indent + width(&head);
+        let col = if h < eq_col { eq_col } else { h + 1 };
+        if col + 2 + width(&tail) <= self.width {
+            return concat(vec![text(head), Doc::PadTo(col), text(format!("= {}", tail)), value]);
+        }
+        concat(vec![text(format!("{} =", head)), nest(2, concat(vec![Doc::HardLine, text(tail), value]))])
     }
 
     // ---------- Precedence ----------

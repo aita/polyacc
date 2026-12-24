@@ -1,0 +1,24 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+a
+"a b"
+""
+"a \(b) c"
+"\(("x", "\(y)"))"
+"\"\\"
+"a”
+a (* b (* c *) d *)
+(* ) *) (a, b)
+(a (* , *) , (* b *) b)
+(* a
+(* (* a *)
+"a \(b
+"a \(b"
+"a (* b *)"
+"a \((* b *) c)"
+(a b)
+(a, "b
+"\x"
+(a,)
+"\()"
+*)
+"a" "b"

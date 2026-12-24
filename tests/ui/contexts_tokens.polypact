@@ -1,0 +1,25 @@
+grammar T
+
+token NAME(string) = /[a-z]+/
+token "x"
+token PLUS = "+"
+skip WS = / /
+#[enter(inner)]
+token "<"
+
+inside inner =
+  token NAME = /[A-Z]+/
+  token NAME(int) = /[0-9]+/ -> parse_int($text)
+  token "x"
+  token "x"
+  token X = "x"
+  token MINUS = "+"
+  token WS = /w/
+  skip NAME = /n/
+  skip WS = /\t/
+  skip WS = /\n/
+  #[leave]
+  token ">"
+
+start s
+rule s = | NAME "x" "+" "<" ">" WS -> ()

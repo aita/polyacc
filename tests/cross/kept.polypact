@@ -1,0 +1,24 @@
+// Skips with names, without lexical contexts
+grammar Kept
+
+type SkippedList = Item(string) | Marked(List<SkippedList>)
+
+token NAME(string) = /[a-z]+/
+token "(" ")"
+// Its constant would be DOC without the skip below
+token "doc"
+skip /[ \t\r\n]+/
+skip DOC           = /\/\/\/[^\n]*/
+skip LINE          = /\/\/[^\n]*/
+// (Not closed, it is read again as single characters)
+skip BLOCK         = /\/\*([^*]|\*+[^*\/])*\*+\//
+
+start items
+
+rule items = | xs=item* -> xs
+
+rule item =
+  | x=NAME           -> Item(x)
+  | "doc"            -> Item("doc")
+  | "(" xs=items ")" -> Marked(xs)
+  | "(" error ")"    -> Marked([])

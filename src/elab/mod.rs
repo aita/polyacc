@@ -2,6 +2,7 @@
 
 #[cfg(test)]
 mod checks_tests;
+pub mod contexts;
 pub mod exhaust;
 pub mod expr;
 pub mod features;
@@ -16,9 +17,10 @@ pub mod types;
 
 use crate::ast::{self, Assoc, CtorArgs, Decl, PatternSrc, SymRef, SymbolKind, TypeExpr, TypeExprKind};
 use crate::diag::{Diagnostic, Diagnostics};
-use crate::lexgen::{self, regex::Re, Dfa, PatternSpec};
+use crate::lexgen::{self, regex::Re, Dfa};
 use crate::span::Span;
 use std::collections::{HashMap, HashSet};
+use contexts::{ContextInfo, LexDecl};
 use effects::{EffectInfo, GuardInfo, HandlerInfo};
 use features::{FeatureInfo, When};
 use texpr::TExpr;
@@ -67,7 +69,8 @@ pub struct TokenInfo {
     /// Value type (`()` for tokens without a value)
     pub ty: Ty,
     pub has_value: bool,
-    /// Lexical pattern (None means an external lexer supplies it)
+    /// Lexical pattern (None means an external lexer supplies it): that of its first declaration,
+    /// as are the next two. `Checked::lex` has all of them.
     pub pattern: Option<Re>,
     pub pattern_is_literal: bool,
     pub convert: Option<Convert>,
@@ -92,14 +95,6 @@ impl TokenInfo {
             _ => "?".into(),
         }
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct SkipInfo {
-    pub re: Re,
-    /// `#[when(...)]`: the configurations where the pattern is skipped
-    pub when: Option<When>,
-    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -241,14 +236,20 @@ pub enum TestExpectInfo {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LexTarget {
     Token(usize),
-    Skip(usize),
+    /// A skip, and if it is kept its index into `Checked::kept`
+    Skip(Option<usize>),
 }
 
 #[derive(Debug, Clone)]
 pub struct LexerInfo {
+    /// The lexers of all contexts in one
     pub dfa: Dfa,
     /// DFA accepting pattern number -> target
     pub targets: Vec<LexTarget>,
+    /// DFA accepting pattern number -> its declaration, an index into `Checked::lex`
+    pub decls: Vec<usize>,
+    /// The start state of each context; None if it does not exist here
+    pub starts: Vec<Option<usize>>,
 }
 
 #[derive(Debug)]
@@ -257,7 +258,12 @@ pub struct Checked {
     pub types: TypeTable,
     pub syntax_error_type: TypeId,
     pub tokens: Vec<TokenInfo>,
-    pub skips: Vec<SkipInfo>,
+    /// The names of the kept skips
+    pub kept: Vec<String>,
+    /// The lexical contexts; the first is `main`
+    pub contexts: Vec<ContextInfo>,
+    /// The declarations of tokens that have a pattern and of skips, in order
+    pub lex: Vec<LexDecl>,
     /// The names of the `precedence` declarations that have one
     pub prec_groups: Vec<Option<ast::Name>>,
     pub precs: Vec<PrecLevel>,
@@ -307,6 +313,11 @@ pub struct Checked {
 }
 
 impl Checked {
+    /// Whether something enters or leaves a lexical context
+    pub fn uses_contexts(&self) -> bool {
+        self.lex.iter().any(|d| d.step != contexts::Step::Stay)
+    }
+
     /// Whether the spec declares effects or guards terminals
     pub fn has_effects(&self) -> bool {
         !self.effects.is_empty() || !self.guards.is_empty()
@@ -375,7 +386,10 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         tokens: vec![],
         token_by_name: HashMap::new(),
         token_by_lit: HashMap::new(),
-        skips: vec![],
+        kept: vec![],
+        contexts: vec![],
+        contexts_used: vec![false; spec.decls.len() + 1],
+        lex: vec![],
         prec_groups: vec![],
         precs: vec![],
         prec_of: HashMap::new(),
@@ -404,7 +418,6 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         prefers: vec![],
         error_uses: vec![],
         param_rules: HashMap::new(),
-        lex_order: vec![],
         u: Unifier::default(),
         deferred: vec![],
     };
@@ -417,13 +430,15 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         }
     }
     let (lexers, lexer_by_config) = e.build_lexers();
-    let tokens_vary = e.tokens.iter().any(|t| t.when.is_some()) || e.skips.iter().any(|s| s.when.is_some());
+    let tokens_vary = e.tokens.iter().any(|t| t.when.is_some()) || e.lex.iter().any(|d| d.when.is_some());
     Checked {
         name: spec.name.node.clone(),
         types: e.types,
         syntax_error_type: e.syntax_error_type,
         tokens: e.tokens,
-        skips: e.skips,
+        kept: e.kept.into_iter().map(|k| k.0).collect(),
+        contexts: e.contexts,
+        lex: e.lex,
         prec_groups: e.prec_groups,
         precs: e.precs,
         starts: e.starts,
@@ -462,7 +477,11 @@ struct Elab<'d> {
     tokens: Vec<TokenInfo>,
     token_by_name: HashMap<String, usize>,
     token_by_lit: HashMap<String, usize>,
-    skips: Vec<SkipInfo>,
+    kept: Vec<(String, Span)>,
+    contexts: Vec<ContextInfo>,
+    /// Which of them something enters
+    contexts_used: Vec<bool>,
+    lex: Vec<LexDecl>,
     prec_groups: Vec<Option<ast::Name>>,
     precs: Vec<PrecLevel>,
     /// Precedence name -> (level, location)
@@ -498,8 +517,6 @@ struct Elab<'d> {
     error_uses: Vec<Span>,
     /// Parameterized rules by name, with their number of parameters
     param_rules: HashMap<String, usize>,
-    /// Lexical patterns in declaration order
-    lex_order: Vec<LexTarget>,
     /// Type variables shared by all actions (rule result types are inferred)
     u: Unifier,
     /// Checks that need fully inferred types, run after all actions are checked
@@ -562,30 +579,7 @@ impl<'d> Elab<'d> {
         }
         // 4. Tokens and skips (preserving declaration order). Their attributes are read once the
         //    features are known.
-        let mut lexical_attrs: Vec<(LexTarget, &Vec<ast::Annotation>)> = Vec::new();
-        for d in &spec.decls {
-            match d {
-                Decl::Tokens(ts) => {
-                    for t in ts {
-                        let before = self.tokens.len();
-                        self.declare_token(t);
-                        if self.tokens.len() > before && !t.annotations.is_empty() {
-                            lexical_attrs.push((LexTarget::Token(before), &t.annotations));
-                        }
-                    }
-                }
-                Decl::Skip(re, anns) => {
-                    if let Some(r) = self.parse_regex(&re.node, re.span) {
-                        self.skips.push(SkipInfo { re: r, when: None, span: re.span });
-                        self.lex_order.push(LexTarget::Skip(self.skips.len() - 1));
-                        if !anns.is_empty() {
-                            lexical_attrs.push((LexTarget::Skip(self.skips.len() - 1), anns));
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
+        let lexical_attrs = self.declare_lexical(spec);
         // 5. Precedence
         for d in &spec.decls {
             if let Decl::Prec(name, levels, _) = d {
@@ -607,28 +601,7 @@ impl<'d> Elab<'d> {
             }
         }
         self.declare_locales(spec);
-        for (t, anns) in lexical_attrs {
-            let what = match t {
-                LexTarget::Token(k) => format!("token `{}`", self.tokens[k].display()),
-                LexTarget::Skip(_) => "this `skip`".to_string(),
-            };
-            let mut when = None;
-            for a in anns {
-                if a.name.node == "when" {
-                    let w = self.when_attr(a, &when, &what);
-                    when = w.or(when);
-                } else {
-                    self.diags.push(
-                        Diagnostic::error(a.name.span, format!("unknown attribute `#[{}]` on a token or skip", a.name.node))
-                            .note("tokens and skips take only `#[when(...)]`"),
-                    );
-                }
-            }
-            match t {
-                LexTarget::Token(k) => self.tokens[k].when = when,
-                LexTarget::Skip(k) => self.skips[k].when = when,
-            }
-        }
+        self.lexical_attrs(lexical_attrs);
         // 5c. Parser kind
         for d in &spec.decls {
             match d {
@@ -908,26 +881,64 @@ impl<'d> Elab<'d> {
         }
     }
 
-    fn declare_token(&mut self, t: &ast::TokenDecl) {
-        let idx = self.tokens.len();
-        if let Some(n) = &t.name {
-            if let Some(&prev) = self.token_by_name.get(&n.node) {
-                let d = Diagnostic::error(n.span, format!("token `{}` is declared more than once", n.node)).label(self.tokens[prev].span, "first declared here");
-                self.diags.push(d);
-                return;
-            }
-        }
+    /// The token that a declaration names, unless it is a new one. None after an error
+    fn known_token(&mut self, t: &ast::TokenDecl, context: usize) -> Option<Option<usize>> {
         if let Some(l) = &t.literal {
             if l.node.is_empty() {
                 self.diags.error(l.span, "a token literal must not be empty");
-                return;
-            }
-            if let Some(&prev) = self.token_by_lit.get(&l.node) {
-                let d = Diagnostic::error(l.span, format!("token literal {:?} is declared more than once", l.node)).label(self.tokens[prev].span, "first declared here");
-                self.diags.push(d);
-                return;
+                return None;
             }
         }
+        if let Some(n) = &t.name {
+            if let Some((_, sp)) = self.kept.iter().find(|k| k.0 == n.node) {
+                let d = Diagnostic::error(n.span, format!("`{}` is a skip, and a token cannot have its name", n.node)).label(*sp, "declared here");
+                self.diags.push(d);
+                return None;
+            }
+        }
+        let by_name = t.name.as_ref().and_then(|n| self.token_by_name.get(&n.node)).copied();
+        let by_lit = t.literal.as_ref().and_then(|l| self.token_by_lit.get(&l.node)).copied();
+        // A token may be declared once in each context
+        let twice = |s: &Self, k: usize| {
+            let here = s.lex.iter().find(|d| d.context == context && d.target == LexTarget::Token(k)).map(|d| d.span);
+            here.or((s.tokens[k].pattern.is_none() || t.pattern.is_none()).then_some(s.tokens[k].span))
+        };
+        if let (Some(n), Some(k)) = (&t.name, by_name) {
+            if let Some(prev) = twice(self, k) {
+                let d = Diagnostic::error(n.span, format!("token `{}` is declared more than once", n.node)).label(prev, "first declared here");
+                self.diags.push(d);
+                return None;
+            }
+        }
+        if let (Some(l), Some(k)) = (&t.literal, by_lit) {
+            if let Some(prev) = twice(self, k) {
+                let d = Diagnostic::error(l.span, format!("token literal {:?} is declared more than once", l.node)).label(prev, "first declared here");
+                self.diags.push(d);
+                return None;
+            }
+            let other = match (&t.name, &self.tokens[k].name) {
+                (Some(n), Some(m)) if n.node != *m => Some((n, format!("{:?} is the token `{}`, not `{}`", l.node, m, n.node))),
+                (Some(n), None) if by_name.is_some() => Some((n, format!("{:?} is a token of its own, not `{}`", l.node, n.node))),
+                _ => None,
+            };
+            if let Some((n, msg)) = other {
+                let d = Diagnostic::error(n.span, msg).label(self.tokens[k].span, "declared here");
+                self.diags.push(d.note("a token has the same name in all lexical contexts"));
+                return None;
+            }
+        }
+        Some(by_name.or(by_lit))
+    }
+
+    /// Returns the token, unless there is an error
+    fn declare_token(&mut self, t: &ast::TokenDecl, context: usize) -> Option<usize> {
+        if context > 0 && t.pattern.is_none() {
+            let d = Diagnostic::error(t.span, "a token of a lexical context needs a pattern");
+            self.diags.push(d.note("a token that the lexer never makes is declared outside of `inside`"));
+            return None;
+        }
+        let known = self.known_token(t, context)?;
+        let idx = known.unwrap_or(self.tokens.len());
         // Pattern
         let (pattern, is_lit) = match &t.pattern {
             None => (None, false),
@@ -942,13 +953,31 @@ impl<'d> Elab<'d> {
         };
         let convert = self.token_convert(t, &ty, has_value, pattern.is_some() || t.pattern.is_some());
 
+        if let Some(k) = known {
+            let first = &self.tokens[k];
+            if !ty.is_error() && !first.ty.is_error() && (first.has_value, &first.ty) != (has_value, &ty) {
+                let show = |has: bool, ty: &Ty| if has { format!("has the type `{}`", self.types.show(ty)) } else { "has no value".to_string() };
+                let d = Diagnostic::error(t.span, format!("token `{}` {} here, but another declaration differs", first.display(), show(has_value, &ty)))
+                    .label(first.span, format!("here it {}", show(first.has_value, &first.ty)));
+                self.diags.push(d.note("a token has values of one type in all lexical contexts"));
+                return None;
+            }
+        }
         if let Some(n) = &t.name {
             self.token_by_name.insert(n.node.clone(), idx);
         }
-        if let Some(l) = &t.literal {
+        if let (Some(l), None) = (&t.literal, known) {
             self.token_by_lit.insert(l.node.clone(), idx);
         }
-        let has_pattern = pattern.is_some();
+        if let Some(re) = &pattern {
+            self.lex.push(LexDecl { target: LexTarget::Token(idx), context, re: re.clone(), literal: is_lit, convert, step: contexts::Step::Stay, when: None, span: t.span });
+        }
+        if known.is_some() {
+            if let (None, Some(n)) = (&self.tokens[idx].name, &t.name) {
+                self.tokens[idx].name = Some(n.node.clone());
+            }
+            return Some(idx);
+        }
         self.tokens.push(TokenInfo {
             name: t.name.as_ref().map(|n| n.node.clone()),
             literal: t.literal.as_ref().map(|l| l.node.clone()),
@@ -961,9 +990,7 @@ impl<'d> Elab<'d> {
             guarded: None,
             span: t.span,
         });
-        if has_pattern {
-            self.lex_order.push(LexTarget::Token(idx));
-        }
+        Some(idx)
     }
 
     /// `-> e` after a token's pattern. The conversions that need no code of their own are told
@@ -1362,6 +1389,11 @@ impl<'d> Elab<'d> {
             SymbolKind::Terminal(n) => match self.token_by_name.get(n) {
                 Some(&t) => Some((Sym::Token(t), self.tokens[t].ty.clone())),
                 None => {
+                    if let Some((_, sp)) = self.kept.iter().find(|k| k.0 == *n) {
+                        let d = Diagnostic::error(s.span, format!("`{}` is a skip, so it cannot be in a rule", n)).label(*sp, "declared here");
+                        self.diags.push(d.note("the parser does not see what is skipped; the program gets it beside the value"));
+                        return None;
+                    }
                     let mut d = Diagnostic::error(s.span, format!("unknown token `{}`", n));
                     if self.types.ctors.contains_key(n) {
                         d = d.note(format!("`{}` is a constructor; constructors belong in actions, after `->`", n));
@@ -1829,129 +1861,6 @@ impl<'d> Elab<'d> {
                 }
             }
         }
-    }
-
-    // ---------- Lexer DFA ----------
-
-    /// One lexer for each distinct set of patterns that exist together in some configuration
-    fn build_lexers(&mut self) -> (Vec<LexerInfo>, Vec<usize>) {
-        let configs = features::configs(&self.features);
-        if self.lex_order.is_empty() || self.diags.has_errors() {
-            return (vec![], vec![0; configs.len()]);
-        }
-        let mut ok = true;
-        for t in self.lex_order.clone() {
-            let (re, span) = match t {
-                LexTarget::Token(k) => (self.tokens[k].pattern.as_ref().unwrap(), self.tokens[k].span),
-                LexTarget::Skip(k) => (&self.skips[k].re, self.skips[k].span),
-            };
-            if re.nullable() {
-                self.diags.error(span, "this pattern matches the empty string; the lexer would loop forever");
-                ok = false;
-            }
-        }
-        if !ok {
-            return (vec![], vec![0; configs.len()]);
-        }
-        let when = |s: &Self, t: LexTarget| match t {
-            LexTarget::Token(k) => s.tokens[k].when.clone(),
-            LexTarget::Skip(k) => s.skips[k].when.clone(),
-        };
-        let mut lexers = Vec::new();
-        let mut members: Vec<Vec<LexTarget>> = Vec::new();
-        let mut by_config = Vec::new();
-        for cfg in &configs {
-            let set: Vec<LexTarget> = self.lex_order.iter().copied().filter(|&t| when(self, t).is_none_or(|w| w.eval(cfg))).collect();
-            match members.iter().position(|m| *m == set) {
-                Some(i) => by_config.push(i),
-                None => {
-                    by_config.push(lexers.len());
-                    let Some(l) = self.build_lexer(&set) else { return (vec![], vec![0; configs.len()]) };
-                    lexers.push(l);
-                    members.push(set);
-                }
-            }
-        }
-        // Tokens without a pattern are never produced by the generated lexer
-        for t in &self.tokens {
-            if t.pattern.is_none() && t.guarded.is_none() {
-                let d = Diagnostic::warning(t.span, format!("token `{}` has no pattern, so the generated lexer never produces it", t.display()))
-                    .note("this is fine only if you feed tokens from an external lexer");
-                self.diags.push(d);
-            }
-        }
-        (lexers, by_config)
-    }
-
-    fn build_lexer(&mut self, set: &[LexTarget]) -> Option<LexerInfo> {
-        let mut specs = Vec::new();
-        for (i, t) in set.iter().enumerate() {
-            let (re, is_lit) = match *t {
-                LexTarget::Token(k) => (self.tokens[k].pattern.clone().unwrap(), self.tokens[k].pattern_is_literal),
-                LexTarget::Skip(k) => (self.skips[k].re.clone(), false),
-            };
-            // On equal-length matches: literals first, then declaration order
-            specs.push(PatternSpec { re, priority: if is_lit { 0 } else { 1 }, id: i });
-        }
-        let b = match lexgen::build(&specs) {
-            Ok(b) => b,
-            Err(lexgen::TooLarge) => {
-                self.lexer_too_large(set, &specs);
-                return None;
-            }
-        };
-        let desc = |s: &Self, t: LexTarget| match t {
-            LexTarget::Token(k) => (format!("token `{}`", s.tokens[k].display()), s.tokens[k].span),
-            LexTarget::Skip(k) => ("this `skip` pattern".to_string(), s.skips[k].span),
-        };
-        for (loser, winner) in b.shadowed {
-            let (ln, ls) = desc(self, set[loser]);
-            let (wn, ws) = desc(self, set[winner]);
-            let msg = match set[loser] {
-                LexTarget::Token(_) => format!("{} can never be produced by the lexer", ln),
-                LexTarget::Skip(_) => format!("{} never takes effect", ln),
-            };
-            let d = Diagnostic::warning(ls, msg)
-                .label(ws, format!("every input it matches is taken by {}, which has higher priority", wn))
-                .note("for the same match length, literal tokens win, then the token declared first");
-            self.diags.push(d);
-        }
-        for k in b.splits {
-            let (_, sp) = desc(self, set[k]);
-            self.diags.push(
-                Diagnostic::error(sp, "a match of this pattern may end inside a UTF-8 character")
-                    .note("`\\xHH` above `\\x7F` is one byte of a character; write the character itself, `\\u{...}`, or `[^\\x00-\\x7F]` for any that is not ASCII"),
-            );
-        }
-        Some(LexerInfo { dfa: b.dfa, targets: set.to_vec() })
-    }
-
-    /// Reports that a lexer has too many states: at a pattern that has too many on its own, or
-    /// at the one with which the lexer gets too large.
-    fn lexer_too_large(&mut self, set: &[LexTarget], specs: &[PatternSpec]) {
-        let alone = (0..specs.len()).find(|&k| lexgen::build(&specs[k..k + 1]).is_err());
-        let k = alone.unwrap_or_else(|| {
-            // `build` fails for the first n patterns from some n on
-            let (mut ok, mut bad) = (1, specs.len());
-            while bad - ok > 1 {
-                let mid = (ok + bad) / 2;
-                if lexgen::build(&specs[..mid]).is_ok() {
-                    ok = mid;
-                } else {
-                    bad = mid;
-                }
-            }
-            bad - 1
-        });
-        let span = match set[k] {
-            LexTarget::Token(k) => self.tokens[k].span,
-            LexTarget::Skip(k) => self.skips[k].span,
-        };
-        let what = if alone.is_some() { "this pattern needs" } else { "with this pattern, the lexer needs" };
-        self.diags.push(
-            Diagnostic::error(span, format!("{} too many states (more than {})", what, lexgen::MAX_STATES))
-                .note("a repetition `{n}` after something that may start at many places, as in `(a|b)*a(a|b){20}`, doubles them n times"),
-        );
     }
 }
 

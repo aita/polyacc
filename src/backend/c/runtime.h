@@ -158,5 +158,30 @@ typedef struct {
     size_t len;
     TyPToken *items;
 } TyPTokens;
+//@if kept
+
+/* A piece of the input that a `skip` with a name matched. Its text is in the arena; kind is a TYP_TOK_*
+ * constant. */
+typedef struct {
+    int kind;
+    tyP_str text;
+    TyPLoc loc;
+    /* private: where the token before it ends and the one after it starts */
+    size_t ty_after, ty_before;
+} TyPSkippedText;
+
+/* What the skips with names matched, in input order. */
+typedef struct {
+    size_t len;
+    TyPSkippedText *items;
+    /* private */
+    size_t ty_cap, ty_end, ty_closed;
+} TyPSkippedList;
+
+/* What was skipped right before loc, the location of a token or phrase: since the token before it. */
+TyPSkippedList tyP_skipped_before(const TyPSkippedList *list, TyPLoc loc);
+/* What was skipped right after loc, the location of a token or phrase: up to the next token. */
+TyPSkippedList tyP_skipped_after(const TyPSkippedList *list, TyPLoc loc);
+//@end
 
 typedef struct TyPExterns TyPExterns;

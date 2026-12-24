@@ -1,0 +1,22 @@
+contexts_tokens.polypact:11:9: error: token `NAME` has no value here, but another declaration differs
+  3:7: here it has the type `string`
+  note: a token has values of one type in all lexical contexts
+contexts_tokens.polypact:12:9: error: token `NAME` has the type `int` here, but another declaration differs
+  3:7: here it has the type `string`
+  note: a token has values of one type in all lexical contexts
+contexts_tokens.polypact:14:9: error: token literal "x" is declared more than once
+  13:9: first declared here
+contexts_tokens.polypact:15:13: error: token literal "x" is declared more than once
+  13:9: first declared here
+contexts_tokens.polypact:16:9: error: "+" is the token `PLUS`, not `MINUS`
+  5:7: declared here
+  note: a token has the same name in all lexical contexts
+contexts_tokens.polypact:17:9: error: `WS` is a skip, and a token cannot have its name
+  6:6: declared here
+contexts_tokens.polypact:18:8: error: `NAME` is a token, and a skip cannot have its name
+  3:7: declared here
+contexts_tokens.polypact:20:8: error: skip `WS` is declared more than once
+  19:13: first declared here
+contexts_tokens.polypact:25:33: error: `WS` is a skip, so it cannot be in a rule
+  6:6: declared here
+  note: the parser does not see what is skipped; the program gets it beside the value

@@ -141,6 +141,35 @@ rule guarded =
       declare(x, true)
       S(x)
 
+// Lexical contexts, whose lines are indented
+#[enter(templ)]
+token BACKTICK = "`"
+#[leave]
+token "~}"
+skip WS_KEPT   = /\x0C/  // form feeds
+#[enter(comment)]
+skip NESTED    = /\(\*/
+#[when(gnu)]
+#[name = "a template"]   // called so
+inside templ =  // of strings
+  // The end
+  #[leave]
+  token BACKTICK     = "`"
+  token TEXT(string) = /[^`$]+/ -> $text  // text
+  #[enter(main)]
+  token "${"
+
+  skip /\$/
+  // commented out
+  // token "$"
+
+inside comment =
+  skip /[^*)]+/  // most
+  /* or */
+  skip /[*)]/
+  #[leave]
+  skip /\*\)/
+// not indented
 // Suffixes and groups
 rule sugar =
   | xs=("," x=N? -> x | "*" -> Some(1))* "?" -> L([I(len(xs))])

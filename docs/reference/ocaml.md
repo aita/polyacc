@@ -69,7 +69,7 @@ For a start rule `notes`. `~externs` is there only if the spec has [externs](#ex
 | `parse_notes_tokens ... tokens` | The same from a `token list`, which may leave out EOF at the end; an unknown `kind` is an `Invalid_argument` |
 | `check_notes ?levels ~externs value` | A `report list`. Only with `#[check]` |
 | `start_notes ?features ?states ~externs ()` | A `checkpoint` |
-| `tokenize ?features ~externs text` | A `token list` |
+| `tokenize ?features ?skipped ~externs text` | A `token list` |
 | `to_sexp_notes value`, `sexp_part value`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 | `initial_states ~externs ()`, `to_sexp_state_scopes value`, ... | The states of the [handlers](effects.md) at the start, and the S-expression of each. Only if the spec has some |
 

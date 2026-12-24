@@ -1,0 +1,23 @@
+grammar T
+
+token A = /[a-z]+/
+#[enter(main)]
+token "${"
+// This one has to enter main too
+token "{"
+#[leave]
+token "}"
+#[enter(comment)]
+skip /\/\*/
+
+inside unused =
+  token B = /b/
+
+// A `*` alone, and `é`, are errors
+inside comment =
+  #[leave]
+  skip /\*\//
+  skip /[^*é]+/
+
+start s
+rule s = | A "${" "{" "}" B -> ()

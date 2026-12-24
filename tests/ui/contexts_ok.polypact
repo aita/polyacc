@@ -1,0 +1,37 @@
+// No warnings: contexts by feature, a token in two of them, and nested comments
+grammar T
+
+feature raw
+
+token A(string) = /[a-z]+/
+#[enter(main)]
+token "{"
+#[leave]
+token "}"
+#[when(raw)]
+#[enter(raw)]
+token "r'"
+skip LINE = /#[^\n]*/
+#[enter(comment)]
+skip COMMENT = /\/\*/
+
+#[when(raw)]
+#[name = "a raw string"]
+inside raw =
+  token A(string) = /[^']+/
+  #[leave]
+  token "'"
+
+inside comment =
+  #[enter(comment)]
+  skip /\/\*/
+  #[leave]
+  skip /\*\//
+  skip /./
+  skip /\n/
+
+start s
+rule s =
+  | A                       -> ()
+  | "{" s "}"               -> ()
+  | #[when(raw)] "r'" A "'" -> ()

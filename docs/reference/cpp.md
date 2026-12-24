@@ -84,7 +84,7 @@ Options, features and levels can be left out.
 | `parse_notes_tokens(arena, tokens[, externs], options)` | The same from a `std::vector<Token>` |
 | `check_notes(arena, value[, externs][, levels])` | A `std::vector<Report>`. Only with `#[check]` |
 | `start_notes(arena[, externs][, features][, states])` | A `Checkpoint` |
-| `tokenize(arena, text[, externs][, features])` | A `std::vector<Token>` |
+| `tokenize(arena, text[, externs][, features][, skipped])` | A `std::vector<Token>` |
 | `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `ParseOptions` has the members below.

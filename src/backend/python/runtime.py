@@ -845,6 +845,19 @@ class _LexTables(_t.NamedTuple):
     start: int
     # Transitions of a state by byte, _NO_ROW until the lexer first comes to it (see _lex_row)
     rows: list[tuple[int, ...]]
+    #@if kept
+    # The first kind of a kept skip
+    kinds: int
+    #@end
+    #@if contexts
+    # Of the codes in accept from special_from on: the kind, the code for convert, and what happens to the
+    # lexical context (0: nothing, 1: leave it, 2 + c: enter context c)
+    special_from: int
+    special: tuple[tuple[int, int, int], ...]
+    # What messages call the contexts ("" for main), and their start states
+    contexts: tuple[str, ...]
+    starts: tuple[int, ...]
+    #@end
 
 
 def _arrays(s: str) -> "list[_array.array[int]]":
@@ -868,13 +881,139 @@ def _arrays(s: str) -> "list[_array.array[int]]":
 _NO_ROW: tuple[int, ...] = (-1,) * 256
 
 
-def _load_lexers(data: str, convert: dict[int, _Converter]) -> tuple[_LexTables, ...]:
+#@if pieces
+def _load_lexers(
+    data: str,
+    convert: dict[int, _Converter],
+    kinds: int,
+    special_from: int,
+    special: tuple[tuple[int, int, int], ...],
+    contexts: tuple[str, ...],
+    context_starts: tuple[tuple[int, ...], ...],
+) -> tuple[_LexTables, ...]:
+    #@else
+    #@if contexts
+#@- def _load_lexers(data: str, convert: dict[int, _Converter], special_from: int, special: tuple[tuple[int, int, int], ...], contexts: tuple[str, ...], context_starts: tuple[tuple[int, ...], ...]) -> tuple[_LexTables, ...]:
+    #@else
+    #@if kept
+#@- def _load_lexers(data: str, convert: dict[int, _Converter], kinds: int) -> tuple[_LexTables, ...]:
+    #@else
+#@- def _load_lexers(data: str, convert: dict[int, _Converter]) -> tuple[_LexTables, ...]:
+    #@end
+    #@end
+    #@end
     """The lexers of all configurations: the class of each byte, the transitions, the accept codes, the start states."""
     classes, trans, accept, starts = _arrays(data)
     rows = [_NO_ROW] * len(accept)
-    return tuple(_LexTables(bytes(classes.tolist()), trans, tuple(accept), convert, start, rows) for start in starts)
+    #@if modes
+    cls, acc = bytes(classes.tolist()), tuple(accept)
+    #@end
+    #@if pieces
+    more = (kinds, special_from, special, contexts)
+    return tuple(_LexTables(cls, trans, acc, convert, s, rows, *more, by) for s, by in zip(starts, context_starts))
+    #@else
+    #@if contexts
+    #@- more = (special_from, special, contexts)
+    #@- return tuple(_LexTables(cls, trans, acc, convert, s, rows, *more, by) for s, by in zip(starts, context_starts))
+    #@else
+    #@if kept
+    #@- return tuple(_LexTables(cls, trans, acc, convert, start, rows, kinds) for start in starts)
+    #@else
+    #@- return tuple(_LexTables(bytes(classes.tolist()), trans, tuple(accept), convert, start, rows) for start in starts)
+    #@end
+    #@end
+    #@end
 
 
+#@if kept
+class SkippedText(_t.NamedTuple):
+    """A piece of the input that a `skip` with a name matched."""
+
+    kind: int
+    text: str
+    loc: Loc
+
+
+class SkippedList:
+    """What the skips with names matched, in input order. `before` and `after` look it up by the tokens around it."""
+
+    __slots__ = ("items", "_gaps", "_end", "_closed")
+
+    def __init__(self) -> None:
+        self.items: list[SkippedText] = []
+        # For each, where the token before it ends and the one after it starts
+        self._gaps: list[list[int]] = []
+        # The end of the last token, and how many of the gaps have both ends
+        self._end = self._closed = 0
+
+    def __iter__(self) -> _abc.Iterator[SkippedText]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def __repr__(self) -> str:
+        return f"SkippedList({self.items!r})"
+
+    def before(self, loc: Loc) -> list[SkippedText]:
+        """What was skipped right before loc, the location of a token or phrase: since the token before it."""
+        return self._find(1, loc.start.offset)
+
+    def after(self, loc: Loc) -> list[SkippedText]:
+        """What was skipped right after loc, the location of a token or phrase: up to the next token."""
+        return self._find(0, loc.end.offset)
+
+    def _find(self, side: int, offset: int) -> list[SkippedText]:
+        gaps = self._gaps
+        lo, hi = 0, len(gaps)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if gaps[mid][side] < offset:
+                lo = mid + 1
+            else:
+                hi = mid
+        end = lo
+        while end < len(gaps) and gaps[end][side] == offset:
+            end += 1
+        return self.items[lo:end]
+
+    def _clear(self) -> None:
+        self.__init__()  # type: ignore[misc]
+
+    def _add(self, kind: int, text: str, loc: Loc) -> None:
+        self.items.append(SkippedText(kind, text, loc))
+        self._gaps.append([self._end, _sys.maxsize])
+
+    def _token(self, loc: Loc) -> None:
+        """For each token."""
+        if self._closed < len(self._gaps):
+            for gap in self._gaps[self._closed :]:
+                gap[1] = loc.start.offset
+            self._closed = len(self._gaps)
+        self._end = loc.end.offset
+
+
+#@end
+#@if contexts
+# Lexical contexts nested deeper than this are an error
+_MAX_CONTEXTS = 10_000
+
+
+def _too_deep(loc: Loc, lexeme: str) -> SyntaxErrorInfo:
+    return _error(loc, _msg("lexical contexts are nested too deeply (more than {0})", str(_MAX_CONTEXTS)), (), _py_repr(lexeme))
+
+
+def _unclosed(t: _LexTables, stack: list[tuple[int, Pos]], end: Pos) -> SyntaxErrorInfo | None:
+    """The error at the end of the input, if it is inside a context with a name: stack has the contexts that
+    were entered, and where."""
+    for context, at in reversed(stack):
+        if context:
+            msg = _msg("end of input inside {0}, which begins at {1}", _text(t.contexts[context]), f"{at.line}:{at.col}")
+            return _error(Loc(end, end), msg, (), "end of input")
+    return None
+
+
+#@end
 # The bytes in a character of UTF-8 after its first one
 _CONTINUATION = bytes(range(0x80, 0xC0))
 
@@ -920,12 +1059,20 @@ class _Far:
         # Up to where
         self.end = 0
 
-    def match(self, t: _LexTables, data: bytes, start: int) -> tuple[int, int]:
+    #@if contexts
+    def match(self, t: _LexTables, first: int, data: bytes, start: int) -> tuple[int, int]:
+        #@else
+    #@- def match(self, t: _LexTables, data: bytes, start: int) -> tuple[int, int]:
+        #@end
         """The longest match from start on, as in _lex_py: its end (start: none) and accept code. Uses
         and extends what is remembered."""
         rows, accept, seen = t.rows, t.accept, self.seen
         states = len(accept)
-        state = last_state = t.start
+        #@if contexts
+        state = last_state = first
+        #@else
+        #@- state = last_state = t.start
+        #@end
         i = last = start
         acc = 0
         n = len(data)
@@ -955,11 +1102,19 @@ class _Far:
         return last, acc
 
 
-def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
+#@if kept
+def _lex(t: _LexTables, text: str, externs: object, skipped: SkippedList | None) -> _abc.Iterator[Token]:
     """The tokens of text, read on demand. The last token is EOF."""
     if _SPEEDUPS is not None:
-        return _t.cast(_abc.Iterator[Token], _SPEEDUPS.lexer(t, text, externs))
-    return _lex_py(t, text, externs)
+        return _t.cast(_abc.Iterator[Token], _SPEEDUPS.lexer(t, text, externs, skipped))
+    return _lex_py(t, text, externs, skipped)
+    #@else
+#@- def _lex(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
+    #@- """The tokens of text, read on demand. The last token is EOF."""
+    #@- if _SPEEDUPS is not None:
+        #@- return _t.cast(_abc.Iterator[Token], _SPEEDUPS.lexer(t, text, externs))
+    #@- return _lex_py(t, text, externs)
+    #@end
 
 
 def _encode(text: str) -> tuple[bytes, bytes]:
@@ -983,7 +1138,25 @@ def _bad_char(raw: bytes, i: int) -> tuple[str, int]:
     return raw[i : i + width].decode("utf-8", "surrogatepass"), width
 
 
-def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
+#@if kept
+def _lex_py(t: _LexTables, text: str, externs: object, skipped: SkippedList | None) -> _abc.Iterator[Token]:
+    if skipped is not None:
+        skipped._clear()
+    kinds = t.kinds
+    #@else
+#@- def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
+    #@end
+    #@if contexts
+    special_from, special = t.special_from, t.special
+    # The contexts that were entered, and where; the start state of the innermost
+    stack: list[tuple[int, Pos]] = []
+    first = t.start
+    #@end
+    #@if pieces
+    # Of the kept skip that is being read: its kind (0: none), where it starts, and how many contexts are around it
+    piece = piece_depth = 0
+    piece_start = START_POS
+    #@end
     data, raw = _encode(text)
     n = len(data)
     rows, accept = t.rows, t.accept
@@ -994,7 +1167,11 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
     last = far_end = 0
     while last < n:
         start = last
-        state = t.start
+        #@if contexts
+        state = first
+        #@else
+        #@- state = t.start
+        #@end
         # (Where something is remembered, only _Far scans)
         i = start if start >= far_end else n + 99
         last_acc = 0
@@ -1015,7 +1192,11 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
         if i - last > 64:
             if far is None:
                 far = _Far()
-            last, last_acc = far.match(t, data, start)
+            #@if contexts
+            last, last_acc = far.match(t, first, data, start)
+            #@else
+            #@- last, last_acc = far.match(t, data, start)
+            #@end
             far_end = far.end
         if last == start:
             # Lexical error: skip one character and hand an error token to the parser
@@ -1024,13 +1205,69 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
             end = _advance(data, pos, start, last)
             loc = Loc(pos, end)
             info = _char_error(loc, ch)
+            #@if kept
+            if skipped is not None:
+                skipped._token(loc)
+            #@end
             yield Token(1, info, loc, ch)
             pos = end
             continue
         end = advance(data, pos, start, last)
-        if last_acc > 1:
+        #@if modes
+        kind = last_acc
+        #@end
+        #@if contexts
+        if kind >= special_from:
+            kind, last_acc, step = special[kind - special_from]
+            #@if pieces
+            if kind >= kinds and step > 1:
+                piece, piece_start, piece_depth = kind, pos, len(stack)
+            #@end
+            if step > 1:
+                if len(stack) == _MAX_CONTEXTS:
+                    # The rest of the input is not read
+                    lexeme = raw[start:last].decode("utf-8", "surrogatepass")
+                    loc = Loc(pos, end)
+                    #@if kept
+                    if skipped is not None:
+                        skipped._token(loc)
+                    #@end
+                    yield Token(1, _too_deep(loc, lexeme), loc, lexeme)
+                    stack.clear()
+                    pos = _advance(data, end, last, n)
+                    break
+                stack.append((step - 2, pos))
+            elif step and stack:
+                stack.pop()
+            first = t.starts[stack[-1][0]] if stack else t.start
+            #@if pieces
+            if piece:
+                if len(stack) == piece_depth:
+                    if skipped is not None:
+                        skipped._add(piece, text[piece_start.offset : end.offset], Loc(piece_start, end))
+                    piece = 0
+                pos = end
+                continue
+            #@end
+        #@end
+        #@if kept
+        if kind >= kinds:
+            if skipped is not None:
+                skipped._add(kind, raw[start:last].decode("utf-8", "surrogatepass"), Loc(pos, end))
+            pos = end
+            continue
+        #@end
+        #@if modes
+        if kind > 1:
+            #@else
+        #@- if last_acc > 1:
+            #@end
             lexeme = raw[start:last].decode("utf-8", "surrogatepass")
             loc = Loc(pos, end)
+            #@if kept
+            if skipped is not None:
+                skipped._token(loc)
+            #@end
             conv = t.convert.get(last_acc)
             try:
                 try:
@@ -1042,8 +1279,20 @@ def _lex_py(t: _LexTables, text: str, externs: object) -> _abc.Iterator[Token]:
                 yield Token(1, info, loc, lexeme)
                 pos = end
                 continue
-            yield Token(last_acc, value, loc, lexeme)
+            #@if modes
+            yield Token(kind, value, loc, lexeme)
+            #@else
+            #@- yield Token(last_acc, value, loc, lexeme)
+            #@end
         pos = end
+    #@if contexts
+    if unclosed := _unclosed(t, stack, pos):
+        yield Token(1, unclosed, unclosed.loc, "")
+    #@end
+    #@if kept
+    if skipped is not None:
+        skipped._token(Loc(pos, pos))
+    #@end
     yield Token(0, None, Loc(pos, pos), "")
 
 

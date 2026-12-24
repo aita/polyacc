@@ -285,6 +285,21 @@ fn tests_and_locations() {
     assert_eq!(results, [true, false, true], "{}", out);
 }
 
+/// The lexical contexts in `graph --lexer` and `dump`
+#[test]
+fn lexical_contexts() {
+    let (code, out, _) = polypact(&["graph", "tests/cross/nesting.polypact", "--lexer"], None);
+    assert_eq!(code, 0);
+    assert!(out.contains("  q0 [label=\"0\\nmain\", style=bold];\n"), "{}", out);
+    for text in ["\\nstring\", style=bold]", "\\ncomment\", style=bold]", "> string\"]", "(skip) > comment\"]", "(skip) <\"]"] {
+        assert!(out.contains(text), "no {:?} in {}", text, out);
+    }
+    let (code, out, _) = polypact(&["dump", "tests/cross/kept.polypact"], None);
+    assert_eq!(code, 0);
+    assert!(out.contains("\n# lexical contexts\n  main\n    NAME\n"), "{}", out);
+    assert!(out.contains("\n    LINE (skip)\n"), "{}", out);
+}
+
 #[test]
 fn graphviz() {
     let (code, out, _) = polypact(&["graph", "examples/calc/calc.polypact", "--state", "10", "--depth", "1"], None);

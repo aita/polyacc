@@ -1,0 +1,35 @@
+grammar T
+
+#[enter(nowhere)]
+token A = "a"
+#[enter(inner)]
+#[leave]
+token B = "b"
+#[leave(inner)]
+token C = "c"
+token D = "d"
+#[leave]
+token E
+#[enter(inner)]
+#[when(on)]
+token F = "f"
+#[size = "1"]
+skip / /
+
+#[prefer]
+#[name = "x"]
+#[name = "y"]
+inside inner =
+  #[leave]
+  token G = "g"
+  token H
+
+#[name]
+inside main =
+  token I = "i"
+
+inside inner =
+  token J = "j"
+
+start s
+rule s = | A B C D E F G -> ()

@@ -490,9 +490,9 @@ pub fn build(patterns: &[PatternSpec]) -> Result<LexerBuild, TooLarge> {
     Ok(LexerBuild { dfa, shadowed, splits: splits.into_iter().collect() })
 }
 
-/// One minimal DFA for several: its start state for each of them.
+/// One minimal DFA for several, and in it their states `roots` (DFA, state), from which it starts.
 /// The accepted patterns must mean the same in all of them.
-pub fn merge(dfas: &[Dfa]) -> (Dfa, Vec<usize>) {
+pub fn merge(dfas: &[Dfa], roots: &[(usize, usize)]) -> (Dfa, Vec<usize>) {
     // Bytes are in one class if they are in every DFA
     let mut classes: HashMap<Vec<u16>, u16> = HashMap::new();
     let mut byte_class = Vec::with_capacity(256);
@@ -506,14 +506,14 @@ pub fn merge(dfas: &[Dfa]) -> (Dfa, Vec<usize>) {
         }
         byte_class.push(c);
     }
-    let (mut trans, mut accept, mut starts) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut trans, mut accept, mut firsts) = (Vec::new(), Vec::new(), Vec::new());
     for d in dfas {
         let first = trans.len() as u32;
-        starts.push(first as usize);
+        firsts.push(first as usize);
         trans.extend(d.trans.iter().map(|row| rep.iter().map(|&b| row[d.byte_class[b] as usize].map(|t| t + first)).collect::<Vec<_>>()));
         accept.extend_from_slice(&d.accept);
     }
-    let (mut dfa, starts) = minimize(&Dfa { byte_class, num_classes: rep.len(), trans, accept }, &starts);
+    let (mut dfa, starts) = minimize(&Dfa { byte_class, num_classes: rep.len(), trans, accept }, &roots.iter().map(|&(d, s)| firsts[d] + s).collect::<Vec<_>>());
     dfa.join_classes();
     (dfa, starts)
 }
@@ -657,9 +657,40 @@ impl Dfa {
         self.num_classes = keep.len();
     }
 
+    /// A character that is no match on its own, if there is one: at the end of the input, or before
+    /// some text, nothing matches there. A printable one if possible
+    pub fn unmatched_char(&self) -> Option<char> {
+        let alone = |c: char| {
+            let mut buf = [0; 4];
+            let s = c.encode_utf8(&mut buf).as_bytes();
+            self.longest_match(s, 0).is_some_and(|m| m.0 == s.len())
+        };
+        let ascii = (0x21..0x7Fu8).chain(0..0x21).chain([0x7F]).map(char::from);
+        // Of the others, the first of each range that the DFA may tell from the one before
+        let mut lasts: Vec<u8> = (0x80..=0xBF).filter(|&b| b == 0x80 || self.byte_class[b as usize] != self.byte_class[b as usize - 1]).collect();
+        lasts.extend([0x90, 0xA0]);
+        let mut others = Vec::new();
+        for lead in 0xC2..=0xF4u8 {
+            if ![0xC2, 0xE0, 0xF0].contains(&lead) && self.byte_class[lead as usize] == self.byte_class[lead as usize - 1] {
+                continue;
+            }
+            let mut seqs = vec![vec![lead]];
+            for _ in 1..(if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 }) {
+                seqs = seqs.iter().flat_map(|s| lasts.iter().map(move |&b| [&s[..], &[b]].concat())).collect();
+            }
+            others.extend(seqs.iter().filter_map(|s| std::str::from_utf8(s).ok()?.chars().next()));
+        }
+        ascii.chain(others).find(|&c| !alone(c))
+    }
+
     /// Longest match of `input[pos..]`. Returns (length, pattern).
     pub fn longest_match(&self, input: &[u8], pos: usize) -> Option<(usize, usize)> {
-        let mut state = 0u32;
+        self.longest_match_from(0, input, pos)
+    }
+
+    /// The same from another start state, that of a lexical context
+    pub fn longest_match_from(&self, start: usize, input: &[u8], pos: usize) -> Option<(usize, usize)> {
+        let mut state = start as u32;
         let mut last = None;
         let mut i = pos;
         loop {

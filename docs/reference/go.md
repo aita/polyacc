@@ -96,7 +96,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `ParseNotesTokens(tokens[, externs], options)` | The same from a `[]Token` |
 | `CheckNotes([externs, ]value[, levels])` | A `[]Report`. Only with `#[check]` |
 | `StartNotes([externs][, features])` | An `*InputNeeded` |
-| `Tokenize(text[, externs][, features])` | A `[]Token` |
+| `Tokenize(text[, externs][, features][, skipped])` | A `[]Token` |
 | `ToSexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `SyntaxError` has the fields `Loc`, `Message`, `Expected` and `Found`. `Error()` gives

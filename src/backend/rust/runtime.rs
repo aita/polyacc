@@ -278,9 +278,26 @@ pub struct Parsed<T, D = ()> {
     pub value: Option<T>,
     pub errors: Vec<SyntaxError>,
     pub diagnostics: Vec<Report<D>>,
+    //@if kept
+    /// What the skips with names matched, such as comments: up to where the parser stopped. Empty if
+    /// the tokens come from elsewhere.
+    pub skipped: SkippedList,
+    //@end
 }
 
 impl<T, D> Parsed<T, D> {
+    //@if kept
+    /// What was skipped right before `loc`, the location of a token or phrase: since the token before it.
+    pub fn skipped_before(&self, loc: Loc) -> &[SkippedText] {
+        self.skipped.before(loc)
+    }
+
+    /// What was skipped right after `loc`, the location of a token or phrase: up to the next token.
+    pub fn skipped_after(&self, loc: Loc) -> &[SkippedText] {
+        self.skipped.after(loc)
+    }
+
+    //@end
     /// Whether there are neither syntax errors nor error-level reports. There is a value then.
     pub fn ok(&self) -> bool {
         self.errors.is_empty() && self.diagnostics.iter().all(|r| r.level != Level::Error)
@@ -570,6 +587,19 @@ struct TyLexTables {
     accept: TyLexAccept,
     start: usize,
     convert: TyConvertFn,
+    //@if kept
+    // The first kind of a kept skip
+    kinds: usize,
+    //@end
+    //@if contexts
+    // Of the codes in accept from special_from on: the kind, the code for convert, and what happens to
+    // the lexical context (0: nothing, 1: leave it, 2 + c: enter context c)
+    special_from: usize,
+    special: &'static [(usize, usize, usize)],
+    // By context: where its tokens start, and what messages call it ("" for main)
+    starts: &'static [usize],
+    contexts: &'static [&'static str],
+    //@end
 }
 
 impl TyLexTables {
@@ -598,8 +628,13 @@ impl TyFar {
     /// The longest match from start on (length and accept code, 0: none), as in TyLexer::next, using and
     /// extending what is remembered
     #[cold]
-    fn longest_match(&mut self, t: &TyLexTables, data: &[u8], start: usize) -> (usize, usize) {
-        let (mut state, mut i) = (t.start, start);
+    //@if contexts
+    fn longest_match(&mut self, t: &TyLexTables, first: usize, data: &[u8], start: usize) -> (usize, usize) {
+        let (mut state, mut i) = (first, start);
+    //@else
+    //@- fn longest_match(&mut self, t: &TyLexTables, data: &[u8], start: usize) -> (usize, usize) {
+        //@- let (mut state, mut i) = (t.start, start);
+        //@end
         let (mut last, mut last_state, mut acc) = (start, state, 0);
         while i < data.len() {
             state = t.step(state, data[i]);
@@ -643,6 +678,71 @@ fn ty_advance(data: &[u8], pos: Pos, n: usize) -> Pos {
     Pos { offset: end, line, col }
 }
 
+//@if kept
+/// A piece of the input that a `skip` with a name matched.
+#[derive(Clone, Debug)]
+pub struct SkippedText {
+    /// A constant of `TokenKind`
+    pub kind: usize,
+    pub text: String,
+    pub loc: Loc,
+}
+
+/// What the skips with names matched, in input order: a slice of `SkippedText`, which can also be
+/// looked up by the tokens around it.
+#[derive(Clone, Debug, Default)]
+pub struct SkippedList {
+    items: Vec<SkippedText>,
+    // For each, where the token before it ends and the one after it starts
+    gaps: Vec<(usize, usize)>,
+    // The end of the last token, and how many of the gaps have both ends
+    end: usize,
+    closed: usize,
+}
+
+impl SkippedList {
+    /// What was skipped right before `loc`, the location of a token or phrase: since the token before it.
+    pub fn before(&self, loc: Loc) -> &[SkippedText] {
+        let lo = self.gaps.partition_point(|g| g.1 < loc.start.offset);
+        let hi = self.gaps.partition_point(|g| g.1 <= loc.start.offset);
+        &self.items[lo..hi]
+    }
+
+    /// What was skipped right after `loc`, the location of a token or phrase: up to the next token.
+    pub fn after(&self, loc: Loc) -> &[SkippedText] {
+        let lo = self.gaps.partition_point(|g| g.0 < loc.end.offset);
+        let hi = self.gaps.partition_point(|g| g.0 <= loc.end.offset);
+        &self.items[lo..hi]
+    }
+
+    fn add(&mut self, kind: usize, text: &str, loc: Loc) {
+        self.items.push(SkippedText { kind, text: text.to_string(), loc });
+        self.gaps.push((self.end, usize::MAX));
+    }
+
+    /// A token comes
+    fn token(&mut self, loc: Loc) {
+        for g in &mut self.gaps[self.closed..] {
+            g.1 = loc.start.offset;
+        }
+        self.closed = self.gaps.len();
+        self.end = loc.end.offset;
+    }
+}
+
+impl std::ops::Deref for SkippedList {
+    type Target = [SkippedText];
+    fn deref(&self) -> &[SkippedText] {
+        &self.items
+    }
+}
+
+//@end
+//@if contexts
+/// Lexical contexts nested deeper than this are an error.
+const TY_MAX_CONTEXTS: usize = 10_000;
+
+//@end
 /// The tokens of a text, made one at a time as they are asked for. The last one is EOF.
 #[derive(Clone)]
 struct TyLexer<'a> {
@@ -653,12 +753,86 @@ struct TyLexer<'a> {
     done: bool,
     cx: TyCx<'a>,
     far: TyFar,
+    //@if contexts
+    // The contexts that were entered, and where; the start state of the innermost
+    stack: Vec<(usize, Pos)>,
+    start: usize,
+    //@end
+    //@if kept
+    skipped: SkippedList,
+    //@end
+    //@if pieces
+    // Of the kept skip that is being read: its kind, where it starts, and the contexts around it
+    piece: Option<(usize, Pos, usize)>,
+    //@end
 }
 
 fn ty_lexer_new<'a>(t: &'static TyLexTables, text: &'a str, cx: TyCx<'a>) -> TyLexer<'a> {
-    TyLexer { t, text, pos: START_POS, done: false, cx, far: TyFar { states: Vec::new(), end: 0 } }
+    //@if modes
+    TyLexer {
+        t,
+        text,
+        pos: START_POS,
+        done: false,
+        cx,
+        far: TyFar { states: Vec::new(), end: 0 },
+        //@if contexts
+        stack: Vec::new(),
+        start: t.start,
+        //@end
+        //@if kept
+        skipped: SkippedList::default(),
+        //@end
+        //@if pieces
+        piece: None,
+        //@end
+    }
+    //@else
+    //@- TyLexer { t, text, pos: START_POS, done: false, cx, far: TyFar { states: Vec::new(), end: 0 } }
+    //@end
 }
 
+//@if contexts
+impl<'a> TyLexer<'a> {
+    /// Leave the context, or enter another, at a text from `pos` on. False if there are too many
+    fn step(&mut self, step: usize, pos: Pos) -> bool {
+        if step > 1 {
+            if self.stack.len() == TY_MAX_CONTEXTS {
+                return false;
+            }
+            self.stack.push((step - 2, pos));
+        } else if step == 1 {
+            self.stack.pop();
+        }
+        self.start = self.t.starts[self.stack.last().map_or(0, |c| c.0)];
+        true
+    }
+
+    fn error(&self, message: String, loc: Loc, found: String, text: &'a str) -> Token<'a> {
+        let info = ty_error(loc, message, vec![], found);
+        Token { kind: 1, value: ty_err_val(self.cx, &info), loc, text }
+    }
+
+    /// Too many contexts: the rest of the input is not read
+    #[cold]
+    fn too_deep(&mut self, loc: Loc) -> Token<'a> {
+        self.stack.clear();
+        self.pos = ty_advance(self.text.as_bytes(), loc.end, self.text.len() - loc.end.offset);
+        let text = &self.text[loc.start.offset..loc.end.offset];
+        let message = ty_msg("lexical contexts are nested too deeply (more than {0})", &[&TY_MAX_CONTEXTS.to_string()]);
+        self.error(message, loc, ty_py_repr(text), text)
+    }
+
+    /// The error at the end of the input, if it is inside a context with a name
+    #[cold]
+    fn unclosed(&mut self) -> Option<Token<'a>> {
+        let (c, at) = std::mem::take(&mut self.stack).into_iter().rev().find(|c| c.0 > 0)?;
+        let message = ty_msg("end of input inside {0}, which begins at {1}", &[&ty_text(self.t.contexts[c]), &format!("{}:{}", at.line, at.col)]);
+        Some(self.error(message, Loc { start: self.pos, end: self.pos }, "end of input".into(), ""))
+    }
+}
+
+//@end
 impl<'a> Iterator for TyLexer<'a> {
     type Item = Token<'a>;
 
@@ -669,7 +843,11 @@ impl<'a> Iterator for TyLexer<'a> {
         while self.pos.offset < n {
             let pos = self.pos;
             let start = pos.offset;
-            let mut state = t.start;
+            //@if contexts
+            let mut state = self.start;
+            //@else
+            //@- let mut state = t.start;
+            //@end
             let mut i = start;
             let (mut last_len, mut last_acc) = (0, 0);
             if start < self.far.end {
@@ -689,7 +867,11 @@ impl<'a> Iterator for TyLexer<'a> {
                 }
             }
             if i - start - last_len > 2 * TY_FAR {
-                (last_len, last_acc) = self.far.longest_match(t, data, start);
+                //@if contexts
+                (last_len, last_acc) = self.far.longest_match(t, self.start, data, start);
+                //@else
+                //@- (last_len, last_acc) = self.far.longest_match(t, data, start);
+                //@end
             }
             if last_len == 0 {
                 // Lexical error: skip one character and hand an error token to the parser
@@ -699,6 +881,9 @@ impl<'a> Iterator for TyLexer<'a> {
                 let r = ty_py_repr(&ch.to_string());
                 let info = ty_error(loc, ty_msg("unexpected character {0}", &[&r]), vec![], r);
                 self.pos = end;
+                //@if kept
+                self.skipped.token(loc);
+                //@end
                 return Some(Token { kind: 1, value: ty_err_val(self.cx, &info), loc, text: &text[start..end.offset] });
             }
             let end = ty_advance(data, pos, last_len);
@@ -708,8 +893,50 @@ impl<'a> Iterator for TyLexer<'a> {
             }
             let lexeme = &text[start..end.offset];
             let loc = Loc { start: pos, end };
-            let kind = last_acc;
-            return Some(match (t.convert)(kind, lexeme, loc, self.cx) {
+            //@if contexts
+            let (mut kind, mut conv) = (last_acc, last_acc);
+            if last_acc >= t.special_from {
+                let step;
+                (kind, conv, step) = t.special[last_acc - t.special_from];
+                //@if pieces
+                if kind >= t.kinds && step > 1 {
+                    self.piece = Some((kind, pos, self.stack.len()));
+                }
+                //@end
+                if !self.step(step, pos) {
+                    //@if kept
+                    self.skipped.token(loc);
+                    //@end
+                    return Some(self.too_deep(loc));
+                }
+                //@if pieces
+                if let Some((kind, from, depth)) = self.piece {
+                    if self.stack.len() == depth {
+                        self.skipped.add(kind, &text[from.offset..end.offset], Loc { start: from, end });
+                        self.piece = None;
+                    }
+                    continue;
+                }
+                //@end
+                if kind == 1 {
+                    continue;
+                }
+            }
+            //@else
+            //@- let kind = last_acc;
+            //@end
+            //@if kept
+            if kind >= t.kinds {
+                self.skipped.add(kind, lexeme, loc);
+                continue;
+            }
+            self.skipped.token(loc);
+            //@end
+            //@if contexts
+            return Some(match (t.convert)(conv, lexeme, loc, self.cx) {
+            //@else
+            //@- return Some(match (t.convert)(kind, lexeme, loc, self.cx) {
+            //@end
                 None => Token { kind, value: ty_unit(), loc, text: lexeme },
                 Some(Ok(v)) => Token { kind, value: v, loc, text: lexeme },
                 Some(Err(e)) => {
@@ -721,7 +948,17 @@ impl<'a> Iterator for TyLexer<'a> {
         if self.done {
             return None;
         }
+        //@if contexts
+        if !self.stack.is_empty() {
+            if let Some(tok) = self.unclosed() {
+                return Some(tok);
+            }
+        }
+        //@end
         self.done = true;
+        //@if kept
+        self.skipped.token(Loc { start: self.pos, end: self.pos });
+        //@end
         Some(Token { kind: 0, value: ty_unit(), loc: Loc { start: self.pos, end: self.pos }, text: "" })
     }
 }

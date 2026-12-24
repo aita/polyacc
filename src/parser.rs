@@ -131,7 +131,8 @@ impl Attr {
     /// Where the attribute goes, for an error that it is elsewhere
     fn place(&self) -> &'static str {
         match self {
-            Attr::Ann(a) if a.name.node == "when" => "rules, alternatives, tokens and skips",
+            Attr::Ann(a) if a.name.node == "when" => "rules, alternatives, tokens, skips and lexical contexts",
+            Attr::Ann(a) if matches!(a.name.node.as_str(), "enter" | "leave") => "tokens and skips",
             Attr::Ann(a) if a.name.node == "prefer" => "alternatives",
             Attr::Ann(_) => "rules",
             Attr::Inline(_) => "rules",
@@ -392,8 +393,17 @@ impl<'d> Parser<'d> {
             let attrs = self.attrs()?;
             (self.edge, self.anchor) = (DECL, self.pos);
             let is_rule = self.at_word("rule");
-            let is_token = self.at_word("token");
-            let is_skip = self.at_word("skip");
+            if self.at_word("token") || self.at_word("skip") {
+                return self.lexical_decl(attrs);
+            }
+            if self.at_word("inside") {
+                let anns = self.annotations(attrs);
+                let mut d = self.inside_decl()?;
+                if let Decl::Inside(x) = &mut d {
+                    x.annotations = anns;
+                }
+                return Ok(d);
+            }
             if self.at_word("test") {
                 let mut features = Vec::new();
                 let lo = attrs.first().map(|a| a.span());
@@ -427,12 +437,12 @@ impl<'d> Parser<'d> {
                 }
                 return Ok(d);
             }
-            if !is_rule && !is_token && !is_skip {
+            if !is_rule {
                 if let Some(a) = attrs.iter().find(|a| matches!(a, Attr::Glr(_) | Attr::Expect(..) | Attr::Repair(_))) {
                     self.misplaced(a);
                 } else {
                     let sp = attrs.last().map_or(self.span(), |a| a.span());
-                    self.diags.error(sp, "attributes apply only to the grammar, rules, alternatives, tokens, skips and features");
+                    self.diags.error(sp, "attributes apply only to the grammar, rules, alternatives, tokens, skips, lexical contexts and features");
                 }
                 return Err(Reported);
             }
@@ -442,38 +452,16 @@ impl<'d> Parser<'d> {
             for a in attrs {
                 match a {
                     Attr::Ann(a) => anns.push(a),
-                    Attr::Inline(_) if is_rule => inline = true,
-                    Attr::Missing(e, sp) if !is_skip => missing.push((e, sp)),
+                    Attr::Inline(_) => inline = true,
+                    Attr::Missing(e, sp) => missing.push((e, sp)),
                     a => self.misplaced(&a),
                 }
             }
-            let mut d = if is_rule { self.rule_decl(inline)? } else { self.decl()? };
-            let mut target = None;
-            match &mut d {
-                Decl::Rule(r) => {
-                    r.annotations = anns;
-                    target = Some(Symbol { kind: SymbolKind::Nonterminal(r.name.node.clone()), span: r.name.span });
-                }
-                Decl::Tokens(ts) => {
-                    for t in ts.iter_mut() {
-                        t.annotations = anns.clone();
-                    }
-                    if let [t] = &ts[..] {
-                        target = Some(match (&t.name, &t.literal) {
-                            (Some(n), _) => Symbol { kind: SymbolKind::Terminal(n.node.clone()), span: n.span },
-                            (None, Some(l)) => Symbol { kind: SymbolKind::Literal(l.node.clone()), span: l.span },
-                            (None, None) => unreachable!("a token has a name or a literal"),
-                        });
-                    }
-                }
-                Decl::Skip(_, a) => *a = anns,
-                _ => {}
-            }
-            for (e, sp) in missing {
-                match &target {
-                    Some(t) => self.extra.push(Decl::Missing(t.clone(), e, sp)),
-                    None => self.diags.error(sp, "`#[missing = ...]` applies to a `token` line that declares one token"),
-                }
+            let mut d = self.rule_decl(inline)?;
+            if let Decl::Rule(r) = &mut d {
+                r.annotations = anns;
+                let target = Symbol { kind: SymbolKind::Nonterminal(r.name.node.clone()), span: r.name.span };
+                self.extra.extend(missing.into_iter().map(|(e, sp)| Decl::Missing(target.clone(), e, sp)));
             }
             return Ok(d);
         }
@@ -508,16 +496,8 @@ impl<'d> Parser<'d> {
         }
         match self.peek().clone() {
             Tok::LIdent(s) if s == "type" => self.type_decl(),
-            Tok::LIdent(s) if s == "token" => self.token_decl(),
-            Tok::LIdent(s) if s == "skip" => {
-                self.bump();
-                if let Tok::Regex(r) = self.peek().clone() {
-                    let sp = self.bump().span;
-                    Ok(Decl::Skip(Spanned::new(r, sp), vec![]))
-                } else {
-                    self.err("a regex `/.../` after `skip`")
-                }
-            }
+            Tok::LIdent(s) if s == "token" || s == "skip" => self.lexical_decl(vec![]),
+            Tok::LIdent(s) if s == "inside" => self.inside_decl(),
             Tok::LIdent(s) if s == "start" => {
                 self.bump();
                 let mut names = vec![self.lident("a rule name")?];
@@ -553,7 +533,7 @@ impl<'d> Parser<'d> {
                 self.diags.push(diag);
                 Err(Reported)
             }
-            _ => self.err("a declaration (`type`, `token`, `skip`, `rule`, `start`, `extern`, `fn`, `effect`, `handler`, `precedence`, ...)"),
+            _ => self.err("a declaration (`type`, `token`, `skip`, `inside`, `rule`, `start`, `extern`, `fn`, `effect`, `handler`, `precedence`, ...)"),
         }
     }
 
@@ -671,6 +651,113 @@ impl<'d> Parser<'d> {
             }
             _ => self.err("a type"),
         }
+    }
+
+    /// The attributes that stay annotations; the others are out of place
+    fn annotations(&mut self, attrs: Vec<Attr>) -> Vec<Annotation> {
+        let mut out = Vec::new();
+        for a in attrs {
+            match a {
+                Attr::Ann(a) => out.push(a),
+                a => self.misplaced(&a),
+            }
+        }
+        out
+    }
+
+    /// `token` or `skip`, after its attributes
+    fn lexical_decl(&mut self, attrs: Vec<Attr>) -> PResult<Decl> {
+        if self.at_word("skip") {
+            let annotations = self.annotations(attrs);
+            let kw = self.bump().span;
+            let name = if let Tok::UIdent(_) = self.peek() {
+                let name = self.uident("a name")?;
+                self.expect(&Tok::Eq, "`=` and a regex after the name of what is skipped, as in `skip COMMENT = /#.*/`")?;
+                Some(name)
+            } else {
+                None
+            };
+            let Tok::Regex(r) = self.peek().clone() else {
+                return self.err(if name.is_some() { "a regex `/.../`" } else { "a regex `/.../` after `skip`" });
+            };
+            let re = Spanned::new(r, self.bump().span);
+            return Ok(Decl::Skip(SkipDecl { annotations, name, span: kw.to(re.span), re }));
+        }
+        let mut anns = Vec::new();
+        let mut missing = Vec::new();
+        for a in attrs {
+            match a {
+                Attr::Ann(a) => anns.push(a),
+                Attr::Missing(e, sp) => missing.push((e, sp)),
+                a => self.misplaced(&a),
+            }
+        }
+        let mut d = self.token_decl()?;
+        let Decl::Tokens(ts) = &mut d else { unreachable!() };
+        for t in ts.iter_mut() {
+            t.annotations = anns.clone();
+        }
+        let target = match &ts[..] {
+            [t] => Some(match (&t.name, &t.literal) {
+                (Some(n), _) => Symbol { kind: SymbolKind::Terminal(n.node.clone()), span: n.span },
+                (None, Some(l)) => Symbol { kind: SymbolKind::Literal(l.node.clone()), span: l.span },
+                (None, None) => unreachable!("a token has a name or a literal"),
+            }),
+            _ => None,
+        };
+        for (e, sp) in missing {
+            match &target {
+                Some(t) => self.extra.push(Decl::Missing(t.clone(), e, sp)),
+                None => self.diags.error(sp, "`#[missing = ...]` applies to a `token` line that declares one token"),
+            }
+        }
+        Ok(d)
+    }
+
+    /// `inside template =`, and below it, indented, the tokens and skips of the context
+    fn inside_decl(&mut self) -> PResult<Decl> {
+        let kw = self.bump().span;
+        let name = self.lident("the name of a lexical context (lowercase identifier)")?;
+        self.expect(&Tok::Eq, "`=`, and below it the tokens of the context, indented")?;
+        const LINES: &str = "`token` or `skip` on a line of its own, indented, for each token of the context";
+        let col = self.toks[self.pos].col;
+        if !self.toks[self.pos].first || matches!(self.peek(), Tok::Eof | Tok::Outdent) {
+            return self.err(LINES);
+        }
+        let mut decls = Vec::new();
+        loop {
+            // Up to a line that is not indented
+            (self.edge, self.anchor) = (DECL, usize::MAX);
+            if matches!(self.peek(), Tok::Eof | Tok::Outdent) {
+                break;
+            }
+            self.line_at(col, LINES)?;
+            self.edge = Edge { col: col as i64 - 1, block: false };
+            let attrs = self.attrs()?;
+            self.line_at(col, LINES)?;
+            (self.edge, self.anchor) = (Edge { col: col as i64, block: false }, self.pos);
+            if !self.at_word("token") && !self.at_word("skip") {
+                if let Tok::LIdent(_) = self.peek() {
+                    let d = Diagnostic::error(self.span(), "a lexical context has only `token` and `skip` declarations");
+                    self.diags.push(d.note("everything else is declared outside of it, at the beginning of a line"));
+                    return Err(Reported);
+                }
+                return self.err(LINES);
+            }
+            decls.push(self.lexical_decl(attrs)?);
+        }
+        Ok(Decl::Inside(InsideDecl { annotations: vec![], name, decls, span: kw.to(self.prev_span()) }))
+    }
+
+    /// Checks that the token at the cursor, if it starts a line, is at this column
+    fn line_at(&mut self, col: u32, what: &str) -> PResult<()> {
+        let t = &self.toks[self.pos];
+        if t.first && t.col != col || !t.first && self.toks[self.pos - 1].tok != Tok::RBracket {
+            let d = Diagnostic::error(self.span(), format!("expected {}, found {}", what, self.found()));
+            self.diags.push(d.note("the declarations of a context stand below each other"));
+            return Err(Reported);
+        }
+        Ok(())
     }
 
     fn token_decl(&mut self) -> PResult<Decl> {
@@ -1096,6 +1183,13 @@ impl<'d> Parser<'d> {
                     self.expect(&Tok::RParen, "`)`")?;
                     let span = lo.to(self.expect(&Tok::RBracket, "`]`")?);
                     Attr::Ann(Annotation { name, args: vec![f], cond: None, span })
+                }
+                "enter" => {
+                    self.expect(&Tok::LParen, "`(` and a lexical context, as in `#[enter(template)]`")?;
+                    let c = self.lident("the name of a lexical context")?;
+                    self.expect(&Tok::RParen, "`)`")?;
+                    let span = lo.to(self.expect(&Tok::RBracket, "`]`")?);
+                    Attr::Ann(Annotation { name, args: vec![c], cond: None, span })
                 }
                 "default" => {
                     self.expect(&Tok::LParen, "`(` and a value of the feature, as in `#[default(c17)]`")?;

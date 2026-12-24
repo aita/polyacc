@@ -21,7 +21,7 @@ impl CStyle {
         let camel = if s.is_empty() || s.starts_with(|ch: char| ch.is_ascii_digit()) { format!("P{}", s) } else { s };
         let lower = format!("{}_", snake_case(&camel));
         let mut out = CStyle { upper: lower.to_ascii_uppercase(), camel, lower, runtime: vec![] };
-        out.runtime = runtime_names(&out.camel, &out.lower, &out.upper).into_iter().collect();
+        out.runtime = runtime_names(c, &out.camel, &out.lower, &out.upper).into_iter().collect();
         out
     }
 }
@@ -70,6 +70,11 @@ impl Style for CStyle {
             Scope::Externs => vec!["ctx".into()],
             _ => vec![],
         }
+    }
+
+    fn skipped(&self) -> &'static [&'static str] {
+        // (`runtime` has them)
+        &[]
     }
 
     fn syntax_error(&self) -> String {

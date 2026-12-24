@@ -75,6 +75,8 @@ fn main() -> std::process::ExitCode {
   Version 5 replaced `ErrorTable::desc` and `ErrorTable::single` with `categories` and `expects`.
   Version 6 added the location of `ExprKind::Fail` and `Table::reducing`.
   Version 9 added `Ir::locales` and the built-in `quote`; `ctx` of `ErrorTable` has no " after " in front.
+  Version 10 added lexical contexts and kept skips: `Ir::contexts`, `Ir::kept`, `Lexer::starts`, and `context`,
+  `step` and `convert` of `Pattern`.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -166,6 +168,12 @@ fn main() -> std::process::ExitCode {
   - `accept[state]`: −1 not accepting, −2 skip, otherwise a terminal.
 
   The same transitions are also given as byte ranges.
+  With lexical contexts (`contexts`, of which the first is `main`), the lexers of all of them are in this
+  DFA. `starts[context]` is the start state of each; `main` starts in state 0. `patterns`, which
+  `accept_pattern` refers to, says the rest of each state: the token or skip (`target`), the context,
+  what happens to the stack of contexts (`step`), and the conversion of the token (`convert`), which is
+  `Terminal::convert` unless the token is declared in several contexts.
+- **Kept skips.** `kept` has the skips with names. Their kinds follow the terminals.
 - **Tables.** For each table:
   - `action` rows, sorted by terminal. A code ≥ 0 shifts to that state, −1 accepts, ≤ −2
     reduces production −code−2.
@@ -201,6 +209,20 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - Columns count characters and lines start at 1. Offsets are indexes into the text, in the units of
     the language's strings (bytes, UTF-16 units or characters).
   - The end-of-input token is empty and sits at the end.
+  - Lexical contexts are a stack of contexts and of the positions where the texts that entered them start. It is
+    empty at first, which stands for `main`. The pattern that matches decides on the next context: `Enter(c)`
+    pushes c, `Leave` pops, and does nothing on an empty stack.
+  - At the end of the input, the innermost context on the stack other than `main` gives one ERROR token before
+    the end-of-input token, empty like it: `end of input inside <shown>, which begins at <l:c>`; `found` is
+    `end of input`. (No syntax error follows, because one within three tokens of a lexical error is
+    not reported.)
+  - A pattern that would make the stack higher than 10000 gives the ERROR token `lexical contexts are nested too
+    deeply (more than 10000)` at its text, with the text as `found`. The rest of the input is not read, and the
+    stack is empty.
+  - Kept skips go to a list for the caller. One that enters a context is one piece, from its start to the
+    end of the text with which the stack is as high as before. Until then all other skips are part of it. A piece
+    that does not end is not in the list. The caller can look up the pieces between a token and
+    the one before or after it (ERROR tokens count).
 - **LR driving.**
   - Checkpoints are InputNeeded, Shifting, AboutToReduce, HandlingError, Accepted and Rejected.
   - In a state from `reducing` on, reduce before reading the next token: no InputNeeded, and
@@ -286,8 +308,8 @@ to get wrong; the two Python runtimes named at the top are the precise reference
     arguments `{0}` is the first, and `{{0}` the text `{0}`. In that of a locale the template is replaced first by its
     translation in `messages`, if it has one.
   - The runtime makes its own messages in the same way, from the templates in "Syntax error messages" and
-    of the other errors: names of terminals and categories are messages without arguments, the context, positions, numbers and
-    quoted text of the input are text. The message of an extern is one without arguments.
+    of the other errors: names of terminals and categories, and `shown` of lexical contexts, are messages without
+    arguments; the context of a syntax error, positions, numbers and quoted text of the input are text. The message of an extern is one without arguments.
 - **Effects and guarded terminals.** See the next section.
 - **Canonical S-expressions**, which drivers print:
   - integers: decimal;
@@ -438,6 +460,9 @@ interpreter itself.
                                        With n > 1 of both, " (and <n - 1> more errors)" follows
                                        ("error" if n is 2)
   tokens <kind>:<l:c-l:c> ...          the tokens of the input, end of input included
+  skipped <kind>:<l:c-l:c> <sexp>      if the spec has skips with names: each piece, in order
+  around <b>,<a> ...                   and how many are before and after each token,
+  kept <n> | kept -                    and how many the parse gives, or `-` if it has errors
   ```
 
   `<diag>` is the diagnostic constructor's S-expression, or `-` for none. Lines end with `\n`;
@@ -446,8 +471,8 @@ interpreter itself.
   - `classify(String) -> String` (lexemes): `kind ` and the text; the error `a bad kind` for `bad`;
   - `unquote(String) -> String` (strs): strip the surrounding quotes and decode `\n \t \r \" \\`;
     any other escape is the error `invalid escape sequence`.
-  - `hex(String) -> Int` (feat): parse the hexadecimal digits after `0x`; more than 15 of them are the error
-    `too many digits`.
+  - `hex(String) -> Int` (feat, contexts): parse the hexadecimal digits after `0x` or `\u`; more than 15 of them
+    are the error `too many digits`.
   - `mk(String, Int) -> V` (feat): `P(S(a), I(b))` with no location.
 
 ### The reference backend: pyref

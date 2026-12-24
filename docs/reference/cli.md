@@ -277,6 +277,8 @@ $ polypact lex sums.polypact input.txt --table
 2:1-2:1	end of input	""
 ```
 
+With `--skipped` it also prints, between the tokens, what the [skips with names](spec.md#kept-skips) matched.
+
 ## `polypact test`
 
 `polypact test <spec>` runs the [tests](spec.md#test) in a spec. It fails if one of them does.
@@ -425,7 +427,7 @@ With features, there is a table for each combination that has a grammar of its o
 
 | Option | |
 |---|---|
-| `--lexer` | Draw the lexer instead |
+| `--lexer` | Draw the lexer instead. The states where [lexical contexts](spec.md#lexical-contexts) start have their names, and `> template` and `<` stand for `#[enter(template)]` and `#[leave]` |
 | `--rules` | Draw which rules use which |
 | `--state <n>` | Only the states near state `n` |
 | `--depth <k>` | With `--state`: up to `k` steps from it. Default: 2 |

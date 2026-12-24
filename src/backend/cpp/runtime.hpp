@@ -662,6 +662,44 @@ inline std::ostream& operator<<(std::ostream& o, const ParseError& e) { return o
 /// Internal: the entry of a diagnostic in `DIAGNOSTICS`
 inline std::optional<DiagnosticInfo> ty_info(const Unit&) { return std::nullopt; }
 
+//@if kept
+/// A piece of the input that a `skip` with a name matched. `kind` is a `TOK_*` constant; the text is in the
+/// arena.
+struct SkippedText {
+    int kind = 0;
+    std::string_view text;
+    Loc loc;
+};
+
+/// What the skips with names matched, in input order. `before` and `after` look it up by the tokens around
+/// it.
+class SkippedList {
+public:
+    const std::vector<SkippedText>& items() const { return items_; }
+    std::vector<SkippedText>::const_iterator begin() const { return items_.begin(); }
+    std::vector<SkippedText>::const_iterator end() const { return items_.end(); }
+    size_t size() const { return items_.size(); }
+    bool empty() const { return items_.empty(); }
+
+    /// What was skipped right before `loc`, the location of a token or phrase: since the token before it.
+    std::vector<SkippedText> before(Loc loc) const { return find(true, loc.start.offset); }
+    /// What was skipped right after `loc`, the location of a token or phrase: up to the next token.
+    std::vector<SkippedText> after(Loc loc) const { return find(false, loc.end.offset); }
+
+private:
+    friend struct TyLexer;
+    std::vector<SkippedText> items_;
+    // For each, where the token before it ends and the one after it starts
+    std::vector<std::pair<size_t, size_t>> gaps_;
+    // The end of the last token, and how many of the gaps have both ends
+    size_t end_ = 0, closed_ = 0;
+
+    std::vector<SkippedText> find(bool before, size_t offset) const;
+    void add(int kind, std::string_view text, Loc loc);
+    void token(Loc loc);
+};
+
+//@end
 /// What a parse gives: the value and what is wrong with the input. A parser goes on after an error to
 /// find the others, so `errors` has all it found, in input order. There is a value beside them only if
 /// the grammar says how to go on with one (`error` rules, `#[repair]`). `diagnostics` holds what the
@@ -672,6 +710,16 @@ struct Parsed {
     std::optional<T> value;
     std::vector<SyntaxError> errors;
     std::vector<Report<D>> diagnostics;
+    //@if kept
+    /// What the skips with names matched, such as comments: up to where the parser stopped. Empty if the
+    /// tokens come from elsewhere.
+    SkippedList skipped;
+
+    /// What was skipped right before `loc`, the location of a token or phrase: since the token before it.
+    std::vector<SkippedText> skipped_before(Loc loc) const { return skipped.before(loc); }
+    /// What was skipped right after `loc`, the location of a token or phrase: up to the next token.
+    std::vector<SkippedText> skipped_after(Loc loc) const { return skipped.after(loc); }
+    //@end
 
     /// Whether there are neither syntax errors nor error-level reports. There is a value then.
     bool ok() const {

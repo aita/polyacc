@@ -1044,6 +1044,12 @@ cdef class LexData:
     cdef tuple convs
     cdef int start
     cdef Py_ssize_t states
+    #@if modes
+    # The module's tables, which have those of the lexical contexts
+    cdef object t
+    # The first special code of accept, and the first kind of a kept skip
+    cdef int special_from, kinds
+    #@end
 
     def __init__(self, t):
         cdef Py_ssize_t states = len(t.accept), nc = len(t.trans) // states, s, b
@@ -1064,6 +1070,15 @@ cdef class LexData:
         for s in range(states):
             self.accept[s] = t.accept[s]
         self.start = t.start
+        #@if modes
+        self.t = t
+        #@end
+        #@if contexts
+        self.special_from = t.special_from
+        #@end
+        #@if kept
+        self.kinds = t.kinds
+        #@end
         self.convs = tuple([t.convert.get(k) for k in range(max(max(t.accept), max(t.convert, default=0), 0) + 1)])
 
     def __dealloc__(self):
@@ -1359,9 +1374,15 @@ cdef class Runtime:
         self.parse_data[id(tables)] = (tables, d)
         return d
 
-    def lexer(self, t, str text, externs):
+    #@if kept
+    def lexer(self, t, str text, externs, skipped):
         """The tokens of text, like the module's _lex_py."""
-        return Lexer(self.lexer_data(t), text, externs)
+        return Lexer(self.lexer_data(t), text, externs, skipped)
+        #@else
+    #@- def lexer(self, t, str text, externs):
+        #@- """The tokens of text, like the module's _lex_py."""
+        #@- return Lexer(self.lexer_data(t), text, externs)
+        #@end
 
     def parse(self, tables, int state, it, externs):
         """The module's _fast."""
@@ -1505,8 +1526,39 @@ cdef class Lexer:
     # What lexing remembers (see _Far in the module), and up to where
     cdef set seen
     cdef Py_ssize_t far_end
+    #@if contexts
+    # The contexts that were entered, and where; the start state of the innermost
+    cdef list stack
+    cdef int first_state
+    #@end
+    #@if kept
+    cdef object skipped
+    #@end
+    #@if pieces
+    # Of the kept skip that is being read: its kind (0: none), how many contexts are around it, and where it
+    # starts, as a byte and a Pos
+    cdef int piece
+    cdef Py_ssize_t piece_depth, piece_from
+    cdef object piece_start
+    #@end
 
-    def __init__(self, LexData d not None, str text not None, externs):
+    #@if kept
+    def __init__(self, LexData d not None, str text not None, externs, skipped):
+        self.skipped = skipped
+        if skipped is not None:
+            skipped._clear()
+        #@else
+    #@- def __init__(self, LexData d not None, str text not None, externs):
+        #@end
+        #@if contexts
+        self.stack = []
+        self.first_state = d.start
+        #@end
+        #@if pieces
+        self.piece = 0
+        self.piece_depth = self.piece_from = 0
+        self.piece_start = START_POS
+        #@end
         # (raw differs from data only where text has surrogates: see _encode in the module)
         self.data, self.raw = NS["_encode"](text)
         self.p = self.data
@@ -1596,7 +1648,11 @@ cdef class Lexer:
         cdef const int* trans = self.d.trans
         cdef Py_ssize_t i = start, last = start, j
         cdef long long states = self.d.states
-        cdef int state = self.d.start, last_state = state
+        #@if contexts
+        cdef int state = self.first_state, last_state = state
+        #@else
+        #@- cdef int state = self.d.start, last_state = state
+        #@end
         acc[0] = 0
         while i < self.n:
             state = trans[(state << 8) | p[i]]
@@ -1620,6 +1676,56 @@ cdef class Lexer:
             self.far_end = max(self.far_end, i)
         return last - start if last > start else -1
 
+    #@if kept
+    cdef str between(self, Py_ssize_t start, Py_ssize_t end):
+        return (<const char*>self.r)[start : end].decode("utf-8", "surrogatepass")
+
+    #@end
+    #@if contexts
+    cdef int special(self, int code, Py_ssize_t start, int* kind, int* conv) except -1:
+        """A text from start (self.first) to self.off with a special code: its kind and the code of its
+        conversion. Returns 1 if it is done with, and 2 if self has the error of too many contexts."""
+        cdef int step
+        kind[0], conv[0], step = self.d.t.special[code - self.d.special_from]
+        #@if pieces
+        if kind[0] >= self.d.kinds and step > 1:
+            self.piece = kind[0]
+            self.piece_start = self.first
+            self.piece_from = start
+            self.piece_depth = len(self.stack)
+        #@end
+        if step > 1:
+            if len(self.stack) == NS["_MAX_CONTEXTS"]:
+                # The rest of the input is not read
+                self.last = self.here()
+                self.kind = 1
+                self.end = self.off
+                loc = self.loc()
+                self.value = NS["_too_deep"](loc, self.text())
+                #@if kept
+                if self.skipped is not None:
+                    self.skipped._token(loc)
+                #@end
+                self.stack.clear()
+                self.move(self.n)
+                return 2
+            self.stack.append((step - 2, self.first))
+        elif step and self.stack:
+            self.stack.pop()
+        self.first_state = self.d.t.starts[self.stack[len(self.stack) - 1][0]] if self.stack else self.d.start
+        #@if pieces
+        if self.piece:
+            if len(self.stack) == self.piece_depth:
+                if self.skipped is not None:
+                    self.first = self.piece_start
+                    self.last = self.here()
+                    self.skipped._add(self.piece, self.between(self.piece_from, self.off), self.loc())
+                self.piece = 0
+            return 1
+        #@end
+        return 0
+
+    #@end
     cdef int advance(self) except -1:
         """Read the next token and return its kind."""
         cdef const unsigned char* p = self.p
@@ -1628,17 +1734,39 @@ cdef class Lexer:
         cdef const int* trans = self.d.trans
         cdef const int* accept = self.d.accept
         cdef long long num
+        #@if contexts
+        cdef int special_from = self.d.special_from, kind, done
+        #@end
         while True:
             start = self.off
             self.start = start
             if start >= n:
+                #@if contexts
+                if self.stack:
+                    unclosed = NS["_unclosed"](self.d.t, self.stack, self.here())
+                    self.stack.clear()
+                    if unclosed is not None:
+                        self.kind = 1
+                        self.value = unclosed
+                        self.first = self.last = self.here()
+                        self.end = start
+                        return 1
+                #@end
                 self.kind = 0
                 self.value = None
                 self.first = self.last = self.here()
                 self.end = start
+                #@if kept
+                if self.skipped is not None:
+                    self.skipped._token(self.loc())
+                #@end
                 self.done = True
                 return 0
-            state = self.d.start
+            #@if contexts
+            state = self.first_state
+            #@else
+            #@- state = self.d.start
+            #@end
             i = start
             last_len = -1
             last_acc = 0
@@ -1665,19 +1793,48 @@ cdef class Lexer:
                 self.kind = 1
                 self.value = char_error(self.loc(), ch)
                 self.end = start + w
+                #@if kept
+                if self.skipped is not None:
+                    self.skipped._token(self.loc())
+                #@end
                 return 1
             if last_acc == 1:
                 self.move(start + last_len)
                 continue
             self.first = self.here()
             self.move(start + last_len)
+            #@if contexts
+            kind = last_acc
+            if last_acc >= special_from:
+                done = self.special(last_acc, start, &kind, &last_acc)
+                if done == 2:
+                    return 1
+                if done or kind == 1:
+                    continue
+            #@end
             self.last = self.here()
             self.end = start + last_len
-            self.kind = last_acc
+            #@if contexts
+            self.kind = kind
+            #@else
+            #@- self.kind = last_acc
+            #@end
+            #@if kept
+            if self.skipped is not None or self.kind >= self.d.kinds:
+                if self.kind >= self.d.kinds:
+                    if self.skipped is not None:
+                        self.skipped._add(self.kind, self.between(start, self.off), self.loc())
+                    continue
+                self.skipped._token(self.loc())
+            #@end
             conv = self.d.convs[last_acc]
             if conv is None:
                 self.value = None
-                return last_acc
+                #@if contexts
+                return kind
+                #@else
+                #@- return last_acc
+                #@end
             if conv is conv_int and last_len <= 18:
                 # Digits that fit in 64 bits, or left to _int_of_string
                 num = 0
@@ -1687,11 +1844,19 @@ cdef class Lexer:
                     num = num * 10 + (p[i] - 48)
                 else:
                     self.value = num
-                    return last_acc
+                    #@if contexts
+                    return kind
+                    #@else
+                    #@- return last_acc
+                    #@end
             lexeme = (<const char*>self.r)[start : start + last_len].decode("utf-8", "surrogatepass")
             if conv is conv_str:
                 self.value = lexeme
-                return last_acc
+                #@if contexts
+                return kind
+                #@else
+                #@- return last_acc
+                #@end
             loc = self.loc()
             try:
                 try:

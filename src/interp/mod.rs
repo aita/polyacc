@@ -233,6 +233,8 @@ struct Model {
     #[cfg(test)]
     int63: Cell<bool>,
     externs: RefCell<HashMap<String, ExternFn>>,
+    /// `layout::conversions`, by code
+    conversions: Vec<Option<Convert>>,
     /// Field names of `SyntaxError`, in declaration order
     error_fields: Vec<String>,
     /// While tracing, the values of `trace(e)`, written between the steps; else they go to stderr
@@ -430,8 +432,7 @@ impl Model {
 
     /// A token's value, from its text
     fn convert(&self, kind: usize, text: &str, loc: Loc) -> Option<Res<Value>> {
-        let tok = self.c.tokens.get(kind.checked_sub(crate::grammar::FIRST_TOKEN)?)?;
-        let v = match tok.convert.as_ref()? {
+        let v = match self.conversions.get(kind)?.as_ref()? {
             Convert::Identity => Ok(Val::str(text)),
             Convert::Builtin(Builtin::IntOfString) => rt::int_of_string(text, loc).map(Val::Int),
             Convert::Builtin(Builtin::FloatOfString) => rt::float_of_string(text, loc).map(Val::Float),
@@ -712,6 +713,11 @@ impl Interp {
             _ => 0,
         });
         let code = crate::lower::lower(&c, &g, true);
+        let mut conversions = Vec::new();
+        for (code, _, x) in crate::backend::layout::conversions(&c) {
+            conversions.resize(conversions.len().max(code + 1), None);
+            conversions[code] = Some(x);
+        }
         let m = Rc::new(Model {
             c,
             g,
@@ -728,6 +734,7 @@ impl Interp {
             error_fields,
             log: RefCell::new(None),
             tried: RefCell::new(vec![]),
+            conversions,
             trees: std::cell::Cell::new(false),
             tree: RefCell::new(None),
             missing_extern: RefCell::new(None),
@@ -888,10 +895,24 @@ impl Interp {
 
     /// Split the input into tokens; the last is the end of input.
     pub fn tokenize<'t>(&self, config: usize, text: &'t str) -> Result<Vec<Token<'t>>, String> {
+        Ok(self.tokenize_all(config, text)?.0)
+    }
+
+    /// The tokens, and what the skips with names matched.
+    pub fn tokenize_all<'t>(&self, config: usize, text: &'t str) -> Result<(Vec<Token<'t>>, rt::SkippedList), String> {
         if self.lexers.is_empty() {
             return Err("the spec has no lexer: its tokens come from an external lexer".into());
         }
         Ok(rt::tokenize(self.lexers[self.lex_by_config.get(config).copied().unwrap_or(0)], text))
+    }
+
+    /// The tokens, and between them what the skips with names matched, as tokens without a value.
+    pub fn tokenize_with_skipped<'t>(&self, config: usize, text: &'t str) -> Result<Vec<Token<'t>>, String> {
+        let (mut out, skipped) = self.tokenize_all(config, text)?;
+        out.extend(skipped.iter().map(|s| rt::plain_token(s.kind, &text[s.loc.start.offset..s.loc.end.offset], s.loc)));
+        // (The end of the input stays last)
+        out.sort_by_key(|t| (t.loc.start.offset, t.kind == 0));
+        Ok(out)
     }
 
     /// The value of a parse, whose tree is kept
@@ -1072,10 +1093,10 @@ impl Interp {
     }
 
     pub fn token_name(&self, kind: usize) -> &str {
-        if kind == 0 {
-            "end of input"
-        } else {
-            self.m.g.terminals[kind].shown()
+        match self.m.g.terminals.get(kind) {
+            _ if kind == 0 => "end of input",
+            Some(t) => t.shown(),
+            None => &self.m.c.kept[kind - self.m.g.terminals.len()],
         }
     }
 
@@ -1285,6 +1306,7 @@ pub fn cross_output(it: &Interp, config_of: &dyn Fn(&str) -> (String, usize), ca
 pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str, out: &mut String) {
     let _ = writeln!(out, "# {}", i);
     let r = it.parse(config, start, text, 0).expect("cross case");
+    let clean = r.errors.is_empty();
     if let Some(v) = &r.value {
         let _ = writeln!(out, "accepted\nvalue {}", it.to_sexp(v));
         for (h, s) in it.checked().handlers.iter().zip(&r.states) {
@@ -1325,6 +1347,16 @@ pub fn cross_case(it: &Interp, i: usize, start: &str, config: usize, text: &str,
     }
     let toks: Vec<String> = it.tokenize(config, text).expect("cross case").iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
     let _ = writeln!(out, "tokens {}", toks.join(" "));
+    if !it.checked().kept.is_empty() {
+        let (toks, skipped) = it.tokenize_all(config, text).expect("cross case");
+        for s in skipped.iter() {
+            let _ = writeln!(out, "skipped {}:{} {}", s.kind, s.loc, rt::sexp_str(&s.text));
+        }
+        let around: Vec<String> = toks.iter().map(|t| format!("{},{}", skipped.before(t.loc).len(), skipped.after(t.loc).len())).collect();
+        let _ = writeln!(out, "around {}", around.join(" "));
+        // That the parse gives them too, if it reads the whole input
+        let _ = writeln!(out, "kept {}", if clean { skipped.len().to_string() } else { "-".into() });
+    }
 }
 
 /// An S-expression as printed by `to_sexp`, for `pretty`

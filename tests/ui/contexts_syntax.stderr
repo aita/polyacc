@@ -1,0 +1,11 @@
+contexts_syntax.polypact:7:3: error: a lexical context has only `token` and `skip` declarations
+  note: everything else is declared outside of it, at the beginning of a line
+contexts_syntax.polypact:9:14: error: expected `token` or `skip` on a line of its own, indented, for each token of the context, found identifier `token`
+contexts_syntax.polypact:13:5: error: expected `token` or `skip` on a line of its own, indented, for each token of the context, found identifier `token`
+  note: the declarations of a context stand below each other
+contexts_syntax.polypact:17:1: error: expected `token` or `skip` on a line of its own, indented, for each token of the context, found the next declaration
+contexts_syntax.polypact:17:8: error: expected the name of a lexical context (lowercase identifier), found identifier `Five`
+contexts_syntax.polypact:20:8: error: expected `(` and a lexical context, as in `#[enter(template)]`, found `]`
+contexts_syntax.polypact:26:11: error: expected `=` and a regex after the name of what is skipped, as in `skip COMMENT = /#.*/`, found `/`
+contexts_syntax.polypact:28:1: error: `#[inline]` applies only to rules
+contexts_syntax.polypact:31:1: error: `#[glr]` applies only to the grammar: write it before `grammar`

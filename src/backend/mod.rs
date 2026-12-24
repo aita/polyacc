@@ -42,23 +42,17 @@ pub fn select(code: &str, on: &[&str]) -> String {
     out
 }
 
-/// The parts of the runtimes (`select`) that a spec needs
-pub fn parts(c: &Checked) -> Vec<&'static str> {
-    if c.locales.is_empty() { vec![] } else { vec!["locale"] }
-}
-
-/// Identifier names for terminals (`EOF`, `ERROR`, `NUM`, `PLUS`, `LET`, ...). Shared by all languages.
+/// Identifier names for terminals (`EOF`, `ERROR`, `NUM`, `PLUS`, `LET`, ...), then for the kept skips,
+/// whose kinds follow. Shared by all languages.
 pub fn terminal_idents(g: &Grammar, c: &Checked) -> Vec<String> {
     let mut used: HashSet<String> = HashSet::new();
     let mut out = vec!["EOF".to_string(), "ERROR".to_string()];
     used.insert("EOF".into());
     used.insert("ERROR".into());
     // Reserve named tokens first
-    for t in &c.tokens {
-        if let Some(n) = &t.name {
-            used.insert(n.clone());
-            used.insert(format!("{}_", n));
-        }
+    for n in c.tokens.iter().filter_map(|t| t.name.as_ref()).chain(&c.kept) {
+        used.insert(n.clone());
+        used.insert(format!("{}_", n));
     }
     for t in &c.tokens {
         let id = match &t.name {
@@ -84,6 +78,81 @@ pub fn terminal_idents(g: &Grammar, c: &Checked) -> Vec<String> {
         out.push(id);
     }
     debug_assert_eq!(out.len(), g.terminals.len());
+    out.extend(c.kept.iter().map(|n| if n == "EOF" || n == "ERROR" { format!("{}_", n) } else { n.clone() }));
+    out
+}
+
+/// How a kind of `terminal_idents` is shown
+pub fn kind_name<'a>(g: &'a Grammar, c: &'a Checked, kind: usize) -> &'a str {
+    g.terminals.get(kind).map_or_else(|| c.kept[kind - g.terminals.len()].as_str(), |t| &t.name)
+}
+
+/// The runtime `src` for this spec, with only the parts that it needs, so that what a grammar does not use
+/// costs nothing. They are marked by comments:
+///
+/// ```text
+/// //@if contexts
+/// what the specs with lexical contexts have
+/// //@else
+/// //@- what the others have in its place
+/// //@end
+/// ```
+///
+/// (or what else starts a comment; `//@else` and what follows it may be missing). So the file is a program
+/// as it is, with everything: `polypact run` includes that of Rust. No spec's text is in it yet. The parts:
+///
+/// - `fx`: the spec has effects or guarded terminals (also written `@fx`, `@plain` and `- `)
+/// - `contexts`: something enters or leaves a lexical context
+/// - `kept`: a skip has a name
+/// - `modes`: one of the last two
+/// - `pieces`: both
+///
+/// What depends on locales has the marks of `select`.
+pub fn runtime_for(src: &str, c: &Checked) -> String {
+    let src = select(src, if c.locales.is_empty() { &[] } else { &["locale"] });
+    let (contexts, kept) = (c.uses_contexts(), !c.kept.is_empty());
+    let on = |name: &str| match name {
+        "fx" => c.has_effects(),
+        "contexts" => contexts,
+        "kept" => kept,
+        "modes" => contexts || kept,
+        "pieces" => contexts && kept,
+        _ => panic!("unknown part `{}` of a runtime", name),
+    };
+    let mut out = String::with_capacity(src.len());
+    // Of each open part: whether its lines are kept, whether this is after its `@else`, and whether an
+    // `@plain` continues it
+    let mut open: Vec<(bool, bool, bool)> = Vec::new();
+    for line in src.split_inclusive('\n') {
+        let t = line.trim().trim_start_matches(['/', '#', '(', '*', ' ']);
+        if let Some(name) = t.strip_prefix("@if ").or(t.starts_with("@fx").then_some("fx")) {
+            open.push((on(name.trim_end_matches([')', '*', '/', ' '])), false, t.starts_with("@fx")));
+        } else if t.starts_with("@plain") {
+            // After a part `@fx`, or on its own
+            match open.last_mut() {
+                Some((_, otherwise @ false, true)) => *otherwise = true,
+                _ => open.push((c.has_effects(), true, false)),
+            }
+        } else if t.starts_with("@else") {
+            open.last_mut().expect("@if before @else").1 = true;
+        } else if t.starts_with("@end") {
+            open.pop().expect("@if before @end");
+        } else if open.iter().all(|&(on, otherwise, _)| on != otherwise) {
+            match t.strip_prefix("@- ").or(t.strip_prefix('-').filter(|_| open.iter().any(|x| x.1)).map(|r| r.strip_prefix(' ').unwrap_or(r))) {
+                None => out.push_str(line),
+                Some(rest) if rest.trim().is_empty() => out.push('\n'),
+                Some(rest) => {
+                    out.push_str(&line[..line.len() - line.trim_start().len()]);
+                    let rest = rest.trim_end();
+                    // (The comment that the line is ends there)
+                    let ends = line.trim_start().starts_with("(*").then(|| rest.strip_suffix("*)")).flatten();
+                    out.push_str(ends.map_or(rest, str::trim_end));
+                    out.push('\n');
+                }
+            }
+        }
+    }
+    assert!(open.is_empty(), "@end is missing");
     out
 }
 
@@ -343,47 +412,6 @@ pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
         (true, true) => None,
     };
     what.into_iter().map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
-}
-
-/// The text of a runtime for a parser with or without effects and guards. In a runtime,
-///
-/// ```text
-/// //@fx
-/// what a parser with effects or guards has
-/// //@plain
-/// //- what the others have in its place
-/// //@end
-/// ```
-///
-/// (`mark` is `//`, or what else starts a comment; `//@plain` and what follows it may be missing). So that
-/// what a grammar does not use costs nothing, and the file is a program as it is: `polypact run` includes
-/// that of Rust.
-pub fn runtime(text: &str, mark: &str, fx: bool) -> String {
-    let mut out = String::with_capacity(text.len());
-    // Whether the lines are for all, for those with effects or for the others
-    let mut part = None;
-    for l in text.lines() {
-        match l.trim_start().strip_prefix(mark) {
-            Some("@fx") => part = Some(true),
-            Some("@plain") => part = Some(false),
-            Some("@end") => part = None,
-            _ if part == Some(!fx) => {}
-            Some(rest) if part == Some(false) => {
-                let rest = rest.strip_prefix('-').unwrap_or_else(|| panic!("a line of a `plain` part is not a comment: {}", l));
-                if !rest.is_empty() {
-                    out.push_str(&l[..l.len() - l.trim_start().len()]);
-                    out.push_str(rest.strip_prefix(' ').unwrap_or(rest));
-                }
-                out.push('\n');
-            }
-            _ => {
-                out.push_str(l);
-                out.push('\n');
-            }
-        }
-    }
-    assert!(part.is_none(), "a part of the runtime has no end");
-    out
 }
 
 /// Per-state syntax error message data (see `grammar::errors`). Shared by all languages.

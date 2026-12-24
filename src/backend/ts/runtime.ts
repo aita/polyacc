@@ -778,10 +778,126 @@ interface $LexTables {
   readonly accept: $Nums;
   readonly start: number;
   readonly convert: readonly ($Converter | undefined)[];
+  //@if modes
+  readonly modes: $Modes;
+  //@end
+  //@if contexts
+  // The start states by context
+  readonly starts: readonly number[];
+  //@end
 }
 
+//@if modes
+/** What the lexers of a spec with lexical contexts or named skips have besides. */
+interface $Modes {
+  //@if kept
+  // The first kind of a kept skip
+  readonly kinds: number;
+  //@end
+  //@if contexts
+  // Of the codes in accept from specialFrom on: the kind, the code for convert, and what happens to the
+  // lexical context (0: nothing, 1: leave it, 2 + c: enter context c)
+  readonly specialFrom: number;
+  readonly special: readonly (readonly [number, number, number])[];
+  // What messages call the contexts ("" for main), and their start states by lexer
+  readonly contexts: readonly string[];
+  readonly starts: readonly (readonly number[])[];
+  //@end
+}
+
+//@end
+//@if kept
+/** A piece of the input that a `skip` with a name matched. */
+export interface SkippedText {
+  readonly kind: number;
+  readonly text: string;
+  readonly loc: Loc;
+}
+
+/** What the skips with names matched, in input order. `before` and `after` look it up by the tokens around it. */
+export class SkippedList implements Iterable<SkippedText> {
+  #items: SkippedText[] = [];
+  // For each, where the token before it ends and the one after it starts
+  #gaps: [number, number][] = [];
+  // The end of the last token, and how many of the gaps have both ends
+  #end = 0;
+  #closed = 0;
+
+  get items(): readonly SkippedText[] {
+    return this.#items;
+  }
+
+  [Symbol.iterator](): Iterator<SkippedText> {
+    return this.#items[Symbol.iterator]();
+  }
+
+  /** What was skipped right before `loc`, the location of a token or phrase: since the token before it. */
+  before(loc: Loc): readonly SkippedText[] {
+    return this.#find(1, loc.start.offset);
+  }
+
+  /** What was skipped right after `loc`, the location of a token or phrase: up to the next token. */
+  after(loc: Loc): readonly SkippedText[] {
+    return this.#find(0, loc.end.offset);
+  }
+
+  #find(side: 0 | 1, offset: number): readonly SkippedText[] {
+    let lo = 0;
+    let hi = this.#gaps.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.#gaps[mid]![side] < offset) lo = mid + 1;
+      else hi = mid;
+    }
+    let end = lo;
+    while (end < this.#gaps.length && this.#gaps[end]![side] === offset) end++;
+    return this.#items.slice(lo, end);
+  }
+
+  /** @internal */
+  $clear(): void {
+    this.#items = [];
+    this.#gaps = [];
+    this.#end = this.#closed = 0;
+  }
+
+  /** @internal */
+  $add(kind: number, text: string, loc: Loc): void {
+    this.#items.push({ kind, text, loc });
+    this.#gaps.push([this.#end, Infinity]);
+  }
+
+  /** For each token. @internal */
+  $token(loc: Loc): void {
+    for (; this.#closed < this.#gaps.length; this.#closed++) this.#gaps[this.#closed]![1] = loc.start.offset;
+    this.#end = loc.end.offset;
+  }
+}
+
+//@end
+//@if contexts
+/** Lexical contexts nested deeper than this are an error. */
+const $MAX_CONTEXTS = 10000;
+
+/** The error at the end of the input, if it is inside a context with a name: `stack` has the contexts that were entered, and where. */
+function $unclosed(t: $LexTables, stack: readonly (readonly [number, Pos])[], end: Pos): Token | null {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const [c, at] = stack[i]!;
+    if (c === 0) continue;
+    const loc = new Loc(end, end);
+    const info = $syntaxError(loc, $msg("end of input inside {0}, which begins at {1}", $text(t.modes.contexts[c]!), String(at)), [], "end of input");
+    return { kind: 1, value: info, loc, text: "" };
+  }
+  return null;
+}
+
+//@end
 /** The lexers of all configurations, which differ in the start state: the class of each byte, the transitions by class, the accept codes. */
-function $loadLexers(r: $Reader, starts: readonly number[], convert: { readonly [k: number]: $Converter }): $LexTables[] {
+//@if modes
+function $loadLexers(r: $Reader, starts: readonly number[], convert: { readonly [k: number]: $Converter }, modes: $Modes): $LexTables[] {
+  //@else
+//@- function $loadLexers(r: $Reader, starts: readonly number[], convert: { readonly [k: number]: $Converter }): $LexTables[] {
+  //@end
   const cls = r.nums();
   const trans = r.nums();
   const accept = r.nums();
@@ -797,7 +913,15 @@ function $loadLexers(r: $Reader, starts: readonly number[], convert: { readonly 
   for (const k of Object.keys(convert)) {
     conv[Number(k)] = convert[Number(k)];
   }
-  return starts.map((start) => ({ rows, accept, start, convert: conv }));
+  //@if contexts
+  return starts.map((start, i) => ({ rows, accept, start, convert: conv, modes, starts: modes.starts[i]! }));
+  //@else
+  //@if kept
+  //@- return starts.map((start) => ({ rows, accept, start, convert: conv, modes }));
+  //@else
+  //@- return starts.map((start) => ({ rows, accept, start, convert: conv }));
+  //@end
+  //@end
 }
 
 /** The position of data[end], if pos is that of data[start]. Offsets count UTF-16 units, as strings do. */
@@ -839,9 +963,17 @@ const $FAR = 32;
 
 /** The longest match from start on, as in $lex: its length (-1: none) and accept code. Uses and extends what is
  * remembered. */
-function $matchFar(far: $Far, t: $LexTables, data: Uint8Array, start: number): [number, number] {
+//@if contexts
+function $matchFar(far: $Far, t: $LexTables, first: number, data: Uint8Array, start: number): [number, number] {
+  //@else
+//@- function $matchFar(far: $Far, t: $LexTables, data: Uint8Array, start: number): [number, number] {
+  //@end
   const n = data.length;
-  let state = t.start;
+  //@if contexts
+  let state = first;
+  //@else
+  //@- let state = t.start;
+  //@end
   let i = start;
   let last = start;
   let lastState = state;
@@ -875,7 +1007,24 @@ function $matchFar(far: $Far, t: $LexTables, data: Uint8Array, start: number): [
 }
 
 /** The tokens of text. The last token is EOF. */
-function $lex(t: $LexTables, text: string, x: unknown): Token[] {
+//@if kept
+function $lex(t: $LexTables, text: string, x: unknown, skipped: SkippedList | undefined): Token[] {
+  skipped?.$clear();
+  const kinds = t.modes.kinds;
+  //@else
+//@- function $lex(t: $LexTables, text: string, x: unknown): Token[] {
+  //@end
+  //@if contexts
+  const { specialFrom, special } = t.modes;
+  const stack: [number, Pos][] = [];
+  let first = t.start;
+  //@end
+  //@if pieces
+  // Of the kept skip that is being read: its kind (0: none), where it starts, and how many contexts are around it
+  let piece = 0;
+  let pieceStart = START_POS;
+  let pieceDepth = 0;
+  //@end
   const data = $utf8(text);
   const n = data.length;
   const rows = t.rows;
@@ -886,7 +1035,11 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
   let next = 0;
   while (next < n) {
     const start = next;
-    let state = t.start;
+    //@if contexts
+    let state = first;
+    //@else
+    //@- let state = t.start;
+    //@end
     let i = start;
     let lastLen = -1;
     let lastAcc = 0;
@@ -902,7 +1055,11 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
         lastAcc = a;
       }
     }
-    if (i - start - lastLen > 2 * $FAR) [lastLen, lastAcc] = $matchFar(far, t, data, start);
+    //@if contexts
+    if (i - start - lastLen > 2 * $FAR) [lastLen, lastAcc] = $matchFar(far, t, first, data, start);
+    //@else
+    //@- if (i - start - lastLen > 2 * $FAR) [lastLen, lastAcc] = $matchFar(far, t, data, start);
+    //@end
     if (lastLen < 0) {
       // Lexical error: skip one character and hand an error token to the parser
       const b = data[start]!;
@@ -912,14 +1069,77 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
       const loc = new Loc(pos, end);
       const info = $syntaxError(loc, $msg("unexpected character {0}", $pyRepr(ch)), [], $pyRepr(ch));
       out.push({ kind: 1, value: info, loc, text: ch });
+      //@if kept
+      skipped?.$token(loc);
+      //@end
       pos = end;
       continue;
     }
     next = start + lastLen;
     const end = $advance(data, pos, start, next);
-    if (lastAcc > 1) {
+    //@if modes
+    let kind = lastAcc;
+    //@end
+    //@if contexts
+    if (kind >= specialFrom) {
+      let step: number;
+      [kind, lastAcc, step] = special[kind - specialFrom]!;
+      //@if pieces
+      if (kind >= kinds && step > 1) {
+        piece = kind;
+        pieceStart = pos;
+        pieceDepth = stack.length;
+      }
+      //@end
+      if (step === 1) {
+        stack.pop();
+      } else if (step > 1) {
+        if (stack.length === $MAX_CONTEXTS) {
+          // The rest of the input is not read
+          const loc = new Loc(pos, end);
+          const lexeme = text.slice(pos.offset, end.offset);
+          const info = $syntaxError(loc, $msg("lexical contexts are nested too deeply (more than {0})", String($MAX_CONTEXTS)), [], $pyRepr(lexeme));
+          out.push({ kind: 1, value: info, loc, text: lexeme });
+          //@if kept
+          skipped?.$token(loc);
+          //@end
+          stack.length = 0;
+          pos = $advance(data, end, next, n);
+          break;
+        }
+        stack.push([step - 2, pos]);
+      }
+      const top = stack.at(-1);
+      first = top === undefined ? t.start : t.starts[top[0]]!;
+      //@if pieces
+      if (piece !== 0) {
+        if (stack.length === pieceDepth) {
+          skipped?.$add(piece, text.slice(pieceStart.offset, end.offset), new Loc(pieceStart, end));
+          piece = 0;
+        }
+        pos = end;
+        continue;
+      }
+      //@end
+    }
+    //@end
+    //@if kept
+    if (kind >= kinds) {
+      skipped?.$add(kind, text.slice(pos.offset, end.offset), new Loc(pos, end));
+      pos = end;
+      continue;
+    }
+    //@end
+    //@if modes
+    if (kind > 1) {
+      //@else
+    //@- if (lastAcc > 1) {
+      //@end
       const lexeme = text.slice(pos.offset, end.offset);
       const loc = new Loc(pos, end);
+      //@if kept
+      skipped?.$token(loc);
+      //@end
       const conv = t.convert[lastAcc];
       let value: unknown = null;
       if (conv !== undefined) {
@@ -939,10 +1159,21 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
           continue;
         }
       }
-      out.push({ kind: lastAcc, value, loc, text: lexeme });
+      //@if modes
+      out.push({ kind, value, loc, text: lexeme });
+      //@else
+      //@- out.push({ kind: lastAcc, value, loc, text: lexeme });
+      //@end
     }
     pos = end;
   }
+  //@if contexts
+  const unclosed = $unclosed(t, stack, pos);
+  if (unclosed !== null) out.push(unclosed);
+  //@end
+  //@if kept
+  skipped?.$token(new Loc(pos, pos));
+  //@end
   out.push({ kind: 0, value: null, loc: new Loc(pos, pos), text: "" });
   return out;
 }

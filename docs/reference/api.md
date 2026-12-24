@@ -16,6 +16,7 @@ used without restriction: see [LICENSE-GENERATED.md](../../LICENSE-GENERATED.md)
 - [Errors](#errors)
 - [Features and levels](#features-and-levels)
 - [The limit for ambiguous input](#the-limit-for-ambiguous-input)
+- [Skipped text](#skipped-text)
 - [Your own lexer](#your-own-lexer)
 - [The checkpoint API](#the-checkpoint-api)
 - [An example for all targets](#an-example-for-all-targets)
@@ -62,6 +63,7 @@ The parse functions take options. What you do not give has its default.
 | `features`, `levels` | See [below](#features-and-levels) |
 | `glr_limit` | See [below](#the-limit-for-ambiguous-input) |
 | `reports` | A list that gets the reports of the check. A parse that succeeds may have warnings, and where it gives the value alone, this is the way to see them. Not in Rust, C++ and C, where they are in the result |
+| `skipped` | A list that gets the [skipped text](#skipped-text), if skips have names. Not in Rust and C++, where it is in the result |
 
 In Python and OCaml they are named arguments. The other languages have a type `ParseOptions`:
 
@@ -138,6 +140,84 @@ more: the parse fails with a syntax error, `too ambiguous: gave up after 245600 
 token it had come to. C++17 with `examples/cpp17/cpp17.polypact` takes about 10 per token. The parse
 functions of a GLR parser have an [option](#options) `glr_limit` for another limit than 200, and
 `polypact run` has `--glr-limit`.
+
+## Skipped text
+
+If a spec has [skips with names](spec.md#kept-skips), such as `skip COMMENT = /#.*/`, a parse also gives what
+they matched. In Rust and C++ it is the field `skipped` of the `Parsed`. The other languages have an option
+`skipped` for a list that you make, and `tokenize` takes one in every language. It contains what the last
+call has skipped, in the order of the input. Each piece has
+
+- `kind`, a constant like those of the tokens, with the name of the skip,
+- `text`,
+- `loc`, its location.
+
+Two functions find what is beside a token, or beside a phrase whose location is in the tree:
+
+- `before(loc)` gives what was skipped between the token before `loc` and `loc`,
+- `after(loc)` gives what was skipped between `loc` and the next token.
+
+So what is between two tokens is after the one and before the other. The lines in the locations tell whether
+a comment belongs to the one or the other.
+
+| | |
+|---|---|
+| Python | `skipped = SkippedList()`, `parse_program(text, skipped=skipped)`, `skipped.items`, `skipped.before(loc)` |
+| TypeScript | `const skipped = new SkippedList()`, `parseProgram(text, { skipped })`, `skipped.items`, `skipped.before(loc)` |
+| Go | `var skipped SkippedList`, `ParseProgram(text, &ParseOptions{Skipped: &skipped})`, `skipped.Items`, `skipped.Before(loc)` |
+| Java | `var skipped = new SkippedList()`, `parseProgram(text, new ParseOptions().skipped(skipped))`, `skipped.items()`, `skipped.before(loc)` |
+| OCaml | `let skipped = skipped_list ()`, `parse_program ~skipped text`, `skipped_items skipped`, `skipped_before skipped loc`. The fields of a piece are `skipped_kind`, `skipped_text` and `skipped_loc` |
+| Rust | `let parsed = parse_program(&arena, text)`, `parsed.skipped`, a slice, `parsed.skipped_before(loc)` |
+| C++ | `auto parsed = parse_program(arena, text)`, `parsed.skipped.items()`, `parsed.skipped_before(loc)` |
+| C | `XSkippedList skipped`, `x_parse_program(arena, text, len, &(XParseOptions){.skipped = &skipped}, &value, &error)`, `skipped.items`, `skipped.len`, `x_skipped_before(&skipped, loc)` |
+| `polypact run` | `--tokens --skipped` |
+
+This program shows the comments that stand before each definition:
+
+```pact file=defs.polypact
+grammar Defs
+
+type Def = { name: string, value: int, loc: loc }
+
+token NAME(string) = /[a-z]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+token "="
+skip /[ \n]+/
+skip DOC           = /#[^\n]*/
+
+start defs
+
+rule defs = | ds=def* -> ds
+
+rule def = | n=NAME "=" v=NUM -> Def { name: n, value: v, loc: $loc }
+```
+
+```python file=defs_main.py
+import defs
+
+text = """
+# How wide
+# (in characters)
+width = 80
+indent = 2  # for each level
+"""
+skipped = defs.SkippedList()
+for d in defs.parse_defs(text, skipped=skipped):
+    doc = [c.text for c in skipped.before(d.loc)]
+    beside = [c.text for c in skipped.after(d.loc) if c.loc.start.line == d.loc.end.line]
+    print(d.name, doc, beside)
+```
+
+```console
+$ polypact build defs.polypact --target python
+...
+$ python3 defs_main.py
+width ['# How wide', '# (in characters)'] []
+indent [] ['# for each level']
+```
+
+A parse that stops early, or that reads tokens instead of text, gives what was skipped up to there, or
+nothing.
 
 ## Your own lexer
 
@@ -305,6 +385,10 @@ $ python3 complete.py
 ['NAME', 'LPAREN']
 ['LPAREN', 'RPAREN']
 ```
+
+The state of the lexer is not part of a checkpoint. If the spec has [lexical
+contexts](spec.md#lexical-contexts), take the tokens from one call of `tokenize` for the whole input, and
+keep the place in them together with the checkpoint, to go back to both.
 
 The checkpoint API runs neither [checks](expressions.md#checks) nor [repairs](rules.md#repair). [GLR
 parsers](rules.md#glr-parsers) do not have it.

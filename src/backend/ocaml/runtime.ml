@@ -602,7 +602,105 @@ type ty_lex_tables = {
   (* 0: not accepting, 1: skip, else the terminal *)
   accept : string;
   start_state : int;
+  (*@if kept*)
+  kinds : int;  (* the first kind of a kept skip *)
+  (*@end*)
+  (*@if contexts*)
+  (* Of the codes in [accept] from [special_from] on: the kind, the code for the conversion, and what happens
+     to the lexical context (0: nothing, 1: leave it, 2 + c: enter context c) *)
+  special_from : int;
+  special : (int * int * int) array;
+  (* By context: where its tokens start, and what messages call it ("" for main) *)
+  starts : int array;
+  contexts : string array;
+  (*@end*)
 }
+(*@if kept*)
+
+(** A piece of the input that a [skip] with a name matched *)
+type skipped_text = { skipped_kind : int; skipped_text : string; skipped_loc : loc }
+
+(* With the end of the token before it and the start of the one after it *)
+type ty_skipped = { what : skipped_text; after : int; mutable before : int }
+
+(** What the skips with names matched. Make one with [skipped_list ()] and give it to a parse function or
+    [tokenize]. *)
+type skipped_list = {
+  mutable ty_items : ty_skipped list;  (* the last one first *)
+  mutable ty_array : ty_skipped array option;  (* the same in order, once looked up *)
+  mutable ty_open : ty_skipped list;  (* those after which no token has come *)
+  mutable ty_end : int;  (* the end of the last token *)
+}
+
+let skipped_list () : skipped_list = { ty_items = []; ty_array = None; ty_open = []; ty_end = 0 }
+
+(** All of it, in input order *)
+let skipped_items (l : skipped_list) : skipped_text list = List.rev_map (fun s -> s.what) l.ty_items
+
+let ty_skipped_find (l : skipped_list) (side : ty_skipped -> int) (offset : int) : skipped_text list =
+  let a =
+    match l.ty_array with
+    | Some a -> a
+    | None ->
+        let a = Array.of_list (List.rev l.ty_items) in
+        l.ty_array <- Some a;
+        a
+  in
+  let lo = ref 0 and hi = ref (Array.length a) in
+  while !lo < !hi do
+    let mid = (!lo + !hi) / 2 in
+    if side a.(mid) <= offset then lo := mid + 1 else hi := mid
+  done;
+  let rec go i acc = if i >= 0 && side a.(i) = offset then go (i - 1) (a.(i).what :: acc) else acc in
+  go (!lo - 1) []
+
+(** What was skipped right before [loc], the location of a token or phrase: since the token before it *)
+let skipped_before (l : skipped_list) (loc : loc) : skipped_text list = ty_skipped_find l (fun s -> s.before) loc.start.offset
+
+(** What was skipped right after [loc], the location of a token or phrase: up to the next token *)
+let skipped_after (l : skipped_list) (loc : loc) : skipped_text list = ty_skipped_find l (fun s -> s.after) loc.end_.offset
+
+let ty_skipped_clear (l : skipped_list) : unit =
+  l.ty_items <- [];
+  l.ty_array <- None;
+  l.ty_open <- [];
+  l.ty_end <- 0
+
+let ty_skipped_add (skipped : skipped_list option) (skipped_kind : int) (text : string) (start : pos) (end_ : pos) : unit =
+  match skipped with
+  | None -> ()
+  | Some l ->
+      let skipped_text = String.sub text start.offset (end_.offset - start.offset) in
+      let s = { what = { skipped_kind; skipped_text; skipped_loc = { start; end_ } }; after = l.ty_end; before = max_int } in
+      l.ty_items <- s :: l.ty_items;
+      l.ty_array <- None;
+      l.ty_open <- s :: l.ty_open
+
+(* For each token *)
+let ty_skipped_token (skipped : skipped_list option) (loc : loc) : unit =
+  match skipped with
+  | None -> ()
+  | Some l ->
+      List.iter (fun s -> s.before <- loc.start.offset) l.ty_open;
+      l.ty_open <- [];
+      l.ty_end <- loc.end_.offset
+(*@end*)
+(*@if contexts*)
+
+(* Lexical contexts nested deeper than this are an error *)
+let ty_max_contexts = 10_000
+
+(* The error at the end of the input, if it is inside a context with a name: [stack] has the contexts that were
+   entered, and where, the innermost first *)
+let ty_unclosed (t : ty_lex_tables) (stack : (int * pos) list) (pos : pos) : token option =
+  match List.find_opt (fun (c, _) -> c > 0) stack with
+  | None -> None
+  | Some (c, at) ->
+      let loc = { start = pos; end_ = pos } in
+      let message = ty_msg "end of input inside {0}, which begins at {1}" [ ty_text t.contexts.(c); string_of_pos at ] in
+      let info = ty_error loc message [] "end of input" in
+      Some { kind = 1; value = Obj.repr info; loc; text = "" }
+(*@end*)
 
 (* What lexing remembers. Matching the longest token may look far ahead for nothing: a comment that is
    never closed is known to be none only at the end of the input. So that the next one does not do the
@@ -618,11 +716,20 @@ let ty_far_step = 32
 
 (* The longest match from [start] on, as in [ty_lex]: its length (0: none) and accept code. Uses and
    extends what is remembered. *)
-let ty_far_match (far : ty_far) (t : ty_lex_tables) (text : string) (start : int) : int * int =
+(*@if contexts*)
+let ty_far_match (far : ty_far) (t : ty_lex_tables) (first : int) (text : string) (start : int) : int * int =
+(*@else*)
+(*@- let ty_far_match (far : ty_far) (t : ty_lex_tables) (text : string) (start : int) : int * int = *)
+(*@end*)
   let n = String.length text in
   let step state i = ty_lex_trans t.trans ((state * t.num_classes) + ty_lex_class t.byte_class (Char.code text.[i])) in
-  let state = ref t.start_state and i = ref start in
-  let last = ref start and last_state = ref t.start_state and acc = ref 0 in
+  (*@if contexts*)
+  let state = ref first and i = ref start in
+  let last = ref start and last_state = ref first and acc = ref 0 in
+  (*@else*)
+  (*@- let state = ref t.start_state and i = ref start in *)
+  (*@- let last = ref start and last_state = ref t.start_state and acc = ref 0 in *)
+  (*@end*)
   let continue = ref true in
   while !continue && !i < n do
     let nxt = step !state !i in
@@ -662,8 +769,21 @@ let ty_advance (data : string) (pos : pos) (n : int) : pos =
 type ty_source = unit -> token
 
 
-let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj.t) (text : string) (x : externs) : ty_source =
+(*@if kept*)
+let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj.t) (text : string) (x : externs) (skipped : skipped_list option) : ty_source =
+  Option.iter ty_skipped_clear skipped;
+(*@else*)
+(*@- let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj.t) (text : string) (x : externs) : ty_source = *)
+(*@end*)
   let n = String.length text in
+  (*@if contexts*)
+  (* The contexts that were entered, and where; how many; the start state of the innermost *)
+  let stack = ref [] and depth = ref 0 and first = ref t.start_state in
+  (*@end*)
+  (*@if pieces*)
+  (* Of the kept skip that is being read: its kind, where it starts, and how many contexts are around it *)
+  let piece = ref None in
+  (*@end*)
   let out = ref [] in
   let pos = ref start_pos in
   let byte_class = t.byte_class and trans = t.trans and accept = t.accept and nc = t.num_classes in
@@ -672,7 +792,11 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
   while !out = [] && !pos.offset < n do
     let p = !pos in
     let start = p.offset in
-    let state = ref t.start_state and i = ref (if start < far.far_end then n + (3 * ty_far_step) (* only [ty_far_match] scans *) else start) in
+    (*@if contexts*)
+    let state = ref !first and i = ref (if start < far.far_end then n + (3 * ty_far_step) (* only [ty_far_match] scans *) else start) in
+    (*@else*)
+    (*@- let state = ref t.start_state and i = ref (if start < far.far_end then n + (3 * ty_far_step) (* only [ty_far_match] scans *) else start) in *)
+    (*@end*)
     let last_len = ref 0 and last_acc = ref 0 in
     let continue = ref true in
     while !continue && !i < n do
@@ -686,7 +810,11 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
       end
     done;
     if !i - start - !last_len > 2 * ty_far_step then begin
-      let len, acc = ty_far_match far t text start in
+      (*@if contexts*)
+      let len, acc = ty_far_match far t !first text start in
+      (*@else*)
+      (*@- let len, acc = ty_far_match far t text start in *)
+      (*@end*)
       last_len := len;
       last_acc := acc
     end;
@@ -702,29 +830,117 @@ let ty_lex (t : ty_lex_tables) (convert : int -> string -> loc -> externs -> Obj
       let r = ty_py_repr (if valid then ch else "\xEF\xBF\xBD") in
       let info = ty_error loc (ty_msg "unexpected character {0}" [ r ]) [] r in
       out := ({ kind = 1; value = Obj.repr info; loc; text = ch } : token) :: !out;
+      (*@if kept*)
+      ty_skipped_token skipped loc;
+      (*@end*)
       pos := e
     end
     else begin
       let e = ty_advance text p !last_len in
-      if !last_acc > 1 then begin
+      (*@if contexts*)
+      pos := e;
+      let kind, code, step = if !last_acc >= t.special_from then t.special.(!last_acc - t.special_from) else (!last_acc, !last_acc, 0) in
+      (* Whether nothing is left to do for this text *)
+      let finished = ref (kind = 1) in
+      if step > 1 && !depth = ty_max_contexts then begin
+        (* The rest of the input is not read *)
         let lexeme = String.sub text start !last_len in
         let loc = { start = p; end_ = e } in
-        let kind = !last_acc in
+        let message = ty_msg "lexical contexts are nested too deeply (more than {0})" [ string_of_int ty_max_contexts ] in
+        let info = ty_error loc message [] (ty_py_repr lexeme) in
+        out := ({ kind = 1; value = Obj.repr info; loc; text = lexeme } : token) :: !out;
+        (*@if kept*)
+        ty_skipped_token skipped loc;
+        (*@end*)
+        stack := [];
+        depth := 0;
+        pos := ty_advance text e (n - e.offset);
+        finished := true
+      end
+      else if step > 0 then begin
+        (*@if pieces*)
+        if kind >= t.kinds && step > 1 then piece := Some (kind, p, !depth);
+        (*@end*)
+        (if step > 1 then begin
+           stack := (step - 2, p) :: !stack;
+           incr depth
+         end
+         else
+           match !stack with
+           | _ :: rest ->
+               stack := rest;
+               decr depth
+           | [] -> ());
+        first := (match !stack with (c, _) :: _ -> t.starts.(c) | [] -> t.start_state)
+        (*@if pieces*)
+        ;
+        match !piece with
+        | Some (kind, from, around) ->
+            finished := true;
+            if around = !depth then begin
+              ty_skipped_add skipped kind text from e;
+              piece := None
+            end
+        | None -> ()
+        (*@end*)
+      end;
+      (*@if kept*)
+      if kind >= t.kinds && not !finished then begin
+        ty_skipped_add skipped kind text p e;
+        finished := true
+      end;
+      (*@end*)
+      if not !finished then begin
+      (*@else*)
+      (*@if kept*)
+      (*@- if !last_acc >= t.kinds then ty_skipped_add skipped !last_acc text p e *)
+      (*@- else if !last_acc > 1 then begin *)
+      (*@else*)
+      (*@- if !last_acc > 1 then begin *)
+      (*@end*)
+      (*@end*)
+        let lexeme = String.sub text start !last_len in
+        let loc = { start = p; end_ = e } in
+        (*@if kept*)
+        ty_skipped_token skipped loc;
+        (*@end*)
+        (*@if contexts*)
+        (*@else*)
+        (*@- let kind = !last_acc in *)
+        (*@end*)
         let tok : token =
-          match convert kind lexeme loc x with
+          (*@if contexts*)
+          match convert code lexeme loc x with
+          (*@else*)
+          (*@- match convert kind lexeme loc x with *)
+          (*@end*)
           | v -> { kind; value = v; loc; text = lexeme }
           | exception Ty_error (m, l) ->
               let info = ty_error l m [] (ty_py_repr lexeme) in
               { kind = 1; value = Obj.repr info; loc; text = lexeme }
         in
         out := tok :: !out
-      end;
-      pos := e
+      (*@if contexts*)
+      end
+      (*@else*)
+      (*@- end; *)
+      (*@- pos := e *)
+      (*@end*)
     end
   done;
+  (*@if contexts*)
+  if !out = [] && !stack <> [] then begin
+    out := Option.to_list (ty_unclosed t !stack !pos);
+    stack := []
+  end;
+  (*@end*)
   match !out with
   | tok :: _ -> out := []; tok
-  | [] -> { kind = 0; value = ty_unit; loc = ty_empty_loc !pos; text = "" }
+  (*@if kept*)
+  | [] -> ty_skipped_token skipped (ty_empty_loc !pos); { kind = 0; value = ty_unit; loc = ty_empty_loc !pos; text = "" }
+  (*@else*)
+  (*@- | [] -> { kind = 0; value = ty_unit; loc = ty_empty_loc !pos; text = "" } *)
+  (*@end*)
 
 (* All tokens, up to EOF *)
 let ty_tokens (src : ty_source) : token list =

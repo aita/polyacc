@@ -364,7 +364,7 @@ pub fn generate(x: &Cx) -> (String, String) {
     }
     tables.push_str("        TY_RETURN,0\n    };\n");
 
-    let src = crate::backend::runtime(TEMPLATE, "#", c.has_effects())
+    let src = crate::backend::runtime_for(TEMPLATE, c)
         .replace("@HEADER@", &crate::emit::line_header(&c.name, "# "))
         .replace("@MODULE@", &snake_case(&c.name))
         .replace("@EXTENSION@", &extension(c))
@@ -374,7 +374,7 @@ pub fn generate(x: &Cx) -> (String, String) {
         .replace("@FUNCS@\n", &funcs);
     // FNV-1a of the runtime and of this source
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in RUNTIME.bytes().chain(src.bytes()) {
+    for b in crate::backend::runtime_for(RUNTIME, c).bytes().chain(src.bytes()) {
         h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
     }
     let abi = format!("{:016x}", h);

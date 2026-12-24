@@ -693,7 +693,124 @@ type tyLexTables struct {
 	accept  []tyLexAccept
 	start   int
 	convert map[int]tyConverter
+	//@if kept
+	// The first kind of a kept skip
+	kinds int
+	//@end
+	//@if contexts
+	// Of the codes in accept from specialFrom on: the kind, the code for convert, and what happens to
+	// the lexical context (0: nothing, 1: leave it, 2 + c: enter context c)
+	specialFrom int
+	special     [][3]int
+	// By context: where its tokens start, and what messages call it ("" for main)
+	starts   []int
+	contexts []string
+	//@end
 }
+
+//@if kept
+// SkippedText is a piece of the input that a `skip` with a name matched.
+type SkippedText struct {
+	Kind int
+	Text string
+	Loc  Loc
+}
+
+// SkippedList has what the skips with names matched, in input order. Before and After look it up by
+// the tokens around it.
+type SkippedList struct {
+	Items []SkippedText
+	// For each, where the token before it ends and the one after it starts
+	gaps [][2]int
+	// The end of the last token, and how many of the gaps have both ends
+	end    int
+	closed int
+}
+
+func (l *SkippedList) find(side, offset int) []SkippedText {
+	lo := sort.Search(len(l.gaps), func(i int) bool { return l.gaps[i][side] >= offset })
+	hi := sort.Search(len(l.gaps), func(i int) bool { return l.gaps[i][side] > offset })
+	return l.Items[lo:hi]
+}
+
+// Before returns what was skipped right before loc, the location of a token or phrase: since the token
+// before it.
+func (l *SkippedList) Before(loc Loc) []SkippedText { return l.find(1, loc.Start.Offset) }
+
+// After returns what was skipped right after loc, the location of a token or phrase: up to the next
+// token.
+func (l *SkippedList) After(loc Loc) []SkippedText { return l.find(0, loc.End.Offset) }
+
+func (l *SkippedList) add(kind int, data string, loc Loc) {
+	if l == nil {
+		return
+	}
+	text := data[loc.Start.Offset:loc.End.Offset]
+	if !utf8.ValidString(text) {
+		text = string([]rune(text))
+	}
+	l.Items = append(l.Items, SkippedText{kind, text, loc})
+	l.gaps = append(l.gaps, [2]int{l.end, math.MaxInt})
+}
+
+// token is called for each token.
+func (l *SkippedList) token(loc Loc) {
+	if l == nil {
+		return
+	}
+	for ; l.closed < len(l.gaps); l.closed++ {
+		l.gaps[l.closed][1] = loc.Start.Offset
+	}
+	l.end = loc.End.Offset
+}
+
+//@end
+//@if contexts
+// tyMaxContexts: lexical contexts nested deeper than this are an error.
+const tyMaxContexts = 10000
+
+type tyContext struct {
+	context int
+	pos     Pos
+}
+
+// tyContexts are the lexical contexts that were entered, and where.
+type tyContexts []tyContext
+
+// step leaves the context, or enters another at a text from pos on. It returns false if there are too
+// many.
+func (c *tyContexts) step(step int, pos Pos) bool {
+	if step > 1 {
+		if len(*c) == tyMaxContexts {
+			return false
+		}
+		*c = append(*c, tyContext{step - 2, pos})
+	} else if step == 1 && len(*c) > 0 {
+		*c = (*c)[:len(*c)-1]
+	}
+	return true
+}
+
+// start is the start state of the innermost context.
+func (c tyContexts) start(t *tyLexTables) int {
+	if len(c) == 0 {
+		return t.start
+	}
+	return t.starts[c[len(c)-1].context]
+}
+
+// unclosed is the error at the end of the input, if it is inside a context with a name.
+func (c tyContexts) unclosed(t *tyLexTables, end Pos) *SyntaxError {
+	for i := len(c) - 1; i >= 0; i-- {
+		if at := c[i]; at.context > 0 {
+			msg := tyMsg("end of input inside {0}, which begins at {1}", tyText(t.contexts[at.context]), at.pos.String())
+			return tyError(Loc{end, end}, msg, []string{}, "end of input")
+		}
+	}
+	return nil
+}
+
+//@end
 
 func tyAdvance(data string, pos Pos, n int) Pos {
 	line, col := pos.Line, pos.Col
@@ -743,8 +860,13 @@ type tyFar struct {
 const tyFarStep = 32
 
 // match is the longest match from start on, as in tyLex, using and extending what is remembered.
-func (f *tyFar) match(t *tyLexTables, data string, start int) (length int, acc tyLexAccept) {
-	state, i, last := t.start, start, start
+//@if contexts
+func (f *tyFar) match(t *tyLexTables, first int, data string, start int) (length int, acc tyLexAccept) {
+	state, i, last := first, start, start
+	//@else
+//@- func (f *tyFar) match(t *tyLexTables, data string, start int) (length int, acc tyLexAccept) {
+	//@- state, i, last := t.start, start, start
+	//@end
 	lastState := state
 scan:
 	for i < len(data) {
@@ -782,14 +904,34 @@ scan:
 	return last - start, acc
 }
 
-func tyLex(t *tyLexTables, data string, x Externs) []Token {
+//@if kept
+func tyLex(t *tyLexTables, data string, x Externs, skipped *SkippedList) []Token {
+	if skipped != nil {
+		*skipped = SkippedList{}
+	}
+	//@else
+//@- func tyLex(t *tyLexTables, data string, x Externs) []Token {
+	//@end
+	//@if contexts
+	var contexts tyContexts
+	first := t.start
+	//@end
+	//@if pieces
+	// Of the kept skip that is being read: its kind (0: none), where it starts, and how many contexts
+	// are around it
+	piece, pieceStart, pieceDepth := 0, StartPos, 0
+	//@end
 	var out []Token
 	n := len(data)
 	pos := StartPos
 	var far tyFar
 	for pos.Offset < n {
 		start := pos.Offset
-		state := t.start
+		//@if contexts
+		state := first
+		//@else
+		//@- state := t.start
+		//@end
 		i := start
 		lastLen, lastAcc := 0, tyLexAccept(0)
 		if start < far.end {
@@ -807,7 +949,11 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 			}
 		}
 		if i-start-lastLen > 2*tyFarStep {
-			lastLen, lastAcc = far.match(t, data, start)
+			//@if contexts
+			lastLen, lastAcc = far.match(t, first, data, start)
+			//@else
+			//@- lastLen, lastAcc = far.match(t, data, start)
+			//@end
 		}
 		if lastLen == 0 {
 			// Lexical error: skip one character and hand an error token to the parser
@@ -818,19 +964,81 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 			ch := tyPyRepr(string(r))
 			info := tyError(loc, tyMsg("unexpected character {0}", ch), []string{}, ch)
 			out = append(out, Token{1, info, loc, data[start:end.Offset]})
+			//@if kept
+			skipped.token(loc)
+			//@end
 			pos = end
 			continue
 		}
 		end := tyAdvance(data, pos, lastLen)
-		if lastAcc != 1 {
+		//@if contexts
+		kind, conv := int(lastAcc), int(lastAcc)
+		if kind >= t.specialFrom {
+			a := t.special[kind-t.specialFrom]
+			kind, conv = a[0], a[1]
+			//@if pieces
+			if kind >= t.kinds && a[2] > 1 {
+				piece, pieceStart, pieceDepth = kind, pos, len(contexts)
+			}
+			//@end
+			if !contexts.step(a[2], pos) {
+				// The rest of the input is not read
+				loc := Loc{pos, end}
+				msg := tyMsg("lexical contexts are nested too deeply (more than {0})", strconv.Itoa(tyMaxContexts))
+				info := tyError(loc, msg, []string{}, tyPyRepr(data[start:end.Offset]))
+				out = append(out, Token{1, info, loc, data[start:end.Offset]})
+				//@if kept
+				skipped.token(loc)
+				//@end
+				contexts = nil
+				pos = tyAdvance(data, end, n-end.Offset)
+				break
+			}
+			first = contexts.start(t)
+			//@if pieces
+			if piece != 0 {
+				if len(contexts) == pieceDepth {
+					skipped.add(piece, data, Loc{pieceStart, end})
+					piece = 0
+				}
+				pos = end
+				continue
+			}
+			//@end
+		}
+		//@if kept
+		if kind >= t.kinds {
+			skipped.add(kind, data, Loc{pos, end})
+			pos = end
+			continue
+		}
+		//@end
+		if kind != 1 {
+			//@else
+		//@- if lastAcc != 1 {
+			//@if kept
+			if int(lastAcc) >= t.kinds {
+				skipped.add(int(lastAcc), data, Loc{pos, end})
+				pos = end
+				continue
+			}
+			//@end
+			//@end
 			lexeme := data[start:end.Offset]
 			if !utf8.ValidString(lexeme) {
 				// Each invalid byte is U+FFFD, as for lexical errors (strings.ToValidUTF8 makes one of several)
 				lexeme = string([]rune(lexeme))
 			}
 			loc := Loc{pos, end}
+			//@if kept
+			skipped.token(loc)
+			//@end
 			var value any
-			if conv := t.convert[int(lastAcc)]; conv != nil {
+			//@if contexts
+			if conv := t.convert[conv]; conv != nil {
+				//@else
+			//@- if conv := t.convert[int(lastAcc)]; conv != nil {
+				//@end
 				v, err := tyConvert(conv, lexeme, loc, x)
 				if err != nil {
 					out = append(out, Token{1, err, loc, lexeme})
@@ -839,10 +1047,22 @@ func tyLex(t *tyLexTables, data string, x Externs) []Token {
 				}
 				value = v
 			}
-			out = append(out, Token{int(lastAcc), value, loc, lexeme})
+			//@if contexts
+			out = append(out, Token{kind, value, loc, lexeme})
+			//@else
+			//@- out = append(out, Token{int(lastAcc), value, loc, lexeme})
+			//@end
 		}
 		pos = end
 	}
+	//@if contexts
+	if err := contexts.unclosed(t, pos); err != nil {
+		out = append(out, Token{1, err, err.Loc, ""})
+	}
+	//@end
+	//@if kept
+	skipped.token(Loc{pos, pos})
+	//@end
 	return append(out, Token{0, nil, Loc{pos, pos}, ""})
 }
 

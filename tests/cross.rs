@@ -131,10 +131,12 @@ def emit(start: str, src: str) -> None:
         # #if locale
         out += [f"in {l} {plain(e.message_in(l))}" for l in m.LOCALES]
         # #end
-    toks = m.tokenize(src, *X, **(kw if TOKENS_VARY else {}))
-    out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in toks))
-    for t in toks:
+    tokens = list(m.tokenize(src, *X, **(kw if TOKENS_VARY else {})SKIPPED))
+    toks = [f"{t.kind}:{t.loc}" for t in tokens]
+    for t in tokens:
         assert src[t.loc.start.offset : t.loc.end.offset] == t.text, t
+    out.append("tokens " + " ".join(toks))
+KEPT
     print("\n".join(out))
 
 for i, line in enumerate(open(sys.argv[1], encoding="utf-8")):
@@ -161,6 +163,7 @@ EXTERNS
 FEATS
 
 func emit(start, src string) {
+KEPT_LIST
 FEATSETUP
 	var out []string
 	var value any
@@ -218,7 +221,8 @@ STATES
 		out = append(out, "strict ok "+m.ToSexp(sv))
 	}
 	var toks []string
-	for _, t := range m.Tokenize(src TXARG) {
+	tokens := m.Tokenize(src TXARG)
+	for _, t := range tokens {
 		toks = append(toks, fmt.Sprintf("%d:%s", t.Kind, t.Loc))
 		// (The texts of tokens have U+FFFD for bytes that are not UTF-8)
 		if s := src[t.Loc.Start.Offset:t.Loc.End.Offset]; s != t.Text && string([]rune(s)) != t.Text {
@@ -226,6 +230,7 @@ STATES
 		}
 	}
 	out = append(out, "tokens "+strings.Join(toks, " "))
+KEPT
 	fmt.Println(strings.Join(out, "\n"))
 }
 
@@ -333,7 +338,7 @@ fn locales(message: impl Fn(&str) -> String) -> String {
 
 fn emit(arena: &m::Arena, start: &str, src: &str) {
 FEATSETUPEXTSETUP
-    let mut out: Vec<String> = Vec::new();
+KEPT_LIST    let mut out: Vec<String> = Vec::new();
     let (accepted, value, errs, diags, strict): (bool, Option<String>, Vec<String>, Vec<String>, String) = match start {
 CASES
         _ => panic!("unknown start {}", start),
@@ -352,12 +357,13 @@ STATES
         out.push(d);
     }
     out.push(strict);
-    let toks = m::tokenize(arena, src TXARG);
-    for t in toks.iter() {
+    let tokens = m::tokenize(arena, src TXARG);
+    for t in tokens.iter() {
         assert_eq!(&src[t.loc.start.offset..t.loc.end.offset], t.text);
     }
-    let toks: Vec<String> = toks.iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
+    let toks: Vec<String> = tokens.iter().map(|t| format!("{}:{}", t.kind, t.loc)).collect();
     out.push(format!("tokens {}", toks.join(" ")));
+KEPT
     println!("{}", out.join("\n"));
 }
 
@@ -428,7 +434,7 @@ static char *json_str(const char **p, size_t *len) {
 FEATS
 
 static void emit(const char *start, const char *src, size_t len) {
-FEATSETUP
+KEPT_LISTFEATSETUP
     /* An arena that is reset for every other input, and one of its own for the others */
     static PArena *shared;
     static size_t count;
@@ -450,6 +456,7 @@ CASES
         if (to - from != toks.items[i].text.len || memcmp(src + from, toks.items[i].text.ptr, to - from)) abort();
     }
     printf("\n");
+KEPT
     if (!reuse) P_arena_free(a);
 }
 
@@ -519,7 +526,7 @@ let json_pair (line : string) : string * string =
   match List.rev !out with [ a; b ] -> (a, b) | _ -> failwith "bad input line"
 
 let emit (start : string) (src : string) =
-FEATSETUP
+KEPT_LISTFEATSETUP
   let out = Buffer.create 256 in
   let add s = Buffer.add_string out s; Buffer.add_char out '\n' in
   (match start with
@@ -530,8 +537,9 @@ CASES
     if String.sub src from (t.loc.end_.offset - from) <> t.text then failwith ("not the text of the token: " ^ t.text);
     string_of_int t.kind ^ ":" ^ string_of_loc t.loc
   in
-  let toks = List.map show (tokenize TXARG src) in
-  add ("tokens " ^ String.concat " " toks);
+  let tokens = tokenize TXARG src in
+  add ("tokens " ^ String.concat " " (List.map show tokens));
+KEPT
   print_string (Buffer.contents out)
 
 let () =
@@ -580,7 +588,7 @@ function sexp(text: string): string {
 }
 
 function emit(start: string, src: string): string {
-FEATSETUP
+KEPT_LISTFEATSETUP
   const out: string[] = [];
   let accepted: boolean;
   let value: string;
@@ -610,11 +618,12 @@ STATES
     out.push(`report ${d.level} ${d.loc.start} ${ds} ${plain(d.message)}${locales(d)}`);
   }
   out.push(strict instanceof m.ParseError ? plain("strict error " + strict.message) + locales(strict) : sexp(strict));
-  const toks = m.tokenize(src TXARG);
-  for (const t of toks) {
+  const tokens = m.tokenize(src TXARG);
+  for (const t of tokens) {
     if (src.slice(t.loc.start.offset, t.loc.end.offset) !== t.text) throw new Error("not the text of the token: " + t.text);
   }
-  out.push("tokens " + toks.map((t) => `${t.kind}:${t.loc}`).join(" "));
+  out.push("tokens " + tokens.map((t) => `${t.kind}:${t.loc}`).join(" "));
+KEPT
   return out.join("\n");
 }
 
@@ -627,6 +636,144 @@ for (let i = 0; i < lines.length; i++) {
 }
 process.stdout.write(outs.join("\n") + "\n");
 "##;
+
+/// What the drivers print of the skips with names: their texts, how many are before and after each
+/// token, and, if there are no errors, that the parse gives them as well
+const RS_KEPT: &str = r##"    for s in skipped.iter() {
+        out.push(format!("skipped {}:{} {}", s.kind, s.loc, m::to_sexp(&s.text)));
+    }
+    let around: Vec<String> = tokens.iter().map(|t| format!("{},{}", skipped.before(t.loc).len(), skipped.after(t.loc).len())).collect();
+    out.push(format!("around {}", around.join(" ")));
+    let kept = match start {
+CASES        _ => unreachable!(),
+    };
+    for t in tokens.iter().filter(|_| kept.errors.is_empty()) {
+        assert_eq!(kept.skipped_before(t.loc).len(), skipped.before(t.loc).len());
+        assert_eq!(kept.skipped_after(t.loc).len(), skipped.after(t.loc).len());
+    }
+    out.push(format!("kept {}", if kept.errors.is_empty() { kept.skipped.len().to_string() } else { "-".into() }));
+"##;
+
+const GO_KEPT: &str = r##"	for _, s := range skipped.Items {
+		out = append(out, fmt.Sprintf("skipped %d:%s %s", s.Kind, s.Loc, m.ToSexp(s.Text)))
+	}
+	var around []string
+	for _, t := range tokens {
+		around = append(around, fmt.Sprintf("%d,%d", len(skipped.Before(t.Loc)), len(skipped.After(t.Loc))))
+	}
+	out = append(out, "around "+strings.Join(around, " "))
+	// (What it had is gone)
+	kept := skipped
+	var kerr error
+	switch start {
+CASES	}
+	if kerr != nil {
+		out = append(out, "kept -")
+	} else {
+		out = append(out, fmt.Sprintf("kept %d", len(kept.Items)))
+	}
+"##;
+
+const TS_KEPT: &str = r##"  for (const s of skipped) out.push(`skipped ${s.kind}:${s.loc} ${sexp(m.toSexp(s.text))}`);
+  out.push("around " + tokens.map((t) => `${skipped.before(t.loc).length},${skipped.after(t.loc).length}`).join(" "));
+  // (What it had is gone)
+  try {
+    switch (start) {
+CASES    }
+    out.push(`kept ${skipped.items.length}`);
+  } catch (e) {
+    if (!(e instanceof m.ParseError)) throw e;
+    out.push("kept -");
+  }
+"##;
+
+const PY_KEPT: &str = r##"    for s in skipped:
+        out.append(f"skipped {s.kind}:{s.loc} {sexp(s.text)}")
+    out.append("around " + " ".join(f"{len(skipped.before(t.loc))},{len(skipped.after(t.loc))}" for t in tokens))
+    # (What it had is gone)
+    try:
+        parse(src, *X, **kw, skipped=skipped)
+        out.append(f"kept {len(skipped)}")
+    except m.ParseError as e:
+        out.append("kept -")
+CASES"##;
+
+const C_KEPT: &str = r##"    for (size_t i = 0; i < skipped.len; i++) {
+        PSkippedText s = skipped.items[i];
+        printf("skipped %d:%s \"", s.kind, P_loc_string(a, s.loc));
+        for (size_t k = 0; k < s.text.len; k++) {
+            unsigned char c = (unsigned char)s.text.ptr[k];
+            if (c == '"' || c == '\\') printf("\\%c", c);
+            else if (c == '\n') printf("\\n");
+            else if (c == '\t') printf("\\t");
+            else if (c == '\r') printf("\\r");
+            else if (c < 0x20 || c == 0x7f) printf("\\u{%x}", c);
+            else putchar(c);
+        }
+        printf("\"\n");
+    }
+    printf("around");
+    for (size_t i = 0; i < toks.len; i++) {
+        PLoc loc = toks.items[i].loc;
+        printf(" %d,%d", (int)P_skipped_before(&skipped, loc).len, (int)P_skipped_after(&skipped, loc).len);
+    }
+    /* (What it had is gone) */
+    bool clean = false;
+CASES    if (clean) printf("\nkept %d\n", (int)skipped.len);
+    else printf("\nkept -\n");
+"##;
+
+const CPP_KEPT: &str = r##"    for (const auto& s : skipped) std::cout << "skipped " << s.kind << ":" << s.loc << " " << m::to_sexp(s.text) << "\n";
+    std::cout << "around";
+    for (const auto& t : toks) std::cout << " " << skipped.before(t.loc).size() << "," << skipped.after(t.loc).size();
+    bool clean = false;
+    size_t kept = 0;
+CASES    if (clean) std::cout << "\nkept " << kept << "\n";
+    else std::cout << "\nkept -\n";
+"##;
+
+const ML_KEPT: &str = r##"  List.iter
+    (fun s -> add (Printf.sprintf "skipped %d:%s %s" s.skipped_kind (string_of_loc s.skipped_loc) (ty_sexp_str s.skipped_text)))
+    (skipped_items skipped);
+  let around (t : token) = Printf.sprintf "%d,%d" (List.length (skipped_before skipped t.loc)) (List.length (skipped_after skipped t.loc)) in
+  add ("around " ^ String.concat " " (List.map around tokens));
+  (* (What it had is gone) *)
+  (match
+     match start with
+CASES     | _ -> assert false
+   with
+  | () -> add (Printf.sprintf "kept %d" (List.length (skipped_items skipped)))
+  | exception Parse_error _ -> add "kept -");
+"##;
+
+const JAVA_KEPT: &str = r##"        for (SkippedText s : skipped) {
+            lines.add("skipped " + s.kind() + ":" + s.loc() + " " + sexp(CLASS.toSexp(s.text())));
+        }
+        StringBuilder around = new StringBuilder("around");
+        for (Token t : tokens) {
+            around.append(' ').append(skipped.before(t.loc()).size()).append(',').append(skipped.after(t.loc()).size());
+        }
+        lines.add(around.toString());
+        // (What it had is gone)
+        try {
+            switch (start) {
+CASES                default -> throw new IllegalStateException();
+            }
+            lines.add("kept " + skipped.items().size());
+        } catch (ParseError e) {
+            lines.add("kept -");
+        }
+"##;
+
+/// `KEPT` in a driver: this if the spec has skips with names, with a line `case` for each start rule
+fn kept_code(cx: &Cx, code: &str, case: &str) -> String {
+    let cases = |(rule, _): &(&str, &str)| case.replace("RULE", rule).replace("BASE", &polypact::backend::camel_case(rule));
+    if cx.kept {
+        code.replace("CASES", &cx.spec.starts.iter().map(cases).collect::<String>())
+    } else {
+        String::new()
+    }
+}
 
 /// What the TypeScript drivers need of Node, which has no type declarations without @types/node
 const TS_NODE_DECLS: &str = r#"declare module "node:fs" {
@@ -671,6 +818,14 @@ fn ts_externs(name: &str) -> &'static str {
   classify(a0: string): string {
     if (a0 === "bad") throw new m.ActionError("a bad kind");
     return "kind " + a0;
+  },
+};"#
+        }
+        "contexts" => {
+            r#"const X: m.Externs = {
+  hex(a0: string): bigint {
+    if (a0.length > 17) throw new m.ActionError("too many digits");
+    return BigInt("0x" + a0.slice(2));
   },
 };"#
         }
@@ -753,7 +908,7 @@ FEATS
     }
 
     static void emit(String start, String src) {
-FEATSETUP
+KEPT_LISTFEATSETUP
         List<String> lines = new ArrayList<>();
         boolean accepted;
         Object value;
@@ -790,13 +945,15 @@ STATES
         }
         lines.add(strict.startsWith("strict ok") ? sexp(strict) : plain(strict));
         StringBuilder toks = new StringBuilder("tokens");
-        for (Token t : CLASS.tokenize(src TXARG)) {
+        List<Token> tokens = CLASS.tokenize(src TXARG);
+        for (Token t : tokens) {
             toks.append(' ').append(t.kind()).append(':').append(t.loc());
             if (!src.substring(t.loc().start().offset(), t.loc().end().offset()).equals(t.text())) {
                 throw new AssertionError("not the text of the token: " + t.text());
             }
         }
         lines.add(toks.toString());
+KEPT
         out.println(String.join("\n", lines));
     }
 
@@ -875,6 +1032,16 @@ fn java_externs(name: &str) -> &'static str {
             throw new ActionError("a bad kind");
         }
         return "kind " + a0;
+    };
+"#
+        }
+        "contexts" => {
+            r#"
+    static final Externs X = a0 -> {
+        if (a0.length() > 17) {
+            throw new ActionError("too many digits");
+        }
+        return Long.parseLong(a0.substring(2), 16);
     };
 "#
         }
@@ -985,7 +1152,7 @@ static void emit(std::string start, const std::string& src) {
     static size_t count = 0;
     if (count++ % 2) arena = m::Arena();
     else arena.reset();
-FEATSETUP
+KEPT_LISTFEATSETUP
     if (false) {
     }
 CASES
@@ -999,6 +1166,7 @@ CASES
         if (src.substr(t.loc.start.offset, t.loc.end.offset - t.loc.start.offset) != t.text) std::abort();
     }
     std::cout << "\n";
+KEPT
 }
 
 int main(int argc, char** argv) {
@@ -1049,6 +1217,18 @@ struct Ext : m::Externs {
     m::Result<std::string_view, std::string> classify(m::Arena& a, std::string_view a0) const override {
         if (a0 == "bad") return m::err("a bad kind");
         return a.str("kind " + std::string(a0));
+    }
+};
+
+static const Ext X;
+"#
+        }
+        "contexts" => {
+            r#"
+struct Ext : m::Externs {
+    m::Result<int64_t, std::string> hex(m::Arena&, std::string_view a0) const override {
+        if (a0.size() > 17) return m::err("too many digits");
+        return (int64_t)std::strtoll(std::string(a0.substr(2)).c_str(), nullptr, 16);
     }
 };
 
@@ -1241,6 +1421,14 @@ fn rust_features(f: &str) -> Vec<String> {
 /// rules make the parser's stack grow at a reduction. stacks: lists of 100000 elements of every kind,
 /// built by prepending one element at a time. ints: numbers of 6000 digits.
 fn long_cases(name: &str) -> Vec<(String, String)> {
+    if name == "nesting" {
+        return vec![("expr".to_string(), format!("{}a", "(*".repeat(10_001)))];
+    }
+    if name == "contexts" {
+        // As many contexts as there may be, and one more
+        let deep = |n: usize| format!("{}{}", "/*".repeat(n), "*/".repeat(n));
+        return [deep(10_000), deep(10_001), "`${".repeat(10_001), "{".repeat(10_001)].map(|t| ("exprs".to_string(), t)).to_vec();
+    }
     if name == "c" {
         return vec![("translation_unit".to_string(), format!("void f(void) {{{}int a;{}}}", "{".repeat(200), "}".repeat(200)))];
     }
@@ -1483,6 +1671,8 @@ struct Cx<'a> {
     handlers: Vec<String>,
     /// The parse functions make repairs
     repair: bool,
+    /// A skip has a name
+    kept: bool,
     /// Inputs with bytes that are not UTF-8, for C, C++, Go and OCaml, and what the drivers printed
     bytes: &'a Path,
     bytes_out: &'a std::sync::Mutex<Vec<(String, String)>>,
@@ -1598,6 +1788,7 @@ fn run_spec(spec: &Spec) {
     assert_eq!(n, cases.len());
     let checked = polypact::check(spec.path, &src).checked.unwrap();
     let (diags, locales, vary, repair) = (!checked.diagnostics.is_empty(), !checked.locales.is_empty(), checked.tokens_vary, checked.repair);
+    let kept = !checked.kept.is_empty();
     let handlers: Vec<String> = checked.handlers.iter().map(|h| h.name.clone()).collect();
     // Inputs that are not Unicode text
     let line = |(start, text): &(String, String)| format!("[{}, {}]\n", json_str(start), json_str(text));
@@ -1625,7 +1816,7 @@ fn run_spec(spec: &Spec) {
 
     // Each language on a thread of its own (`Run` limits how many programs run at a time)
     let bytes_out = std::sync::Mutex::new(Vec::new());
-    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, locales, vary, handlers, repair, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
+    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, locales, vary, kept, handlers, repair, bytes: &bytes, bytes_out: &bytes_out, surrogates: &surrogates, surrogates_cases: &cases_s };
     if miri {
         check_miri(&cx);
         eprintln!("{}: {} cases pass under Miri", name, n);
@@ -1737,6 +1928,8 @@ fn check_python(cx: &Cx) {
     };
     let effects = format!("{}\nHANDLERS: list[str] = [{}]\nREPAIR = {}\n", states, handlers.join(", "), if cx.repair { "True" } else { "False" });
     let driver = PY_DRIVER
+        .replace("SKIPPED)", if cx.kept { ", skipped=(skipped := m.SkippedList()))" } else { ")" })
+        .replace("KEPT\n", &kept_code(cx, PY_KEPT, ""))
         .replace("MODULE", module)
         .replace("EXTERNS", &format!("{}\n{}", cx.spec.py_externs, effects))
         .replace("FEATS", &format!("FEATURES: list[object] = [{}]\nTOKENS_VARY = {}", cx.feats(0).join(", "), if cx.vary { "True" } else { "False" }));
@@ -1791,14 +1984,17 @@ fn check_go(cx: &Cx) {
         }
         states_go += "\t\t\t\tdone = true\n\t\t\t}\n\t\t}\n\t}\n";
     }
+    let go_case = format!("\tcase \"RULE\":\n\t\t_, kerr = m.ParseBASE(src{}, &m.ParseOptions{{{}Skipped: &kept}})\n", xarg, f);
     let driver = GO_DRIVER
+        .replace("KEPT_LIST", if cx.kept { "\tvar skipped m.SkippedList\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, GO_KEPT, &go_case))
         .replace("FEATSETUP", &format!("{}{}", fsetup, fxsetup))
         .replace("STATES\n", &states_go)
         .replace("FEATS", &fdecl)
         .replace("PKG", &pkg)
         .replace("EXTERNS", cx.spec.go_externs)
         .replace("CASES\n", &cases_go)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
+        .replace(" TXARG", &format!("{}{}{}", xarg, if cx.vary { ", F" } else { "" }, if cx.kept { ", &skipped" } else { "" }))
         .replace(" XARG", xarg);
     let driver = cx.select(driver);
     let source = format!("{}/{}", pkg, go.path);
@@ -1913,6 +2109,7 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
     } else {
         (String::new(), String::new())
     };
+    let rs_case = format!("        \"RULE\" => {{\n            let r = {}.parse_RULE(arena, src{});\n            m::Parsed::<(), ()> {{ value: None, errors: r.errors, diagnostics: vec![], skipped: r.skipped }}\n        }}\n", opts, xarg);
     let driver = RS_DRIVER
         .replace("DIAG_A", if cx.diags { "m::Diagnostic<'a>" } else { "()" })
         .replace("DIAG_S", if cx.diags { "m::Diagnostic<'static>" } else { "()" })
@@ -1923,7 +2120,9 @@ fn rust_driver(cx: &Cx) -> (polypact::backend::OutputFile, String) {
         .replace("MODULE", &module)
         .replace("EXTERNS", &format!("{}\n{}", cx.spec.rs_externs, init_fn))
         .replace("CASES\n", &cases_rs)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", f" } else { "" }))
+        .replace("KEPT_LIST", if cx.kept { "    let mut skipped = m::SkippedList::default();\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, RS_KEPT, &rs_case))
+        .replace(" TXARG", &format!("{}{}{}", xarg, if cx.vary { ", f" } else { "" }, if cx.kept { ", &mut skipped" } else { "" }))
         .replace(" XARG", xarg);
     // Without locales there is no message_in
     let driver = if cx.locales { driver } else { driver.replace("e, locales(|l| e.message_in(l))", "e, \"\"").replace("locales(|l| e.message_in(l))", "\"\"").replace("locales(|l| d.message_in(l))", "\"\"") };
@@ -2006,7 +2205,13 @@ fn check_c(cx: &Cx) {
         fxsetup += "\n    memset(&initial, 0, sizeof initial);\n    if (start[end] == '!') {\n        memcpy(plain, start, end);\n        plain[end] = 0;\n        start = plain;\n";
         let _ = write!(fxsetup, "        {}\n        states = &initial;\n    }}", init_states(cx.name, "c"));
     }
+    let c_case = format!(
+        "    if (strcmp(start, \"RULE\") == 0) {{\n        {}ParseOptions o = {{0}};{}\n        o.skipped = &skipped;\n        clean = {}parse_RULE(a, src, len{}, &o, NULL, NULL);\n    }}\n",
+        camel, setup, lower, xarg
+    );
     let driver = C_DRIVER
+        .replace("KEPT_LIST", if cx.kept { "    PSkippedList skipped;\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, C_KEPT, &c_case))
         .replace("FEATSETUP", &fsetup)
         .replace("    if (0) {\n", &format!("{}\n    if (0) {{\n", fxsetup.trim_start()))
         .replace("FEATS", &fdecl)
@@ -2014,8 +2219,10 @@ fn check_c(cx: &Cx) {
         .replace("MODULE", &module)
         .replace("EXTERNS", cx.spec.c_externs)
         .replace("CASES\n", &cases_c)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
+        .replace(" TXARG", &format!("{}{}{}", xarg, if cx.vary { ", F" } else { "" }, if cx.kept { ", &skipped" } else { "" }))
         .replace(" XARG", xarg)
+        .replace("PSkipped", &format!("{}Skipped", camel))
+        .replace("PLoc", &format!("{}Loc", camel))
         .replace("PArena", &format!("{}Arena", camel))
         .replace("PTokens", &format!("{}Tokens", camel))
         .replace("P_", &lower);
@@ -2110,13 +2317,21 @@ fn check_ocaml(cx: &Cx, int64: bool) {
         };
         fsetup += "\n  let on = String.ends_with ~suffix:\"!\" start in\n  let start = if on then String.sub start 0 (String.length start - 1) else start in";
     }
+    let ml_case = format!("     | \"RULE\" -> ignore (parse_RULE{} ~skipped src)\n", fxarg);
     let driver = ML_DRIVER
+        .replace("KEPT_LIST", if cx.kept { "  let skipped = skipped_list () in\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, ML_KEPT, &ml_case))
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
         .replace("MODULE", &module_cap)
         .replace("EXTERNS", &cx.spec.ml_externs.replace("INT_OF_STRING", if int64 { "Int64.of_string" } else { "int_of_string" }))
         .replace("CASES\n", &cases_ml)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { " ~features:f" } else { "" }));
+        .replace(" TXARG", &format!("{}{}", xarg, match (cx.vary, cx.kept) {
+            (true, true) => " ~features:f ~skipped",
+            (true, false) => " ~features:f",
+            (false, true) => " ~skipped",
+            (false, false) => "",
+        }));
     let ocamlopt = vec!["ocamlopt", "-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "-O3", &ml.path, "main.ml", "-o", "driver"];
     let dir = build(&format!("{}-ocaml{}", cx.name, if int64 { "-int64" } else { "" }), &[(&ml.path, &ml.contents), ("main.ml", &driver)], &[ocamlopt]);
     let mut cmd = Command::new(dir.join("driver"));
@@ -2179,18 +2394,26 @@ fn check_ts(cx: &Cx) {
         states_ts += "      cp = cp.kind === \"InputNeeded\" ? cp.offer(toks.next().value!) : cp.resume();\n    }\n    const end = m.statesToSexp(cp.states);\n";
         for h in &cx.handlers {
             let c = polypact::backend::camel_case(h);
-            let _ = writeln!(states_ts, "    out.push(\"state {} \" + end.{}{});", h, c[..1].to_ascii_lowercase(), &c[1..]);
+            let _ = writeln!(states_ts, "    out.push(\"state {} \" + sexp(end.{}{}));", h, c[..1].to_ascii_lowercase(), &c[1..]);
         }
         states_ts += "  }\n";
     }
+    let ts_case = format!("      case \"RULE\": m.parseBASE(src{}, {{ {}skipped }}); break;\n", xarg, features);
     let driver = TS_DRIVER
+        .replace("KEPT_LIST", if cx.kept { "  const skipped = new m.SkippedList();\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, TS_KEPT, &ts_case))
         .replace("FEATSETUP", &format!("{}{}", fsetup, fxsetup))
         .replace("STATES\n", &states_ts)
         .replace("FEATS\n", &format!("{}\n", fdecl))
         .replace("MODULE", &module)
         .replace("EXTERNS", externs)
         .replace("CASES\n", &cases_ts)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", { features: F }" } else { "" }));
+        .replace(" TXARG", &format!("{}{}", xarg, match (cx.vary, cx.kept) {
+            (true, true) => ", { features: F, skipped }",
+            (true, false) => ", { features: F }",
+            (false, true) => ", { skipped }",
+            (false, false) => "",
+        }));
     let driver = cx.select(driver);
     let files = [(ts.path.as_str(), ts.contents.as_str()), ("package.json", "{\"type\": \"module\"}\n"), ("node.d.ts", TS_NODE_DECLS), ("driver.ts", &driver)];
     let dir = build(&format!("{}-ts", cx.name), &files, &[[&TSC[..], &["driver.ts", "node.d.ts"]].concat()]);
@@ -2264,17 +2487,20 @@ fn check_java(cx: &Cx) {
         states_java += "            States end = ((Accepted) cp).states();\n";
         for h in &cx.handlers {
             let c = polypact::backend::camel_case(h);
-            let _ = writeln!(states_java, "            lines.add(\"state {} \" + CLASS.toSexp(end.{}{}()));", h, c[..1].to_ascii_lowercase(), &c[1..]);
+            let _ = writeln!(states_java, "            lines.add(\"state {} \" + sexp(CLASS.toSexp(end.{}{}())));", h, c[..1].to_ascii_lowercase(), &c[1..]);
         }
         states_java += "        }\n";
     }
+    let java_case = format!("                case \"RULE\" -> CLASS.parseBASE(src{}, {}.skipped(skipped));\n", xarg, opts);
     let driver = JAVA_DRIVER
+        .replace("KEPT_LIST", if cx.kept { "        SkippedList skipped = new SkippedList();\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, JAVA_KEPT, &java_case))
         .replace("FEATSETUP", &format!("{}{}", fsetup, fxsetup))
         .replace("STATES\n", &states_java)
         .replace("FEATS", &fdecl)
         .replace("EXTERNS", java_x)
         .replace("CASES\n", &cases_java)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }))
+        .replace(" TXARG", &format!("{}{}{}", xarg, if cx.vary { ", F" } else { "" }, if cx.kept { ", skipped" } else { "" }))
         .replace("PKG", pkg)
         .replace("CLASS", class);
     let driver = cx.select(driver);
@@ -2341,7 +2567,13 @@ fn check_cpp(cx: &Cx) {
         fsetup += "\n    const bool on = start.back() == '!';\n    if (on) start.pop_back();\n    init(options, on);";
     }
     let init = format!("static void init(m::ParseOptions& options, bool on) {{\n    (void)options;\n    if (on) {{\n        {}\n    }}\n}}\n", init_states(cx.name, "cpp"));
+    let cpp_case = format!(
+        "    if (start == \"RULE\") {{\n        options.max_errors = 0;\n        auto r = m::parse_RULE(arena, src{}, options);\n        clean = r.errors.empty();\n        kept = r.skipped.size();\n        if (clean)\n            for (const auto& t : toks)\n                if (r.skipped_before(t.loc).size() != skipped.before(t.loc).size() || r.skipped_after(t.loc).size() != skipped.after(t.loc).size()) std::abort();\n    }}\n",
+        xarg
+    );
     let driver = CPP_DRIVER
+        .replace("KEPT_LIST", if cx.kept { "    m::SkippedList skipped;\n" } else { "" })
+        .replace("KEPT\n", &kept_code(cx, CPP_KEPT, &cpp_case))
         .replace("static void emit(", &format!("{}\nstatic void emit(", if cx.handlers.is_empty() { "" } else { &init }))
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
@@ -2349,7 +2581,7 @@ fn check_cpp(cx: &Cx) {
         .replace("NAMESPACE", &module)
         .replace("EXTERNS", cpp_x)
         .replace("CASES\n", &cases_cpp)
-        .replace(" TXARG", &format!("{}{}", xarg, if cx.vary { ", F" } else { "" }));
+        .replace(" TXARG", &format!("{}{}{}", xarg, if cx.vary { ", F" } else { "" }, if cx.kept { ", &skipped" } else { "" }));
     let cxx = cxx();
     let warnings = [cxx.as_str(), "-std=c++17", "-Wall", "-Wextra", "-Werror", "-O1"];
     let mut commands = Vec::new();
@@ -2439,6 +2671,22 @@ fn cross_effects_repair() {
         path: "tests/cross/effects_repair.polypact",
         starts: &[("prog", "Prog")],
         vocab: &["T", "T", "x", "u", "var", "type", "{", "}", "(", ")", ";", ";", ",", "=", "1", "2"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_effects_contexts() {
+    run_spec(&Spec {
+        path: "tests/cross/effects_contexts.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["a", "a", "b", "`", "`", "/* c */", "/*", "*/", "$"],
         py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
@@ -2913,6 +3161,107 @@ fn cross_lexdialects() {
             ["m.Features(level=m.Level_.FULL)", "m.Features{Level: m.Level_Full}", "m::Features { ext: false, level: m::Level_::Full }", "{.level = LEXDIALECTS_LEVEL_FULL}"],
             ["m.Features(ext=True, level=m.Level_.FULL)", "m.Features{Ext: true, Level: m.Level_Full}", "m::Features { ext: true, level: m::Level_::Full }", "{.ext = true, .level = LEXDIALECTS_LEVEL_FULL}"],
         ],
+    });
+}
+
+/// Lexical contexts and kept skips: template strings with expressions in them, nested comments, and a
+/// context that depends on a feature
+#[test]
+fn cross_contexts() {
+    run_spec(&Spec {
+        path: "tests/cross/contexts.polypact",
+        starts: &[("exprs", "Exprs"), ("expr", "Expr")],
+        vocab: &["`", "`", "${", "{", "}", "}", ";", "a", "12", "\\n", "\\u41", "\\u99999999999999999", "/*", "*/", "//c\n", "r'", "'", "$", "+"],
+        py_externs: r#"
+class Ext:
+    def hex(self, a0: str) -> int:
+        if len(a0) > 17:
+            raise m.ActionError("too many digits")
+        return int(a0[2:], 16)
+
+X = (Ext(),)
+"#,
+        go_externs: r#"
+type ext struct{}
+
+func (ext) Hex(a0 string) int64 {
+	if len(a0) > 17 {
+		panic(&m.ActionError{Message: "too many digits"})
+	}
+	n, _ := strconv.ParseInt(a0[2:], 16, 64)
+	return n
+}
+
+var X ext
+"#,
+        rs_externs: r#"
+struct Ext;
+
+impl m::Externs for Ext {
+    fn hex<'a>(&self, _arena: &'a m::Arena, a0: &'a str) -> Result<i64, String> {
+        if a0.len() > 17 {
+            return Err("too many digits".to_string());
+        }
+        i64::from_str_radix(&a0[2..], 16).map_err(|e| e.to_string())
+    }
+}
+"#,
+        c_externs: r#"
+static const char *ext_hex(void *ctx, ContextsArena *arena, contexts_str a0, int64_t *out) {
+    (void)ctx, (void)arena;
+    if (a0.len > 17) return "too many digits";
+    char digits[20] = {0};
+    memcpy(digits, a0.ptr + 2, a0.len - 2);
+    *out = (int64_t)strtoll(digits, NULL, 16);
+    return NULL;
+}
+
+static const ContextsExterns X = {NULL, ext_hex};
+"#,
+        ml_externs: r#"
+let x : externs = {
+  hex = (fun a0 -> if String.length a0 > 17 then raise (Action_error "too many digits") else INT_OF_STRING ("0x" ^ String.sub a0 2 (String.length a0 - 2)));
+}
+"#,
+        ml_features: &["default_features", "{ raw = true }"],
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(raw=True)", "m.Features{Raw: true}", "m::Features { raw: true }", "{.raw = true}"],
+        ],
+    });
+}
+
+/// Skips with names, without lexical contexts
+#[test]
+fn cross_kept() {
+    run_spec(&Spec {
+        path: "tests/cross/kept.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["a", "doc", "(", ")", "/// d\n", "// l\n", "/**/", "/* b */", "/*", "*/", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// Lexical contexts without kept skips, with repairs
+#[test]
+fn cross_nesting() {
+    run_spec(&Spec {
+        path: "tests/cross/nesting.polypact",
+        starts: &[("expr", "Expr")],
+        vocab: &["a", "\"", "\"", ",", "(", ")", "\\(", "(*", "*)", "*", "”", "\\\"", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
     });
 }
 

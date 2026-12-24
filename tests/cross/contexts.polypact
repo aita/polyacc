@@ -1,0 +1,104 @@
+grammar Contexts
+
+feature raw
+
+type Expr =
+  | Name(string)
+  | Num(int)
+  | Template(List<Part>)
+  | Block(List<Expr>)
+  | Raw(string)
+
+type Part = Text(string) | Hole(Expr) | Code(int)
+
+token NAME(string) = /[a-z]+/
+token NUM(int)     = /[0-9]+/ -> parse_int($text)
+#[enter(template)]
+token "`"
+#[enter(main)]
+token "{"
+#[leave]
+token "}"
+token ";"
+#[when(raw)]
+#[enter(raw)]
+token "r'"
+
+skip /[ \t\n]+/
+skip LINE  = /\/\/[^\n]*/
+#[enter(comment)]
+skip BLOCK = /\/\*/
+
+#[name = "a template string"]
+inside template =
+  #[leave]
+  token "`"
+  #[enter(main)]
+  token "${"
+  token CHARS(string) = /[^`$\\]+|\$/
+  // The same tokens as outside, by another pattern and with other values
+  token NAME(string)  = /\\[a-z]/ -> to_upper(slice($text, 1, 2))
+  token NUM(int)      = /\\u[0-9A-F]+/ -> hex($text)
+
+#[name = "a comment"]
+inside comment =
+  #[enter(comment)]
+  skip /\/\*/
+  #[leave]
+  skip /\*\//
+  skip /[^*\/]+|[*\/]/
+
+#[when(raw)]
+inside raw =
+  #[leave]
+  token "'"
+  token RAW(string) = /[^']+/
+
+extern hex(string) -> int
+
+start exprs expr
+
+rule exprs = | xs=expr* -> xs
+
+rule expr =
+  | x=NAME                               -> Name(x)
+  | n=NUM                                -> Num(n)
+  | "`" ps=part* "`"                     -> Template(ps)
+  | "{" xs=separated_list(";", expr) "}" -> Block(xs)
+  | "{" error "}"                        -> Block([])
+  | #[when(raw)]
+    "r'" s=RAW "'"                       -> Raw(s)
+
+rule part =
+  | s=CHARS         -> Text(s)
+  | s=NAME          -> Text(s)
+  | n=NUM           -> Code(n)
+  | "${" e=expr "}" -> Hole(e)
+
+locale ja =
+  | "expected {0}, found {1}" -> "{0}が必要ですが、{1}があります"
+  | "expected {0} after {1}, found {2}" -> "{1}の後には{0}が必要ですが、{2}があります"
+  | "unexpected {0}" -> "予期しない{0}です"
+  | "unexpected {0} after {1}" -> "{1}の後に予期しない{0}があります"
+  | "{0}, {1}" -> "{0}、{1}"
+  | "{0} or {1}" -> "{0}か{1}"
+  | "end of input" -> "入力の終わり"
+  | "{0} (and 1 more error)" -> "{0}（他に1個のエラー）"
+  | "{0} (and {1} more errors)" -> "{0}（他に{1}個のエラー）"
+  | "expected {0} before {1}" -> "{1}の前に{0}が必要です"
+  | "expected {0} at end of input" -> "入力の終わりに{0}が必要です"
+  | "{0}; {1} at {2} has no matching {3}" -> "{0}（{2}の{1}に対応する{3}がありません）"
+  | "unexpected character {0}" -> "予期しない文字{0}です"
+  | "end of input inside {0}, which begins at {1}" -> "{1}から始まる{0}の中で入力が終わっています"
+  | "lexical contexts are nested too deeply (more than {0})" -> "字句の文脈の入れ子が深すぎます（{0}段まで）"
+  | "parse_int: invalid integer {0}" -> "{0}は整数ではありません"
+  | "parse_int: integer out of range {0}" -> "整数{0}は大きすぎます"
+  | "an exprs" -> "式の列"
+  | "an expr" -> "式"
+  | "a part" -> "部分"
+  | "NAME" -> "名前"
+  | "NUM" -> "整数"
+  | "CHARS" -> "文字列の中身"
+  | "RAW" -> "生の文字列の中身"
+  | "a template string" -> "テンプレート文字列"
+  | "a comment" -> "コメント"

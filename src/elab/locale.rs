@@ -54,6 +54,8 @@ pub mod system {
     pub const LR: &[&str] = &["expected {0} before {1}", "expected {0} at end of input", "{0}; {1} at {2} has no matching {3}"];
     pub const GLR: &[&str] = &["ambiguous input: {0} ways to read this as {1}", "too ambiguous: gave up after {0} reductions"];
     pub const LEXER: &[&str] = &["unexpected character {0}"];
+    /// Of lexers with contexts
+    pub const CONTEXTS: &[&str] = &["end of input inside {0}, which begins at {1}", "lexical contexts are nested too deeply (more than {0})"];
     pub const REPAIR: &[&str] = &["{0} (repaired by {1})", "inserting {0}", "deleting {0}", "replacing {0} with {1}"];
     pub const INT: &[&str] = &["parse_int: invalid integer {0}", "parse_int: integer out of range {0}"];
     pub const FLOAT: &[&str] = &["parse_float: invalid float {0}"];
@@ -66,7 +68,7 @@ pub mod system {
     pub const SHIFT: &[&str] = &["shift count out of range: {0}"];
     /// Of tokens that a program makes itself
     pub const TOKENS: &[&str] = &["unknown token kind {0}", "invalid token"];
-    pub const ALL: &[&[&str]] = &[SYNTAX, LR, GLR, LEXER, REPAIR, INT, FLOAT, BASE, UNESCAPE, DIV, OVERFLOW, SHIFT, TOKENS];
+    pub const ALL: &[&[&str]] = &[SYNTAX, LR, GLR, LEXER, CONTEXTS, REPAIR, INT, FLOAT, BASE, UNESCAPE, DIV, OVERFLOW, SHIFT, TOKENS];
 }
 
 /// The placeholders of a template
@@ -370,8 +372,8 @@ impl Elab<'_> {
 
 // ---------------- The messages of a spec ----------------
 
-/// The names in messages, in the order of the grammar: of what is expected, and of tokens that have no
-/// text of their own
+/// The names in messages, in the order of the grammar: of what is expected, of tokens that have no
+/// text of their own, and of lexical contexts
 fn names(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Variants) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
@@ -400,6 +402,9 @@ fn names(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Variants)
             add(&g.terminals[i].name);
         }
     }
+    if c.uses_contexts() {
+        c.contexts.iter().filter_map(|x| x.display.as_deref()).for_each(&mut add);
+    }
     out
 }
 
@@ -411,6 +416,9 @@ pub fn messages(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Va
     sets.push(if c.glr { GLR } else { LR });
     if !c.lexers.is_empty() {
         sets.push(LEXER);
+    }
+    if c.uses_contexts() {
+        sets.push(CONTEXTS);
     }
     if c.repair {
         sets.push(REPAIR);

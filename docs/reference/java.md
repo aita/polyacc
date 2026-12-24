@@ -75,7 +75,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `parseNotesTokens(tokens[, externs])`, `parseNotesTokens(tokens[, externs], options)` | The same from a `List<Token>` |
 | `checkNotes(value[, externs][, levels])` | A `List<Report>`. Only with `#[check]` |
 | `startNotes([externs][, features])` | An `InputNeeded` |
-| `tokenize(text[, externs][, features])` | A `List<Token>` |
+| `tokenize(text[, externs][, features][, skipped])` | A `List<Token>` |
 | `toSexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `ParseError` is unchecked. Its message is `1:5: message`, for the first error, and how many more

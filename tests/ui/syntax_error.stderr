@@ -16,5 +16,5 @@ syntax_error.polypact:19:1: error: expected `in`, found the next declaration
 syntax_error.polypact:20:10: error: the token type is written in parentheses, e.g. `token OLD(string) = /.../`
 syntax_error.polypact:21:7: error: a token without a value is written just `EMPTY`
 syntax_error.polypact:22:15: error: a token carries one value; use a tuple type, e.g. `PAIR((int, string))`
-syntax_error.polypact:25:1: error: attributes apply only to the grammar, rules, alternatives, tokens, skips and features
+syntax_error.polypact:25:1: error: attributes apply only to the grammar, rules, alternatives, tokens, skips, lexical contexts and features
 syntax_error.polypact:27:8: error: expected `= "..."` or `]`, found string "x"

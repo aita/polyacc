@@ -203,8 +203,9 @@ fn byte_ranges(bytes: &[u8]) -> String {
 }
 
 /// A lexer DFA: accepting states are double circles labeled with what they accept
-/// (`accept_name(state)`); edges are labeled with byte ranges.
-pub fn dfa(d: &crate::lexgen::Dfa, accept_name: &dyn Fn(usize) -> Option<String>, from: Option<usize>, depth: usize) -> String {
+/// (`accept_name(state)`), start states are bold, with the name of their lexical context if `starts` gives
+/// one; edges are labeled with byte ranges.
+pub fn dfa(d: &crate::lexgen::Dfa, accept_name: &dyn Fn(usize) -> Option<String>, starts: &[(usize, &str)], from: Option<usize>, depth: usize) -> String {
     let mut by_class: Vec<Vec<u8>> = vec![vec![]; d.num_classes];
     for (b, &c) in d.byte_class.iter().enumerate() {
         by_class[c as usize].push(b as u8);
@@ -218,6 +219,12 @@ pub fn dfa(d: &crate::lexgen::Dfa, accept_name: &dyn Fn(usize) -> Option<String>
     let keep = neighborhood(d.trans.len(), &edges, from, depth);
     let mut out = String::from("digraph lexer {\n  rankdir=LR;\n  node [shape=circle, fontname=\"monospace\", fontsize=10];\n  edge [fontname=\"monospace\", fontsize=10];\n");
     for &s in &keep {
+        let contexts: Vec<&str> = starts.iter().filter(|x| x.0 == s).map(|x| x.1).collect();
+        if contexts.iter().any(|c| !c.is_empty()) {
+            let accepts = accept_name(s).map_or(String::new(), |n| format!("\\n{}", esc(&n)));
+            let _ = writeln!(out, "  q{} [label=\"{}\\n{}{}\", style=bold];", s, s, esc(&contexts.join(", ")), accepts);
+            continue;
+        }
         match accept_name(s) {
             Some(n) => {
                 let _ = writeln!(out, "  q{} [shape=doublecircle, label=\"{}\\n{}\"];", s, s, esc(&n));

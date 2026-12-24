@@ -3,8 +3,9 @@
 //! runtimes' own decoders run here on a grammar that needs the wide formats, and on all others in
 //! tests/cross.rs.
 
-use polypact::backend::layout::{lex_layout, parse_layout, Cells, LexLayout, Nums, ParseLayout, Rows, Sections};
+use polypact::backend::layout::{conversions, lex_layout, parse_layout, Cells, LexLayout, Nums, ParseLayout, Rows, Sections, Special};
 use polypact::backend::{action_code, error_info};
+use polypact::elab::contexts::Step;
 use polypact::elab::{Checked, LexTarget};
 use polypact::grammar::errors::Category;
 use polypact::grammar::{Grammar, Variants, FIRST_TOKEN};
@@ -118,17 +119,40 @@ fn check_lexers(name: &str, c: &Checked, l: &LexLayout) {
     for (i, lexer) in c.lexers.iter().enumerate() {
         let d = &lexer.dfa;
         let mut seen: HashSet<(usize, usize)> = HashSet::new();
-        let mut work = vec![(0, l.starts[i])];
+        assert_eq!(l.starts[i], l.context_starts[i][0]);
+        // The start states of the contexts, which are dead where they do not exist
+        let mut work: Vec<(usize, usize)> = Vec::new();
+        for (&a, &b) in lexer.starts.iter().zip(&l.context_starts[i]) {
+            assert_eq!(a.is_none(), b == 0, "{}: lexer {}", name, i);
+            work.extend(a.map(|a| (a, b)));
+        }
         while let Some((a, b)) = work.pop() {
             if !seen.insert((a, b)) {
                 continue;
             }
-            let accept = match d.accept[a].map(|p| lexer.targets[p]) {
-                None => 0,
-                Some(LexTarget::Skip(_)) => 1,
-                Some(LexTarget::Token(k)) => k + FIRST_TOKEN,
-            };
-            assert_eq!(l.accept.values[b] as usize, accept, "{}: lexer {}, state {}", name, i, a);
+            let accept = l.accept.values[b] as usize;
+            match d.accept[a] {
+                None => assert_eq!(accept, 0, "{}: lexer {}, state {}", name, i, a),
+                Some(p) => {
+                    let decl = &c.lex[lexer.decls[p]];
+                    let kind = match lexer.targets[p] {
+                        LexTarget::Skip(None) => 1,
+                        LexTarget::Skip(Some(k)) => FIRST_TOKEN + c.tokens.len() + k,
+                        LexTarget::Token(k) => k + FIRST_TOKEN,
+                    };
+                    let s = if accept >= l.special_from { l.special[accept - l.special_from] } else { Special { kind: accept, convert: accept, step: 0 } };
+                    let step = match decl.step {
+                        Step::Stay => 0,
+                        Step::Leave => 1,
+                        Step::Enter(x) => x + 2,
+                    };
+                    assert_eq!((s.kind, s.step), (kind, step), "{}: lexer {}, state {}", name, i, a);
+                    if let LexTarget::Token(_) = lexer.targets[p] {
+                        let convert = conversions(c).into_iter().find(|x| x.0 == s.convert).map(|x| x.2);
+                        assert_eq!(convert, decl.convert, "{}: lexer {}, state {}", name, i, a);
+                    }
+                }
+            }
             for byte in 0..256 {
                 let to = l.trans.values[b * l.num_classes + l.class.values[byte] as usize] as usize;
                 match d.trans[a][d.byte_class[byte] as usize] {

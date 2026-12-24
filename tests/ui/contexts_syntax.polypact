@@ -1,0 +1,36 @@
+grammar T
+
+token A = "a"
+
+inside one =
+  token B = "b"
+  rule r = | B -> ()
+
+inside two = token C = "c"
+
+inside three =
+  token D = "d"
+    token E = "e"
+
+inside four =
+
+inside Five =
+  token F = "f"
+
+#[enter]
+token G = "g"
+
+#[enter(one)]
+rule t = | A -> ()
+
+skip NAME /x/
+
+#[inline]
+skip /x/
+
+#[glr]
+inside six =
+  skip / /
+
+start s
+rule s = | A -> ()

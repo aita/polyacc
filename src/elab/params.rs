@@ -96,7 +96,7 @@ pub fn expand<'a>(spec: &'a Spec, decls: &[&'a RuleDecl], impure: HashSet<String
         }
     }
     let plain = decls.iter().filter(|r| r.params.is_empty()).map(|r| r.name.node.as_str()).collect();
-    let tokens = spec.decls.iter().filter_map(|d| if let crate::ast::Decl::Tokens(ts) = d { Some(ts) } else { None }).flatten();
+    let tokens = spec.lexical().filter_map(|(_, d)| if let crate::ast::Decl::Tokens(ts) = d { Some(ts) } else { None }).flatten();
     let no_value = tokens.filter(|t| t.ty.is_none()).flat_map(|t| t.name.iter().chain(&t.literal)).map(|n| n.node.as_str()).collect();
     let mut x = Expander { templates, plain, impure, groups: HashMap::new(), group_names: HashMap::new(), site: None, made: HashSet::new(), used: HashSet::new(), out: Vec::new(), pending: Vec::new(), runaway: false, no_value, no_action: HashSet::new(), diags };
     let mut rules: Vec<RuleDecl> = Vec::new();

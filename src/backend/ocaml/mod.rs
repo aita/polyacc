@@ -13,7 +13,7 @@ use super::{camel_case, snake_case, OutputFile};
 use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use crate::ir::code::{fits63, FunId, ProdAction, Type};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -361,7 +361,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::block_header(&c.name, "(*", "*)"));
         self.line("[@@@ocaml.warning \"-4-9-23-26-27-30-32..39-40-41-42-44-45-69-70\"]");
         self.line("");
-        let runtime = super::runtime(&super::select(RUNTIME, &super::parts(c)), "//", c.has_effects()).replace("(*@@LOCALES@@*)\n", &locales(c));
+        let runtime = super::runtime_for(RUNTIME, c).replace("(*@@LOCALES@@*)\n", &locales(c));
         let (base, engine) = runtime.split_once("(*@@ENGINE@@*)").unwrap();
         let numbers = self.number_functions();
         // What the functions on strings need of an int type is in its part of the runtime
@@ -397,7 +397,7 @@ impl<'a> Emitter<'a> {
     fn token_kinds(&mut self) {
         self.line("(* Token kinds ([token.kind]) *)");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = self.g.terminals[i].name.replace("*)", "* )");
+            let disp = super::kind_name(self.g, self.c, i).replace("*)", "* )");
             self.line(format!("let {} = {} (* {} *)", name, i, disp));
         }
         self.line("");
@@ -830,10 +830,23 @@ impl<'a> Emitter<'a> {
         for (name, ty, x) in [("class", "TyLexClass", &l.class), ("trans", "TyLexTrans", &l.trans), ("accept", "TyLexAccept", &l.accept)] {
             let _ = writeln!(o, "let ty_shared_lex_{} = {}", name, nums_literal(x, self.offset(ty)));
         }
-        let start = |s: &usize| {
-            format!("{{ byte_class = ty_shared_lex_class; num_classes = {}; trans = ty_shared_lex_trans; accept = ty_shared_lex_accept; start_state = {} }}", l.num_classes, s)
+        let nums = |x: &[usize]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>().join("; ");
+        if c.uses_contexts() {
+            let special: Vec<String> = l.special.iter().map(|s| format!("({}, {}, {})", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| ml_str(n)).collect();
+            let _ = writeln!(o, "let ty_shared_special = [| {} |]\nlet ty_shared_contexts = [| {} |]", special.join("; "), names.join("; "));
+        }
+        let start = |s: &Vec<usize>| {
+            let mut more = String::new();
+            if !c.kept.is_empty() {
+                let _ = write!(more, "; kinds = {}", self.g.terminals.len());
+            }
+            if c.uses_contexts() {
+                let _ = write!(more, "; special_from = {}; special = ty_shared_special; starts = [| {} |]; contexts = ty_shared_contexts", l.special_from, nums(s));
+            }
+            format!("{{ byte_class = ty_shared_lex_class; num_classes = {}; trans = ty_shared_lex_trans; accept = ty_shared_lex_accept; start_state = {}{} }}", l.num_classes, s[0], more)
         };
-        let all: Vec<String> = l.starts.iter().map(start).collect();
+        let all: Vec<String> = l.context_starts.iter().map(start).collect();
         let _ = writeln!(o, "let ty_all_lexers : ty_lex_tables array = [|\n  {};\n|]", all.join(";\n  "));
         self.out.push_str(&o);
         if c.tokens_vary {
@@ -846,8 +859,9 @@ impl<'a> Emitter<'a> {
     fn convert_fn(&mut self) {
         self.line("let ty_convert (kind : int) (s : string) (l : loc) (x : externs) : Obj.t =");
         self.line("  match kind with");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let body = match tok.convert {
+        for (code, k, convert) in layout::conversions(self.c) {
+            let tok = &self.c.tokens[k];
+            let body = match Some(convert) {
                 None => continue,
                 Some(Convert::Identity) => "Obj.repr s".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "Obj.repr (ty_int_of_string s l)".to_string(),
@@ -856,7 +870,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Expr(k)) => format!("Obj.repr ({})", body::call(self.x, self.x.p.code.tokens[k], &["s".into()], || "l".into(), "x")),
                 Some(Convert::Extern(i)) => format!("Obj.repr (ty_x_{} x l s)", self.x.p.names.externs[i]),
             };
-            self.line(format!("  | {} -> {} (* {} *)", k + FIRST_TOKEN, body, comment(&tok.display())));
+            self.line(format!("  | {} -> {} (* {} *)", code, body, comment(&tok.display())));
         }
         self.line("  | _ -> ty_unit");
         self.line("");
@@ -918,10 +932,11 @@ impl<'a> Emitter<'a> {
         let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "ty_all_lexers.(0)" };
         // A token is read when the parser needs it, so it dies young; but all are converted before any
         // action runs if an extern would see the difference
-        let source = format!("(ty_lex {} ty_convert text {})", lex, xval);
-        let source = match c.tokens.iter().any(|t| match t.convert {
-            Some(Convert::Extern(_)) => true,
-            Some(Convert::Expr(k)) => !self.x.p.code.fun(self.x.p.code.tokens[k]).flags.externs.is_empty(),
+        let skipped = if c.kept.is_empty() { "" } else { " skipped" };
+        let source = format!("(ty_lex {} ty_convert text {}{})", lex, xval, skipped);
+        let source = match layout::conversions(c).iter().any(|x| match x.2 {
+            Convert::Extern(_) => true,
+            Convert::Expr(k) => !self.x.p.code.fun(self.x.p.code.tokens[k]).flags.externs.is_empty(),
             _ => false,
         }) {
             true => format!("(ty_listed (ty_tokens {}))", source),
@@ -939,10 +954,16 @@ impl<'a> Emitter<'a> {
         self.initial_states();
         self.parse_error(d);
         if !c.lexers.is_empty() {
-            let fp = if c.tokens_vary { " ?(features = default_features)" } else { "" };
-            self.line("(** Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens. *)");
+            let mut fp = if c.tokens_vary { " ?(features = default_features)" } else { "" }.to_string();
+            if c.kept.is_empty() {
+                self.line("(** Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens. *)");
+            } else {
+                self.line("(** Split the input into tokens. The last token is EOF; lexical errors become ERROR tokens. [skipped] gets");
+                self.line("    what the skips with names matched. *)");
+                fp.push_str(" ?(skipped : skipped_list option)");
+            }
             self.line(format!("let tokenize{}{} (text : string) : token list =", fp, xparam));
-            self.line(format!("  ty_tokens (ty_lex {} ty_convert text {})", lex, xval));
+            self.line(format!("  ty_tokens (ty_lex {} ty_convert text {}{})", lex, xval, skipped));
             self.line("");
         }
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
@@ -985,7 +1006,8 @@ impl<'a> Emitter<'a> {
             self.line("");
             if !c.lexers.is_empty() {
                 self.line(format!("(** Parse the whole input as [{}]. Raises [Parse_error] if it has errors. *)", r.name));
-                self.line(format!("let parse_{}{}{} (text : string) : {} =", base, params, xparam, ret));
+                let sp = if c.kept.is_empty() { "" } else { " ?(skipped : skipped_list option)" };
+                self.line(format!("let parse_{}{}{}{} (text : string) : {} =", base, params, sp, xparam, ret));
                 self.line(format!("  ty_parse_{}{}{} {}", base, pass, xpass, source));
                 self.line("");
             }

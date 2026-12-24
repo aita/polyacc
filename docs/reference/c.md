@@ -90,7 +90,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `bool notes_parse_notes_tokens(arena, tokens[, externs], options, &value, &err)` | The same from `NotesTokens` |
 | `NotesReports notes_check_notes(arena, value[, externs][, levels])` | Reports. Only with `#[check]` |
 | `NotesCheckpoint notes_start_notes(arena[, externs][, features][, &states])` | A checkpoint |
-| `NotesTokens notes_tokenize(arena, text, len[, externs][, features])` | The tokens |
+| `NotesTokens notes_tokenize(arena, text, len[, externs][, features][, skipped])` | The tokens |
 | `notes_sexp_start_notes(arena, value)`, `notes_sexp_part(arena, value)`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 
 - `NotesParseOptions` has the members below. All zero is the default, as is `NULL` for the options.

@@ -60,7 +60,10 @@ pub fn lower(c: &Checked, g: &Grammar, interpreter: bool) -> Code {
     }
     let mut tokens = Vec::new();
     for (k, e) in c.token_values.iter().enumerate() {
-        let token = c.tokens.iter().find(|t| t.convert == Some(crate::elab::Convert::Expr(k))).expect("the token of a value");
+        let own = Some(crate::elab::Convert::Expr(k));
+        let decl = c.lex.iter().find(|d| d.convert == own).map(|d| d.target);
+        let Some(crate::elab::LexTarget::Token(token)) = decl else { unreachable!("the token of a value") };
+        let token = &c.tokens[token];
         let mut b = Body::new(&mut l, None);
         let v = b.var("text", &Ty::String);
         b.param(v, ParamSource::Arg);

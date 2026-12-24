@@ -1,0 +1,12 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+a b
+/// one\na // two\n/// three\nb
+a/**/b/***/( /* in */ ) /* after */
+( /* only */ )
+doc /// doc
+/* open
+/* open ( a */ /* b
+( ( a /* 1 */ /* 2 */
+) /* 3 */ a
+/* é\n日本 */ a /* ü */
+/* a long comment that goes on for a while without an end, so that the lexer looks for it far ahead a b c d e

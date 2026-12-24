@@ -8,11 +8,12 @@ fn strings(lists: &[&[&str]]) -> Vec<String> {
 }
 pub struct CppStyle {
     setters: Vec<String>,
+    runtime: Vec<String>,
 }
 
 impl CppStyle {
     pub fn new(c: &Checked) -> CppStyle {
-        CppStyle { setters: feature_setters(c).into_iter().collect() }
+        CppStyle { setters: feature_setters(c).into_iter().collect(), runtime: runtime_names(c).into_iter().collect() }
     }
 }
 
@@ -51,7 +52,7 @@ impl Style for CppStyle {
         match scope {
             Scope::Module => {
                 let more = ["StackValue", "Externs", "Features", "Levels", "ParseOptions", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize", "initial_states", "Kind", "TyNode"];
-                runtime_names().into_iter().chain(strings(&[KEYWORDS, &more])).collect()
+                self.runtime.iter().cloned().chain(strings(&[KEYWORDS, &more])).collect()
             }
             Scope::Members => strings(&[KEYWORDS, &["Kind", "TyNode", "Arena", "kind", "loc", "is", "as", "get_if", "index", "with_loc", "node_"]]),
             Scope::Values => strings(&[KEYWORDS]),
@@ -60,6 +61,11 @@ impl Style for CppStyle {
             Scope::LevelFields => strings(&[&["get", "set"]]),
             _ => vec![],
         }
+    }
+
+    fn skipped(&self) -> &'static [&'static str] {
+        // (`runtime` has them)
+        &[]
     }
 
     fn syntax_error(&self) -> String {

@@ -104,7 +104,17 @@ def main():
             except m.ParseError as e:
                 out.append("strict error " + str(e))
                 out += [f"in {l} {e.message_in(l)}" for l in m.LOCALES]
-            out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in m.tokenize(text, config, X)))
+            skipped = []
+            tokens = m.tokenize(text, config, X, skipped)
+            out.append("tokens " + " ".join(f"{t.kind}:{t.loc}" for t in tokens))
+            if m.IR["kept"]:
+                for s in skipped:
+                    out.append(f"skipped {s.kind}:{s.loc} {m.to_sexp(s.text)}")
+                before = lambda t: sum(s.before == t.loc.start.offset for s in skipped)
+                after = lambda t: sum(s.after == t.loc.end.offset for s in skipped)
+                out.append("around " + " ".join(f"{before(t)},{after(t)}" for t in tokens))
+                # (The parser reads the same list of tokens)
+                out.append("kept " + ("-" if errors else str(len(skipped))))
     print("\n".join(out))
 
 

@@ -61,6 +61,7 @@ list.polypact:23:1: test items "[1, two]" ... ok
 | `type` | `type Expr = Num(int) \| Neg(Expr)` | [A type](#type) of the tree |
 | `token` | `token NUM(int) = /[0-9]+/ -> parse_int($text)` | [A token](#token-and-skip) |
 | `skip` | `skip /[ \n]+/` | [Text between tokens](#token-and-skip) |
+| `inside` | `inside template =` | [Tokens that exist only in some places](#lexical-contexts) |
 | `precedence` | `precedence = left "+"  left "*"` | [Precedences](rules.md#precedence) of operators |
 | `start` | `start program` | [Where parsing starts](#start) |
 | `rule` | `rule sum = \| a=NUM "+" b=NUM -> a + b` | [A rule](rules.md) of the grammar |
@@ -304,6 +305,8 @@ $ polypact run tokens.polypact --tokens --table -e 'let letter = <: 1.5 -> ... ]
 - `token NAME(T)` without a pattern declares a token that the generated lexer never makes. It is for
   parsers that get their tokens [from another lexer](api.md#your-own-lexer).
 - `skip /pattern/` declares text that is thrown away, such as white space and comments.
+- `skip NAME = /pattern/` declares text that the parser does not see either, but
+  [your program can get](#kept-skips).
 
 ### Values of tokens
 
@@ -385,6 +388,137 @@ shadowed.polypact: ok (1 warning(s))
 (As a literal, `token IF = "if"`, it would win.)
 
 Text that no pattern matches is an error. The lexer skips one character and goes on.
+
+### Lexical contexts
+
+In `` `sum: ${ a + b }` `` the characters between the backquotes are text, but for what is between
+`${` and `}`, where the usual tokens are. Such places are lexical contexts. `inside NAME =` declares
+one, with its `token` and `skip` declarations below it, indented. What is outside of any `inside` is the
+context `main`, where the lexer starts.
+
+```pact file=templates.polypact
+grammar Templates
+
+type Expr = Name(string) | Template(List<Part>) | Record(List<Expr>)
+
+type Part = Text(string) | Hole(Expr)
+
+token NAME(string) = /[a-z]+/
+#[enter(template)]
+token "`"
+#[enter(main)]
+token "{"
+#[leave]
+token "}"
+skip / +/
+
+#[name = "a template string"]
+inside template =
+  #[leave]
+  token "`"
+  #[enter(main)]
+  token "${"
+  token CHARS(string) = /[^`$\\]+|\$|\\./
+
+start expr
+
+rule expr =
+  | x=NAME           -> Name(x)
+  | "`" ps=part* "`" -> Template(ps)
+  | "{" xs=expr* "}" -> Record(xs)
+
+rule part =
+  | s=CHARS         -> Text(s)
+  | "${" e=expr "}" -> Hole(e)
+```
+
+```console
+$ polypact run templates.polypact -e '`a ${ {b `c`} } d`'
+(Template [(Text "a ") (Hole (Record [(Name "b") (Template [(Text "c")])])) (Text " d")])
+```
+
+- `#[enter(NAME)]`, before a token or a skip, makes the lexer go on in that context after it.
+- `#[leave]` makes it go back to the context before. The contexts are on a stack, so they can be nested,
+  up to 10000 deep. If there is nothing to go back to, as after a `}` too many, the token is like any
+  other.
+- [Which token wins](#which-token-wins) is decided among the tokens and skips of the context. Nothing is
+  inherited: in `template` there are no names, and spaces are not skipped.
+- A token can be declared in several contexts, like `` "`" `` above. It is one token for the rules, known
+  by its name or its text, and its value has the same type everywhere. The pattern, how the value is made,
+  and `#[enter]` and `#[leave]` can differ.
+
+polypact warns if `{` stands beside a `}` with `#[leave]`, but has no `#[enter]`: then the first `}` would
+leave, whatever it closes.
+
+If the input ends inside a context that has a name, there is one error for that. It says what the context
+is called: `#[name = "..."]`, or its own name without that.
+
+```console exit=1
+$ polypact run templates.polypact -e '`a ${ b'
+<-e>:1:8: error: end of input inside a template string, which begins at 1:1
+```
+
+`#[when(...)]` before `inside` makes the whole context [depend on features](#feature). The tokens that enter
+it need the same condition.
+
+The lexer does not look at the grammar: only the tokens decide on the context, also where the input has
+syntax errors. [Repairs](rules.md#repair) insert and delete tokens for the parser alone.
+
+A context can have only skips. This way comments can be nested:
+
+```pact file=comments.polypact
+grammar Comments
+
+token WORD(string) = /[a-z]+/
+skip /[ \n]+/
+skip LINE          = /\/\/[^\n]*/
+#[enter(comment)]
+skip BLOCK         = /\/\*/
+
+#[name = "a comment"]
+inside comment =
+  #[enter(comment)]
+  skip /\/\*/
+  #[leave]
+  skip /\*\//
+  skip /[^*\/]+|[*\/]/
+
+start words
+
+rule words = | xs=WORD* -> xs
+```
+
+```console
+$ polypact run comments.polypact -e 'a /* b /* c */ d */ e'
+["a" "e"]
+```
+
+```console exit=1
+$ polypact run comments.polypact -e 'a /* b /* c */'
+<-e>:1:15: error: end of input inside a comment, which begins at 1:3
+```
+
+### Kept skips
+
+Comments are not part of the tree, but a formatter needs them, and so does a program that reads
+documentation comments. A `skip` with a name keeps them, like `LINE` and `BLOCK` above: the parser does not
+see them, and actions cannot use them, but your program gets [their list](api.md#skipped-text), with
+the kind, the text and the location of each.
+
+```console
+$ polypact run comments.polypact --tokens --skipped --table -e 'a /* b /* c */ d */ e // f'
+1:1-1:2	WORD	"a"
+1:3-1:20	BLOCK	"/* b /* c */ d */"
+1:21-1:22	WORD	"e"
+1:23-1:27	LINE	"// f"
+1:27-1:27	end of input	""
+```
+
+- The names are shared with the tokens: a skip and a token cannot have the same one. Rules cannot use that of
+  a skip.
+- If a skip with a name enters a context, all up to the `#[leave]` is one piece, with what is nested in
+  it. Such a context can have only skips without names.
+- A parser whose spec has no names for its skips does not do anything for this.
 
 ## Regular expressions
 
@@ -687,11 +821,12 @@ alternative.
 | `#[glr]` | `grammar` | Make a [GLR parser](rules.md#glr-parsers) |
 | `#[expect(N)]` | `grammar` | The grammar has N [conflicts](rules.md#conflicts) |
 | `#[repair]` | `grammar` | [Repair](rules.md#repair) syntax errors |
-| `#[name = "an expression"]` | a rule | Its name in [error messages](rules.md#error-messages) |
+| `#[name = "an expression"]` | a rule, `inside` | Its name in [error messages](rules.md#error-messages) |
 | `#[inline]` | a rule | [Put its alternatives](rules.md#inline) where it is used |
 | `#[check(f)]` | a start rule | Run the [check](expressions.md#checks) `f` on its value |
 | `#[missing = value]` | a rule or a token | [Repairs](rules.md#repair) may insert it, with this value |
-| `#[when(condition)]` | a rule, a token, a skip, an alternative | [Only with these features](#feature) |
+| `#[when(condition)]` | a rule, a token, a skip, `inside`, an alternative | [Only with these features](#feature) |
+| `#[enter(context)]`, `#[leave]` | a token, a skip | [Go on in another lexical context](#lexical-contexts), or in the one before |
 | `#[default(v)]` | a feature with values | [Its default](#feature) |
 | `#[prec(X)]` | an alternative | Its [precedence](rules.md#precedence) is that of X |
 | `#[prefer]` | an alternative | In a GLR parser, [the reading to prefer](rules.md#glr-parsers) |

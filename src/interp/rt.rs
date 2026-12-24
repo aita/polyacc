@@ -309,15 +309,37 @@ pub fn lex_tables(c: &Checked, convert: &'static ConvertImpl) -> Vec<LexTables> 
     let mut l = crate::backend::layout::lex_layout(c);
     l.widen();
     let (class, trans, accept) = (leak(l.class.bytes()), leak(l.trans.bytes()), leak(l.accept.bytes()));
+    let special = leak(l.special.iter().map(|s| (s.kind, s.convert, s.step)).collect());
+    let contexts = leak(l.context_names.iter().map(|n| &*Box::leak(n.clone().into_boxed_str())).collect());
+    let kinds = l.special_from - c.kept.len();
     let convert: TyConvertFn = Box::leak(Box::new(hr_convert(move |k, s, loc, _x| convert(k, s, loc).map(|r| r.map(TyV::new)))));
-    let table = |&start: &usize| TyLexTables { byte_class: TyNums::new(class), num_classes: l.num_classes, trans: TyNums::new(trans), accept: TyNums::new(accept), start, convert };
-    l.starts.iter().map(|s| LexTables(Box::leak(Box::new(table(s))))).collect()
+    let table = |starts: &Vec<usize>| TyLexTables {
+        byte_class: TyNums::new(class),
+        num_classes: l.num_classes,
+        trans: TyNums::new(trans),
+        accept: TyNums::new(accept),
+        start: starts[0],
+        convert,
+        kinds,
+        special_from: l.special_from,
+        special,
+        starts: leak(starts.clone()),
+        contexts,
+    };
+    l.context_starts.iter().map(|s| LexTables(Box::leak(Box::new(table(s))))).collect()
 }
 
-pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {
+/// A token without a value
+pub fn plain_token(kind: usize, text: &str, loc: Loc) -> Token<'_> {
+    Token { kind, value: ty_unit(), loc, text }
+}
+
+/// The tokens, and what the skips with names matched
+pub fn tokenize(l: LexTables, text: &str) -> (Vec<Token<'_>>, SkippedList) {
     // Conversions do not use the states
     thread_local!(static NO_STATES: &'static Host = Box::leak(Box::new(Host::new(std::cell::RefCell::new(unit())))));
-    ty_lexer_new(l.0, text, TyCx { x: &NO_EXTERNS, s: NO_STATES.with(|s| *s) }).collect()
+    let mut lexer = ty_lexer_new(l.0, text, TyCx { x: &NO_EXTERNS, s: NO_STATES.with(|s| *s) });
+    (lexer.by_ref().collect(), lexer.skipped)
 }
 
 /// Reductions per token that a GLR parser may make, unless `glr_limit` says otherwise

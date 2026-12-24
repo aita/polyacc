@@ -994,9 +994,8 @@ def _advance(data, pos, start, end):
     return Pos(off, line, col)
 
 
-def _convert(kind, text, loc, x):
-    """A token's value from its text (UNIT if it has none)"""
-    c = TERMINALS[kind]["convert"]
+def _convert(c, text, loc, x):
+    """A token's value from its text, by the conversion of the pattern (UNIT if it has none)"""
     if c is None:
         return UNIT
     if c == "Identity":
@@ -1008,29 +1007,61 @@ def _convert(kind, text, loc, x):
     return ev(c["expr"], _Cx([text], [loc], loc, x), [])
 
 
-def tokenize(text, config=0, x=None):
-    """The tokens of text; the last is the end of input. Lexical errors are ERROR tokens."""
+class SkippedText(_NamedTuple):
+    """A text that a skip with a name matched"""
+
+    kind: int
+    text: str
+    loc: Loc
+    after: int  # where the token before it ends
+    before: int  # where the one after it starts
+
+
+# Lexical contexts nested deeper than this are an error
+MAX_CONTEXTS = 10_000
+
+
+def tokenize(text, config=0, x=None, skipped=None):
+    """The tokens of text; the last is the end of input. Lexical errors are ERROR tokens. The list skipped gets
+    what the skips with names matched."""
     lx = LEXERS[IR["configs"][config]["lexer"]]
-    cls, trans, accept = lx["byte_class"], lx["trans"], lx["accept"]
+    cls, trans, accept, patterns = lx["byte_class"], lx["trans"], lx["accept_pattern"], lx["patterns"]
     data = text.encode("utf-8")
     n = len(data)
     pos = START_POS
     out = []
+    # The contexts that were entered, and where; the kept skip that is being read: its kind, where it
+    # starts and how many contexts are around it
+    stack = []
+    piece = None
+    kept = []
+
+    def skip(kind, start, end):
+        lexeme = text[start.offset : end.offset]
+        kept.append(SkippedText(kind, lexeme, Loc(start, end), out[-1].loc.end.offset if out else 0, -1))
+
+    def emit(tok):
+        for i in range(len(kept) - 1, -1, -1):
+            if kept[i].before >= 0:
+                break
+            kept[i] = kept[i]._replace(before=tok.loc.start.offset)
+        out.append(tok)
+
     after = 0
     while after < n:
         start = after
-        state = 0
+        state = lx["starts"][stack[-1][0] if stack else 0]
         i = start
         last_len = -1
-        last_acc = -1
+        last = None
         while i < n:
             state = trans[state][cls[data[i]]]
             if state < 0:
                 break
             i += 1
-            if accept[state] != -1:
+            if accept[state] is not None:
                 last_len = i - start
-                last_acc = accept[state]
+                last = patterns[accept[state]]
         if last_len < 0:
             ch = data[start : start + 4].decode("utf-8", "replace")[:1]
             w = 1 if 0x80 <= data[start] < 0xC0 else len(ch.encode("utf-8"))
@@ -1038,23 +1069,50 @@ def tokenize(text, config=0, x=None):
             end = _advance(data, pos, start, after)
             loc = Loc(pos, end)
             info = SyntaxErrorInfo(loc, _msg("unexpected character {0}", py_repr(ch)), (), py_repr(ch))
-            out.append(Token(1, info, loc, data[start:after].decode("utf-8", "replace")))
+            emit(Token(1, info, loc, data[start:after].decode("utf-8", "replace")))
             pos = end
             continue
         after = start + last_len
         end = _advance(data, pos, start, after)
-        if last_acc >= 0:
-            lexeme = data[start:after].decode("utf-8", "replace")
-            loc = Loc(pos, end)
+        lexeme = data[start:after].decode("utf-8", "replace")
+        loc = Loc(pos, end)
+        target, step = last["target"], last["step"]
+        kind = None if target["k"] != "Skip" or target["kept"] is None else IR["kept"][target["kept"]]["kind"]
+        entered = step != "Leave" and step != "Stay"
+        if entered and len(stack) == MAX_CONTEXTS:
+            # The rest of the input is not read
+            message = _msg("lexical contexts are nested too deeply (more than {0})", str(MAX_CONTEXTS))
+            emit(Token(1, SyntaxErrorInfo(loc, message, (), py_repr(lexeme)), loc, lexeme))
+            stack = []
+            pos = _advance(data, end, after, n)
+            break
+        if entered:
+            if kind is not None:
+                piece = kind, pos, len(stack)
+            stack.append((step["context"], pos))
+        elif step == "Leave" and stack:
+            stack.pop()
+        if piece is not None:
+            if len(stack) == piece[2]:
+                skip(piece[0], piece[1], end)
+                piece = None
+        elif kind is not None:
+            skip(kind, pos, end)
+        elif target["k"] == "Token":
             try:
-                value = _convert(last_acc, lexeme, loc, x)
+                emit(Token(target["terminal"], _convert(last["convert"], lexeme, loc, x), loc, lexeme))
             except _ActionError as e:
-                out.append(Token(1, SyntaxErrorInfo(e.loc, e.message, (), py_repr(lexeme)), loc, lexeme))
-                pos = end
-                continue
-            out.append(Token(last_acc, value, loc, lexeme))
+                emit(Token(1, SyntaxErrorInfo(e.loc, e.message, (), py_repr(lexeme)), loc, lexeme))
         pos = end
-    out.append(Token(0, UNIT, Loc(pos, pos), ""))
+    for context, at in reversed(stack):
+        if context:
+            loc = Loc(pos, pos)
+            message = _msg("end of input inside {0}, which begins at {1}", _text(IR["contexts"][context]["shown"]), str(at))
+            emit(Token(1, SyntaxErrorInfo(loc, message, (), "end of input"), loc, ""))
+            break
+    emit(Token(0, UNIT, Loc(pos, pos), ""))
+    if skipped is not None:
+        skipped[:] = kept
     return out
 
 

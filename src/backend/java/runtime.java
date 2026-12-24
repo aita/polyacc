@@ -1065,6 +1065,102 @@
 
     // ---------------- Lexing ----------------
 
+    //@if kept
+    /** A piece of the input that a {@code skip} with a name matched. The kind is a constant like those of tokens. */
+    public record SkippedText(int kind, String text, Loc loc) {}
+
+    /**
+     * What the skips with names matched, in input order. {@code before} and {@code after} look it up by the
+     * tokens around it.
+     */
+    public static final class SkippedList implements Iterable<SkippedText> {
+        private final ArrayList<SkippedText> items = new ArrayList<>();
+        // For each, where the token before it ends and the one after it starts
+        private final ArrayList<int[]> gaps = new ArrayList<>();
+        // The end of the last token, and how many of the gaps have both ends
+        private int end = 0, closed = 0;
+
+        /** All of it. */
+        public List<SkippedText> items() {
+            return Collections.unmodifiableList(items);
+        }
+
+        @Override
+        public java.util.Iterator<SkippedText> iterator() {
+            return items().iterator();
+        }
+
+        /** What was skipped right before loc, the location of a token or phrase: since the token before it. */
+        public List<SkippedText> before(Loc loc) {
+            return find(1, loc.start().offset());
+        }
+
+        /** What was skipped right after loc, the location of a token or phrase: up to the next token. */
+        public List<SkippedText> after(Loc loc) {
+            return find(0, loc.end().offset());
+        }
+
+        private List<SkippedText> find(int side, int offset) {
+            int lo = 0, hi = gaps.size();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (gaps.get(mid)[side] < offset) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            int to = lo;
+            while (to < gaps.size() && gaps.get(to)[side] == offset) {
+                to++;
+            }
+            return items().subList(lo, to);
+        }
+
+        void tyClear() {
+            items.clear();
+            gaps.clear();
+            end = closed = 0;
+        }
+
+        void tyAdd(int kind, String text, Loc loc) {
+            items.add(new SkippedText(kind, text, loc));
+            gaps.add(new int[] {end, Integer.MAX_VALUE});
+        }
+
+        /** For each token. */
+        void tyToken(Loc loc) {
+            for (; closed < gaps.size(); closed++) {
+                gaps.get(closed)[1] = loc.start().offset();
+            }
+            end = loc.end().offset();
+        }
+    }
+
+    //@end
+    //@if contexts
+    /** Lexical contexts nested deeper than this are an error. */
+    static final int TY_MAX_CONTEXTS = 10_000;
+
+    /** A context that was entered, and where. */
+    record TyContext(int context, Pos pos) {}
+
+    /** The error at the end of the input, if it is inside a context with a name (else null). */
+    static Token tyUnclosed(TyLexTables t, List<TyContext> stack, Pos pos) {
+        for (int k = stack.size() - 1; k >= 0; k--) {
+            TyContext c = stack.get(k);
+            if (c.context == 0) {
+                continue;
+            }
+            Loc loc = new Loc(pos, pos);
+            String at = c.pos.line() + ":" + c.pos.col();
+            String message = tyMsg("end of input inside {0}, which begins at {1}", tyText(t.contexts[c.context]), at);
+            return new Token(1, tyError(loc, message, List.of(), "end of input"), loc, "");
+        }
+        return null;
+    }
+
+    //@end
     /** The lexers of all configurations, merged: they differ in the start state. */
     static final class TyLexTables {
         final TyLexClass[] byteClass;
@@ -1074,6 +1170,19 @@
         // 0: not accepting, 1: skip, else the terminal
         final TyLexAccept[] accept;
         final int start;
+        //@if kept
+        /** The first kind of a kept skip */
+        int kinds;
+        //@end
+        //@if contexts
+        // Of the codes in accept from specialFrom on: the kind, the code for tyConvertToken, and what
+        // happens to the lexical context (0: nothing, 1: leave it, 2 + c: enter context c)
+        int specialFrom;
+        int[][] special;
+        // By context: where its tokens start, and what messages call it ("" for main)
+        int[] starts;
+        String[] contexts;
+        //@end
 
         private TyLexTables(TyLexClass[] byteClass, TyLexTrans[] trans, TyLexAccept[] accept, int start) {
             this.byteClass = byteClass;
@@ -1094,6 +1203,32 @@
             }
             return out;
         }
+        //@if modes
+
+        //@if pieces
+        static TyLexTables[] with(TyLexTables[] all, int kinds, int specialFrom, int[][] special, int[][] starts, String[] contexts) {
+            //@else
+            //@if contexts
+        //@- static TyLexTables[] with(TyLexTables[] all, int specialFrom, int[][] special, int[][] starts, String[] contexts) {
+            //@else
+        //@- static TyLexTables[] with(TyLexTables[] all, int kinds) {
+            //@end
+            //@end
+            for (int k = 0; k < all.length; k++) {
+                TyLexTables t = all[k];
+                //@if kept
+                t.kinds = kinds;
+                //@end
+                //@if contexts
+                t.specialFrom = specialFrom;
+                t.special = special;
+                t.starts = starts[k];
+                t.contexts = contexts;
+                //@end
+            }
+            return all;
+        }
+        //@end
     }
 
     /**
@@ -1137,8 +1272,13 @@
         }
 
         /** The longest match from start on, as in tyLex, using and extending what is remembered. */
-        void match(int start) {
-            int state = t.start, i = start, last = start, lastState = state;
+        //@if contexts
+        void match(int first, int start) {
+            int state = first, i = start, last = start, lastState = state;
+            //@else
+        //@- void match(int start) {
+            //@- int state = t.start, i = start, last = start, lastState = state;
+            //@end
             acc = 0;
             while (i < data.length) {
                 state = step(state, i);
@@ -1219,7 +1359,24 @@
         return (out == null ? text : out.toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    static List<Token> tyLex(TyLexTables t, String text, Externs x) {
+    //@if kept
+    static List<Token> tyLex(TyLexTables t, String text, Externs x, SkippedList skips) {
+        SkippedList skipped = skips == null ? new SkippedList() : skips;
+        skipped.tyClear();
+        //@else
+    //@- static List<Token> tyLex(TyLexTables t, String text, Externs x) {
+        //@end
+        //@if contexts
+        ArrayList<TyContext> stack = new ArrayList<>();
+        // The start state of the innermost context
+        int first = t.start;
+        //@end
+        //@if pieces
+        // Of the kept skip that is being read: its kind (0: none), where it starts, and how many contexts
+        // are around it
+        int piece = 0, pieceDepth = 0;
+        Pos pieceStart = START_POS;
+        //@end
         byte[] data = tyUtf8(text);
         ArrayList<Token> out = new ArrayList<>();
         int n = data.length;
@@ -1232,7 +1389,11 @@
         TyFar far = new TyFar(t, data);
         while (next < n) {
             int start = next;
-            int state = t.start, i = start;
+            //@if contexts
+            int state = first, i = start;
+            //@else
+            //@- int state = t.start, i = start;
+            //@end
             int lastLen = -1, lastAcc = 0;
             if (start < far.end) {
                 // (Only far.match scans)
@@ -1251,7 +1412,11 @@
                 }
             }
             if (i - start - lastLen > 2 * TyFar.STEP) {
-                far.match(start);
+                //@if contexts
+                far.match(first, start);
+                //@else
+                //@- far.match(start);
+                //@end
                 lastLen = far.len;
                 lastAcc = far.acc;
             }
@@ -1267,14 +1432,78 @@
                 String ch = tyPyRepr(chs);
                 SyntaxError info = tyError(loc, tyMsg("unexpected character {0}", ch), List.of(), ch);
                 out.add(new Token(1, info, loc, chs));
+                //@if kept
+                skipped.tyToken(loc);
+                //@end
                 pos = end;
                 continue;
             }
             next = start + lastLen;
             Pos end = tyAdvance(data, pos, start, next);
-            if (lastAcc > 1) {
+            //@if modes
+            int kind = lastAcc;
+            //@end
+            //@if contexts
+            if (kind >= t.specialFrom) {
+                int[] a = t.special[kind - t.specialFrom];
+                kind = a[0];
+                lastAcc = a[1];
+                int step = a[2];
+                //@if pieces
+                if (kind >= t.kinds && step > 1) {
+                    piece = kind;
+                    pieceStart = pos;
+                    pieceDepth = stack.size();
+                }
+                //@end
+                if (step > 1) {
+                    if (stack.size() == TY_MAX_CONTEXTS) {
+                        // The rest of the input is not read
+                        Loc loc = new Loc(pos, end);
+                        String lexeme = text.substring(pos.offset(), end.offset());
+                        String message = tyMsg("lexical contexts are nested too deeply (more than {0})", Integer.toString(TY_MAX_CONTEXTS));
+                        out.add(new Token(1, tyError(loc, message, List.of(), tyPyRepr(lexeme)), loc, lexeme));
+                        //@if kept
+                        skipped.tyToken(loc);
+                        //@end
+                        stack.clear();
+                        pos = tyAdvance(data, end, next, n);
+                        break;
+                    }
+                    stack.add(new TyContext(step - 2, pos));
+                } else if (step == 1 && !stack.isEmpty()) {
+                    stack.remove(stack.size() - 1);
+                }
+                first = stack.isEmpty() ? t.start : t.starts[stack.get(stack.size() - 1).context];
+                //@if pieces
+                if (piece != 0) {
+                    if (stack.size() == pieceDepth) {
+                        skipped.tyAdd(piece, text.substring(pieceStart.offset(), end.offset()), new Loc(pieceStart, end));
+                        piece = 0;
+                    }
+                    pos = end;
+                    continue;
+                }
+                //@end
+            }
+            //@end
+            //@if kept
+            if (kind >= t.kinds) {
+                skipped.tyAdd(kind, text.substring(pos.offset(), end.offset()), new Loc(pos, end));
+                pos = end;
+                continue;
+            }
+            //@end
+            //@if modes
+            if (kind > 1) {
+                //@else
+            //@- if (lastAcc > 1) {
+                //@end
                 String lexeme = text.substring(pos.offset(), end.offset());
                 Loc loc = new Loc(pos, end);
+                //@if kept
+                skipped.tyToken(loc);
+                //@end
                 Object value;
                 try {
                     value = tyConvertToken(lastAcc, lexeme, loc, x);
@@ -1287,10 +1516,23 @@
                     pos = end;
                     continue;
                 }
-                out.add(new Token(lastAcc, value, loc, lexeme));
+                //@if modes
+                out.add(new Token(kind, value, loc, lexeme));
+                //@else
+                //@- out.add(new Token(lastAcc, value, loc, lexeme));
+                //@end
             }
             pos = end;
         }
+        //@if contexts
+        Token unclosed = tyUnclosed(t, stack, pos);
+        if (unclosed != null) {
+            out.add(unclosed);
+        }
+        //@end
+        //@if kept
+        skipped.tyToken(new Loc(pos, pos));
+        //@end
         out.add(new Token(0, null, new Loc(pos, pos), ""));
         return Collections.unmodifiableList(out);
     }

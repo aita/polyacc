@@ -4,6 +4,7 @@
 
 use std::process::ExitCode;
 use polypact::diag;
+use polypact::elab::contexts::Step;
 use polypact::elab::{Checked, LexTarget};
 use polypact::elab::types::TypeKind;
 use polypact::elab::types::Payload;
@@ -28,6 +29,7 @@ usage:
                                            token has none), laid out as values are
                  [--table]                 With --tokens: one token per line, tab-separated
                                            (location, kind, text)
+                 [--skipped]               With --tokens: also the texts of the skips with names
                  [--trace]                 Print each step: tokens read, shifts, reductions with
                                            the values they compute, errors and recovery, the
                                            guards evaluated and the handlers' states they change
@@ -197,6 +199,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         no_locs: flag("--no-locs"),
         werror: flag("--werror"),
         table: flag("--table"),
+        skipped: flag("--skipped"),
         lex: false,
         locale: None,
         max_errors: 0,
@@ -368,12 +371,23 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                     return ExitCode::from(2);
                 }
                 let name = |s: usize| {
-                    l.dfa.accept[s].map(|p| match l.targets[p] {
-                        LexTarget::Token(k) => checked.tokens[k].display(),
-                        LexTarget::Skip(_) => "(skip)".to_string(),
+                    l.dfa.accept[s].map(|p| {
+                        let text = match l.targets[p] {
+                            LexTarget::Token(k) => checked.tokens[k].display(),
+                            LexTarget::Skip(None) => "(skip)".to_string(),
+                            LexTarget::Skip(Some(k)) => format!("{} (skip)", checked.kept[k]),
+                        };
+                        match checked.lex[l.decls[p]].step {
+                            Step::Stay => text,
+                            Step::Leave => format!("{} <", text),
+                            Step::Enter(c) => format!("{} > {}", text, checked.contexts[c].name),
+                        }
                     })
                 };
-                print!("{}", polypact::grammar::dot::dfa(&l.dfa, &name, from, depth));
+                // The names of the contexts, if there are several
+                let shown = |c: usize| if checked.contexts.len() > 1 { checked.contexts[c].name.as_str() } else { "" };
+                let starts: Vec<(usize, &str)> = l.starts.iter().enumerate().filter_map(|(c, s)| Some(((*s)?, shown(c)))).collect();
+                print!("{}", polypact::grammar::dot::dfa(&l.dfa, &name, &starts, from, depth));
             } else {
                 let (rg, t) = &tables.tables[tables.by_config.get(config).copied().unwrap_or(0)];
                 if from.is_some_and(|s| s >= t.states.len()) {
@@ -820,6 +834,26 @@ fn dump(c: &Checked) {
         let src = if t.pattern.is_none() { " (external)" } else if t.pattern_is_literal { " (literal)" } else { " (regex)" };
         println!("  {}{}{}", t.display(), ty, src);
     }
+    if c.contexts.len() > 1 || !c.kept.is_empty() {
+        println!("\n# lexical contexts");
+        for (k, x) in c.contexts.iter().enumerate() {
+            let shown = x.display.as_ref().map_or(String::new(), |n| format!("  \"{}\"", n));
+            println!("  {}{}", x.name, shown);
+            for d in c.lex.iter().filter(|d| d.context == k) {
+                let what = match d.target {
+                    LexTarget::Token(t) => c.tokens[t].display(),
+                    LexTarget::Skip(None) => "(skip)".to_string(),
+                    LexTarget::Skip(Some(s)) => format!("{} (skip)", c.kept[s]),
+                };
+                let step = match d.step {
+                    Step::Stay => String::new(),
+                    Step::Leave => " <".to_string(),
+                    Step::Enter(e) => format!(" > {}", c.contexts[e].name),
+                };
+                println!("    {}{}", what, step);
+            }
+        }
+    }
     let types = |ts: &[polypact::elab::types::Ty]| ts.iter().map(|t| c.types.show(t)).collect::<Vec<_>>().join(", ");
     let effects = |es: &[usize]| format!("{{{}}}", es.iter().map(|&e| c.effects[e].name.clone()).collect::<Vec<_>>().join(", "));
     if !c.effects.is_empty() {
@@ -873,6 +907,8 @@ struct RunFlags {
     no_locs: bool,
     /// Warnings of the `#[check]` function are reported as errors
     werror: bool,
+    /// `--tokens --skipped`: also what the skips with names matched
+    skipped: bool,
     /// `--tokens --table`: the tab-separated listing
     table: bool,
     /// `polypact lex`: report lexical errors
@@ -939,7 +975,7 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
         return fail("--cst cannot be used with --tokens or --trace".into());
     }
     if f.tokens {
-        let toks = match it.tokenize(config, text) {
+        let toks = match if f.skipped { it.tokenize_with_skipped(config, text) } else { it.tokenize(config, text) } {
             Ok(t) => t,
             Err(e) => return fail(e),
         };

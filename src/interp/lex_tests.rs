@@ -44,7 +44,7 @@ fn as_the_longest_match() {
             }
             far += usize::from(want.len() > 200);
             want.push((0, at, at));
-            let got: Vec<_> = rt::tokenize(table, &text).iter().map(|t| (t.kind, t.loc.start.offset, t.loc.end.offset)).collect();
+            let got: Vec<_> = rt::tokenize(table, &text).0.iter().map(|t| (t.kind, t.loc.start.offset, t.loc.end.offset)).collect();
             assert_eq!(got, want, "{:?} on {}", patterns, text);
         }
     }

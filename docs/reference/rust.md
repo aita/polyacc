@@ -82,7 +82,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `options.parse_notes(&arena, text[, &externs])`, `options.parse_notes_tokens(...)` | The same with `ParseOptions` |
 | `check_notes(&arena, value[, &externs][, &levels])` | A `Vec<Report>`. Only with `#[check]` |
 | `start_notes(&arena[, &externs][, features])` | A `Checkpoint` |
-| `tokenize(&arena, text[, &externs][, features])` | A `Vec<Token>` |
+| `tokenize(&arena, text[, &externs][, features][, &mut skipped])` | A `Vec<Token>` |
 | `to_sexp(&value)` | The [S-expression](cli.md#polypact-run) |
 
 - `Parsed` has the fields `value` (an `Option`), `errors` and `diagnostics`. `ok()` tells whether the

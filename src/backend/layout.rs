@@ -24,7 +24,8 @@
 
 use super::python::deflate::{base64, zlib};
 use super::{action_code, error_info};
-use crate::elab::{Checked, LexTarget};
+use crate::elab::contexts::Step as Move;
+use crate::elab::{Checked, Convert, LexTarget};
 use crate::grammar::classify::Step;
 use crate::grammar::errors::Category;
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
@@ -517,29 +518,93 @@ pub struct LexLayout {
     pub num_classes: usize,
     /// `trans[state * num_classes + class]`: the next state
     pub trans: Nums,
-    /// State -> 0: not accepting, 1: skip, else the terminal (`FIRST_TOKEN` is 2)
+    /// State -> 0: not accepting, 1: skip, else the terminal (`FIRST_TOKEN` is 2), a kept skip (its
+    /// kind), or from `special_from` on what `special` says
     pub accept: Nums,
     /// The start state of each lexer, in the order of `Checked::lexers`
     pub starts: Vec<usize>,
+    /// With contexts: the start states of each lexer by context (0: it does not exist there)
+    pub context_starts: Vec<Vec<usize>>,
+    /// What messages call the contexts ("" for `main`)
+    pub context_names: Vec<String>,
+    pub special_from: usize,
+    pub special: Vec<Special>,
+}
+
+/// A code of `LexLayout::accept` for a text that does more than give its token
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Special {
+    /// The terminal or kept skip, or 1
+    pub kind: usize,
+    /// What the conversion function gets: `kind`, or the code itself if the token has another
+    /// conversion here (`conversions`)
+    pub convert: usize,
+    /// 0: nothing, 1: leave the context, 2 + c: enter the context c
+    pub step: usize,
+}
+
+/// The codes of the declarations `Checked::lex`, the first special one, and the special ones
+fn lex_codes(c: &Checked) -> (Vec<usize>, usize, Vec<Special>) {
+    let kinds = FIRST_TOKEN + c.tokens.len();
+    let from = kinds + c.kept.len();
+    let mut special: Vec<Special> = Vec::new();
+    // The conversion of each, None for that of the token
+    let mut own: Vec<Option<Convert>> = Vec::new();
+    let codes = c.lex.iter().map(|d| {
+        let (kind, convert) = match d.target {
+            LexTarget::Token(k) => (k + FIRST_TOKEN, d.convert.filter(|_| d.convert != c.tokens[k].convert)),
+            LexTarget::Skip(None) => (1, None),
+            LexTarget::Skip(Some(k)) => (kinds + k, None),
+        };
+        let step = match d.step {
+            Move::Stay => 0,
+            Move::Leave => 1,
+            Move::Enter(x) => x + 2,
+        };
+        if step == 0 && convert.is_none() {
+            return kind;
+        }
+        let same = (0..special.len()).find(|&i| special[i].kind == kind && special[i].step == step && own[i] == convert);
+        from + same.unwrap_or_else(|| {
+            special.push(Special { kind, convert: if convert.is_some() { from + special.len() } else { kind }, step });
+            own.push(convert);
+            special.len() - 1
+        })
+    });
+    (codes.collect(), from, special)
+}
+
+/// The conversions of the texts of tokens to their values: the code that `convert` gets (a terminal,
+/// or a special code), the token, and the conversion
+pub fn conversions(c: &Checked) -> Vec<(usize, usize, Convert)> {
+    let mut out: Vec<(usize, usize, Convert)> = c.tokens.iter().enumerate().filter_map(|(k, t)| Some((k + FIRST_TOKEN, k, t.convert?))).collect();
+    let (codes, from, special) = lex_codes(c);
+    for (i, s) in special.iter().enumerate().filter(|(i, s)| s.convert == from + i) {
+        let d = codes.iter().position(|&x| x == from + i).unwrap();
+        out.push((from + i, s.kind - FIRST_TOKEN, c.lex[d].convert.unwrap()));
+    }
+    out
 }
 
 pub fn lex_layout(c: &Checked) -> LexLayout {
     const { assert!(FIRST_TOKEN == 2) };
     // Accept terminals instead of patterns, so that the lexers can share states
+    let (codes, special_from, special) = lex_codes(c);
     let dfas: Vec<Dfa> = c
         .lexers
         .iter()
         .map(|l| {
-            let accept = l.dfa.accept.iter().map(|a| {
-                a.map(|p| match l.targets[p] {
-                    LexTarget::Skip(_) => 1,
-                    LexTarget::Token(k) => k + FIRST_TOKEN,
-                })
-            });
+            let accept = l.dfa.accept.iter().map(|a| a.map(|p| codes[l.decls[p]]));
             Dfa { accept: accept.collect(), ..l.dfa.clone() }
         })
         .collect();
-    let (d, starts) = merge(&dfas);
+    // Each start state of each lexer
+    let roots: Vec<(usize, usize, usize)> = c.lexers.iter().enumerate().flat_map(|(i, l)| l.starts.iter().enumerate().filter_map(move |(x, s)| Some((i, x, (*s)?)))).collect();
+    let (d, at) = merge(&dfas, &roots.iter().map(|&(i, _, s)| (i, s)).collect::<Vec<_>>());
+    let mut context_starts = vec![vec![0; c.contexts.len()]; c.lexers.len()];
+    for (&(i, x, _), s) in roots.iter().zip(at) {
+        context_starts[i][x] = s + 1;
+    }
     let mut trans = vec![0; d.num_classes];
     trans.extend(d.trans.iter().flatten().map(|t| t.map_or(0, |t| t as usize + 1)));
     LexLayout {
@@ -547,7 +612,11 @@ pub fn lex_layout(c: &Checked) -> LexLayout {
         num_classes: d.num_classes,
         trans: Nums::new(trans),
         accept: Nums::new(std::iter::once(0).chain(d.accept.iter().map(|a| a.unwrap_or(0))).collect()),
-        starts: starts.iter().map(|s| s + 1).collect(),
+        starts: context_starts.iter().map(|s| s[0]).collect(),
+        context_starts,
+        context_names: c.contexts.iter().enumerate().map(|(k, x)| if k == 0 { String::new() } else { x.show() }).collect(),
+        special_from,
+        special,
     }
 }
 

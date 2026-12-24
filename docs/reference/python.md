@@ -72,7 +72,7 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 | `parse_notes_tokens(tokens, externs, *, ...)` | The same from an iterable of `Token` |
 | `check_notes(value, externs, *, levels=...)` | A list of `Report`. Only with `#[check]` |
 | `start_notes(externs, *, features=...)` | An `InputNeeded` |
-| `tokenize(text, externs, *, features=...)` | An iterator of `Token` |
+| `tokenize(text, externs, *, features=..., skipped=...)` | An iterator of `Token` |
 | `to_sexp(value)` | The [S-expression](cli.md#polypact-run) |
 
 - `ParseError` has `errors`, a list of `SyntaxErrorInfo`, `diagnostics`, a list of `Report`, and

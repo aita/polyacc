@@ -8,7 +8,7 @@ use super::{camel_case, snake_case, OutputFile};
 use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use crate::ir::code::FunId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -99,7 +99,7 @@ pub fn package_name(grammar: &str) -> String {
 pub fn class_name(grammar: &str) -> String {
     let s = camel_case(&grammar.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>());
     let s = if s.is_empty() || s.chars().next().unwrap().is_ascii_digit() { format!("P{}", s) } else { s };
-    if RESERVED.contains(&s.as_str()) {
+    if RESERVED.contains(&s.as_str()) || s == "SkippedText" || s == "SkippedList" {
         format!("{}Parser", s)
     } else {
         s
@@ -280,10 +280,9 @@ impl<'a> Emitter<'a> {
             types.push((col, if cells.0.bits <= 16 { "char[]" } else { "int[]" }));
             types.push((code, if layout::signed_size(&cells.1) <= 2 { "short[]" } else { "int[]" }));
         }
-        let fx = c.has_effects();
         let states = &self.x.p.names.states;
-        let mut runtime = super::runtime(&super::select(RUNTIME, &super::parts(c)), "//", fx)
-            .replace("TyCx ", if fx { "TyHost " } else { "Externs " })
+        let mut runtime = super::runtime_for(RUNTIME, c)
+            .replace("TyCx ", if c.has_effects() { "TyHost " } else { "Externs " })
             .replace("TyStates ", &format!("{} ", if states.is_empty() { "Unit" } else { states }));
         for (name, ty) in types {
             runtime = runtime.replace(&format!("{}[]", name), ty);
@@ -349,7 +348,7 @@ impl<'a> Emitter<'a> {
         self.line("// ---------------- Token kinds (Token.kind) ----------------");
         self.line("");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = comment(&self.g.terminals[i].name);
+            let disp = comment(super::kind_name(self.g, self.c, i));
             self.line(format!("public static final int {} = {}; // {}", name, i, disp));
         }
         self.line("");
@@ -642,8 +641,9 @@ impl<'a> Emitter<'a> {
     fn convert(&mut self) {
         self.line("static Object tyConvertToken(int kind, String s, Loc l, Externs x) {");
         self.line("    return switch (kind) {");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let body = match tok.convert {
+        for (code, k, convert) in layout::conversions(self.c) {
+            let tok = &self.c.tokens[k];
+            let body = match Some(convert) {
                 None => continue,
                 Some(Convert::Identity) => "s".to_string(),
                 Some(Convert::Builtin(Builtin::IntOfString)) => "tyIntOfString(s, l)".to_string(),
@@ -652,7 +652,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Expr(k)) => body::call(self.x, self.x.p.code.tokens[k], "x", &["s".into()], "l"),
                 Some(Convert::Extern(i)) => format!("x.{}(s)", self.x.p.names.externs[i]),
             };
-            self.line(format!("        case {} -> {}; // {}", k + FIRST_TOKEN, body, comment(&tok.display())));
+            self.line(format!("        case {} -> {}; // {}", code, body, comment(&tok.display())));
         }
         self.line("        default -> null;");
         self.line("    };");
@@ -732,8 +732,21 @@ impl<'a> Emitter<'a> {
             let mut b = Blob::new();
             l.sections(&mut b.tables);
             b.nums(l.starts.iter().copied());
+            let load = format!("TyLexTables.load(new TyReader({}))", b.finish());
+            let mut modes = Vec::new();
+            if !c.kept.is_empty() {
+                modes.push(self.g.terminals.len().to_string());
+            }
+            if c.uses_contexts() {
+                let nums = |x: &[usize]| format!("{{{}}}", x.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", "));
+                let special: Vec<String> = l.special.iter().map(|s| nums(&[s.kind, s.convert, s.step])).collect();
+                let starts: Vec<String> = l.context_starts.iter().map(|x| nums(x)).collect();
+                let names: Vec<String> = l.context_names.iter().map(|n| java_str(n)).collect();
+                modes.push(format!("{}, new int[][] {{{}}}, new int[][] {{{}}}, new String[] {{{}}}", l.special_from, special.join(", "), starts.join(", "), names.join(", ")));
+            }
+            let load = if modes.is_empty() { load } else { format!("TyLexTables.with({}, {})", load, modes.join(", ")) };
             self.line("private static final class TyLex {");
-            self.line(format!("    static final TyLexTables[] T = TyLexTables.load(new TyReader({}));", b.finish()));
+            self.line(format!("    static final TyLexTables[] T = {};", load));
             self.line("}");
             self.line("");
         }
@@ -781,6 +794,14 @@ impl<'a> Emitter<'a> {
             "null".into(),
             "A list to which the reports of the {@code #[check]} function are added, also those of a parse that succeeds (null: none).",
         ));
+        if !self.c.kept.is_empty() {
+            fields.push((
+                "SkippedList",
+                "skipped",
+                "null".into(),
+                "It gets what the skips with names matched, such as comments, if the parser reads a text (null: nothing does).",
+            ));
+        }
         self.line("/**");
         self.line(" * How to parse: {@code new ParseOptions().maxErrors(1)}. It is immutable: each method gives a copy with");
         self.line(" * one option set.");
@@ -836,11 +857,19 @@ impl<'a> Emitter<'a> {
         let s_param = if states.is_empty() { String::new() } else { format!(", {} states", states) };
         if !c.lexers.is_empty() {
             let tf_param = if c.tokens_vary { f_param.clone() } else { String::new() };
+            let skipped = if c.kept.is_empty() { "" } else { ", null" };
             self.line("/** Splits the input into tokens. The last token is EOF; lexical errors become ERROR tokens. */");
             self.line(format!("public static List<Token> tokenize(String text{}{}) {{", x_param, tf_param));
-            self.line(format!("    return tyLex({}, text, {});", lex, xarg));
+            self.line(format!("    return tyLex({}, text, {}{});", lex, xarg, skipped));
             self.line("}");
             self.line("");
+            if !c.kept.is_empty() {
+                self.line("/** tokenize; skipped gets what the skips with names matched. */");
+                self.line(format!("public static List<Token> tokenize(String text{}{}, SkippedList skipped) {{", x_param, tf_param));
+                self.line(format!("    return tyLex({}, text, {}, skipped);", lex, xarg));
+                self.line("}");
+                self.line("");
+            }
             if c.tokens_vary {
                 self.line("/** tokenize with the default features. */");
                 self.line(format!("public static List<Token> tokenize(String text{}) {{", x_param));
@@ -866,7 +895,7 @@ impl<'a> Emitter<'a> {
             for (suffix, param, arg) in inputs {
                 let (what, tokens) = if suffix.is_empty() {
                     let lex = if c.tokens_vary { "tyLexerFor(options.features)" } else { "TyLex.T[0]" };
-                    ("the whole input", format!("tyLex({}, text, {})", lex, xarg))
+                    ("the whole input", format!("tyLex({}, text, {}{})", lex, xarg, if c.kept.is_empty() { "" } else { ", options.skipped" }))
                 } else {
                     ("a token sequence produced by an external lexer, which may leave out EOF (kind 0) at the end,", arg.to_string())
                 };

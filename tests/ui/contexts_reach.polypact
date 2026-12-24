@@ -1,0 +1,32 @@
+grammar T
+
+feature dialect
+
+// The context has no way out
+#[enter(stuck)]
+token "a"
+// Not there without the feature
+#[enter(some)]
+token "b"
+// Nothing enters main
+#[leave]
+token "c"
+// Left only with the feature
+#[enter(half)]
+token "d"
+
+inside stuck =
+  token "e"
+
+#[when(dialect)]
+inside some =
+  #[leave]
+  token "f"
+
+inside half =
+  #[when(dialect)]
+  #[leave]
+  token "g"
+
+start s
+rule s = | "a" "b" "c" "d" "e" "f" "g" -> ()

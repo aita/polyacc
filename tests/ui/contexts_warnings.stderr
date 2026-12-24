@@ -1,0 +1,7 @@
+contexts_warnings.polypact:7:7: warning: token `"{"` enters no context, but token `"}"` leaves one
+  9:7: this leaves `main` also where it closes a `{`
+  note: with `#[enter(main)]` before `token "{"`, each goes back to where the other was
+contexts_warnings.polypact:13:8: warning: nothing enters the context `unused`
+  note: a token or skip enters it with `#[enter(unused)]`
+contexts_warnings.polypact:17:8: warning: the context `comment` only skips, but nothing in it matches "*" alone
+  note: where nothing matches, there is a lexical error; `skip /./` and `skip /\n/` match any character

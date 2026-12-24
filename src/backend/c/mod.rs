@@ -11,7 +11,7 @@ use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
 use crate::grammar::lalr::Tables;
-use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::grammar::{Grammar, Variants};
 use crate::ir::code::{FunId, TyId, Type};
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -98,10 +98,10 @@ fn subst_prefixes(src: &str, camel: &str, lower: &str, upper: &str) -> String {
 }
 
 /// Identifiers that the runtime defines, after prefix substitution.
-fn runtime_names(camel: &str, lower: &str, upper: &str) -> HashSet<String> {
+fn runtime_names(c: &Checked, camel: &str, lower: &str, upper: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     for src in [RUNTIME_H, RUNTIME_API_H, RUNTIME_C, API_NAMES] {
-        let s = subst_prefixes(src, camel, lower, upper);
+        let s = subst_prefixes(&super::runtime_for(src, c), camel, lower, upper);
         let mut cur = String::new();
         for ch in s.chars().chain(std::iter::once(' ')) {
             if ch.is_ascii_alphanumeric() || ch == '_' {
@@ -257,8 +257,7 @@ impl Emitter<'_> {
         self.hl("extern \"C\" {");
         self.hl("#endif");
         self.hl("");
-        let parts = crate::backend::parts(c);
-        self.h.push_str(&subst(&crate::backend::select(RUNTIME_H, &parts), n));
+        self.h.push_str(&subst(&super::runtime_for(RUNTIME_H, c), n));
         self.hl("");
         self.token_kinds();
         self.types();
@@ -267,8 +266,7 @@ impl Emitter<'_> {
         self.levels();
         self.states();
         self.parse_options();
-        let runtime = |text| subst(&super::runtime(text, "//", c.has_effects()), n);
-        self.h.push_str(&runtime(RUNTIME_API_H));
+        self.h.push_str(&subst(&super::runtime_for(RUNTIME_API_H, c), n));
         self.hl("");
 
         self.line(&head);
@@ -298,7 +296,7 @@ impl Emitter<'_> {
             self.line("");
         }
         let strings = if self.x.p.code.uses_strings() { STRINGS } else { "" };
-        let rt = subst(&(super::runtime(&super::select(RUNTIME_C, &parts), "//", c.has_effects()).replace("/*@@LOCALES@@*/\n", &locales(c)) + &super::select(strings, &parts)), n);
+        let rt = subst(&(super::runtime_for(RUNTIME_C, c).replace("/*@@LOCALES@@*/\n", &locales(c)) + &super::runtime_for(strings, c)), n);
         // Internal helpers may be unused by a given grammar
         for l in rt.lines() {
             if let Some(rest) = l.strip_prefix("static ") {
@@ -329,7 +327,7 @@ impl Emitter<'_> {
         self.hl("/* Token kinds (Token.kind). */");
         self.hl("enum {");
         for (i, name) in self.x.p.names.terminals.iter().enumerate() {
-            let disp = comment(&self.g.terminals[i].name);
+            let disp = comment(super::kind_name(self.g, self.c, i));
             self.hl(format!("    {} = {}, /* {} */", name, i, disp));
         }
         self.hl("};");
@@ -556,6 +554,11 @@ impl Emitter<'_> {
             self.hl(format!("    /* The states of the handlers at the start (NULL: {}initial_states) */", self.x.s.lower));
             self.hl(format!("    const {} *states;", names.states));
         }
+        if !self.c.kept.is_empty() {
+            self.hl("    /* If not NULL, it gets what the skips with names matched, such as comments, up to where the parser");
+            self.hl("     * stopped (not if the tokens come from elsewhere) */");
+            self.hl(format!("    {}SkippedList *skipped;", self.x.s.camel));
+        }
         self.hl(format!("}} {}ParseOptions;", self.x.s.camel));
         self.hl("");
     }
@@ -763,12 +766,22 @@ impl Emitter<'_> {
             return;
         }
         self.convert_fn();
-        let has_value: Vec<String> = (0..self.g.terminals.len())
-            .map(|t| (t >= FIRST_TOKEN && c.tokens.get(t - FIRST_TOKEN).is_some_and(|tok| tok.convert.is_some())).to_string())
-            .collect();
+        let codes: Vec<usize> = super::layout::conversions(c).iter().map(|x| x.0).collect();
+        let n = codes.iter().map(|k| k + 1).max().unwrap_or(0).max(self.g.terminals.len());
+        let has_value: Vec<String> = (0..n).map(|t| codes.contains(&t).to_string()).collect();
         self.table("bool", "ty_has_value", &has_value);
         for (elem, name, items) in self.tables.lex_arrays() {
             self.table(&elem, &name, &items);
+        }
+        if c.uses_contexts() {
+            let l = self.tables.lex.as_ref().unwrap();
+            let special: Vec<String> = l.special.iter().map(|s| format!("{{{}, {}, {}}}", s.kind, s.convert, s.step)).collect();
+            let names: Vec<String> = l.context_names.iter().map(|n| c_str(n)).collect();
+            let starts: Vec<String> = l.context_starts.iter().map(|x| format!("{{{}}}", x.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", "))).collect();
+            let n = names.len();
+            self.line(format!("static const int ty_special[][3] = {{{}}};", special.join(", ")));
+            self.line(format!("static const char *const ty_contexts[] = {{{}}};", names.join(", ")));
+            self.line(format!("static const size_t ty_context_starts[][{}] = {{{}}};", n, starts.join(", ")));
         }
         if !c.tokens_vary {
             self.lexer_tables("", 0);
@@ -792,7 +805,14 @@ impl Emitter<'_> {
     /// `ty_lexer{suffix}`: lexer `i`
     fn lexer_tables(&mut self, suffix: &str, i: usize) {
         let l = self.tables.lex.as_ref().unwrap();
-        let s = format!("static const TyLexTables ty_lexer{} = {{ty_byte_class, {}, ty_trans, ty_accept, {}, ty_has_value, ty_convert}};", suffix, l.num_classes, l.starts[i]);
+        let mut more = String::new();
+        if !self.c.kept.is_empty() {
+            let _ = write!(more, ", {}", self.g.terminals.len());
+        }
+        if self.c.uses_contexts() {
+            let _ = write!(more, ", {}, ty_special, ty_context_starts[{}], ty_contexts", l.special_from, i);
+        }
+        let s = format!("static const TyLexTables ty_lexer{} = {{ty_byte_class, {}, ty_trans, ty_accept, {}, ty_has_value, ty_convert{}}};", suffix, l.num_classes, l.starts[i], more);
         self.line(s);
     }
 
@@ -801,9 +821,9 @@ impl Emitter<'_> {
         self.line(format!("static bool ty_convert(TyCtx *cx, int kind, {}str s, {}Loc loc, void **out) {{", n.lower, n.camel));
         self.line("    (void)cx, (void)s, (void)loc;");
         self.line("    switch (kind) {");
-        for (k, tok) in self.c.tokens.iter().enumerate() {
-            let Some(conv) = &tok.convert else { continue };
-            self.line(format!("    case {}: {{ /* {} */", k + FIRST_TOKEN, comment(&tok.display())));
+        for (code, k, conv) in super::layout::conversions(self.c) {
+            let tok = &self.c.tokens[k];
+            self.line(format!("    case {}: {{ /* {} */", code, comment(&tok.display())));
             match conv {
                 Convert::Identity => self.line(format!("        {}str r = s;", n.lower)),
                 Convert::Builtin(Builtin::IntOfString) => {
@@ -816,7 +836,7 @@ impl Emitter<'_> {
                 }
                 Convert::Builtin(b) => panic!("unexpected conversion {:?}", b),
                 Convert::Expr(i) => {
-                    let f = x.p.code.tokens[*i];
+                    let f = x.p.code.tokens[i];
                     let r = decl(&x.ct(x.p.code.fun(f).ret), "r");
                     let call = body::call(x, f, &["s".into()], || "&loc".into(), "&r");
                     match body::can_fail(x, f) {
@@ -828,8 +848,8 @@ impl Emitter<'_> {
                     }
                 }
                 Convert::Extern(i) => {
-                    self.line(format!("        {} = {{0}};", decl(&x.ct(x.p.code.externs[*i].ret), "r")));
-                    self.line(format!("        if (!ty_ok(cx, cx->x->{}(cx->x->ctx, cx->arena, s, &r), &loc)) return false;", x.p.names.externs[*i]));
+                    self.line(format!("        {} = {{0}};", decl(&x.ct(x.p.code.externs[i].ret), "r")));
+                    self.line(format!("        if (!ty_ok(cx, cx->x->{}(cx->x->ctx, cx->arena, s, &r), &loc)) return false;", x.p.names.externs[i]));
                 }
             }
             self.line("        *out = ty_box(cx->arena, &r, sizeof r);");
@@ -860,12 +880,16 @@ impl Emitter<'_> {
         let lex = if c.tokens_vary { "ty_lexer_for(features)" } else { "&ty_lexer" };
         if !c.lexers.is_empty() {
             self.hl("/* Split text[0..len) into tokens. The last token is EOF; lexical errors become ERROR tokens. */");
-            let tparam = if c.tokens_vary { fparam.as_str() } else { "" };
+            let mut tparam = if c.tokens_vary { fparam.clone() } else { String::new() };
+            if !c.kept.is_empty() {
+                self.hl("/* skipped, if it is not NULL, gets what the skips with names matched. */");
+                let _ = write!(tparam, ", {}SkippedList *skipped", cm);
+            }
             let sig = format!("{}Tokens {}tokenize({}Arena *a, const char *text, size_t len{}{})", cm, lo, cm, ext_param, tparam);
             self.hl(format!("{};", sig));
             self.hl("");
             self.line(format!("{} {{", sig));
-            self.line(format!("    return ty_lex({}, a, text, len, {});", lex, ext_arg));
+            self.line(format!("    return ty_lex({}, a, text, len, {}{});", lex, ext_arg, if c.kept.is_empty() { "" } else { ", skipped" }));
             self.line("}");
             self.line("");
         }
@@ -945,7 +969,7 @@ impl Emitter<'_> {
                 self.hl(format!("{};", sig));
                 self.line(format!("{} {{", sig));
                 self.line(&defaults);
-                self.line(format!("    TySource src = ty_from_text({}, a, text, len, {});", olex, ext_arg));
+                self.line(format!("    TySource src = ty_from_text({}, a, text, len, {}{});", olex, ext_arg, if c.kept.is_empty() { "" } else { ", opts->skipped" }));
                 self.line(format!("    return ty_parse_{}{};", k, run_args));
                 self.line("}");
                 self.line("");
