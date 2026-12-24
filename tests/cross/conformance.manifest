@@ -104,6 +104,14 @@ starts = ["main"]
 vocab = ["set", "del", "get", "peek", "undo", "paint", "red", "green", "blue", "a", "b", "1", "2"]
 configs = []
 
+[nested]
+path = tests/cross/nested.polyacc
+inputs = tests/cross/nested.inputs
+expected = tests/cross/nested.expected
+starts = ["main"]
+vocab = ["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$"]
+configs = []
+
 [checkmaps]
 path = tests/cross/checkmaps.polyacc
 inputs = tests/cross/checkmaps.inputs

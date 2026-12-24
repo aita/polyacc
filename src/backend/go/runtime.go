@@ -178,9 +178,18 @@ type tyActionError struct {
 // ActionError can be panicked by extern implementations to report an error at the current rule.
 type ActionError struct{ Message string }
 
-// tyFail reports an error from a semantic action. It never returns.
-func tyFail[T any](message string, loc Loc) T {
-	panic(&tyActionError{message, loc})
+// tyExternAt calls an extern whose errors are at loc.
+func tyExternAt[T any](loc Loc, call func() T) T {
+	defer func() {
+		switch e := recover().(type) {
+		case nil:
+		case *ActionError:
+			panic(&tyActionError{e.Message, loc})
+		default:
+			panic(e)
+		}
+	}()
+	return call()
 }
 
 // tyAs converts a stack value to its static type (nil becomes the zero value).
@@ -193,6 +202,9 @@ func tyAs[T any](v any) T {
 }
 
 func tyPtr[T any](v T) *T { return &v }
+
+// tyWithLoc: x at another location, which is evaluated first
+func tyWithLoc[T interface{ tyAt(Loc) T }](loc Loc, x T) T { return x.tyAt(loc) }
 
 // tyStack is a list that tyCons made: items[low:]. A list may be used as a stack, which grows at
 // its front: items may have room there, and an element prepended to the newest list in it goes
@@ -276,7 +288,7 @@ func tyConcat(a []string) string { return strings.Join(a, "") }
 
 func tyStringOfInt(n int64) string { return strconv.FormatInt(n, 10) }
 
-// +, - and * wrap (they are functions so that constant operands are not evaluated at compile
+// +, - and * wrap (these functions are for constant operands, which Go would evaluate at compile
 // time, where an overflow is an error)
 func tyIntAdd(a, b int64) int64 { return a + b }
 
@@ -703,6 +715,20 @@ func (t *tyParseTables) act(state, term int) (int, bool) {
 	return int(c) - 1<<(tyActBits-1), true
 }
 
+// check returns the token, or an ERROR token if its kind is not one of the grammar (a lexer of the
+// user's own can make one): the tables have no entries for it.
+func (t *tyParseTables) check(tok *Token) *Token {
+	if uint(tok.Kind) >= uint(len(t.termNames)) {
+		return tyUnknown(tok)
+	}
+	return tok
+}
+
+func tyUnknown(tok *Token) *Token {
+	e := &SyntaxError{tok.Loc, "unknown token kind " + strconv.Itoa(tok.Kind), []string{}, tyPyRepr(tok.Text)}
+	return &Token{1, e, tok.Loc, tok.Text}
+}
+
 func (t *tyParseTables) gotoOk(state, nt int) (int, bool) {
 	c := t.gotoCells[int(t.gotoBase[state])+nt]
 	return int(c>>tyGotoBits) - 1<<(tyGotoBits-1), int(c&(1<<tyGotoBits-1)) == nt
@@ -804,7 +830,7 @@ func (e *Env) ExpectedTokens() []string { return tyNamesOf(e.tables, tyExpected(
 // Acceptable reports whether feeding terminal kind next leads to at least one shift (or accept). It
 // is true also if that is not known after 1000 reductions.
 func (e *Env) Acceptable(kind int) bool {
-	return tyFeed(e.tables, e.top, kind) != nil
+	return uint(kind) < uint(len(e.tables.termNames)) && tyFeed(e.tables, e.top, kind) != nil
 }
 
 // The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
@@ -938,6 +964,7 @@ func (*Rejected) isCheckpoint()      {}
 // Offer feeds the next token.
 func (c *InputNeeded) Offer(tok Token) Checkpoint {
 	e := c.Env.with()
+	tok = *e.tables.check(&tok)
 	if tok.Kind == 1 {
 		// An error token from the lexer has already been diagnosed: record it as is
 		e.errors = &tyErrList{tyTokenError(&tok), e.errors}
@@ -1345,7 +1372,7 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, x Externs) (any
 			prod = int(t.actDefault[state])
 		} else {
 			if tok == nil {
-				tok = &tokens[*i]
+				tok = t.check(&tokens[*i])
 				if *i < len(tokens)-1 {
 					*i++
 				}
@@ -1459,6 +1486,7 @@ func tyRunRecover(t *tyParseTables, state int, tokens []Token, x Externs) (any, 
 		if i < len(tokens)-1 {
 			i++
 		}
+		tok = *t.check(&tok)
 		return tok
 	}
 	// Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
@@ -1861,6 +1889,7 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x Extern
 	var queue []tyGItem
 	for i := 0; ; i++ {
 		tok := tokens[i]
+		tok = *t.check(&tok)
 		kind := tok.Kind
 		if kind == 1 {
 			return nil, tyTokenError(&tok)
@@ -2228,11 +2257,10 @@ type tyBuilder struct {
 func tyMNone(v []any, l []Loc, loc Loc, x Externs) any  { return nil }
 func tyMFirst(v []any, l []Loc, loc Loc, x Externs) any { return v[0] }
 
-func tyMSome[T any](v []any, l []Loc, loc Loc, x Externs) any {
-	return tyPtr(tyAs[T](v[0]))
+// tyMPick: the value of symbol i
+func tyMPick(i int) tyActionFn {
+	return func(v []any, l []Loc, loc Loc, x Externs) any { return v[i] }
 }
-
-func tyMEmpty[T any](v []any, l []Loc, loc Loc, x Externs) any { return []T{} }
 
 func tyMSingle(v []any, l []Loc, loc Loc, x Externs) any { return &tyBuilder{v[0], nil} }
 

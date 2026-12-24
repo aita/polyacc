@@ -1,0 +1,11 @@
+// One case per line: [start<TAB>]input. "\n" in the input stands for a newline.
+
+#; # none; # 5;
+@; @ none; @ 3; @ (,); @ (none, none); @ (1, 2); @ x; @ y; @ abc;
+%; % none; % none some none; % 4 some none; % (7,) some 6; % (none, none) #; % (, abc) #;
+% x some none; % (, x) some 1; % (, y); % (none, 1) some 3;
+&; & a; & a 1 b; & b 2 a 3 b; & zz zz 4;
+=; = none; = 1 none; = none 2; = 1 x; = none none none;
+!; ! none; ! 1 none x; ! (, (none, 2));
+$,; $ none, none; $ 1, 2; $ none, 1; $, none; $ 1, ; $ , 2; $ none, ;
+# none none; @ (1; % some; $ 1;

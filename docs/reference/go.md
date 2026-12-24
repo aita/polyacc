@@ -110,7 +110,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   diagnostic, and `Set(nameOrCode, level)`. `nil` keeps the levels of the check. `Diagnostics` lists
   the diagnostics, and `DiagnosticInfoOf(d)` gives the code and name of one.
 - `Token` has the fields `Kind`, `Value`, `Loc` and `Text`. The kinds are `TokEOF`, `TokSTRING` and
-  so on.
+  so on. A token of another kind is an error in the input.
 
 ## Types
 
@@ -118,7 +118,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 |---|---|
 | `int`, `float`, `bool`, `string` | `int64`, `float64`, `bool`, `string` |
 | `List<T>` | `[]T`. Do not change the elements: lists may share them |
-| `Option<T>` | `nil` for `None`. `T` itself if it is a variant or record, otherwise `*T`. (No `Option<Option<T>>`) |
+| `Option<T>` | `nil` for `None`. `T` itself if it is a variant or record, otherwise `*T`. `Option<Option<int>>` is `**int64`: `Some(None)` is a pointer to `nil` |
 | `(A, B)`, `()` | `Tuple2[A, B]` with the fields `F0` and `F1`, `struct{}` |
 | `Map<K, V>` | `*Map[K, V]`, with `Set`, `Remove`, `Len` and `Keys` |
 | an enumeration | an integer type with constants, `High`, and `String()` |

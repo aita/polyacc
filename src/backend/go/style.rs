@@ -6,6 +6,7 @@ use crate::emit::names::{Scope, Style, What};
 fn strings(lists: &[&[&str]]) -> Vec<String> {
     lists.iter().flat_map(|l| l.iter()).map(|s| s.to_string()).collect()
 }
+
 pub struct GoStyle {
     /// `TokNUM`, ..
     terminals: Vec<String>,
@@ -17,6 +18,13 @@ impl GoStyle {
     }
 }
 
+/// An exported field. `L` and `Location` belong to every node
+fn field(name: &str) -> String {
+    let f = camel_case(name);
+    let f = if f.is_empty() || f.starts_with(|c: char| c.is_ascii_digit()) { format!("F{}", f) } else { f };
+    if f == "L" || f == "Location" { format!("{}_", f) } else { f }
+}
+
 impl Style for GoStyle {
     fn name(&self, what: What) -> Option<(Scope, String)> {
         use Scope::Module;
@@ -25,11 +33,11 @@ impl Style for GoStyle {
             What::Type(t) => (Module, camel_case(t)),
             What::Ctor { name, .. } => (Module, name.into()),
             What::Features => (Module, "Features".into()),
-            What::FeatureField(f) => (Scope::FeatureFields, Names::field(f)),
+            What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, camel_case(f)),
             What::FeatureValue { ty, value, .. } => (Module, format!("{}{}", ty, camel_case(value))),
             What::TypePart { .. } | What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
-            What::Extern(x) => (Scope::Externs, Names::field(x)),
+            What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Module, "Levels".into()),
             What::LevelField { name, .. } => (Scope::LevelFields, camel_case(name)),
             What::Start(r) => {
@@ -58,7 +66,7 @@ impl Style for GoStyle {
     }
 
     fn field(&self, name: &str, _own_loc: bool, _auto_loc: bool) -> String {
-        Names::field(name)
+        field(name)
     }
 
     fn position(&self, k: usize) -> String {
@@ -72,27 +80,4 @@ impl Style for GoStyle {
     fn start_parts(&self) -> &'static [&'static str] {
         &["Parse", "TryParse", "ParseTokens", "TryParseTokens", "Start", "Check"]
     }
-}
-
-/// Whether these are the names that this backend has now, with `Names`
-#[cfg(test)]
-pub fn check(c: &Checked, g: &Grammar, v: Option<&Variants>) {
-    let (n, old) = (crate::emit::names(c, g, &GoStyle::new(c, g)), Names::new(c, g));
-    crate::emit::names_tests::Now {
-        terminals: old.term.clone(),
-        types: old.ty.clone(),
-        ctors: old.ctor.clone(),
-        ctor_fields: &|t, k| Names::ctor_fields(c, t, k),
-        record_fields: &|t| Names::record_fields(c, t),
-        features: old.features.clone(),
-        feature_types: old.feature_enum.iter().map(|f| f.0.clone()).collect(),
-        levels: old.levels.clone(),
-        generated: &|v| vec![generate(c, g, v)],
-    }
-    .compare(c, v, &n);
-    assert_eq!(n.feature.iter().map(|f| f.values.clone()).collect::<Vec<_>>(), old.feature_enum.iter().map(|f| f.1.clone()).collect::<Vec<_>>());
-        let mut code = crate::lower::lower(c, g, false);
-        let facts = crate::ir::facts::facts(c, g, &mut code);
-        let nested = crate::emit::names_tests::each_type(c, g).iter().any(|t| facts[code.types.of(t).index()].nested_option);
-        assert_eq!(nested, crate::backend::effects_unsupported(c, "Go").is_empty() && !unsupported(c, g).is_empty());
 }

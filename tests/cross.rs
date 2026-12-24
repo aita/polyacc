@@ -1371,7 +1371,9 @@ fn run_spec(spec: &Spec) {
             .iter()
             .map(|(tool, check)| {
                 let cx = &cx;
-                s.spawn(move || have(tool).then(|| check(cx)).is_some())
+                // (Without `py_externs` the spec is not for Python)
+                let skip = *tool == "python" && cx.spec.py_externs.is_empty();
+                s.spawn(move || (!skip && have(tool)).then(|| check(cx)).is_some())
             })
             .collect();
         threads
@@ -2137,6 +2139,23 @@ fn cross_maps() {
 }
 
 #[test]
+fn cross_nested() {
+    run_spec(&Spec {
+        path: "tests/cross/nested.polyacc",
+        starts: &[("main", "Main")],
+        vocab: &["none", "some", "1", "2", "a", "x", "y", "#", "@", "%", "&", "=", ",", ";", ";", ";", "(", ")", "!", "$"],
+        // Python cannot represent options of options
+        py_externs: "",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
 fn cross_checkmaps() {
     run_spec(&Spec {
         path: "tests/cross/checkmaps.polyacc",
@@ -2714,6 +2733,141 @@ fn go_calc_api() {
     assert!(r.status.success(), "go test failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
+/// `go test` of a file of tests in the package that is generated for a spec
+fn go_test(name: &str, spec: &str, test: &str) {
+    if !have("go") {
+        return;
+    }
+    let dir = polyacc::files::temp_dir(&format!("polyacc-go-{}-{}", std::process::id(), name)).unwrap();
+    let go = polyacc::compile_go("test.polyacc", spec).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    std::fs::write(dir.join("go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
+    std::fs::write(dir.join(&go.path), &go.contents).unwrap();
+    std::fs::write(dir.join("some_test.go"), test).unwrap();
+    let r = Command::new("go").args(["test", "./..."]).current_dir(&dir).run();
+    assert!(r.status.success(), "go test failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Lists of numbers, with commas that a rule without symbols lets the user leave out
+const KINDS: &str = "grammar Kinds
+token NUM(int) = /[0-9]+/
+token \",\"
+skip / +/
+start main
+rule main = | xs=list(item) { xs }
+rule item = | n=NUM comma { n }
+rule comma = | { () } | \",\" { () }
+";
+
+/// A lexer of the user's own can make tokens of kinds that the grammar has not: these are errors,
+/// also for the kinds that are in free cells of the tables
+#[test]
+fn go_token_kinds() {
+    let test = r#"package kinds
+
+import (
+	"strconv"
+	"testing"
+)
+
+func TestKinds(t *testing.T) {
+	for _, kind := range []int{-1 << 40, -65535, -1, len(tyTermNames), 0x7fff, 0xffff, 0x10000, 0x10001, 0xffffffff, 1 << 40} {
+		for at := 0; at < 4; at++ {
+			tokens := Tokenize("1 2, 3")
+			tokens[at].Kind = kind
+			want := tokens[at].Loc.Start.String() + ": unknown token kind " + strconv.Itoa(kind)
+			if _, err := ParseMainTokens(tokens); err == nil || err.Error() != want {
+				t.Errorf("%d at %d: %v", kind, at, err)
+			}
+			if r := TryParseMainTokens(tokens); r.OK() || len(r.Errors) != 1 || r.Errors[0].Error() != want {
+				t.Errorf("%d at %d: %v", kind, at, r)
+			}
+			if tokens[at].Kind != kind {
+				t.Errorf("%d at %d: the caller's token is changed", kind, at)
+			}
+		}
+		// CHECKPOINTS
+	}
+}
+"#;
+    let checkpoints = r#"start := StartMain()
+		if start.Env.Acceptable(kind) {
+			t.Errorf("%d is acceptable", kind)
+		}
+		h, ok := start.Offer(Token{Kind: kind, Loc: NoLoc}).(*HandlingError)
+		if !ok || h.Env.Errors()[0].Message != "unknown token kind "+strconv.Itoa(kind) {
+			t.Errorf("offer of %d: %v", kind, h)
+		}"#;
+    go_test("kinds", KINDS, &test.replace("// CHECKPOINTS", checkpoints));
+    go_test("kinds_glr", &format!("#[glr]\n{}", KINDS), test);
+}
+
+/// Options of options that come from the host and go there
+#[test]
+fn go_nested_externs() {
+    let spec = "grammar Nested
+type Node = Leaf(int)
+extern flip(Option<Option<int>>) -> Option<Option<int>>
+extern nodes(Map<string, Option<Node>>) -> Option<Option<Node>>
+token NUM(int) = /[0-9]+/
+token \"none\"
+skip / +/
+start main
+start one
+rule one = | \"none\" { Some(None) } | n=NUM { Some(Some(n)) } | { None }
+rule main =
+  | { (flip(None), nodes(map_empty())) }
+  | \"none\" { (flip(Some(None)), nodes(map_set(map_empty(), \"a\", None))) }
+  | n=NUM { (flip(Some(Some(n))), nodes(map_set(map_empty(), \"a\", Some(Leaf(n))))) }
+";
+    let test = r##"package nested
+
+import "testing"
+
+type externs struct{}
+
+func (externs) Flip(x **int64) **int64 {
+	var none *int64
+	switch {
+	case x == nil:
+		return &none
+	case *x == nil:
+		return nil
+	}
+	n := **x + 1
+	p := &n
+	return &p
+}
+
+func (externs) Nodes(m *Map[string, Node]) *Node {
+	if n, ok := m.Get("a"); ok {
+		return &n
+	}
+	return nil
+}
+
+func TestNested(t *testing.T) {
+	for input, want := range map[string]string{
+		"":     "#((Some None) None)",
+		"none": "#(None (Some None))",
+		"4":    "#((Some (Some 5)) (Some (Some (Leaf 4))))",
+	} {
+		r, err := ParseMain(input, externs{})
+		if err != nil || ToSexp(r) != want {
+			t.Errorf("%q: %s, %v", input, ToSexp(r), err)
+		}
+	}
+	// (An option that is the value of a start rule is shown as what is in it)
+	for input, want := range map[string]string{"": "None", "none": "None", "4": "(Some 4)"} {
+		if r, err := ParseOne(input, externs{}); err != nil || ToSexp(r) != want || (r == nil) != (input == "") {
+			t.Errorf("%q: %s, %v", input, ToSexp(r), err)
+		}
+	}
+}
+"##;
+    go_test("nested", spec, test);
+}
+
 /// Rust-specific API tests (`rustc --test`) against the generated calc module.
 #[test]
 fn rust_calc_api() {
@@ -3002,7 +3156,6 @@ fn java_calc_api() {
     assert!(r.status.success(), "Java API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), java_stderr(&r.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
-
 
 /// The sanitizer flags for the C++ compiler, if it can link with them
 fn cxx_sanitizers() -> &'static [&'static str] {

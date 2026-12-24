@@ -159,6 +159,77 @@ let () =
     [INPUTS]
 "##;
 
+const GO_MAIN: &str = r##"package main
+
+import (
+	"fmt"
+
+	. "random/parser"
+)
+
+var calls int
+
+func next() {
+	calls++
+	if calls%19 == 0 || calls > 5000 {
+		panic(&ActionError{Message: fmt.Sprintf("note %d fails", calls)})
+	}
+}
+
+type externs struct{}
+
+func (externs) Note(x int64) struct{} {
+	fmt.Println("note", x)
+	next()
+	return struct{}{}
+}
+
+func (externs) NoteInt(x int64) int64 {
+	fmt.Println("note_int", x)
+	next()
+	return x
+}
+
+func (externs) NoteStr(x string) string {
+	fmt.Println("note_str", x)
+	next()
+	return x
+}
+
+func (externs) NoteBool(x bool) bool {
+	fmt.Println("note_bool", x)
+	next()
+	return x
+}
+
+func main() {
+	levels := &Levels{}
+	for k, input := range []string{INPUTS} {
+		calls = 7 * k
+		if k == 8 {
+			levels.Set("plain", LevelNone)
+			levels.Set("RN01", LevelWarning)
+		}
+		r := TryParseMain(input, externs{}, levels)
+		value := "-"
+		if r.Accepted {
+			value = ToSexp(r.Value)
+		}
+		fmt.Printf("# %s\n%s\n", input, value)
+		for _, e := range r.Errors {
+			fmt.Println("error", ToSexp(e))
+		}
+		for _, d := range r.Diagnostics {
+			what := "-"
+			if d.Diagnostic != nil {
+				what = ToSexp(d.Diagnostic)
+			}
+			fmt.Printf("report %s %d:%d %s %s\n", d.Level, d.Loc.Start.Line, d.Loc.Start.Col, d.Message, what)
+		}
+	}
+}
+"##;
+
 /// The programs that are right, with what the interpreter shows, by their seeds
 fn programs() -> impl Iterator<Item = (u64, String, String)> {
     let mut seeds = common::seeds();
@@ -266,4 +337,18 @@ fn ocaml() {
         }
     }
     assert!(good > wide, "{} inputs give the same, {} compute more than 63 bits", good, wide);
+}
+
+#[test]
+fn go() {
+    if !have("go") {
+        return;
+    }
+    let files = [("main.go", GO_MAIN.replace("INPUTS", &inputs(", "))), ("go.mod", "module random\n\ngo 1.21\n".to_string())];
+    let compile = ["sh", "-c", "mkdir parser && mv random.go parser && go build -o random"];
+    for (seed, src, want) in programs() {
+        for nest in ["1", "0"] {
+            same(seed, &format!("POLYACC_NEST={}", nest), &src, &want, &output(seed, &src, nest, &["--target", "go"], &compile, &files));
+        }
+    }
 }
