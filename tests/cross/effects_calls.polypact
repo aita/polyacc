@@ -1,0 +1,36 @@
+// Externs next to effects and guards: a conversion, an initial state, a clause, a guard and an action
+// call `unquote`, which may report an error.
+grammar EffectsCalls
+
+type Stmt = Define { name: string, id: int } | Use(int) | Raw(string) | Text(string) | Bad(string)
+
+effect Names = | define(string) -> int | defined(string) -> bool | id(string) -> int
+
+// The operations get the names as they are written
+handler Table(names: List<string> = [unquote("\"\\tab\"")]) : Names =
+  | define(n)  -> let old = len(names) in names := [unquote(n), ..names]; old
+  | defined(n) -> number(names, unquote(n)) >= 0
+  | id(n)      -> number(names, unquote(n))
+
+fn number(names: List<string>, n: string) -> int =
+  match names with
+  | [x, ..rest] -> if x == n then len(rest) else number(rest, n)
+  | [] -> -1
+
+token STR(string)  = /"([^"\\\n]|\\.)*"/
+token TEXT(string) = /'([^'\\\n]|\\.)*'/ -> trim_end(unquote($text))
+token "=" ";"
+skip /[ \n]+/
+
+extern unquote(string) -> string
+
+start stmts
+
+rule stmts = | xs=stmt* -> xs
+
+rule stmt =
+  | s=STR "=" ";"                    -> Define { name: unquote(s), id: define(s) }
+  | s=STR if unquote(s) == "raw" ";" -> Raw(s)
+  | s=STR if defined(s) ";"          -> Use(id(s))
+  | s=TEXT ";"                       -> Text(s)
+  | e=error ";"                      -> Bad(e.message)

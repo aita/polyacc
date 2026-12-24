@@ -355,6 +355,14 @@ vocab = ["a", "b", ";", ";", "$"]
 configs = []
 init = ["Seen=map_set(map_empty(), \"z\", true)"]
 
+[effects_calls]
+path = tests/cross/effects_calls.polypact
+inputs = tests/cross/effects_calls.inputs
+expected = tests/cross/effects_calls.expected
+starts = ["stmts"]
+vocab = ["\"a\"", "\"a\"", "\"b\"", "\"\\tab\"", "\"raw\"", "\"\\q\"", "'a'", "'\\q'", "=", "=", ";", ";", ";", "$"]
+configs = []
+
 [guards]
 path = tests/cross/guards.polypact
 inputs = tests/cross/guards.inputs

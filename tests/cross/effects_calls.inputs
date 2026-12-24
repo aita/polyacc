@@ -1,0 +1,11 @@
+// One case per line: [start<TAB>]input
+"a" = ; "a"; "b"; "b" = ; "b"; "a" = ; "a";
+"\tab"; "tab";
+"raw"; "raw" = ; "raw";
+"a\tb" = ; "a\tb"; "a\nb";
+"\q" = ; "a" = ;
+"\q"; "a" = ; "a";
+"a" = ; "a" "a"; "a" = ; "a";
+'a\tb'; 'a\q'; 'x'; "a" = ;
+"x" = "\q"; "x";
+"\"" = ; "\""; "\\"; "\\" =;

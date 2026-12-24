@@ -674,7 +674,7 @@ fn ts_externs(name: &str) -> &'static str {
   },
 };"#
         }
-        "strs" => {
+        "strs" | "effects_calls" => {
             r#"const X: m.Externs = {
   unquote(a0: string): string {
     let out = "";
@@ -878,7 +878,7 @@ fn java_externs(name: &str) -> &'static str {
     };
 "#
         }
-        "strs" => {
+        "strs" | "effects_calls" => {
             r#"
     static final Externs X = a0 -> {
         StringBuilder b = new StringBuilder();
@@ -1055,7 +1055,7 @@ struct Ext : m::Externs {
 static const Ext X;
 "#
         }
-        "strs" => {
+        "strs" | "effects_calls" => {
             r#"
 struct Ext : m::Externs {
     m::Result<std::string_view, std::string> unquote(m::Arena& a, std::string_view a0) const override {
@@ -3228,13 +3228,9 @@ fn cross_hostile() {
     });
 }
 
-#[test]
-fn cross_strs() {
-    run_spec(&Spec {
-        path: "tests/cross/strs.polypact",
-        starts: &[("items", "Items")],
-        vocab: &["k", "v", ":", ";", "\"s\"", "\"a\\tb\"", "\"\\q\"", "\"x", "$"],
-        py_externs: r#"
+// `unquote`, which two specs use, for each language (for C under the names of strs.polypact)
+
+const UNQUOTE_PY: &str = r#"
 class Ext:
     def unquote(self, a0: str) -> str:
         out = []
@@ -3260,8 +3256,9 @@ class Ext:
         return "".join(out)
 
 X = (Ext(),)
-"#,
-        go_externs: r#"
+"#;
+
+const UNQUOTE_GO: &str = r#"
 type ext struct{}
 
 func (ext) Unquote(a0 string) string {
@@ -3290,8 +3287,9 @@ func (ext) Unquote(a0 string) string {
 }
 
 var X ext
-"#,
-        rs_externs: r#"
+"#;
+
+const UNQUOTE_RS: &str = r#"
 struct Ext;
 
 impl m::Externs for Ext {
@@ -3314,8 +3312,9 @@ impl m::Externs for Ext {
         Ok(arena.alloc_str(&out))
     }
 }
-"#,
-        c_externs: r#"
+"#;
+
+const UNQUOTE_C: &str = r#"
 static const char *ext_unquote(void *ctx, StrsArena *arena, strs_str a0, strs_str *out) {
     size_t n = a0.len;
     char *b = strs_arena_alloc(arena, n);
@@ -3341,8 +3340,9 @@ static const char *ext_unquote(void *ctx, StrsArena *arena, strs_str a0, strs_st
 }
 
 static const StrsExterns X = {NULL, ext_unquote};
-"#,
-        ml_externs: r#"
+"#;
+
+const UNQUOTE_ML: &str = r#"
 let x : externs = {
   unquote = (fun a0 ->
     let b = Buffer.create (String.length a0) in
@@ -3363,7 +3363,35 @@ let x : externs = {
     done;
     Buffer.contents b);
 }
-"#,
+"#;
+
+#[test]
+fn cross_strs() {
+    run_spec(&Spec {
+        path: "tests/cross/strs.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["k", "v", ":", ";", "\"s\"", "\"a\\tb\"", "\"\\q\"", "\"x", "$"],
+        py_externs: UNQUOTE_PY,
+        go_externs: UNQUOTE_GO,
+        rs_externs: UNQUOTE_RS,
+        c_externs: UNQUOTE_C,
+        ml_externs: UNQUOTE_ML,
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+#[test]
+fn cross_effects_calls() {
+    run_spec(&Spec {
+        path: "tests/cross/effects_calls.polypact",
+        starts: &[("stmts", "Stmts")],
+        vocab: &["\"a\"", "\"a\"", "\"b\"", "\"\\tab\"", "\"raw\"", "\"\\q\"", "'a'", "'\\q'", "=", "=", ";", ";", ";", "$"],
+        py_externs: UNQUOTE_PY,
+        go_externs: UNQUOTE_GO,
+        rs_externs: UNQUOTE_RS,
+        c_externs: Box::leak(UNQUOTE_C.replace("strs_", "effects_calls_").replace("Strs", "EffectsCalls").into_boxed_str()),
+        ml_externs: UNQUOTE_ML,
         ml_features: &[],
         features: &[],
     });
