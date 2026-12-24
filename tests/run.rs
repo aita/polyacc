@@ -481,6 +481,30 @@ fn option_values_are_taken_verbatim() {
 }
 
 #[cfg(unix)]
+/// An option that has one value is not given twice: the last one won, and the others were not mentioned
+#[test]
+fn options_given_twice() {
+    let calc = "examples/calc.polyacc";
+    let cases: [(&[&str], &str); 8] = [
+        (&["build", calc, "-t", "c", "-t", "cpp"], "--target"),
+        (&["build", calc, "-t", "c", "--target", "c"], "--target"),
+        (&["build", calc, "-t", "c", "-o", "a", "-o", "b"], "-o"),
+        (&["build", calc, "-t", "ocaml", "--opt", "int=int", "--opt", "int=int64"], "--opt int"),
+        (&["run", calc, "-e", "1", "-e", "2"], "-e"),
+        (&["run", calc, "-F", "x=a", "-F", "x=b", "-e", "1"], "-F x"),
+        (&["fmt", "--check", "--width", "80", calc, "--width", "100"], "--width"),
+        (&["conformance", "--target", "interp", "-t", "interp"], "--target"),
+    ];
+    for (args, name) in cases {
+        let (code, out, err) = polyacc(args, None);
+        assert_eq!((code, out.as_str()), (2, ""), "{:?}", args);
+        assert!(err.starts_with(&format!("error: `{}` is given twice", name)), "{:?}: {}", args, err);
+    }
+    // Those that add up
+    let (code, _, err) = polyacc(&["run", "tests/cross/funs.polyacc", "-W", "error", "-W", "error", "-e", ""], None);
+    assert!(!err.contains("twice"), "{} {}", code, err);
+}
+
 #[test]
 fn closed_output_pipe_is_quiet() {
     // `polyacc ir ... | head -1`: more output than a pipe holds, and a reader that leaves

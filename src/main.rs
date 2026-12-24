@@ -82,7 +82,7 @@ usage:
                                            exit with 1 if there are any
                  [--width <n>]             Line width (default 100)
   polyacc build  <spec.polyacc> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
-                                           Generate a parser
+                                           Generate a parser (for one target; run it again for another)
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
                                            overflow is an error) or int=int64
                  [--cython]                Python: also write _polyacc_<module>.pyx, the parser and
@@ -197,7 +197,23 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     };
     let code = flag("--code");
     let cython = flag("--cython");
-    // The last occurrence of an option wins; -F, -W and --opt add up, in order
+    // -F, -W, --opt and --init add up, in order (of two -W for a diagnostic, the last one wins). Any
+    // other option has one value: `build -t c -t cpp` would build only one of them
+    let mut given: Vec<String> = Vec::new();
+    for (name, v) in &values {
+        let once = match name.as_str() {
+            "-W" | "--init" => continue,
+            "-F" | "--opt" => format!("{} {}", name, v.split('=').next().unwrap_or(v).trim()),
+            "-t" => "--target".into(),
+            _ => name.clone(),
+        };
+        if given.contains(&once) {
+            let hint = if once == "--target" { "; run `polyacc build` once for each target" } else { "" };
+            polyacc::report!("error: `{}` is given twice{}", once, hint);
+            return ExitCode::from(2);
+        }
+        given.push(once);
+    }
     let all_of = |names: &[&str]| -> Vec<String> { values.iter().filter(|(n, _)| names.contains(&n.as_str())).map(|(_, v)| v.clone()).collect() };
     let opt = |name: &str| all_of(&[name]).pop();
     let target = all_of(&["--target", "-t"]).pop();
@@ -640,14 +656,19 @@ fn fmt(args: &[String]) -> ExitCode {
     let mut check = false;
     let mut short = false;
     let mut width = polyacc::fmt::DEFAULT_WIDTH;
+    let mut given = false;
     let mut files = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--check" => check = true,
             "--short" => short = true,
+            "--width" if given => {
+                polyacc::report!("error: `--width` is given twice");
+                return ExitCode::from(2);
+            }
             "--width" => match it.next().and_then(|w| w.parse().ok()) {
-                Some(w) if w > 0 => width = w,
+                Some(w) if w > 0 => (width, given) = (w, true),
                 _ => {
                     polyacc::report!("error: --width needs a positive number");
                     return ExitCode::from(2);
