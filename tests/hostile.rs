@@ -149,14 +149,14 @@ fn strings_and_comments() {
 /// NUL characters in everything a spec says: the code compiles.
 #[test]
 fn nul_characters() {
-    let src = std::fs::read_to_string(root().join("tests/hostile/nul.polyacc")).unwrap();
+    let src = std::fs::read_to_string(root().join("tests/hostile/nul_characters.polyacc")).unwrap();
     for target in TARGETS {
-        let files = generate(target, "nul.polyacc", &src);
+        let files = generate(target, "nul_characters.polyacc", &src);
         for f in &files {
             assert!(!f.contents.contains('\0'), "{}: {}", target, f.path);
         }
         if have(target) {
-            compile(target, "nul", &files);
+            compile(target, "nul_characters", &files);
         }
     }
 }
@@ -288,7 +288,7 @@ fn polyacc(args: &[&str]) -> String {
 /// `polyacc graph` writes well-formed graphs, whatever the literals of the spec are.
 #[test]
 fn graphviz() {
-    let graphs = [&["graph", "tests/cross/hostile.polyacc"][..], &["graph", "tests/cross/hostile.polyacc", "--lexer"], &["graph", "tests/hostile/nul.polyacc"], &["graph", "tests/hostile/nul.polyacc", "--lexer"]];
+    let graphs = [&["graph", "tests/cross/hostile.polyacc"][..], &["graph", "tests/cross/hostile.polyacc", "--lexer"], &["graph", "tests/hostile/nul_characters.polyacc"], &["graph", "tests/hostile/nul_characters.polyacc", "--lexer"]];
     for args in graphs {
         let g = polyacc(args);
         assert!(!g.contains(['\0', '\r']), "{:?}", args);
@@ -374,7 +374,7 @@ fn json_output() {
     let hostile = "a\npwned(1);# 7; ( b\rpwned(2);# <cr>; e'\"'\"\"\"'''`$(id)`+pwned(5)+' fail; c\u{2028}pwned(3);//\u{202e}\u{2066} 1; \u{1}\u{7f}\u{0085}\u{feff}\\;";
     let nul = "a\0b7";
     let file = std::env::temp_dir().join(format!("polyacc-hostile-{}.txt", std::process::id()));
-    for (spec, text) in [("tests/cross/hostile.polyacc", hostile), ("tests/hostile/nul.polyacc", nul)] {
+    for (spec, text) in [("tests/cross/hostile.polyacc", hostile), ("tests/hostile/nul_characters.polyacc", nul)] {
         std::fs::write(&file, text).unwrap();
         let file = file.to_str().unwrap();
         for args in [
