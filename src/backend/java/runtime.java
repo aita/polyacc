@@ -794,6 +794,86 @@
         }
     }
 
+    /**
+     * What lexing remembers. Matching the longest token may look far ahead for nothing: a comment that is
+     * never closed is known to be none only at the end of the input. So that the next one does not do the
+     * same again, what such a scan came through (every STEP bytes, a position and state after which no
+     * token ended) is remembered, and a scan that comes there stops. So lexing is linear (Reps,
+     * "Maximal-munch tokenization in linear time").
+     */
+    static final class TyFar {
+        static final int STEP = 32;
+
+        private final TyLexTables t;
+        private final byte[] data;
+        // The states at each multiple of STEP (null: nothing yet)
+        private int[][] states;
+        /** Up to where something is remembered. */
+        int end = 0;
+        /** What match found: the length (-1: nothing) and the accept code. */
+        int len, acc;
+
+        TyFar(TyLexTables t, byte[] data) {
+            this.t = t;
+            this.data = data;
+        }
+
+        private int step(int state, int i) {
+            return t.trans[state * t.numClasses + t.byteClass[data[i] & 0xFF]];
+        }
+
+        private boolean seen(int i, int state) {
+            int[] at = states[i / STEP];
+            if (at != null) {
+                for (int s : at) {
+                    if (s == state) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** The longest match from start on, as in tyLex, using and extending what is remembered. */
+        void match(int start) {
+            int state = t.start, i = start, last = start, lastState = state;
+            acc = 0;
+            while (i < data.length) {
+                state = step(state, i);
+                if (state == 0) {
+                    break;
+                }
+                i++;
+                int a = t.accept[state];
+                if (a != 0) {
+                    last = i;
+                    lastState = state;
+                    acc = a;
+                } else if (i % STEP == 0 && i < end && seen(i, state)) {
+                    break;
+                }
+            }
+            len = last > start ? last - start : -1;
+            if (i - last <= 2 * STEP) {
+                return;
+            }
+            if (states == null) {
+                states = new int[data.length / STEP + 1][];
+            }
+            state = lastState;
+            for (int j = last + 1; j < i; j++) {
+                state = step(state, j - 1);
+                if (j % STEP == 0) {
+                    int[] at = states[j / STEP];
+                    at = at == null ? new int[1] : java.util.Arrays.copyOf(at, at.length + 1);
+                    at[at.length - 1] = state;
+                    states[j / STEP] = at;
+                }
+            }
+            end = Math.max(end, i);
+        }
+    }
+
     static Pos tyAdvance(byte[] data, Pos pos, int n) {
         int line = pos.line(), col = pos.col();
         int end = pos.offset() + n;
@@ -818,25 +898,31 @@
         TyLexTrans[] trans = t.trans;
         TyLexClass[] byteClass = t.byteClass;
         int nc = t.numClasses;
+        TyFar far = new TyFar(t, data);
         while (pos.offset() < n) {
             int start = pos.offset();
             int state = t.start, i = start;
             int lastLen = -1, lastAcc = 0;
-            while (true) {
+            if (start < far.end) {
+                // (Only far.match scans)
+                i = n + 3 * TyFar.STEP;
+            }
+            while (i < n) {
+                state = trans[state * nc + byteClass[data[i] & 0xFF]];
+                if (state == 0) {
+                    break;
+                }
+                i++;
                 int a = accept[state];
-                if (a != 0 && i > start) {
+                if (a != 0) {
                     lastLen = i - start;
                     lastAcc = a;
                 }
-                if (i >= n) {
-                    break;
-                }
-                int nxt = trans[state * nc + byteClass[data[i] & 0xFF]];
-                if (nxt == 0) {
-                    break;
-                }
-                state = nxt;
-                i++;
+            }
+            if (i - start - lastLen > 2 * TyFar.STEP) {
+                far.match(start);
+                lastLen = far.len;
+                lastAcc = far.acc;
             }
             if (lastLen < 0) {
                 // Lexical error: skip one character and hand an error token to the parser

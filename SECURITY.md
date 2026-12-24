@@ -28,8 +28,6 @@ One exception of this kind is known: in Python, an integer literal of more than 
 **Time and memory are not limited.** The time of a parse grows with the length of the input, and what it needs
 of memory is a multiple of that, but nothing in the parser stops a long input. Exceptions to the first:
 
-- A token that must be closed, such as a `/* ... */` comment, and is not: each place where one could begin
-  may scan the input to its end, which takes quadratic time (`/*` repeated).
 - `#[glr]`: where the grammar is ambiguous, the time is a polynomial in the length of the ambiguous part, of
   the third degree with `e = e "+" e` left ambiguous, and of a higher one with longer right-hand sides. So
   this work is limited: a parser gives up, with a syntax error, after 200 reductions for each token it has read

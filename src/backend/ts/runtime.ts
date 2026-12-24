@@ -778,6 +778,57 @@ function $advance(data: Uint8Array, pos: Pos, n: number): Pos {
   return new Pos(end, line, col);
 }
 
+/** What lexing remembers. Matching the longest token may look far ahead for nothing: a comment that is never
+ * closed is known to be none only at the end of the input. So that the next one does not do the same again,
+ * what such a scan came through (every $FAR bytes, a position and state after which no token ended) is
+ * remembered, and a scan that comes there stops. So lexing is linear (Reps, "Maximal-munch tokenization in
+ * linear time"). */
+interface $Far {
+  /** The states by position / $FAR (missing: nothing yet) */
+  states: Map<number, number[]>;
+  /** Up to where */
+  end: number;
+}
+
+const $FAR = 32;
+
+/** The longest match from start on, as in $lex: its length (-1: none) and accept code. Uses and extends what is
+ * remembered. */
+function $matchFar(far: $Far, t: $LexTables, data: Uint8Array, start: number): [number, number] {
+  const n = data.length;
+  let state = t.start;
+  let i = start;
+  let last = start;
+  let lastState = state;
+  let acc = 0;
+  while (i < n) {
+    state = t.rows[state * 256 + data[i]!]!;
+    if (state === 0) break;
+    i++;
+    const a = t.accept[state]!;
+    if (a !== 0) {
+      last = i;
+      lastState = state;
+      acc = a;
+    } else if (i % $FAR === 0 && i < far.end && far.states.get(i / $FAR)?.includes(state)) {
+      break;
+    }
+  }
+  if (i - last > 2 * $FAR) {
+    state = lastState;
+    for (let j = last; j + 1 < i; ) {
+      state = t.rows[state * 256 + data[j++]!]!;
+      if (j % $FAR === 0) {
+        const s = far.states.get(j / $FAR);
+        if (s === undefined) far.states.set(j / $FAR, [state]);
+        else s.push(state);
+      }
+    }
+    far.end = Math.max(far.end, i);
+  }
+  return [last > start ? last - start : -1, acc];
+}
+
 /** The tokens of text. The last token is EOF. */
 function $lex(t: $LexTables, text: string, x: unknown): Token[] {
   const data = $utf8(text);
@@ -786,6 +837,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
   const rows = t.rows;
   const accept = t.accept;
   const out: Token[] = [];
+  const far: $Far = { states: new Map(), end: 0 };
   let pos = START_POS;
   while (pos.offset < n) {
     const start = pos.offset;
@@ -793,6 +845,8 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
     let i = start;
     let lastLen = -1;
     let lastAcc = 0;
+    // (There only $matchFar scans)
+    if (start < far.end) i = n + 3 * $FAR;
     while (i < n) {
       state = rows[state * 256 + data[i]!]!;
       if (state === 0) break;
@@ -803,6 +857,7 @@ function $lex(t: $LexTables, text: string, x: unknown): Token[] {
         lastAcc = a;
       }
     }
+    if (i - start - lastLen > 2 * $FAR) [lastLen, lastAcc] = $matchFar(far, t, data, start);
     if (lastLen < 0) {
       // Lexical error: skip one character and hand an error token to the parser
       const [cp, w] = $utf8At(data, start, n);

@@ -963,6 +963,17 @@ typedef struct {
     TyConvertFn convert;
 } TyLexTables;
 
+/* Matching the longest token may look far ahead for nothing: a comment that is never closed is known to
+ * be none only at the end of the input. So that the next one does not do the same again, what such a scan
+ * came through (every TY_FAR bytes, a position and state after which no token ended) is remembered, and
+ * a scan that comes there stops. So lexing is linear (Reps, "Maximal-munch tokenization in linear time"). */
+#define TY_FAR 32
+
+typedef struct TyFar {
+    size_t state;
+    struct TyFar *next;
+} TyFar;
+
 typedef struct {
     const TyLexTables *t;
     TyPArena *a;
@@ -970,10 +981,13 @@ typedef struct {
     size_t n;
     const TyPExterns *x;
     TyPPos pos;
+    TyFar **far; /* what is remembered at each multiple of TY_FAR (NULL: nothing yet) */
+    size_t far_end; /* and up to where */
+    size_t plain_end; /* where ty_lex_next has to look whether something is remembered, or the end of data */
 } TyLexer;
 
 static TyLexer ty_lexer_new(const TyLexTables *t, TyPArena *a, const char *data, size_t n, const TyPExterns *x) {
-    return (TyLexer){t, a, data, n, x, {0, 1, 1}};
+    return (TyLexer){t, a, data, n, x, {0, 1, 1}, NULL, 0, n};
 }
 
 static inline TyPPos ty_advance(const char *data, TyPPos pos, size_t end) {
@@ -990,6 +1004,48 @@ static inline TyPPos ty_advance(const char *data, TyPPos pos, size_t end) {
     return (TyPPos){end, line, col};
 }
 
+static inline size_t ty_lex_step(const TyLexTables *t, size_t state, char c) {
+    return t->trans[state * t->num_classes + t->byte_class[(unsigned char)c]];
+}
+
+/* The longest match from start on, as in ty_lex_next, using and extending what is remembered */
+static size_t ty_lex_far(TyLexer *lx, size_t start, int *acc) {
+    const TyLexTables *t = lx->t;
+    size_t state = t->start, last = start, last_state = state, i = start;
+    while (i < lx->n) {
+        state = ty_lex_step(t, state, lx->data[i]);
+        if (state == 0) break;
+        i++;
+        if (t->accept[state] != 0) {
+            last = i;
+            last_state = state;
+            *acc = (int)t->accept[state];
+        } else if (i % TY_FAR == 0 && i < lx->far_end) {
+            const TyFar *f = lx->far[i / TY_FAR];
+            while (f && f->state != state) f = f->next;
+            if (f) break;
+        }
+    }
+    if (i - last > 2 * TY_FAR) {
+        if (!lx->far) {
+            size_t size = ty_size(lx->n / TY_FAR + 1, sizeof *lx->far);
+            lx->far = memset(ty_alloc(lx->a, size), 0, size);
+        }
+        state = last_state;
+        for (size_t j = last; j + 1 < i;) {
+            state = ty_lex_step(t, state, lx->data[j++]);
+            if (j % TY_FAR == 0) {
+                TyFar *f = ty_alloc(lx->a, sizeof *f);
+                *f = (TyFar){state, lx->far[j / TY_FAR]};
+                lx->far[j / TY_FAR] = f;
+            }
+        }
+        if (lx->far_end < i) lx->far_end = i;
+        lx->plain_end = 0;
+    }
+    return last;
+}
+
 /* The next token; at the end of the input EOF, again and again. Its text is copied into the arena if
  * the caller wants it or a value is made from it, and is "" otherwise. */
 static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
@@ -999,15 +1055,19 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
     size_t n = lx->n;
     for (;;) {
         TyPPos pos = lx->pos;
-        size_t start = pos.offset, last = start;
-        if (start >= n) {
-            *out = (TyPToken){0, NULL, {pos, pos}, TY_STR("")};
-            return;
+        size_t start = pos.offset, last = start, i = start;
+        if (start >= lx->plain_end) {
+            if (start >= n) {
+                *out = (TyPToken){0, NULL, {pos, pos}, TY_STR("")};
+                return;
+            }
+            if (start < lx->far_end) i = n + 3 * TY_FAR; /* (only ty_lex_far scans) */
+            else lx->plain_end = n;
         }
         size_t state = t->start;
         int acc = 0;
-        for (size_t i = start; i < n;) {
-            state = t->trans[state * t->num_classes + t->byte_class[(unsigned char)data[i]]];
+        while (i < n) {
+            state = ty_lex_step(t, state, data[i]);
             if (state == 0) break;
             i++;
             int ac = (int)t->accept[state];
@@ -1016,6 +1076,7 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
                 acc = ac;
             }
         }
+        if (i - last > 2 * TY_FAR) last = ty_lex_far(lx, start, &acc);
         if (acc == 0) {
             /* Lexical error: skip one character and hand an error token to the parser */
             size_t w = ty_utf8_len((const unsigned char *)data + start, n - start);

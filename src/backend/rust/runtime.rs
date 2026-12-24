@@ -328,6 +328,62 @@ struct TyLexTables {
     convert: TyConvertFn,
 }
 
+impl TyLexTables {
+    #[inline(always)]
+    fn step(&self, state: usize, b: u8) -> usize {
+        self.trans.at(state * self.num_classes + self.byte_class.at(b as usize))
+    }
+}
+
+/// What a lexer remembers. Matching the longest token may look far ahead for nothing: a comment that is
+/// never closed is known to be none only at the end of the input. So that the next one does not do the
+/// same again, what such a scan came through (every TY_FAR bytes, a position and state after which no
+/// token ended) is remembered, and a scan that comes there stops. So lexing is linear (Reps,
+/// "Maximal-munch tokenization in linear time").
+struct TyFar {
+    /// At each multiple of TY_FAR (empty: nothing yet)
+    states: Vec<Vec<u32>>,
+    /// Up to where
+    end: usize,
+}
+
+const TY_FAR: usize = 32;
+
+impl TyFar {
+    /// The longest match from start on (length and accept code, 0: none), as in TyLexer::next, using and
+    /// extending what is remembered
+    #[cold]
+    fn longest_match(&mut self, t: &TyLexTables, data: &[u8], start: usize) -> (usize, usize) {
+        let (mut state, mut i) = (t.start, start);
+        let (mut last, mut last_state, mut acc) = (start, state, 0);
+        while i < data.len() {
+            state = t.step(state, data[i]);
+            if state == 0 {
+                break;
+            }
+            i += 1;
+            let a = t.accept.at(state);
+            if a != 0 {
+                (last, last_state, acc) = (i, state, a);
+            } else if i % TY_FAR == 0 && i < self.end && self.states[i / TY_FAR].contains(&(state as u32)) {
+                break;
+            }
+        }
+        if i - last > 2 * TY_FAR {
+            self.states.resize(data.len() / TY_FAR + 1, Vec::new());
+            state = last_state;
+            for j in last + 1..i {
+                state = t.step(state, data[j - 1]);
+                if j % TY_FAR == 0 {
+                    self.states[j / TY_FAR].push(state as u32);
+                }
+            }
+            self.end = self.end.max(i);
+        }
+        (last - start, acc)
+    }
+}
+
 fn ty_advance(data: &[u8], pos: Pos, n: usize) -> Pos {
     let (mut line, mut col) = (pos.line, pos.col);
     let end = pos.offset + n;
@@ -350,10 +406,11 @@ struct TyLexer<'a> {
     /// EOF was returned
     done: bool,
     cx: TyCx<'a>,
+    far: TyFar,
 }
 
 fn ty_lexer_new<'a>(t: &'static TyLexTables, text: &'a str, cx: TyCx<'a>) -> TyLexer<'a> {
-    TyLexer { t, text, pos: START_POS, done: false, cx }
+    TyLexer { t, text, pos: START_POS, done: false, cx, far: TyFar { states: Vec::new(), end: 0 } }
 }
 
 impl<'a> Iterator for TyLexer<'a> {
@@ -368,24 +425,27 @@ impl<'a> Iterator for TyLexer<'a> {
             let start = pos.offset;
             let mut state = t.start;
             let mut i = start;
-            let (mut last_len, mut last_acc) = (usize::MAX, 0);
-            loop {
+            let (mut last_len, mut last_acc) = (0, 0);
+            if start < self.far.end {
+                // (Only self.far scans)
+                i = n + 3 * TY_FAR;
+            }
+            while i < n {
+                state = t.step(state, data[i]);
+                if state == 0 {
+                    break;
+                }
+                i += 1;
                 let a = t.accept.at(state);
-                if a != 0 && i > start {
+                if a != 0 {
                     last_len = i - start;
                     last_acc = a;
                 }
-                if i >= n {
-                    break;
-                }
-                let nxt = t.trans.at(state * t.num_classes + t.byte_class.at(data[i] as usize));
-                if nxt == 0 {
-                    break;
-                }
-                state = nxt;
-                i += 1;
             }
-            if last_len == usize::MAX {
+            if i - start - last_len > 2 * TY_FAR {
+                (last_len, last_acc) = self.far.longest_match(t, data, start);
+            }
+            if last_len == 0 {
                 // Lexical error: skip one character and hand an error token to the parser
                 let ch = text[start..].chars().next().unwrap();
                 let end = ty_advance(data, pos, ch.len_utf8());
