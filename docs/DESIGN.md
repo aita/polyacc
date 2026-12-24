@@ -82,7 +82,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language; must be pure (deterministic, no observable effects) |
 | Functions | `fn leaves(t: Tree) -> List<int> = match t with ...` | Pure functions in Pact, structurally recursive (§3.5) |
 | Diagnostics | `diagnostic(PC0801) BreakOutside` | What `#[check]` functions report: constructors of the built-in type `Diagnostic`, with an optional code (§3.5) |
-| Effects | `effect Scope = \| declare(string, bool) -> () \| ...` | Operations actions and guards may call (§3.8). In the interpreter; the generated parsers follow (M7) |
+| Effects | `effect Scope = \| declare(string, bool) -> () \| ...` | Operations actions and guards may call (§3.8) |
 | Handlers | `handler Scopes(s: T = e) : Scope = ...` | The meaning of an effect's operations, as a state machine in Pact (§3.8) |
 | Guarded terminals | `n=IDENT if is_typedef(n)` in a rule | A token taken only if a condition holds (§3.6) |
 | Rules | `rule expr = \| ... -> action` | The result type is inferred. `#[inline] rule` also exists |
@@ -317,7 +317,7 @@ Type checking is bidirectional (a rule's result type flows down as the expected 
 
 **Effect operations** are called like functions (`declare(n, true)`), in rule actions and guards only (§3.6, §3.8). Functions, built-ins, externs and operations share one namespace.
 
-**Planned for M7: polymorphic functions.** Type parameters, `fn name<T, ...>(x: A, ...) -> B = e`.
+**Planned: polymorphic functions.** Type parameters, `fn name<T, ...>(x: A, ...) -> B = e`.
 
 ### 3.6 Lexing
 
@@ -404,7 +404,7 @@ inside template =
 - The caller gets the list, `SkippedList`, of `SkippedText`s (kind, text, location) in input order. In Rust and C++ it is a field of `Parsed`, with `skipped_before(loc)` and `skipped_after(loc)`; where the parse functions return the value or raise an error it is an option that takes a list, as `reports` does, with the lookups as its methods. `tokenize` takes the list too. A call replaces what the list had.
 - For the lookups the list notes for each piece where the token before it ends and the one after it starts, and searches by these offsets. All pieces between two tokens are after the one and before the other: whether a comment belongs to the line it is on is for the program to decide. ERROR tokens count as tokens.
 
-#### Guarded terminals (planned in C and C++, M7)
+#### Guarded terminals
 
 A terminal in a rule may carry a condition, a **guard**, written after it with `if`. The rule then takes the token only if the guard holds. This is how a parser classifies tokens by context, without a token for each class:
 
@@ -468,7 +468,7 @@ rule stmt =
 - The generated code has a `Features` type (one field per feature; enumerated features get an enum type named after the feature), taken by every parse and `start_*` function: Python `parse_unit(text, features=Features(gnu=True, std=Std.C17))` (keyword-only, defaults to `Features()`), Go `ParseUnit(text, Features{Gnu: true, Std: StdC17})`, Rust `parse_unit(text, Features { gnu: true, std: Std::C17 })` (`Features` implements `Default`), Java `parseUnit(text, new Features().withGnu(true).withStd(Std.C17))` (a record; `new Features()` is the defaults), C `p_parse_unit(a, text, len, (PFeatures){.gnu = true, .std = P_STD_C17}, &out, &err)` (zero-initialized means the defaults). Specs without features generate the same API as before.
 - `polypact states` prints each table with the configurations that use it, and `polypact dump` each lexer. `polypact lex` runs the lexer of the default configuration. The cross-language tests run every case of `tests/cross/dialects.polypact` in five configurations, and of `tests/cross/lexdialects.polypact` (tokens and skips with `#[when]`) in four.
 
-### 3.8 Effects and handlers (planned in C and C++, M7)
+### 3.8 Effects and handlers
 
 Some languages cannot be parsed without information from earlier parts of the input: in C, whether `T * x;` declares `x` depends on whether `T` was declared a typedef name in a scope still open. Pact expresses this without side effects, with **algebraic effects**: an **effect** declares operations; rule actions and guards (§3.6) call them; a **handler**, written in Pact, gives them their meaning as a state machine over a state value.
 
@@ -496,7 +496,7 @@ rule declarator_varname = | d=declarator -> declare(declared_name(d), typedef_he
 rule type_name = | n=IDENT if is_typedef(n) -> n
 ```
 
-**Implemented so far:** all of this section in the front end, the interpreter (`polypact run`, `polypact test`), the IR (docs/IR.md) and the parsers of all targets, with `examples/c/c.polypact`, the C grammar, whose typedef scopes are in Pact. An external backend gets specs with effects or guards only if it says that it supports them (`Backend::supports_effects`).
+The interpreter and the parsers of all targets have effects. `examples/c/c.polypact`, the C grammar, has its typedef scopes in Pact. An external backend gets specs with effects or guards only if it says that it supports them (`Backend::supports_effects`).
 
 - **Effects.** `effect E = | op(A, ...) -> B | ...` declares operations with their types. An operation is called like a function, fully applied. Each action's and guard's **effect set** (the effects it may perform, through operations it calls) is inferred; `polypact dump` prints it. Rules need no annotation, as with result types.
 - **Handlers.** `handler H(x: T = initial) : E = | op(a, ...) -> e | ...` declares the one handler of effect E, its state (the initial value is a Pact expression) and one clause per operation. The head is written like that of a function and the body like a `match`. A clause that ends with a `match` needs no parentheses, also on one line: `| op(`, with a small letter, cannot start a pattern, so it is the next clause. A clause's body sees the operation's arguments (`_` for one it does not need) and the state (by its name), and its value is the operation's result. `x := e` changes the state `x`. It is a step like the operations in an action, before others, at the end (the result is then `()`), or as such in a branch of `if` or `match`; what follows sees the new state. It is not a mutable variable but another way to write the pair of the result and the new state, which is what elaboration makes of the clause (`effects::clause_body`): `n := n + 1; n` is `let n = n + 1 in (n, n)`. So handler bodies are pure: they may call functions, built-ins and externs, but no operations. An effect whose operations are called must have exactly one handler.
@@ -1371,7 +1371,7 @@ let () =
 - Options are `T | null`; only an option of an option wraps the inner value (`{ some: x }`) so that `Some(None)` differs from `None`.
 - **Actions** are functions `(v, l, loc, x)` over the stack's values (cast to their types) and locations; productions with equal actions share one. `backend/ts/body.rs` prints them and the `fn` declarations (`$fn_<name>([$x, ][$loc, ][$r, ]...)`, with what they need of the three) from the statements of `flow` (§5.1). Calls stay in expressions, also those that can fail, as JavaScript evaluates operands from left to right. A match is a `switch` on the tag, string or number, or tests in an `if`. `fail` and action errors throw an internal value (not an `Error`) that the runtime turns into a syntax error, as in Python; `$externAt` gives an extern in an inlined rule its location, as in Go. Reports are lazy (§3.5): the message and location are evaluated only if the collector's `level` isn't `"none"`.
 - TypeScript narrows types by the tests around some code, and refuses a comparison that cannot hold by what it knows, as when a second `match` looks at the same value. `Body` notes what TypeScript knows: it reads `e._0` after a test of `e.tag` without a cast, and writes `(e as Expr).tag` where the knowledge would be in the way.
-- A list that a loop only walks (§5.1, `walked` in the IR) is an array that stays, with the number of the element where its rest starts (`$i_xs`).
+- A list that a loop only walks (§5.1, `walked` in the IR) is an array that stays, with the number of the element where its rest starts (`$i_xs`). The function of a comprehension (`FunInfo::collects`) pushes the elements on one array (`$push`), which nothing else has yet, so no `reverse` is left.
 - A token without a value holds `null` in `Token.value`, but `()` is `undefined`: the productions of `"a"?` and `list("a")` put `undefined` there, so that `Some(())` is not `None`.
 - A token of an unknown kind is an error as in Go, also in `offer`; `acceptable` is false for it.
 - Adding a built-in function or an operator means a case in `Body::prim` or `Body::op` of `src/backend/ts/body.rs` (helpers such as `$charOf` go in the runtime's "Built-in functions" section).
@@ -1841,7 +1841,7 @@ M0 to M6 are finished: the front end, the lexer, the LR tables, recovery and rep
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6); Menhir's `loop` / `loop_handle`, `watch` removed; `c.polypact` with its typedef scopes in Pact and no driver | in progress: functions, match guards, record updates, sequencing, diagnostics with the report effect, integer operators and `Map` done (all backends, `tests/cross/funs.polypact`, `tests/cross/maps.polypact`); effects, handlers and guarded terminals done in all backends (`tests/effects.rs`, `tests/cross/effects*.polypact`, `tests/cross/guards.polypact`), with `examples/c/c.polypact`; polymorphic functions and the rest planned |
+| M7 | **Pact**: functions, match guards and record updates, sequencing, `Map`, diagnostics, **effects and handlers** (§3.8), **guarded terminals** (§3.6); `c.polypact` with its typedef scopes in Pact and no driver | done, but for polymorphic functions (§3.5) and `loop` / `loop_handle` of the checkpoints (§8) |
 
 ## 12. Open questions
 

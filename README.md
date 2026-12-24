@@ -27,9 +27,7 @@ the standard library of its language.
 - **LR(1) and GLR.** Every LR(1) grammar works, with precedences as in yacc. For ambiguous languages
   there are [GLR parsers](docs/reference/rules.md#glr-parsers).
 - **Context without hacks.** [Effects](docs/reference/effects.md) let a grammar depend on what was
-  read before, such as C's `typedef` names. (In `polypact run` for now, not yet in the generated
-  parsers.)
-<!-- soon: effects in the generated parsers -->
+  read before, such as C's `typedef` names.
 
 ## Installation
 

@@ -6,6 +6,13 @@ license = "MIT"
 # src/main.rs is the library module `polypact::cli`; the binary is src/bin/polypact.rs
 autobins = false
 description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust, C, C++, OCaml, TypeScript and Java"
+repository = "https://github.com/aita/polypact"
+readme = "README.md"
+rust-version = "1.83"
+keywords = ["parser", "parser-generator", "lr", "glr", "codegen"]
+categories = ["parser-implementations", "development-tools", "command-line-utilities"]
+# (The tests need the rest of the repository)
+include = ["/src", "/docs/reference", "/docs/tutorial.md", "/docs/IR.md", "/README.md", "/SECURITY.md", "/LICENSE*"]
 
 [dependencies]
 

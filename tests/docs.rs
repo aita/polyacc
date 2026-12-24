@@ -326,8 +326,6 @@ fn page(name: &str) {
                         let want = std::fs::read_to_string(&there).unwrap_or_default();
                         assert!(here == want, "{}:{}: {} should be (BLESS=1 updates it)\n{}", name, line, there.display(), here);
                     }
-                    // Places where the documentation follows what is about to change
-                    "soon:" => {}
                     _ => panic!("{}:{}: unknown comment `{}` (see tests/docs.rs)", name, line, word),
                 }
             }

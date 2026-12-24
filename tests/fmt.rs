@@ -74,8 +74,8 @@ fn same(a: &str, b: &str, what: String) {
     }
     let i = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
     let ctx = |s: &str| {
-        let lo = s.floor_char_boundary(i.saturating_sub(300));
-        let hi = s.ceil_char_boundary((i + 300).min(s.len()));
+        let lo = (0..=i.saturating_sub(300)).rfind(|k| s.is_char_boundary(*k)).unwrap();
+        let hi = ((i + 300).min(s.len())..=s.len()).find(|k| s.is_char_boundary(*k)).unwrap();
         s[lo..hi].to_string()
     };
     panic!("{}:\n--- before:\n{}\n--- after:\n{}", what, ctx(a), ctx(b));

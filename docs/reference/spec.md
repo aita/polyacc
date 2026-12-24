@@ -347,9 +347,6 @@ $ polypact run words.polypact -e 'light off !'
 [(Word "<light>") (Switch false) (Mark 1)]
 ```
 
-The generated parsers support only a call of an extern with the text, `-> f($text)`, so far.
-`polypact run` supports all expressions.
-
 ### Which token wins
 
 At each place, the lexer takes the **longest match** of all the patterns. If several match the same

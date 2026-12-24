@@ -368,8 +368,6 @@ end:1:2: expected "(" before NAME
 
 ## The checkpoint API
 
-<!-- soon: loop and loop_handle will come -->
-
 The parse functions run from the beginning to the end of the input. With the checkpoint API your
 program runs the parser, one step at a time, and can look at its state. Use it for completion in an
 editor, for input that comes in pieces, or for tokens that depend on what has been parsed.

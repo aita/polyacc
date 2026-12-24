@@ -1,10 +1,5 @@
 # Effects
 
-<!-- soon: effects in the generated parsers -->
-
-> **Status:** `polypact run`, `polypact test` and the parsers in Python, Go, Rust, OCaml, TypeScript and Java support effects.
-> For C and C++, `polypact build` rejects a spec that has them.
-
 Some languages cannot be parsed without knowing what came before. In C, `a * b;` declares `b` if `a`
 is the name of a type, and multiplies otherwise. An action cannot just write names into a global
 table, since Pact is pure. Instead, a spec declares an *effect*, a set of operations that actions
