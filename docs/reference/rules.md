@@ -308,8 +308,6 @@ All but the lists are inline. If your spec has a rule with one of these names, y
 
 ## Locations
 
-<!-- soon: changes to locations -->
-
 A location is a range of the input: where something starts, and where it ends (the end is not part
 of it). Both are positions with
 

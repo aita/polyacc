@@ -797,8 +797,8 @@ impl<'a> Emitter<'a> {
         // action runs if an extern would see the difference
         let source = format!("(ty_lex {} ty_convert text {})", lex, xval);
         let source = match c.tokens.iter().any(|t| matches!(t.convert, Some(Convert::Extern(_)))) {
-            true => format!("(ty_replay (ty_tokens {}))", source),
-            false => source,
+            true => format!("(ty_listed (ty_tokens {}))", source),
+            false => format!("{{ ty_list = []; ty_more = {} }}", source),
         };
         self.parse_error(d);
         if !c.lexers.is_empty() {
@@ -817,9 +817,9 @@ impl<'a> Emitter<'a> {
             let (run, max) = if c.glr { ("ty_glr_run", "glr_limit") } else { ("ty_run", "max_errors") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
-            self.line(format!("let ty_parse_{}{}{} (src : ty_source) : {} =", base, params, xparam, ret));
+            self.line(format!("let ty_parse_{}{}{} (input : ty_input) : {} =", base, params, xparam, ret));
             self.out.push_str(ext_let);
-            self.line(format!("  let v, errors = {} {} {} src {} {} in", run, tables, state, max, xval));
+            self.line(format!("  let v, errors = {} {} {} input {} {} in", run, tables, state, max, xval));
             self.line(format!("  let value : {} option = Option.map Obj.obj v in", ret));
             match r.check {
                 Some(f) => {
@@ -841,7 +841,7 @@ impl<'a> Emitter<'a> {
             self.line("(** Parse a token sequence produced by an external lexer; it may leave out EOF (kind 0) at the end.");
             self.line("    ERROR tokens are reported as errors. *)");
             self.line(format!("let parse_{}_tokens{}{} (tokens : token list) : {} =", base, params, xparam, ret));
-            self.line(format!("  ty_parse_{}{}{} (ty_source {} tokens)", base, pass, xpass, tables));
+            self.line(format!("  ty_parse_{}{}{} (ty_listed tokens)", base, pass, xpass));
             self.line("");
             if let Some(f) = r.check {
                 let lp = if diags { " ?(levels = default_levels)" } else { "" };

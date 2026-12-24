@@ -99,6 +99,18 @@ let tokens_api () =
   (match parse_program_tokens [ make_token tok_plus () z "+"; make_token tok_num 7 z "7" ] with
    | _ -> assert false
    | exception Parse_error e -> assert (string_of_parse_error e = "1:1: expected a program, found \"+\""));
+  (* A list of tokens, with EOF or without, gives the errors of the text, wherever the parser stops in it *)
+  List.iter
+    (fun text ->
+      let errors f = match f () with _ -> [] | exception Parse_error e -> List.map string_of_syntax_error e.errors in
+      let toks = tokenize text in
+      let want = errors (fun () -> parse_program text) in
+      assert (want <> []);
+      assert (errors (fun () -> parse_program_tokens toks) = want);
+      assert (errors (fun () -> parse_program_tokens (List.filter (fun (t : token) -> t.kind <> tok_eof) toks)) = want))
+    [ "1 +"; "1 + $ 2 * ) 3"; "f(1, 99999999999999999999, 2"; "1 2\n3 4"; "(1 + 2" ];
+  (* A token of an unknown kind is found when the parser comes to it *)
+  refused "polypact: unknown token kind" (fun () -> parse_program_tokens (tokenize "1 +" |> List.map (fun (t : token) -> if t.kind = 0 then { t with kind = 1000 } else t)));
   (* The tables are indexed by the kinds, which must not go beyond them *)
   List.iter
     (fun kind ->

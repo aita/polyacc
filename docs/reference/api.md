@@ -175,6 +175,50 @@ $ python3 casts_main.py
 
 polypact warns that its own lexer never makes `TYPE_NAME`.
 
+### Inputs of several files
+
+A location has no file. If your input comes from several, with `#include` or the like, number them
+through: let the offsets of each file, or of each part between two `#include`s, go on where those of
+the part before end. Lines and columns stay those of the file. The offset then tells the file:
+
+```python file=files.py
+import bisect
+
+import casts
+from casts import Loc, Token, TokenKind
+
+
+class Files:
+    def __init__(self):
+        self.names, self.starts, self.size = [], [], 0
+
+    def tokens(self, name, text):
+        base = self.size
+        self.names.append(name)
+        self.starts.append(base)
+        self.size += len(text) + 1
+        for kind, value, (start, end), token_text in casts.tokenize(text):
+            if kind != TokenKind.EOF:
+                loc = Loc(start._replace(offset=base + start.offset), end._replace(offset=base + end.offset))
+                yield Token(kind, value, loc, token_text)
+
+    def name(self, loc):
+        return self.names[bisect.bisect(self.starts, loc.start.offset) - 1]
+
+
+files = Files()
+tokens = [*files.tokens("main", "f("), *files.tokens("argument", "x"), *files.tokens("end", " y)")]
+try:
+    casts.parse_expr_tokens(tokens)
+except casts.ParseError as e:
+    print(f"{files.name(e.loc)}:{e}")
+```
+
+```console
+$ python3 files.py
+end:1:2: expected "(" before NAME
+```
+
 ## The checkpoint API
 
 <!-- soon: the parameter `watch` of offer and resume in Python is going away and is left out here; loop and loop_handle will come -->
