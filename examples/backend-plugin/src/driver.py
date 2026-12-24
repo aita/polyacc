@@ -33,10 +33,9 @@ class Externs:
         return "".join(out)
 
     def hex(self, a0):
-        try:
-            return int(a0[2:], 16)
-        except ValueError:
-            raise m.ActionError("invalid digit found in string") from None
+        if len(a0) > 17:
+            raise m.ActionError("too many digits")
+        return int(a0[2:], 16)
 
     def mk(self, a0, a1):
         def ctor(name, args):

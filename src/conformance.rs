@@ -184,7 +184,13 @@ pub fn set_conformance_externs(it: &Interp) {
                     Ok(Val::Str(Rc::from(out.as_str())))
                 }),
             ),
-            "hex" => it.set_extern("hex", Box::new(move |a: &[Val]| i64::from_str_radix(&s(&a[0])[2..], 16).map(Val::Int).map_err(|e| e.to_string()))),
+            "hex" => it.set_extern("hex", Box::new(move |a: &[Val]| {
+                let a0 = s(&a[0]);
+                if a0.len() > 17 {
+                    return Err("too many digits".to_string());
+                }
+                i64::from_str_radix(&a0[2..], 16).map(Val::Int).map_err(|e| e.to_string())
+            })),
             "mk" => {
                 let (Some(vs), Some(vi), Some(vp)) = (it.ctor("S"), it.ctor("I"), it.ctor("P")) else { continue };
                 let node = |(ty, ctor): (crate::elab::types::TypeId, usize), args: Vec<Val>| Val::Ctor { ty, ctor, args: Rc::from(args), loc: crate::interp::NO_LOC };

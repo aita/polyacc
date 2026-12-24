@@ -400,7 +400,8 @@ interpreter itself.
 - **Externs.** Drivers implement the externs of the conformance specs:
   - `unescape(String) -> String` (strs): strip the surrounding quotes and decode `\n \t \r \" \\`;
     any other escape is the error `invalid escape sequence`.
-  - `hex(String) -> Int` (feat): parse the hexadecimal digits after `0x`.
+  - `hex(String) -> Int` (feat): parse the hexadecimal digits after `0x`; more than 15 of them are the error
+    `too many digits`.
   - `mk(String, Int) -> V` (feat): `P(S(a), I(b))` with no location.
 
 ### The reference backend: pyref

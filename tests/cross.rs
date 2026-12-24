@@ -542,7 +542,8 @@ fn ts_externs(name: &str) -> &'static str {
         "feat" => {
             r#"const X: m.Externs = {
   hex(a0: string): bigint {
-    return BigInt.asIntN(64, BigInt(a0));
+    if (a0.length > 17) throw new m.ActionError("too many digits");
+    return BigInt(a0);
   },
   mk(a0: string, a1: bigint): m.V {
     return m.P(m.S(a0), m.I(a1));
@@ -699,6 +700,9 @@ fn java_externs(name: &str) -> &'static str {
             r#"
     static final Externs X = new Externs() {
         public long hex(String a0) {
+            if (a0.length() > 17) {
+                throw new ActionError("too many digits");
+            }
             return Long.parseLong(a0.substring(2), 16);
         }
 
@@ -858,6 +862,7 @@ fn cpp_externs(name: &str) -> &'static str {
             r#"
 struct Ext : m::Externs {
     m::Result<int64_t, std::string> hex(m::Arena&, std::string_view a0) const override {
+        if (a0.size() > 17) return m::err("too many digits");
         return (int64_t)std::strtoll(std::string(a0.substr(2)).c_str(), nullptr, 16);
     }
 
@@ -1938,6 +1943,8 @@ fn cross_feat() {
         py_externs: r#"
 class Ext:
     def hex(self, a0: str) -> int:
+        if len(a0) > 17:
+            raise m.ActionError("too many digits")
         return int(a0, 16)
 
     def mk(self, a0: str, a1: int) -> m.V:
@@ -1949,6 +1956,9 @@ X = (Ext(),)
 type ext struct{}
 
 func (ext) Hex(a0 string) int64 {
+	if len(a0) > 17 {
+		panic(&m.ActionError{Message: "too many digits"})
+	}
 	var n int64
 	fmt.Sscanf(a0, "0x%x", &n)
 	return n
@@ -1963,6 +1973,9 @@ struct Ext;
 
 impl m::Externs for Ext {
     fn hex<'a>(&self, _arena: &'a m::Arena, a0: &'a str) -> Result<i64, String> {
+        if a0.len() > 17 {
+            return Err("too many digits".to_string());
+        }
         i64::from_str_radix(&a0[2..], 16).map_err(|e| e.to_string())
     }
 
@@ -1976,6 +1989,7 @@ impl m::Externs for Ext {
         c_externs: r#"
 static const char *ext_hex(void *ctx, FeatArena *arena, feat_str a0, int64_t *out) {
     (void)ctx, (void)arena;
+    if (a0.len > 17) return "too many digits";
     *out = (int64_t)strtoll(a0.ptr + 2, NULL, 16);
     return NULL;
 }
@@ -1991,7 +2005,7 @@ static const FeatExterns X = {NULL, ext_hex, ext_mk};
 "#,
         ml_externs: r#"
 let x : externs = {
-  hex = (fun a0 -> INT_OF_STRING a0);
+  hex = (fun a0 -> if String.length a0 > 17 then raise (Action_error "too many digits") else INT_OF_STRING a0);
   mk = (fun a0 a1 -> ({ kind = P (({ kind = S a0; loc = no_loc } : v), ({ kind = I a1; loc = no_loc } : v)); loc = no_loc } : v));
 }
 "#,
