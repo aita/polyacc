@@ -817,7 +817,15 @@ impl<'l, 'c> Body<'l, 'c> {
     fn match_(&mut self, s: &TExpr, arms: &[TArm], out: &mut Vec<Stmt>, d: Dest) -> Reach<End> {
         // The parts of a tuple are matched apart, unless an arm uses the whole
         let used = |a: &TArm, x: &str| a.guard.as_ref().is_some_and(|g| g.uses(x)) || a.body.uses(x);
-        let whole = |a: &TArm| matches!(&a.pat, TPat::Var(x) | TPat::As(x, _) if used(a, x));
+        fn whole(p: &TPat, used: &dyn Fn(&str) -> bool) -> bool {
+            match p {
+                TPat::Var(x) => used(x),
+                // (`x @ y @ p` has two names)
+                TPat::As(x, p) => used(x) || whole(p, used),
+                _ => false,
+            }
+        }
+        let whole = |a: &TArm| whole(&a.pat, &|x| used(a, x));
         let (on, tys, apart) = match &s.kind {
             TExprKind::Tuple(es) if !arms.iter().any(whole) => (self.exprs(es, out)?, es.iter().map(|e| e.ty.clone()).collect(), true),
             _ => (vec![self.expr(s, out)?], vec![s.ty.clone()], false),
