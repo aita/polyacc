@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report it privately with GitHub's
-[private vulnerability reporting](https://github.com/aita/polyacc/security/advisories/new) ("Report a
+[private vulnerability reporting](https://github.com/aita/polypact/security/advisories/new) ("Report a
 vulnerability" on the Security tab of the repository), not in a public issue. Useful are the spec (or the
 name of an example), the target, the input that shows the problem, and what happens.
 

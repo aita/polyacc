@@ -36,7 +36,7 @@ the standard library of its language.
 You need [Rust](https://rustup.rs) 1.83 or later. polypact has no dependencies.
 
 ```sh install
-git clone https://github.com/aita/polyacc
+git clone https://github.com/aita/polypact
 cd polypact
 cargo install --path .
 ```
