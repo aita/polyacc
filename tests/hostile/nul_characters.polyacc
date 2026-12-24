@@ -1,6 +1,6 @@
 // NUL characters in everything a spec says (tests/hostile.rs)
 #[repair]
-grammar Nul
+grammar NulCharacters
 
 type T = A(string, int) | B
 
