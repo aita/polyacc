@@ -35,42 +35,57 @@ static void test_errors_in_depth(void) {
     free(text);
 }
 
-/* A NUL character is an error where it is; it does not cut a string short, which would make different
- * tokens equal */
+#define TEXT(s) ((hostile_str){s, sizeof s - 1})
+
+/* A NUL character is one like any other: strings that differ after it are different keys */
 static void test_nul(void) {
-    static const struct {
-        const char *text;
-        size_t len;
-        const char *errors[3];
-    } cases[] = {
-#define TEXT(s) s, sizeof s - 1
-        {TEXT("\"a\0b\" \"a\0c\""), {"1:3: NUL character in the input", "1:9: NUL character in the input", "1:11: unexpected character '\"'"}},
-        {TEXT("\0"), {"1:1: NUL character in the input"}},
-        {TEXT("a # b\0\n\0 c"), {"1:6: NUL character in the input", "2:1: NUL character in the input"}},
-        {TEXT("a \"\n\0"), {"1:3: unexpected character '\"'", "2:1: NUL character in the input"}},
-        {TEXT("a \"b\""), {NULL}},
-    };
-    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
-        HostileArena *a = hostile_arena_new();
-        HostileTokens ts = hostile_tokenize(a, cases[i].text, cases[i].len);
-        size_t n = 0;
-        for (size_t k = 0; k < ts.len; k++) {
-            HostileToken t = ts.items[k];
-            CHECK(t.loc.end.offset <= cases[i].len);
-            if (t.kind != HOSTILE_TOK_ERROR) {
-                CHECK(strlen(t.text) == t.loc.end.offset - t.loc.start.offset);
-                continue;
-            }
-            CHECK(n < 3 && cases[i].errors[n] && strcmp(hostile_error_string(a, t.value), cases[i].errors[n]) == 0);
-            n++;
-        }
-        CHECK(n == 3 || !cases[i].errors[n]);
-        HostileMap *m = NULL;
-        HostileSyntaxError *e = NULL;
-        CHECK(hostile_parse_names(a, cases[i].text, cases[i].len, &m, &e) == (n == 0));
-        CHECK(n == 0 || strcmp(hostile_error_string(a, e), cases[i].errors[0]) == 0);
-        hostile_arena_free(a);
-    }
+    static const char text[] = "\"a\0b\" \"a\0c\" \"a\" \"a\0b\" # b\0\n \"\0\"";
+    HostileArena *a = hostile_arena_new();
+    HostileMap *m = NULL;
+    HostileSyntaxError *e = NULL;
+    CHECK(hostile_parse_names(a, text, sizeof text - 1, &m, &e) && hostile_map_len(m) == 4);
+    HostileTokens ts = hostile_tokenize(a, "\0a", 2);
+    CHECK(ts.items[0].kind == HOSTILE_TOK_ERROR && hostile_str_eq(ts.items[0].text, TEXT("\0")));
+    CHECK(strcmp(hostile_error_string(a, ts.items[0].value), "1:1: unexpected character '\\x00'") == 0);
+    hostile_arena_free(a);
+}
+
+/* Strings that a host made need no NUL at their end: exact copies, which AddressSanitizer guards */
+static hostile_str exact(const char *s, size_t n) {
+    char *p = malloc(n ? n : 1);
+    memcpy(p, s, n);
+    return (hostile_str){p, n};
+}
+
+static void test_strings_without_end(void) {
+    HostileArena *a = hostile_arena_new();
+    TyCtx cx = {a, NULL, {0}, ty_no_loc, NULL};
+    int64_t n = 0;
+    double f = 0;
+    hostile_str s;
+#define WITH(text, check)                   \
+    do {                                    \
+        s = exact(text, sizeof text - 1);   \
+        CHECK(check);                       \
+        free((void *)(uintptr_t)s.ptr);     \
+    } while (0)
+    WITH("-123", ty_int_of_string(&cx, s, ty_no_loc, &n) && n == -123);
+    WITH("-", !ty_int_of_string(&cx, s, ty_no_loc, &n));
+    WITH("", !ty_int_of_string(&cx, s, ty_no_loc, &n) && ty_streq(cx.err_msg, TEXT("parse_int: invalid integer ''")));
+    WITH("1\0", !ty_int_of_string(&cx, s, ty_no_loc, &n));
+    WITH("+1.5e3", ty_float_of_string(&cx, s, ty_no_loc, &f) && f == 1500);
+    WITH("1\0", !ty_float_of_string(&cx, s, ty_no_loc, &f));
+    WITH("", !ty_float_of_string(&cx, s, ty_no_loc, &f));
+    WITH("10000000000000000000000000000000000000000000000000000000000000000000000",
+         ty_float_of_string(&cx, s, ty_no_loc, &f) && f == 1e70);
+    /* The first two bytes of a character of three */
+    WITH("a\xE3\x81", ty_chars(a, s).len == 3 && ty_streq(ty_chars(a, s).items[2], TEXT("\xEF\xBF\xBD")));
+    WITH("\xE3\x81", ty_char_code(s) == 0xFFFD);
+    WITH("it's", ty_streq(ty_py_repr(a, s), TEXT("\"it's\"")));
+    WITH("a\0", strcmp(ty_sexp_str(a, s), "\"a\\u{0}\"") == 0);
+    CHECK(ty_char_code((hostile_str){0}) == -1 && ty_chars(a, (hostile_str){0}).len == 0);
+    CHECK(!ty_int_of_string(&cx, (hostile_str){0}, ty_no_loc, &n) && !ty_float_of_string(&cx, (hostile_str){0}, ty_no_loc, &f));
+    hostile_arena_free(a);
 }
 
 /* The inverse of a bijective hash function of integers (splitmix64), which maps had */
@@ -98,9 +113,9 @@ static void test_colliding_keys(void) {
     /* (1 - 1/e of the slots, for a random function) */
     CHECK(slots > N / 2 && slots < N * 3 / 4 && same < 20);
     t.str = u.str = true;
-    CHECK(ty_map_hash(&t, (TyMapKey){.s = "a"}) != ty_map_hash(&u, (TyMapKey){.s = "a"}));
-    CHECK(ty_map_hash(&t, (TyMapKey){.s = "a"}) != ty_map_hash(&t, (TyMapKey){.s = "b"}));
-    CHECK(ty_map_hash(&t, (TyMapKey){.s = "abcdefgh"}) != ty_map_hash(&t, (TyMapKey){.s = "abcdefghi"}));
+    CHECK(ty_map_hash(&t, (TyMapKey){.s = TEXT("a")}) != ty_map_hash(&u, (TyMapKey){.s = TEXT("a")}));
+    CHECK(ty_map_hash(&t, (TyMapKey){.s = TEXT("a")}) != ty_map_hash(&t, (TyMapKey){.s = TEXT("b")}));
+    CHECK(ty_map_hash(&t, (TyMapKey){.s = TEXT("abcdefgh")}) != ty_map_hash(&t, (TyMapKey){.s = TEXT("abcdefghi")}));
 
     /* And a map of such keys */
     char *text = malloc(24 * N), *p = text;
@@ -116,6 +131,7 @@ static void test_colliding_keys(void) {
 int main(void) {
     test_colliding_keys();
     test_nul();
+    test_strings_without_end();
     test_errors_in_depth();
     return 0;
 }

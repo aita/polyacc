@@ -18,9 +18,9 @@ The input text is the only thing that a generated parser does not trust.
 use after free, undefined behaviour in C, C++, in Rust's `unsafe` blocks and in the compiled extension of
 Python (`--cython`). So are other crashes while parsing, exceptions that are not documented, and an input
 that makes the parser hang. Any text is allowed, including bytes that are not valid UTF-8 where strings are
-bytes (C, C++, Go, OCaml), and lone surrogates where strings have them (Python, TypeScript, Java). C rejects
-NUL characters with a syntax error, since its strings end at one; the other targets accept them if the
-grammar does.
+bytes (C, C++, Go, OCaml), and lone surrogates where strings have them (Python, TypeScript, Java). NUL
+characters are characters like others, in C too, whose strings carry their length; printing one with `%s`
+shows it up to the first NUL.
 
 One exception of this kind is known: in Python, an integer literal of more than 4300 digits raises the
 `ValueError` of `int()` (`sys.set_int_max_str_digits`) instead of a syntax error.

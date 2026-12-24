@@ -421,7 +421,8 @@ impl Emitter<'_> {
             return;
         }
         self.hl("/* The extern functions declared in the grammar. Each receives ctx and the arena, stores its result");
-        self.hl(" * in *out and returns NULL, or returns an error message reported at the rule being reduced. */");
+        self.hl(" * in *out and returns NULL, or returns an error message reported at the rule being reduced. The message");
+        self.hl(" * is a C string, so that `return \"no such type\";` is all it takes. */");
         self.hl(format!("struct {}Externs {{", n.camel));
         self.hl("    void *ctx;");
         for (ext, f) in x.p.code.externs.iter().zip(&x.p.names.externs) {
@@ -616,14 +617,14 @@ impl Emitter<'_> {
 
     fn convert_fn(&mut self) {
         let (n, x) = (self.x.s, self.x);
-        self.line(format!("static bool ty_convert(TyCtx *cx, int kind, const char *s, {}Loc loc, void **out) {{", n.camel));
+        self.line(format!("static bool ty_convert(TyCtx *cx, int kind, {}str s, {}Loc loc, void **out) {{", n.lower, n.camel));
         self.line("    (void)cx, (void)s, (void)loc;");
         self.line("    switch (kind) {");
         for (k, tok) in self.c.tokens.iter().enumerate() {
             let Some(conv) = &tok.convert else { continue };
             self.line(format!("    case {}: {{ /* {} */", k + FIRST_TOKEN, comment(&tok.display())));
             match conv {
-                Convert::Identity => self.line("        const char *r = s;"),
+                Convert::Identity => self.line(format!("        {}str r = s;", n.lower)),
                 Convert::Builtin(Builtin::IntOfString) => {
                     self.line("        int64_t r;");
                     self.line("        if (!ty_int_of_string(cx, s, loc, &r)) return false;");
@@ -726,7 +727,7 @@ impl Emitter<'_> {
                 let ok = if body::can_fail(x, f) { call } else { format!("({}, true)", call) };
                 [
                     format!("TyReporter rep = {{a, {}, {}, {}, NULL, 0, 0}};", copy, level_of, lv),
-                    format!("TyCtx cx_ = {{ty_scratch_open(a), {}, NULL, ty_no_loc, &rep}}, *cx = &cx_;", ext_arg),
+                    format!("TyCtx cx_ = {{ty_scratch_open(a), {}, {{0}}, ty_no_loc, &rep}}, *cx = &cx_;", ext_arg),
                     format!("{}Reports rs = ty_reports_done(cx, {});", cm, ok),
                 ]
             };

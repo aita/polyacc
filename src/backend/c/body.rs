@@ -227,8 +227,13 @@ fn constant(x: &Cx, l: &Lit) -> String {
     match l {
         Lit::None(t) if !x.nilable(x.elem(*t)) => "{0}".into(),
         Lit::Nil(_) => "{0}".into(),
+        Lit::Str(s) => format!("TY_LIT({})", c_str(s)),
         l => literal(x, l).s,
     }
+}
+
+fn string(s: &str) -> String {
+    format!("TY_STR({})", c_str(s))
 }
 
 fn literal(x: &Cx, l: &Lit) -> E {
@@ -236,7 +241,7 @@ fn literal(x: &Cx, l: &Lit) -> E {
         Lit::Int(n) => e(c_int(*n), if *n < 0 { UNARY } else { POSTFIX }),
         Lit::Float(f) => e(c_float(*f), if f.is_sign_negative() { UNARY } else { POSTFIX }),
         Lit::Bool(b) => e(b.to_string(), POSTFIX),
-        Lit::Str(s) => e(c_str(s), POSTFIX),
+        Lit::Str(s) => e(string(s), POSTFIX),
         Lit::Unit => e("0", POSTFIX),
         Lit::Enum { ty, ctor } => e(&x.p.names.types[*ty].ctors[*ctor].name, POSTFIX),
         Lit::None(t) if x.nilable(x.elem(*t)) => e("NULL", POSTFIX),
@@ -550,7 +555,7 @@ impl<'a> Body<'a> {
         let zero = match self.x.types().get(ty) {
             _ if d.contains('*') => "NULL",
             Type::Bool => "false",
-            Type::Tuple(_) | Type::List(_) | Type::Option(_) | Type::Loc => "{0}",
+            Type::Str | Type::Tuple(_) | Type::List(_) | Type::Option(_) | Type::Loc => "{0}",
             _ => "0",
         };
         self.line(format!("{} = {};", d, zero));
@@ -836,7 +841,7 @@ impl<'a> Body<'a> {
             Test::Ctor { ty, ctor } => eq(e(format!("{}->tag", x.at(POSTFIX)), POSTFIX), self.x.p.names.types[*ty].ctors[*ctor].name.clone()),
             Test::Enum { ty, ctor } => eq(x, self.x.p.names.types[*ty].ctors[*ctor].name.clone()),
             Test::Int(n) => eq(x, c_int(*n)),
-            Test::Str(s) => self.streq(x, e(c_str(s), POSTFIX), !not),
+            Test::Str(s) => self.streq(x, e(string(s), POSTFIX), !not),
             Test::Bool(b) => is(x, *b),
             Test::IsSome(b) if self.x.nilable(self.x.elem(t.expect("an option"))) => {
                 e(format!("{} {} NULL", x.at(SUM), if *b != not { "!=" } else { "==" }), EQ)

@@ -26,7 +26,7 @@ int main(void) {
     CalcTokens tokens = calc_tokenize(arena, text, strlen(text));
     for (size_t i = 0; i < tokens.len; i++) {
         CalcToken t = tokens.items[i];
-        printf("%s %d \"%s\"", calc_loc_string(arena, t.loc), t.kind, t.text);
+        printf("%s %d \"%s\"", calc_loc_string(arena, t.loc), t.kind, t.text.ptr);
         if (t.kind == CALC_TOK_NUM) printf(" %lld", (long long)*(int64_t *)t.value);
         printf("\n");
     }
@@ -46,7 +46,8 @@ $ ./tokens
 1:7-1:7 0 ""
 ```
 
-`kind` is one of the constants `CALC_TOK_...`. `value` points to the value of the token.
+`kind` is one of the constants `CALC_TOK_...`. `value` points to the value of the token. A string has a
+length and a pointer: `t.text.len` and `t.text.ptr`.
 
 ## Step 2
 
@@ -155,11 +156,10 @@ The location is the member `loc`.
 ```c file=interpret.c
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "calc.h"
 
-static struct { const char *name; int64_t value; } names[100];
+static struct { calc_str name; int64_t value; } names[100];
 static size_t defined = 0;
 
 static void fail(CalcPos pos, const char *what) {
@@ -173,7 +173,7 @@ static int64_t evaluate(const CalcExpr *e) {
         return e->u.num.f0;
     case CALC_EXPR_VAR:
         for (size_t i = defined; i-- > 0;)
-            if (strcmp(names[i].name, e->u.var.f0) == 0) return names[i].value;
+            if (calc_str_eq(names[i].name, e->u.var.f0)) return names[i].value;
         fail(e->loc.start, "undefined name");
         break;
     case CALC_EXPR_NEG:
@@ -261,10 +261,10 @@ int main(void) {
     if (!calc_parse_program(arena, text, strlen(text), &program, &e)) {
         printf("%s\n", calc_error_string(arena, e));
         printf("%zu %zu\n", e->loc.start.line, e->loc.start.col);
-        printf("%s\n", e->message);
-        printf("found: %s\n", e->found);
+        printf("%s\n", e->message.ptr);
+        printf("found: %s\n", e->found.ptr);
         printf("expected:");
-        for (size_t i = 0; i < e->expected.len; i++) printf(" %s", e->expected.items[i]);
+        for (size_t i = 0; i < e->expected.len; i++) printf(" %s", e->expected.items[i].ptr);
         printf("\n");
     }
     calc_arena_free(arena);
@@ -350,9 +350,9 @@ int main(void) {
     CalcProgramResult result = calc_try_parse_program(arena, source, strlen(source), NULL);
     for (size_t i = 0; i < result.diagnostics.len; i++) {
         CalcReport r = result.diagnostics.items[i];
-        printf("%zu:%zu: %s: %s\n", r.loc.start.line, r.loc.start.col, calc_level_name(r.level), r.message);
+        printf("%zu:%zu: %s: %s\n", r.loc.start.line, r.loc.start.col, calc_level_name(r.level), r.message.ptr);
         const CalcDiagnostic *d = r.diagnostic;
-        if (d && d->tag == CALC_DIAGNOSTIC_UNDEFINEDNAME) printf("  the name is %s\n", d->u.undefined_name.f0);
+        if (d && d->tag == CALC_DIAGNOSTIC_UNDEFINEDNAME) printf("  the name is %s\n", d->u.undefined_name.f0.ptr);
     }
 
     CalcLevels levels = {.undefined_name = CALC_LEVEL_WARNING, .division_by_zero = CALC_LEVEL_NONE};

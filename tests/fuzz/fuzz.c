@@ -20,7 +20,7 @@ static bool equal(const char *what, const char *a, const char *b) {
     return false;
 }
 
-/* Read all of a string */
+/* Read all of a string, of C or of the parser */
 static void see(const char *s) {
     volatile size_t n = strlen(s);
     (void)n;
@@ -44,6 +44,10 @@ static const char *errors_string(T(Arena) *a, T(Errors) errors) {
     return s;
 }
 
+static void see_str(P(str) s) {
+    for (size_t i = 0; i < s.len; i++) (void)*(const volatile char *)&s.ptr[i];
+}
+
 static void check_tokens(T(Arena) *a, T(Tokens) ts, size_t len) {
     size_t at = 0;
     CHECK(ts.len > 0 && ts.items[ts.len - 1].kind == K(TOK_EOF));
@@ -51,7 +55,7 @@ static void check_tokens(T(Arena) *a, T(Tokens) ts, size_t len) {
         T(Loc) l = ts.items[i].loc;
         CHECK(l.start.offset >= at && l.end.offset >= l.start.offset && l.end.offset <= len);
         at = l.end.offset;
-        see(ts.items[i].text);
+        see_str(ts.items[i].text);
         see(P(loc_string)(a, l));
     }
 }
@@ -77,12 +81,12 @@ static T(Tokens) shuffle(T(Arena) *a, T(Tokens) ts, Rnd *r) {
 static void look(T(Arena) *a, const T(Env) *env, T(Tokens) ts, Rnd *r) {
     if (rnd_below(r, 32)) return;
     T(List_str) names = P(env_expected_tokens)(env);
-    for (size_t i = 0; i < names.len; i++) see(names.items[i]);
+    for (size_t i = 0; i < names.len; i++) see_str(names.items[i]);
     P(env_acceptable)(env, ts.items[rnd_below(r, ts.len)].kind);
     T(Errors) errors = P(env_errors)(env);
     if (errors.len) see(P(error_string)(a, errors.items[rnd_below(r, errors.len)]));
     const T(Token) *t = P(env_lookahead)(env);
-    if (t) see(t->text);
+    if (t) see_str(t->text);
     T(Items) items = P(env_items)(env, rnd_below(r, 2) ? P(env_state)(env) : -1);
     for (size_t i = 0; i < items.len; i++) {
         see(P(item_string)(a, items.items[i]));
@@ -136,7 +140,7 @@ static T(Checkpoint) finish(T(Arena) *a, Saved s, T(Tokens) ts, Rnd *r, Saved *k
         T(Rule##Result) want = P(try_parse_##rule)(a, text, len PARSE_ARGS);                                          \
         const char *errors = errors_string(a, want.errors);                                                           \
         const char *value = want.accepted ? P(sexp_start_##rule)(a, want.value) : "";                                 \
-        for (size_t i = 0; i < want.diagnostics.len; i++) see(want.diagnostics.items[i].message);                     \
+        for (size_t i = 0; i < want.diagnostics.len; i++) see_str(want.diagnostics.items[i].message);                 \
         /* The strict parse stops at the first of the same errors */                                                  \
         T(Rule##Result) strict;                                                                                       \
         T(SyntaxError) *e = NULL;                                                                                     \

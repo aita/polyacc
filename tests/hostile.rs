@@ -146,7 +146,7 @@ fn strings_and_comments() {
     assert!(!code.contains("pwned("), "{}: {}", f.path, code.lines().find(|l| l.contains("pwned(")).unwrap());
 }
 
-/// NUL characters, which C strings do without, in everything a spec says: the code compiles.
+/// NUL characters in everything a spec says: the code compiles.
 #[test]
 fn nul_characters() {
     let src = std::fs::read_to_string(root().join("tests/hostile/nul.polyacc")).unwrap();

@@ -15,6 +15,20 @@ typedef struct {
     TyPPos end;
 } TyPLoc;
 
+/* A string value: len bytes of UTF-8 at ptr, which may have NUL characters among them. After those that
+ * a parser makes there is one more, ptr[len], so printf("%s", s.ptr) works; those that you make need
+ * not have it. {0} is an empty string, with a ptr that is NULL. (What is only for people to read, such
+ * as tyP_error_string, is a plain C string.) */
+typedef struct {
+    const char *ptr;
+    size_t len;
+} tyP_str;
+
+/* The string at a NUL-terminated s. It is not copied, so s must stay for as long as the result is used. */
+tyP_str tyP_str_of(const char *s);
+/* Whether two strings have the same bytes. */
+bool tyP_str_eq(tyP_str a, tyP_str b);
+
 /* Arena: every value, string and parser state lives in one arena and is freed with it. */
 typedef struct TyPArena TyPArena;
 
@@ -26,7 +40,9 @@ void tyP_arena_reset(TyPArena *a);
 /* Zero-initialized memory that lives as long as the arena. Aborts when out of memory. */
 void *tyP_arena_alloc(TyPArena *a, size_t n);
 /* Copy of a NUL-terminated string in the arena. */
-const char *tyP_arena_strdup(TyPArena *a, const char *s);
+tyP_str tyP_arena_strdup(TyPArena *a, const char *s);
+/* Copy of n bytes in the arena, with a NUL after them. */
+tyP_str tyP_arena_strndup(TyPArena *a, const char *s, size_t n);
 
 /* A persistent map (Map<K, V> in the spec), opaque; NULL is the empty map. Values of every Map
    type have this C type. */
@@ -37,17 +53,17 @@ size_t tyP_map_len(TyPMap *m);
 /* List of strings. */
 typedef struct {
     size_t len;
-    const char **items;
+    tyP_str *items;
 } TyPList_str;
 
 /* One lexical, syntax, or semantic-action error.
  * It is also the value of the `error` symbol in actions (the spec type `SyntaxError`).
- * found is the display name of the offending token ("" for action errors). */
+ * found is the display name of the offending token (empty for action errors). */
 typedef struct TyPSyntaxError {
     TyPLoc loc;
-    const char *message;
+    tyP_str message;
     TyPList_str expected;
-    const char *found;
+    tyP_str found;
 } TyPSyntaxError;
 
 /* List of errors, in input order. */
@@ -76,7 +92,7 @@ typedef struct {
 typedef struct {
     TyPLevel level;
     void *diagnostic;
-    const char *message;
+    tyP_str message;
     TyPLoc loc;
 } TyPReport;
 
@@ -86,7 +102,7 @@ typedef struct {
     TyPReport *items;
 } TyPReports;
 
-/* "line:col: message" in the arena. */
+/* "line:col: message" in the arena, up to the first NUL character of the message. */
 const char *tyP_error_string(TyPArena *a, const TyPSyntaxError *e);
 /* Canonical S-expression of an error, in the arena. */
 const char *tyP_sexp_syntax_error(TyPArena *a, const TyPSyntaxError *e);
@@ -94,13 +110,13 @@ const char *tyP_sexp_syntax_error(TyPArena *a, const TyPSyntaxError *e);
 const char *tyP_loc_string(TyPArena *a, TyPLoc loc);
 
 /* One token. kind is a TYP_TOK_* constant. value points to the token's value
- * (e.g. an int64_t for an int token, a const char * for a string token), or is NULL.
+ * (e.g. an int64_t for an int token, a tyP_str for a string token), or is NULL.
  * Kind 1 (ERROR) carries a TyPSyntaxError *. */
 typedef struct {
     int kind;
     void *value;
     TyPLoc loc;
-    const char *text;
+    tyP_str text;
 } TyPToken;
 
 typedef struct {

@@ -49,14 +49,14 @@ const TARGETS: &[Target] = &[
         c: [
             r#"
 /* The string without its quotes and backslashes; `q` is an error */
-static const char *unescape(void *ctx, StrsArena *a, const char *s, const char **out) {
-    char *b = strs_arena_alloc(a, strlen(s) + 1), *p = b;
+static const char *unescape(void *ctx, StrsArena *a, strs_str s, strs_str *out) {
+    char *b = strs_arena_alloc(a, s.len + 1), *p = b;
     (void)ctx;
-    for (; *s; s++) {
-        if (*s == 'q') return "no q";
-        if (*s != '"' && *s != '\\') *p++ = *s;
+    for (size_t i = 0; i < s.len; i++) {
+        if (s.ptr[i] == 'q') return "no q";
+        if (s.ptr[i] != '"' && s.ptr[i] != '\\') *p++ = s.ptr[i];
     }
-    *out = b;
+    *out = (strs_str){b, (size_t)(p - b)};
     return NULL;
 }
 static const StrsExterns X = {NULL, unescape};

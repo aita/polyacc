@@ -110,7 +110,7 @@ pub fn cases(e: &SpecEntry, c: &crate::elab::Checked) -> Result<Vec<Case>, Strin
                 continue;
             }
             let (start, input) = line.split_once('\t').unwrap_or((&starts[0], line));
-            raw.push((start.to_string(), input.replace("\\n", "\n")));
+            raw.push((start.to_string(), input.replace("\\n", "\n").replace("\\0", "\0")));
         }
     }
     if !e.vocab.is_empty() {

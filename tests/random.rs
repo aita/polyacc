@@ -66,6 +66,8 @@ const C_MAIN: &str = r##"#include "random.h"
 #include <stdio.h>
 #include <string.h>
 
+static void put(random_str s) { fwrite(s.ptr, 1, s.len, stdout); }
+
 static int calls;
 static char message[64];
 static const char *next(void) {
@@ -85,9 +87,11 @@ static const char *note_int(void *ctx, RandomArena *a, int64_t x, int64_t *out) 
     *out = x;
     return next();
 }
-static const char *note_str(void *ctx, RandomArena *a, const char *x, const char **out) {
+static const char *note_str(void *ctx, RandomArena *a, random_str x, random_str *out) {
     (void)ctx, (void)a;
-    printf("note_str %s\n", x);
+    printf("note_str ");
+    put(x);
+    printf("\n");
     *out = x;
     return next();
 }
@@ -113,8 +117,9 @@ int main(void) {
         for (size_t i = 0; i < r.errors.len; i++) printf("error %s\n", random_sexp_syntax_error(a, r.errors.items[i]));
         for (size_t i = 0; i < r.diagnostics.len; i++) {
             const RandomReport *d = &r.diagnostics.items[i];
-            printf("report %s %d:%d %s %s\n", random_level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col, d->message,
-                   d->diagnostic ? random_sexp_diagnostic(a, d->diagnostic) : "-");
+            printf("report %s %d:%d ", random_level_name(d->level), (int)d->loc.start.line, (int)d->loc.start.col);
+            put(d->message);
+            printf(" %s\n", d->diagnostic ? random_sexp_diagnostic(a, d->diagnostic) : "-");
         }
         random_arena_free(a);
     }
@@ -137,10 +142,6 @@ fn c() {
         // Deep recursion takes the stack of the interpreter
         let want = std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 28).spawn_scoped(s, || interpret(&src)).unwrap().join().unwrap());
         let Some(want) = want else { continue };
-        // Strings in C end at a NUL, and only this gives one
-        if src.contains("char_of(") {
-            continue;
-        }
         good += 1;
         let dir = polyacc::files::temp_dir(&format!("polyacc-random-{}-{}", std::process::id(), seed)).unwrap();
         std::fs::write(dir.join("random.polyacc"), &src).unwrap();
