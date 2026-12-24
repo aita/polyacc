@@ -57,8 +57,9 @@ fn compare(name: &str) -> (usize, usize, usize, usize) {
 #[test]
 fn as_lr() {
     // With `error`, with it and `#[repair]`, with neither. In how many of 100 inputs the errors have to be the
-    // same. (repair_fails has many actions that fail. In an LR parser this can lead to `error`)
-    for (name, least) in [("recover", 100), ("repair", 99), ("repair_fails", 85), ("calc", 98), ("c_pp", 98), ("pact", 99), ("dialects", 99), ("params", 99), ("shapes", 99)] {
+    // same. (repair_fails has many actions that fail. In an LR parser this can lead to `error`.
+    // On input of another dialect, a GLR parser reports every production that the features leave out)
+    for (name, least) in [("recover", 100), ("repair", 99), ("repair_fails", 85), ("calc", 98), ("c_pp", 98), ("pact", 99), ("dialects", 97), ("params", 99), ("shapes", 99)] {
         let (wrong, same, of_lr, of_glr) = compare(name);
         println!("{}: {} wrong inputs, {} with the same errors, {} errors in LR, {} in GLR", name, wrong, same, of_lr, of_glr);
         assert!(wrong > 100 && same * 100 >= wrong * least, "{}: only {} of {} are the same", name, same, wrong);

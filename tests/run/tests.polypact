@@ -17,7 +17,7 @@ rule e =
 
 test e "1" = N(1)
 test e "1" = N(2)
-test e "1 + 2" fails "found \"+\""
+test e "1 + 2" fails "requires ext"
 #[features(ext)]
 test e "1 + 2" = P(N(1), N(2))
 #[features(ext)]
