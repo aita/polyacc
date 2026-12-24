@@ -182,9 +182,6 @@ fn compile_all(name: &str, src: &str) {
 fn names_of_the_interface() {
     let names = std::fs::read_to_string(root().join("tests/cross/reserved.polyacc")).unwrap();
     let names: Vec<&str> = names.lines().filter_map(|l| l.strip_prefix("fn ")?.split_once(": int) -> int =")?.0.split('(').next()).collect();
-    // (Python: an extern `str` hides the type in the declarations that follow, for type checkers.
-    // TypeScript: `new(...)` in an interface is a constructor, not a method.)
-    let names: Vec<&str> = names.into_iter().filter(|n| !matches!(*n, "str" | "new")).collect();
     assert!(names.len() > 300, "{}", names.len());
     let mut src = "grammar Interface\n\nfeature class\nfeature delete = | new | int | __proto__ | none\nfeature with_import\nfeature constructor = | a | b\n\ntoken NUM(int) = /[0-9]+/\nskip /[ \\n]+/\nstart top\n".to_string();
     for (i, n) in names.iter().enumerate() {
@@ -197,6 +194,63 @@ fn names_of_the_interface() {
     }
     src += "  | #[when(class)] \"@0\" { 0 }\n  | #[when(delete >= int)] \"@1\" { 1 }\n  | #[when(constructor >= b)] \"@2\" { 2 }\n  | #[when(with_import)] \"@3\" { 3 }\n";
     compile_all("interface", &src);
+}
+
+/// Externs, features, diagnostics and start rules that some target's renaming makes the same, or turns into
+/// what is there already
+#[test]
+fn same_names_of_the_interface() {
+    let src = r#"
+grammar Same
+
+diagnostic Set
+diagnostic SameAs
+diagnostic Same_as
+diagnostic Int
+diagnostic Bool
+
+feature new
+feature new_
+feature str
+feature a_b = | c_d | cD_ | c_d_ | _x_
+feature a_b_ = | new | new_
+
+extern new(int) -> int
+extern new_(int) -> int
+extern newX(int) -> int
+extern new_x(string) -> int
+extern new__x(int) -> string
+extern __init__(int) -> int
+extern __x(int) -> int
+extern _0(int) -> int
+extern str(int) -> string
+extern int(string) -> int
+
+token NUM(int) = /[0-9]+/ => int
+token STR(string) = /[a-z]+/
+token "a" "b"
+skip / /
+
+start to_p
+start toP
+start to__p
+start top
+start top_tokens
+
+rule to_p = | n=NUM { new(new_(newX(new_x(new__x(n))))) }
+rule toP = | n=NUM { __init__(__x(_0(int(str(n))))) }
+rule to__p = | #[when(new)] NUM { 1 } | #[when(new_)] "a" { 2 } | #[when(str)] "b" { 3 } | s=STR { int(s) }
+rule top = | "a" { 0 } | #[when(a_b >= c_d_)] NUM NUM { 1 } | #[when(a_b_ >= new_)] NUM NUM NUM { 2 }
+#[check(verify)]
+rule top_tokens = | n=NUM { n }
+
+fn verify(n: int) -> () =
+  (match n with | 0 -> warning(SameAs, "a") | _ -> warning(Same_as, "b"));
+  warning(Set, "c");
+  warning(Int, "d");
+  warning(Bool, "e")
+"#;
+    compile_all("same", src);
 }
 
 /// Types and constructors with the names that the runtimes give to their own

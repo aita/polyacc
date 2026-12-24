@@ -53,7 +53,7 @@ zip 400; @f _a 1; @f all 1; @f async 1; @f byte 1; @f checkpoint 1; @f compare 1
 @f def 1; @f dyn 1; @f except 1; @f failwith 1; @f fn 1; @f functor 1; @f hasOwnProperty 1; @f index 1;
 @f interface 1; @f land 1; @f lsl 1; @f math 1; @f n 1; @f nonrec 1; @f opens 1; @f parser 1;
 @f provides 1; @f reinterpret_cast 1; @f select 1; @f sorted 1; @f strings 1; @f this 1; @f transitive 1; @f uint32 1;
-@f unsigned 1; @f virtual 1; @f xor_eq 1; @c 0 0; @c 0 1; @c 0 2; @c 0 3; @c 0 4;
+@f unsigned 1; @f virtual 1; @f xor_eq 1; @f int 1; @f _ctor_ 1; @c 0 0; @c 0 1; @c 0 2; @c 0 3; @c 0 4;
 @c 0 5; @c 0 6; @c 0 7; @c 0 8; @c 0 9; @c 0 10; @c 0 11; @c 0 12;
 @c 0 13; @c 0 14; @c 0 15; @c 0 16; @c 0 17; @c 0 18; @c 0 19; @c 0 20;
 @c 0 21; @c 0 22; @c 0 23; @c 1 0; @c 1 1; @c 1 2; @c 1 3; @c 1 4;
@@ -105,7 +105,7 @@ zip 400; @f _a 1; @f all 1; @f async 1; @f byte 1; @f checkpoint 1; @f compare 1
 @y 175; @y 176; @y 177; @y 178; @y 179; @y 180; @y 181; @y 182;
 @y 183; @y 184; @y 185; @y 186; @y 187; @y 188; @y 189; @y 190;
 @y 191; @y 192; @y 193; @y 194; @y 195; @y 196; @y 197; @y 198;
-@y 199; @y 200; @y 201; @y 202; @y 203; @y 204; @y 205; EOF!
+@y 199; @y 200; @y 201; @y 202; @y 203; @y 204; @y 205; @y 206; @y 207; @y 208; @y 209; EOF!
 ERROR! NULL! INT_MAX! EPERM! NAN! INFINITY! TRUE! FALSE!
 BUFSIZ! EDOM! I! DOMAIN! OVERFLOW! None_! CLASS! MIN_VALUE!
 MAX_VALUE! TOK_NUM! class; class class @f class

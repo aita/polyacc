@@ -107,6 +107,8 @@ struct Names {
     feature_enum: Vec<(String, Vec<String>)>,
     /// Struct of the diagnostics' levels (`Levels`), when the spec declares diagnostics
     levels: String,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -169,7 +171,7 @@ impl Names {
             }
         }
         let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
-        Names { ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_enum, levels }
+        Names { ty, ctor, term, syntax_error: c.syntax_error_type, kinds, features, feature_enum, levels, public: crate::emit::names(c, g, &style::GoStyle::new(c, g)) }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
@@ -179,7 +181,7 @@ impl Names {
     /// Exported field name.
     fn field(name: &str) -> String {
         let f = camel_case(name);
-        let f = if f.is_empty() { "F".to_string() } else { f };
+        let f = if f.is_empty() || f.starts_with(|c: char| c.is_ascii_digit()) { format!("F{}", f) } else { f };
         if f == "L" || f == "Location" {
             format!("{}_", f)
         } else {
@@ -191,7 +193,7 @@ impl Names {
         match &c.types.ctor(ty, k).payload {
             Payload::None => vec![],
             Payload::Tuple(ts) => (0..ts.len()).map(|i| format!("F{}", i)).collect(),
-            Payload::Record(fs) => fs.iter().map(|f| Self::field(&f.name)).collect(),
+            Payload::Record(fs) => crate::emit::field_names(fs, true, |f, _, _| Self::field(f)),
         }
     }
 
@@ -206,7 +208,7 @@ impl Names {
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field(&f.name)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field(f))
     }
 
     /// Whether values of this type can be nil (options of them need no extra pointer).
@@ -553,9 +555,9 @@ impl<'a> Emitter<'a> {
         self.line("// Externs are the extern functions declared in the grammar. Implementations may panic");
         self.line("// with *ActionError to report an error at the rule being reduced.");
         self.line("type Externs interface {");
-        for x in &c.externs {
+        for (x, name) in c.externs.iter().zip(self.n.public.externs.clone()) {
             let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!("a{} {}", i, self.n.go(t))).collect();
-            self.line(format!("\t{}({}) {}", Names::field(&x.name), ps.join(", "), self.n.go(&x.ret)));
+            self.line(format!("\t{}({}) {}", name, ps.join(", "), self.n.go(&x.ret)));
         }
         self.line("}");
         self.line("");
@@ -580,7 +582,7 @@ impl<'a> Emitter<'a> {
         self.line(format!("func DiagnosticInfoOf(d {}) DiagnosticInfo {{ return Diagnostics[d.tyTag()] }}", dn));
         self.line("");
         let st = self.n.levels.clone();
-        let fields: Vec<String> = c.diagnostics.iter().map(|d| camel_case(&d.name)).collect();
+        let fields = self.n.public.level_fields.clone();
         self.line(format!("// {} is the level each diagnostic is reported at. LevelDefault (the zero value) keeps the", st));
         self.line("// level the check function reports it at; LevelNone drops it.");
         self.line(format!("type {} struct {{", st));
@@ -652,22 +654,23 @@ impl<'a> Emitter<'a> {
         let st = self.n.features.clone();
         self.line(format!("// {} selects the grammar the parser accepts: the spec's `feature` declarations.", st));
         self.line(format!("type {} struct {{", st));
-        for (f, (t, _)) in c.features.iter().zip(self.n.feature_enum.clone()) {
-            let ty = if f.is_bool() { "bool".to_string() } else { t };
-            self.line(format!("\t{} {}", Names::field(&f.name), ty));
+        let public = self.n.public.feature.clone();
+        for (f, x) in c.features.iter().zip(&public) {
+            let ty = if f.is_bool() { "bool".to_string() } else { x.ty.clone() };
+            self.line(format!("\t{} {}", x.field, ty));
         }
         self.line("}");
         self.line("");
         let strides = crate::backend::feature_strides(c);
         self.line(format!("func tyConfig(f {}) int {{", st));
         self.line("\ti := 0");
-        for (f, s) in c.features.iter().zip(&strides) {
+        for ((f, x), s) in c.features.iter().zip(&public).zip(&strides) {
             if f.is_bool() {
-                self.line(format!("\tif f.{} {{", Names::field(&f.name)));
+                self.line(format!("\tif f.{} {{", x.field));
                 self.line(format!("\t\ti += {}", s));
                 self.line("\t}");
             } else {
-                self.line(format!("\ti += int(f.{}) * {}", Names::field(&f.name), s));
+                self.line(format!("\ti += int(f.{}) * {}", x.field, s));
             }
         }
         self.line("\treturn i");
@@ -912,7 +915,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "return tyIntOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "return tyFloatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Extern(i)) => format!("return x.{}(s)", Names::field(&self.c.externs[i].name)),
+                Some(Convert::Extern(i)) => format!("return x.{}(s)", self.n.public.externs[i]),
             };
             self.line(format!("\t{}: func(s string, l Loc, x Externs) any {{ {} }}, // {}", k + FIRST_TOKEN, body, tok.display()));
         }
@@ -1107,18 +1110,7 @@ impl<'a> Emitter<'a> {
             let r = &c.rules[rule];
             let ret = self.n.go(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
-            let base = camel_case(&r.name);
-            let mut base = if base.is_empty() { "Start".to_string() } else { base };
-            // Avoid the runtime's names (e.g. `StartPos` for a start rule `pos`) and the generated types
-            let clash = |b: &str| {
-                ["Parse", "TryParse", "Start", "Check"].iter().any(|p| {
-                    let f = format!("{}{}", p, b);
-                    RESERVED.contains(&f.as_str()) || self.n.ty.contains(&f) || self.n.ctor.values().any(|c| *c == f)
-                })
-            };
-            while clash(&base) {
-                base.push('_');
-            }
+            let base = &self.n.public.starts[k].base;
             if !c.lexers.is_empty() {
                 self.line(format!("// Parse{} parses the whole input as `{}`. It stops at the first error (a *SyntaxError).", base, r.name));
                 self.line(format!("func Parse{}(text string{}) ({}, error) {{", base, ext_param, ret));
@@ -1418,7 +1410,7 @@ impl<'a> FnGen<'a> {
                     Callee::Builtin(Builtin::Chars) => format!("tyChars({})", a[0]),
                     Callee::Builtin(Builtin::CharCode) => format!("tyCharCode({})", a[0]),
                     Callee::Builtin(Builtin::CharOf) => format!("tyCharOf({})", a[0]),
-                    Callee::Extern(i) => format!("x_.{}({})", Names::field(&c.externs[*i].name), a.join(", ")),
+                    Callee::Extern(i) => format!("x_.{}({})", self.n.public.externs[*i], a.join(", ")),
                     Callee::Fun(i) => format!(
                         "tyFn_{}(x_, {}{}{})",
                         c.funs[*i].name,

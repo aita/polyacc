@@ -187,6 +187,8 @@ struct Names {
     /// For each feature: its field, and for an enumerated one its enum type and enumerators
     feature_field: Vec<String>,
     feature_enum: Vec<(String, Vec<String>)>,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
     taken: HashSet<String>,
 }
 
@@ -234,6 +236,7 @@ impl Names {
             externs: vec![],
             feature_field: vec![],
             feature_enum: vec![],
+            public: Default::default(),
             taken,
         };
         for t in terminal_idents(g, c) {
@@ -310,6 +313,7 @@ impl Names {
                 .collect();
             n.feature_enum.push((t, vs));
         }
+        n.public = crate::emit::names(c, g, &style::CppStyle::new(c));
         n
     }
 
@@ -330,7 +334,7 @@ impl Names {
         match &c.types.ctor(ty, k).payload {
             Payload::None => vec![],
             Payload::Tuple(ts) => (0..ts.len()).map(|i| format!("f{}", i)).collect(),
-            Payload::Record(fs) => fs.iter().map(|f| field(&f.name)).collect(),
+            Payload::Record(fs) => crate::emit::field_names(fs, true, |f, _, _| field(f)),
         }
     }
 
@@ -343,7 +347,7 @@ impl Names {
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| field(&f.name)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| field(f))
     }
 
     /// The C++ type of a value; with `q`, names of the namespace are qualified (for class scopes,
@@ -786,15 +790,16 @@ impl<'a> Emitter<'a> {
         self.hl("/// The level each diagnostic is reported at; nothing (the default) keeps the level the check");
         self.hl("/// function reports it at, and `Level::None` drops it.");
         self.hl("struct Levels {");
-        for d in &c.diagnostics {
-            self.hl(format!("    std::optional<Level> {};", field(&d.field())));
+        let fields = self.n.public.level_fields.clone();
+        for f in &fields {
+            self.hl(format!("    std::optional<Level> {};", f));
         }
         self.hl("");
         self.hl("    /// The level of the diagnostic with this index in `DIAGNOSTICS`, if it is set.");
         self.hl("    std::optional<Level> get(size_t index) const {");
         self.hl("        switch (index) {");
-        for (i, d) in c.diagnostics.iter().enumerate() {
-            self.hl(format!("        case {}: return {};", i, field(&d.field())));
+        for (i, f) in fields.iter().enumerate() {
+            self.hl(format!("        case {}: return {};", i, f));
         }
         self.hl("        }");
         self.hl("        return std::nullopt;");
@@ -803,11 +808,11 @@ impl<'a> Emitter<'a> {
         self.hl("    /// Set the level of the diagnostic with this name or code (`duplicate-case`, `PC0703`);");
         self.hl("    /// false if there is none.");
         self.hl("    bool set(std::string_view name_or_code, Level level) {");
-        for d in &c.diagnostics {
+        for (d, f) in c.diagnostics.iter().zip(&fields) {
             let mut conds = vec![format!("name_or_code == {}", cpp_lit(&d.kebab()))];
             conds.extend(d.code.iter().map(|x| format!("name_or_code == {}", cpp_lit(x))));
             self.hl(format!("        if ({}) {{", conds.join(" || ")));
-            self.hl(format!("            {} = level;", field(&d.field())));
+            self.hl(format!("            {} = level;", f));
             self.hl("            return true;");
             self.hl("        }");
         }

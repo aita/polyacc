@@ -141,6 +141,8 @@ struct Names {
     diag: String,
     /// `int` is `int64` (else OCaml's `int`)
     int64: bool,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
 }
 
 /// The OCaml constructors of a variant type that have their own `loc: loc` field, and whether
@@ -231,7 +233,7 @@ impl Names {
             })
             .collect();
         let diag = c.diagnostic_type.map_or("unit".to_string(), |d| ty[d.0 as usize].clone());
-        Names { ty, kind_ty, ctor, term, kinds, feature_ty, diag, int64: false }
+        Names { ty, kind_ty, ctor, term, kinds, feature_ty, diag, int64: false, public: crate::emit::names(c, g, &style::OcamlStyle) }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
@@ -248,7 +250,12 @@ impl Names {
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field(&f.name)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field(f))
+    }
+
+    /// Of a constructor whose fields have names
+    fn ctor_fields(fs: &[crate::elab::types::Field]) -> Vec<String> {
+        crate::emit::field_names(fs, true, |f, _, _| Self::field(f))
     }
 
     /// The OCaml type of `t`
@@ -587,7 +594,7 @@ impl<'a> Emitter<'a> {
                 format!(" of {}", parts.join(" * "))
             }
             Payload::Record(fs) => {
-                let parts: Vec<String> = fs.iter().map(|f| format!("{} : {}", Names::field(&f.name), self.n.ml(&f.ty))).collect();
+                let parts: Vec<String> = fs.iter().zip(Names::ctor_fields(fs)).map(|(f, name)| format!("{} : {}", name, self.n.ml(&f.ty))).collect();
                 format!(" of {{ {} }}", parts.join("; "))
             }
         }
@@ -641,9 +648,9 @@ impl<'a> Emitter<'a> {
         self.line("(** The extern functions declared in the grammar. Raising [Action_error message] reports an");
         self.line("    error at the rule being reduced (or the token being converted). *)");
         self.line("type externs = {");
-        for x in &c.externs {
+        for (x, name) in c.externs.iter().zip(self.n.public.externs.clone()) {
             let ps: Vec<String> = if x.params.is_empty() { vec!["unit".into()] } else { x.params.iter().map(|t| self.n.ml_atom(t)).collect() };
-            self.line(format!("  {} : {} -> {};", Names::field(&x.name), ps.join(" -> "), self.n.ml_atom(&x.ret)));
+            self.line(format!("  {} : {} -> {};", name, ps.join(" -> "), self.n.ml_atom(&x.ret)));
         }
         self.line("}");
         self.line("");
@@ -654,26 +661,27 @@ impl<'a> Emitter<'a> {
         if c.features.is_empty() {
             return;
         }
-        for (f, t) in c.features.iter().zip(self.n.feature_ty.clone()) {
+        let public = self.n.public.feature.clone();
+        for ((f, t), x) in c.features.iter().zip(self.n.feature_ty.clone()).zip(&public) {
             if f.is_bool() {
                 continue;
             }
-            let tags: Vec<String> = f.values.iter().map(|v| format!("`{}", camel_case(v))).collect();
             self.line(format!("(** Values of feature [{}], in order. *)", f.name));
-            self.line(format!("type {} = [ {} ]", t, tags.join(" | ")));
+            self.line(format!("type {} = [ {} ]", t, x.values.join(" | ")));
             self.line("");
         }
         self.line("(** Which grammar the parser accepts: the spec's [feature] declarations. *)");
         self.line("type features = {");
-        for (f, t) in c.features.iter().zip(self.n.feature_ty.clone()) {
-            self.line(format!("  {} : {};", Names::field(&f.name), if f.is_bool() { "bool".to_string() } else { t }));
+        for ((f, t), x) in c.features.iter().zip(self.n.feature_ty.clone()).zip(&public) {
+            self.line(format!("  {} : {};", x.field, if f.is_bool() { "bool".to_string() } else { t }));
         }
         self.line("}");
         self.line("");
         let defaults: Vec<String> = c
             .features
             .iter()
-            .map(|f| format!("{} = {}", Names::field(&f.name), if f.is_bool() { "false".to_string() } else { format!("`{}", camel_case(&f.values[0])) }))
+            .zip(&public)
+            .map(|(f, x)| format!("{} = {}", x.field, if f.is_bool() { "false" } else { &x.values[0] }))
             .collect();
         self.line("(** Every feature off or at its first value. *)");
         self.line(format!("let default_features : features = {{ {} }}", defaults.join("; ")));
@@ -682,13 +690,14 @@ impl<'a> Emitter<'a> {
         let terms: Vec<String> = c
             .features
             .iter()
+            .zip(&public)
             .zip(&strides)
-            .map(|(f, s)| {
-                let fv = format!("f.{}", Names::field(&f.name));
+            .map(|((f, x), s)| {
+                let fv = format!("f.{}", x.field);
                 let idx = if f.is_bool() {
                     format!("(if {} then 1 else 0)", fv)
                 } else {
-                    let arms: Vec<String> = f.values.iter().enumerate().map(|(i, v)| format!("`{} -> {}", camel_case(v), i)).collect();
+                    let arms: Vec<String> = x.values.iter().enumerate().map(|(i, v)| format!("{} -> {}", v, i)).collect();
                     format!("(match {} with {})", fv, arms.join(" | "))
                 };
                 format!("{} * {}", idx, s)
@@ -727,20 +736,21 @@ impl<'a> Emitter<'a> {
         self.line("(** The level each diagnostic is reported at; [None] keeps the level the check function");
         self.line("    reports it at, and [Some Level.None] drops it. *)");
         self.line("type levels = {");
-        for d in &c.diagnostics {
-            self.line(format!("  {} : Level.t option;", Names::field(&d.field())));
+        let fields = self.n.public.level_fields.clone();
+        for f in &fields {
+            self.line(format!("  {} : Level.t option;", f));
         }
         self.line("}");
         self.line("");
-        let unset: Vec<String> = c.diagnostics.iter().map(|d| format!("{} = None", Names::field(&d.field()))).collect();
+        let unset: Vec<String> = fields.iter().map(|f| format!("{} = None", f)).collect();
         self.line("(** Every diagnostic at the level the check gives. *)");
         self.line(format!("let default_levels : levels = {{ {} }}", unset.join("; ")));
         self.line("");
         self.line("(** The level of the diagnostic with this index in [diagnostics], if it is set. *)");
         self.line("let levels_get (l : levels) (index : int) : Level.t option =");
         self.line("  match index with");
-        for (i, d) in c.diagnostics.iter().enumerate() {
-            self.line(format!("  | {} -> l.{}", i, Names::field(&d.field())));
+        for (i, f) in fields.iter().enumerate() {
+            self.line(format!("  | {} -> l.{}", i, f));
         }
         self.line("  | _ -> None");
         self.line("");
@@ -748,10 +758,10 @@ impl<'a> Emitter<'a> {
         self.line("    [PC0703]) set; [None] if there is none. *)");
         self.line("let levels_set (name_or_code : string) (level : Level.t) (l : levels) : levels option =");
         self.line("  match name_or_code with");
-        for d in &c.diagnostics {
+        for (d, f) in c.diagnostics.iter().zip(&fields) {
             let mut pats = vec![ml_str(&d.kebab())];
             pats.extend(d.code.iter().map(|x| ml_str(x)));
-            self.line(format!("  | {} -> Some {{ l with {} = Some level }}", pats.join(" | "), Names::field(&d.field())));
+            self.line(format!("  | {} -> Some {{ l with {} = Some level }}", pats.join(" | "), f));
         }
         self.line("  | _ -> None");
         self.line("");
@@ -1000,7 +1010,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
                 Some(Convert::Extern(i)) => format!(
                     "Obj.repr (try x.{} s with Action_error m -> Stdlib.raise (Ty_error (m, l)))",
-                    Names::field(&self.c.externs[i].name)
+                    self.n.public.externs[i]
                 ),
             };
             self.line(format!("  | {} -> {} (* {} *)", k + FIRST_TOKEN, body, tok.display().replace("*)", "* )").replace("(*", "( *")));
@@ -1034,7 +1044,7 @@ impl<'a> Emitter<'a> {
                                 (format!("{} ({})", cn, vs.join(", ")), parts)
                             }
                             Payload::Record(fs) => {
-                                let binds: Vec<String> = fs.iter().enumerate().map(|(j, f)| format!("{} = f{}", Names::field(&f.name), j)).collect();
+                                let binds: Vec<String> = Names::ctor_fields(fs).iter().enumerate().map(|(j, f)| format!("{} = f{}", f, j)).collect();
                                 let parts = fs.iter().enumerate().map(|(j, f)| format!("\":{} \" ^ {} f{}", f.name, self.n.sexp_fn(&f.ty), j)).collect();
                                 (format!("{} {{ {} }}", cn, binds.join("; ")), parts)
                             }
@@ -1103,7 +1113,7 @@ impl<'a> Emitter<'a> {
             let r = &c.rules[rule];
             let ret = self.n.ml(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
-            let base = ident_ok(&r.name).to_ascii_lowercase();
+            let base = &self.n.public.starts[k].base;
             let (run, run_recover) = if c.glr { ("ty_glr_run", "ty_glr_run_recover") } else { ("ty_run", "ty_run_recover") };
             // `levels` and `externs` are in scope in the check
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
@@ -1330,7 +1340,7 @@ impl<'a> Fx<'a> {
                     Payload::None => cn.clone(),
                     Payload::Tuple(_) => format!("{} ({})", cn, vals.join(", ")),
                     Payload::Record(fs) => {
-                        let parts: Vec<String> = fs.iter().zip(&vals).map(|(f, v)| format!("{} = {}", Names::field(&f.name), v)).collect();
+                        let parts: Vec<String> = Names::ctor_fields(fs).iter().zip(&vals).map(|(f, v)| format!("{} = {}", f, v)).collect();
                         format!("{} {{ {} }}", cn, parts.join("; "))
                     }
                 };
@@ -1530,7 +1540,7 @@ impl<'a> Fx<'a> {
                 format!(
                     "{}(try x_.{} {} with Action_error m_ -> Stdlib.raise (Ty_error (m_, {})))",
                     binds,
-                    Names::field(&c.externs[*i].name),
+                    self.n.public.externs[*i],
                     actual,
                     cx.loc
                 )
@@ -1593,7 +1603,7 @@ impl<'a> Fx<'a> {
                     match payload {
                         Payload::Tuple(_) => format!("{} ({})", cn, ps.join(", ")),
                         Payload::Record(fs) => {
-                            let parts: Vec<String> = fs.iter().zip(&ps).map(|(f, p)| format!("{} = {}", Names::field(&f.name), p)).collect();
+                            let parts: Vec<String> = Names::ctor_fields(fs).iter().zip(&ps).map(|(f, p)| format!("{} = {}", f, p)).collect();
                             format!("{} {{ {} }}", cn, parts.join("; "))
                         }
                         Payload::None => unreachable!(),

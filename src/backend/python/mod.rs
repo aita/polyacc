@@ -193,7 +193,24 @@ struct Names {
     fun: Vec<String>,
     /// Class of the diagnostics' levels (`Levels`), when the spec declares diagnostics
     levels: String,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
 }
+
+/// What `object`, type objects, dataclasses, pickle and `_ctors` look up in a class
+#[rustfmt::skip]
+const SPECIAL: &[&str] = &[
+    "__abstractmethods__", "__annotate__", "__annotate_func__", "__annotations__", "__annotations_cache__", "__bases__",
+    "__bool__", "__class__", "__class_getitem__", "__copy__", "__dataclass_fields__", "__dataclass_params__", "__deepcopy__",
+    "__del__", "__delattr__", "__delete__", "__dict__", "__dir__", "__doc__", "__eq__", "__firstlineno__", "__format__",
+    "__ge__", "__get__", "__getattr__", "__getattribute__", "__getinitargs__", "__getnewargs__", "__getnewargs_ex__",
+    "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__", "__instancecheck__", "__le__", "__len__", "__lt__",
+    "__match_args__", "__module__", "__mro__", "__name__", "__ne__", "__new__", "__orig_bases__", "__parameters__",
+    "__post_init__", "__prepare__", "__protocol_attrs__", "__qualname__", "__reduce__", "__reduce_ex__", "__replace__",
+    "__repr__", "__set__", "__set_name__", "__setattr__", "__setstate__", "__sizeof__", "__slots__",
+    "__static_attributes__", "__str__", "__subclasscheck__", "__subclasshook__", "__type_params__", "__weakref__",
+    "_ctor_", "_builtins", "_dc", "_is_protocol", "_is_runtime_protocol",
+];
 
 /// Whether an `Enum` can have a member of this name: not a keyword (`True`), nor `_x_` and `__x__`,
 /// which `Enum` keeps for itself, nor `__x`, which Python renames in a class
@@ -267,15 +284,22 @@ impl Names {
                 t
             })
             .collect();
-        Names { ty, ctor, term, features, feature_enum, taken, mk, fun, levels }
+        Names { ty, ctor, term, features, feature_enum, taken, mk, fun, levels, public: crate::emit::names(c, g, &style::PythonStyle) }
     }
 
+    /// A field or method. Not a name that a dataclass, `object` or the runtime uses, nor `__x`, which
+    /// Python renames in a class
     fn field(name: &str) -> String {
-        if KEYWORDS.contains(&name) {
-            format!("{}_", name)
-        } else {
-            name.to_string()
+        let mut f = name.to_string();
+        while KEYWORDS.contains(&f.as_str()) || SPECIAL.contains(&f.as_str()) || (f.starts_with("__") && !f.ends_with("__")) {
+            f.push('_');
         }
+        f
+    }
+
+    /// A type annotation in a class with these members, which hide the built-in types there
+    fn ann_beside(&self, t: &Ty, members: &[String]) -> String {
+        beside(&self.ann(t), members)
     }
 
     /// Field names of a constructor (declaration order).
@@ -283,7 +307,7 @@ impl Names {
         match &c.types.ctor(ty, k).payload {
             Payload::None => vec![],
             Payload::Tuple(ts) => (0..ts.len()).map(|i| format!("_{}", i)).collect(),
-            Payload::Record(fs) => fs.iter().map(|f| Self::field(&f.name)).collect(),
+            Payload::Record(fs) => crate::emit::field_names(fs, true, |f, _, _| Self::field(f)),
         }
     }
 
@@ -291,14 +315,14 @@ impl Names {
     fn auto_loc(c: &Checked, ty: TypeId, k: usize) -> Option<String> {
         if let Payload::Record(fs) = &c.types.ctor(ty, k).payload {
             if let Some(f) = fs.iter().find(|f| f.name == "loc") {
-                return if f.ty == Ty::Loc { None } else { Some("loc_".into()) };
+                return if f.ty == Ty::Loc { None } else { Some(crate::emit::auto_loc_name("loc_".into(), &Self::ctor_fields(c, ty, k))) };
             }
         }
         Some("loc".into())
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field(&f.name)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field(f))
     }
 
     fn ann(&self, t: &Ty) -> String {
@@ -317,6 +341,21 @@ impl Names {
             Ty::Var(_) | Ty::Error => "_t.Any".into(),
         }
     }
+}
+
+/// The built-in types of annotations
+const BUILTINS: &[&str] = &["int", "float", "bool", "str", "tuple"];
+
+/// `ann` where these names stand for something else than the built-in types
+fn beside(ann: &str, members: &[String]) -> String {
+    let mut out = ann.to_string();
+    for &t in BUILTINS {
+        if members.iter().any(|m| m == t) {
+            let words = out.split_inclusive(|c: char| !(c.is_alphanumeric() || c == '_'));
+            out = words.map(|w| if w.trim_end_matches(|c: char| !(c.is_alphanumeric() || c == '_')) == t { format!("_builtins.{}", w) } else { w.to_string() }).collect();
+        }
+    }
+    out
 }
 
 pub fn py_str(s: &str) -> String {
@@ -434,6 +473,17 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.line("import array as _array");
         self.line("import binascii as _binascii");
+        // (See `beside`)
+        let c = self.c;
+        let fields = c.types.decls.iter().flat_map(|d| match &d.kind {
+            TypeKind::Record(fs) => fs.iter().collect(),
+            TypeKind::Variant(cs) => cs.iter().flat_map(|k| if let Payload::Record(fs) = &k.payload { &fs[..] } else { &[] }).collect::<Vec<_>>(),
+            TypeKind::Pending => vec![],
+        });
+        let members = fields.map(|f| &f.name).chain(c.externs.iter().map(|x| &x.name)).chain(c.features.iter().map(|f| &f.name));
+        if members.chain(&self.n.public.level_fields).any(|m| BUILTINS.contains(&m.as_str())) {
+            self.line("import builtins as _builtins");
+        }
         self.line("import collections.abc as _abc");
         self.line("import dataclasses as _dc");
         self.line("import enum as _enum");
@@ -500,7 +550,7 @@ impl<'a> Emitter<'a> {
                     self.line("");
                     self.line("    __slots__ = ()");
                     // If every constructor has `loc: Loc`, expose it on the base class type as well
-                    if (0..cs.len()).all(|k| Names::auto_loc(c, id, k).as_deref() != Some("loc_")) {
+                    if (0..cs.len()).all(|k| Names::auto_loc(c, id, k).as_deref().is_none_or(|l| l == "loc")) {
                         self.line("    loc: Loc");
                     }
                     self.line("");
@@ -511,7 +561,7 @@ impl<'a> Emitter<'a> {
                         self.line(format!("class {}({}):", ccls, cls));
                         let fields = Names::ctor_fields(c, id, k);
                         for (f, ty) in fields.iter().zip(ct.payload.tys()) {
-                            self.line(format!("    {}: {}", f, self.n.ann(&ty)));
+                            self.line(format!("    {}: {}", f, self.n.ann_beside(&ty, &fields)));
                         }
                         if let Some(lf) = Names::auto_loc(c, id, k) {
                             self.line(format!("    {}: Loc = _dc.field(default=NO_LOC, compare=False, repr=False, kw_only=True)", lf));
@@ -530,8 +580,9 @@ impl<'a> Emitter<'a> {
                 TypeKind::Record(fs) => {
                     self.line("@_dc.dataclass(frozen=True, slots=True)");
                     self.line(format!("class {}:", cls));
-                    for (f, fd) in Names::record_fields(c, id).iter().zip(fs) {
-                        self.line(format!("    {}: {}", f, self.n.ann(&fd.ty)));
+                    let fields = Names::record_fields(c, id);
+                    for (f, fd) in fields.iter().zip(fs) {
+                        self.line(format!("    {}: {}", f, self.n.ann_beside(&fd.ty, &fields)));
                     }
                     if fs.is_empty() {
                         self.line("    pass");
@@ -567,18 +618,7 @@ impl<'a> Emitter<'a> {
         self.line("    return DIAGNOSTICS[_DIAG_INDEX[type(d)]]");
         self.line("");
         self.line("");
-        let fields: Vec<String> = c
-            .diagnostics
-            .iter()
-            .map(|d| {
-                let f = Names::field(&d.field());
-                if f == "get" || f == "set" {
-                    format!("{}_", f)
-                } else {
-                    f
-                }
-            })
-            .collect();
+        let fields = self.n.public.level_fields.clone();
         let st = self.n.levels.clone();
         self.line("@_dc.dataclass");
         self.line(format!("class {}:", st));
@@ -589,11 +629,11 @@ impl<'a> Emitter<'a> {
             self.line(format!("    {}: Level | None = None", f));
         }
         self.line("");
-        self.line("    def get(self, index: int) -> Level | None:");
+        self.line(beside("    def get(self, index: int) -> Level | None:", &fields));
         self.line("        \"\"\"The level of the diagnostic with this index in DIAGNOSTICS, if it is set.\"\"\"");
         self.line("        return _t.cast(\"Level | None\", getattr(self, _LEVEL_FIELDS[index]))");
         self.line("");
-        self.line("    def set(self, name_or_code: str, level: Level) -> bool:");
+        self.line(beside("    def set(self, name_or_code: str, level: Level) -> bool:", &fields));
         self.line("        \"\"\"Set the level of the diagnostic with this name or code (``duplicate-case``,");
         self.line("        ``PC0703``); False if there is none.\"\"\"");
         self.line("        f = _LEVEL_KEYS.get(name_or_code)");
@@ -628,15 +668,16 @@ impl<'a> Emitter<'a> {
         if c.features.is_empty() {
             return;
         }
-        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+        let public = self.n.public.feature.clone();
+        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
             if f.is_bool() {
                 continue;
             }
             self.line(format!("class {}(_enum.IntEnum):", e));
             self.line(format!("    \"\"\"Values of feature `{}`, in order.\"\"\"", f.name));
             self.line("");
-            for (i, v) in f.values.iter().enumerate() {
-                self.line(format!("    {} = {}", v.to_uppercase(), i));
+            for (i, v) in x.values.iter().enumerate() {
+                self.line(format!("    {} = {}", v, i));
             }
             self.line("");
             self.line("");
@@ -646,17 +687,18 @@ impl<'a> Emitter<'a> {
         self.line(format!("class {}:", cls));
         self.line("    \"\"\"Which grammar the parser accepts: the spec's `feature` declarations.\"\"\"");
         self.line("");
-        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+        let fields: Vec<String> = public.iter().map(|x| x.field.clone()).collect();
+        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
             if f.is_bool() {
-                self.line(format!("    {}: bool = False", Names::field(&f.name)));
+                self.line(format!("    {}: {} = False", x.field, beside("bool", &fields)));
             } else {
-                self.line(format!("    {}: {} = {}.{}", Names::field(&f.name), e, e, f.values[0].to_uppercase()));
+                self.line(format!("    {}: {} = {}.{}", x.field, e, e, x.values[0]));
             }
         }
         self.line("");
         self.line("");
         let strides = crate::backend::feature_strides(c);
-        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
+        let terms: Vec<String> = self.n.public.feature.iter().zip(&strides).map(|(x, s)| format!("int(features.{}) * {}", x.field, s)).collect();
         // Tables are loaded when first used
         self.line(format!("def _tables(features: {}) -> \"_ParseTables\":", cls));
         self.line(format!("    i = _BY_CONFIG[{}]", terms.join(" + ")));
@@ -675,9 +717,10 @@ impl<'a> Emitter<'a> {
         self.line("class Externs(_t.Protocol):");
         self.line("    \"\"\"The spec's `extern` declarations. Implemented by the user and passed to the parser.\"\"\"");
         self.line("");
-        for x in &self.c.externs.clone() {
-            let params: Vec<String> = x.params.iter().enumerate().map(|(i, p)| format!("a{}: {}", i, self.n.ann(p))).collect();
-            self.line(format!("    def {}(self, {}) -> {}: ...", Names::field(&x.name), params.join(", "), self.n.ann(&x.ret)));
+        let names = &self.n.public.externs;
+        for (x, name) in self.c.externs.iter().zip(names) {
+            let params: Vec<String> = x.params.iter().enumerate().map(|(i, p)| format!("a{}: {}", i, self.n.ann_beside(p, names))).collect();
+            self.line(format!("    def {}(self, {}) -> {}: ...", name, params.join(", "), self.n.ann_beside(&x.ret, names)));
         }
         self.line("");
         self.line("");
@@ -900,7 +943,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "_conv_int".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "lambda s, l, x: _float_of_string(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", Names::field(&self.c.externs[i].name)),
+                Some(Convert::Extern(i)) => format!("lambda s, l, x: x.{}(s)", self.n.public.externs[i]),
             };
             let _ = writeln!(convert, "    {}: {},  # {}", k + FIRST_TOKEN, conv, tok.display());
         }
@@ -921,7 +964,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.line("");
         let strides = crate::backend::feature_strides(c);
-        let terms: Vec<String> = c.features.iter().zip(&strides).map(|(f, s)| format!("int(features.{}) * {}", Names::field(&f.name), s)).collect();
+        let terms: Vec<String> = self.n.public.feature.iter().zip(&strides).map(|(x, s)| format!("int(features.{}) * {}", x.field, s)).collect();
         self.line(format!("def _lexer(features: {}) -> _LexTables:", self.n.features));
         self.line("    global _LEXERS");
         self.line("    lexers = _LEXERS");
@@ -1053,7 +1096,7 @@ impl<'a> Emitter<'a> {
             let r = &c.rules[rule];
             let ret = self.n.ann(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
-            let base = snake_case(&r.name);
+            let base = &self.n.public.starts[k].base;
             // `#[check(f)]`: run `f` on the value; `wrap` / `wrap_result` apply it
             let check = r.check.map(|f| self.n.fun[f].clone());
             let wrap = |e: String| match &check {
@@ -1496,22 +1539,25 @@ impl<'a> FnGen<'a> {
                             TypeKind::Variant(cs) => cs.len(),
                             _ => 0,
                         };
-                        let renamed: Vec<String> = (0..n_ctors)
-                            .filter(|&k| Names::auto_loc(c, *id, k).as_deref() == Some("loc_"))
-                            .map(|k| cy.map_or_else(|| self.n.ctor[&(*id, k)].clone(), |cy| cy.class((*id, k))))
-                            .collect();
+                        let mut renamed: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+                        for k in 0..n_ctors {
+                            if let Some(l) = Names::auto_loc(c, *id, k).filter(|l| l != "loc") {
+                                renamed.entry(l).or_default().push(cy.map_or_else(|| self.n.ctor[&(*id, k)].clone(), |cy| cy.class((*id, k))));
+                            }
+                        }
                         if renamed.is_empty() {
                             format!("({}).loc", a[0])
                         } else {
                             let v = self.name_of(a[0].clone(), &args[0].ty, "_v");
                             // (The base class then declares no `loc`)
-                            format!("({}.loc_ if isinstance({}, ({},)) else getattr({}, \"loc\"))", v, v, renamed.join(", "), v)
+                            let cases: String = renamed.iter().map(|(l, cs)| format!("{}.{} if isinstance({}, ({},)) else ", v, l, v, cs.join(", "))).collect();
+                            format!("({}getattr({}, \"loc\"))", cases, v)
                         }
                     }
                     Callee::Builtin(Builtin::Chars) => format!("FrozenList({})", a[0]),
                     Callee::Builtin(Builtin::CharCode) => format!("{}({})", self.rt("_char_code"), a[0]),
                     Callee::Builtin(Builtin::CharOf) => format!("{}({})", self.rt("_char_of"), a[0]),
-                    Callee::Extern(i) => format!("{}.{}({})", if cy.is_some() { "(<object>a.externs)" } else { "__x" }, Names::field(&c.externs[*i].name), a.join(", ")),
+                    Callee::Extern(i) => format!("{}.{}({})", if cy.is_some() { "(<object>a.externs)" } else { "__x" }, self.n.public.externs[*i], a.join(", ")),
                     Callee::Fun(i) if cy.is_some() => {
                         let rep = if c.funs[*i].reports { ", reporter" } else { "" };
                         format!("fn_{}(a, {}{}{})", i, cx.loc, rep, a.iter().map(|x| format!(", {}", x)).collect::<String>())

@@ -33,7 +33,7 @@ impl Style for CppStyle {
             What::TypePart { .. } | What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
             What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Scope::Free, "Levels".into()),
-            What::LevelField { field: f, .. } => (Scope::Free, field(f)),
+            What::LevelField { field: f, .. } => (Scope::LevelFields, field(f)),
             What::Start(r) => (Scope::Free, ident(r)),
             What::StartPart { start, part } => {
                 let name = match part {
@@ -57,6 +57,7 @@ impl Style for CppStyle {
             Scope::Values => strings(&[KEYWORDS]),
             Scope::FeatureFields => self.setters.clone(),
             Scope::Externs => vec!["Externs".into()],
+            Scope::LevelFields => strings(&[&["get", "set"]]),
             _ => vec![],
         }
     }

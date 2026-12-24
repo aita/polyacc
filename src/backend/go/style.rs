@@ -25,13 +25,13 @@ impl Style for GoStyle {
             What::Type(t) => (Module, camel_case(t)),
             What::Ctor { name, .. } => (Module, name.into()),
             What::Features => (Module, "Features".into()),
-            What::FeatureField(f) => (Scope::Free, Names::field(f)),
+            What::FeatureField(f) => (Scope::FeatureFields, Names::field(f)),
             What::Feature(f) => (Module, camel_case(f)),
             What::FeatureValue { ty, value, .. } => (Module, format!("{}{}", ty, camel_case(value))),
             What::TypePart { .. } | What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
-            What::Extern(x) => (Scope::Free, Names::field(x)),
+            What::Extern(x) => (Scope::Externs, Names::field(x)),
             What::Levels => (Module, "Levels".into()),
-            What::LevelField { name, .. } => (Scope::Free, camel_case(name)),
+            What::LevelField { name, .. } => (Scope::LevelFields, camel_case(name)),
             What::Start(r) => {
                 let base = camel_case(r);
                 (Scope::Free, if base.is_empty() { "Start".into() } else { base })
@@ -44,8 +44,11 @@ impl Style for GoStyle {
     }
 
     fn reserved(&self, scope: Scope) -> Vec<String> {
-        if scope != Scope::Module {
-            return vec![];
+        match scope {
+            Scope::Module => {}
+            // Its methods
+            Scope::LevelFields => return strings(&[&["Get", "Set"]]),
+            _ => return vec![],
         }
         strings(&[RESERVED, KEYWORDS]).into_iter().chain(self.terminals.iter().cloned()).collect()
     }

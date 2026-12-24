@@ -68,6 +68,11 @@ enum Kind {
     Pending,
 }
 
+/// The name of a property. (`{ __proto__: x }` sets the prototype)
+fn property(name: &str) -> String {
+    if name == "__proto__" { format!("{}_", name) } else { name.to_string() }
+}
+
 struct Names {
     /// TypeId -> type name
     ty: Vec<String>,
@@ -80,10 +85,10 @@ struct Names {
     feature_enum: Vec<String>,
     /// Class of the diagnostics' levels (`Levels`), when the spec declares diagnostics
     levels: String,
-    /// Exported value names (functions), to keep the start rules' functions distinct
-    values: HashSet<String>,
     /// The list types that are linked lists (`$List`)
     linked: HashSet<Ty>,
+    /// From `crate::emit`: the names of externs, features, levels and start rules
+    public: crate::emit::Names,
 }
 
 /// The list types whose values stay in the module: those that are not part of the value of a rule or a
@@ -174,21 +179,16 @@ impl Names {
         }
         let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
         let term = terminal_idents(g, c);
-        let values = ["tokenize", "toSexp", "diagnosticInfo"].iter().map(|s| s.to_string()).collect();
-        Names { ty, kinds, ctor, term, features, feature_enum, levels, values, linked: linked_lists(c, g) }
+        Names { ty, kinds, ctor, term, features, feature_enum, levels, linked: linked_lists(c, g), public: crate::emit::names(c, g, &style::TsStyle) }
     }
 
     fn kind(&self, id: TypeId) -> Kind {
         self.kinds[id.0 as usize]
     }
 
-    /// A property name: `tag` is the discriminant of variants and records
+    /// A field of a variant or record, where `tag` is the discriminant
     fn field(name: &str) -> String {
-        if name == "tag" {
-            "tag_".into()
-        } else {
-            name.to_string()
-        }
+        if name == "tag" { "tag_".into() } else { property(name) }
     }
 
     /// Field names of a constructor (declaration order).
@@ -196,7 +196,7 @@ impl Names {
         match &c.types.ctor(ty, k).payload {
             Payload::None => vec![],
             Payload::Tuple(ts) => (0..ts.len()).map(|i| format!("_{}", i)).collect(),
-            Payload::Record(fs) => fs.iter().map(|f| Self::field(&f.name)).collect(),
+            Payload::Record(fs) => crate::emit::field_names(fs, true, |f, _, _| Self::field(f)),
         }
     }
 
@@ -204,7 +204,7 @@ impl Names {
     fn auto_loc(c: &Checked, ty: TypeId, k: usize) -> Option<String> {
         if let Payload::Record(fs) = &c.types.ctor(ty, k).payload {
             if let Some(f) = fs.iter().find(|f| f.name == "loc") {
-                return if f.ty == Ty::Loc { None } else { Some("loc_".into()) };
+                return if f.ty == Ty::Loc { None } else { Some(crate::emit::auto_loc_name("loc_".into(), &Self::ctor_fields(c, ty, k))) };
             }
         }
         Some("loc".into())
@@ -216,7 +216,7 @@ impl Names {
     }
 
     fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        c.types.record_fields(ty).unwrap().iter().map(|f| Self::field(&f.name)).collect()
+        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field(f))
     }
 
     /// The TypeScript type of a Pact type
@@ -402,12 +402,13 @@ impl<'a> Emitter<'a> {
                         }
                         self.line("}");
                         self.line("");
-                        let mut params: Vec<String> = fields.iter().zip(&tys).map(|(f, t)| format!("{}: {}", param(f), self.n.ts(t))).collect();
-                        let mut props: Vec<String> = fields.iter().map(|f| prop(f)).collect();
-                        if let Some(lf) = &auto {
-                            params.push(format!("{}: Loc = NO_LOC", param(lf)));
-                            props.push(prop(lf));
+                        let all: Vec<String> = fields.iter().chain(&auto).cloned().collect();
+                        let names = params(&all);
+                        let mut params: Vec<String> = names.iter().zip(&tys).map(|(p, t)| format!("{}: {}", p, self.n.ts(t))).collect();
+                        if auto.is_some() {
+                            params.push(format!("{}: Loc = NO_LOC", names[fields.len()]));
                         }
+                        let props = all.iter().zip(&names).map(|(f, p)| prop(f, p));
                         self.line(format!("export function {}({}): {} {{", cn, params.join(", "), cn));
                         let body = std::iter::once(format!("tag: {}", ts_str(&ct.name))).chain(props).collect::<Vec<_>>();
                         self.line(format!("  return {{ {} }};", body.join(", ")));
@@ -425,8 +426,9 @@ impl<'a> Emitter<'a> {
                     }
                     self.line("}");
                     self.line("");
-                    let params: Vec<String> = fields.iter().zip(fs).map(|(f, fd)| format!("{}: {}", param(f), self.n.ts(&fd.ty))).collect();
-                    let props: Vec<String> = std::iter::once(format!("tag: {}", ts_str(&d.name))).chain(fields.iter().map(|f| prop(f))).collect();
+                    let names = params(&fields);
+                    let params: Vec<String> = names.iter().zip(fs).map(|(p, fd)| format!("{}: {}", p, self.n.ts(&fd.ty))).collect();
+                    let props: Vec<String> = std::iter::once(format!("tag: {}", ts_str(&d.name))).chain(fields.iter().zip(&names).map(|(f, p)| prop(f, p))).collect();
                     self.line(format!("export function {}({}): {} {{", name, params.join(", "), name));
                     self.line(format!("  return {{ {} }};", props.join(", ")));
                     self.line("}");
@@ -487,9 +489,9 @@ impl<'a> Emitter<'a> {
         self.line(" * implementation may throw ActionError to report an error at the rule being reduced.");
         self.line(" */");
         self.line("export interface Externs {");
-        for x in &c.externs {
+        for (x, name) in c.externs.iter().zip(self.n.public.externs.clone()) {
             let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!("a{}: {}", i, self.n.ts(t))).collect();
-            self.line(format!("  {}({}): {};", x.name, ps.join(", "), self.n.ts(&x.ret)));
+            self.line(format!("  {}({}): {};", name, ps.join(", "), self.n.ts(&x.ret)));
         }
         self.line("}");
         self.line("");
@@ -516,18 +518,7 @@ impl<'a> Emitter<'a> {
         self.line("  return DIAGNOSTICS[$DIAG_INDEX[d.tag]!]!;");
         self.line("}");
         self.line("");
-        let fields: Vec<String> = c
-            .diagnostics
-            .iter()
-            .map(|d| {
-                let f = lower_camel(&d.field());
-                if f == "get" || f == "set" {
-                    format!("{}_", f)
-                } else {
-                    f
-                }
-            })
-            .collect();
+        let fields = self.n.public.level_fields.clone();
         let st = self.n.levels.clone();
         self.line("/** The level each diagnostic is reported at. null (the default) keeps the level the check gives; \"none\" drops it. */");
         self.line(format!("export class {} {{", st));
@@ -587,20 +578,21 @@ impl<'a> Emitter<'a> {
         let st = self.n.features.clone();
         self.line("/** Which grammar the parser accepts: the spec's `feature` declarations (absent: off, or the first value). */");
         self.line(format!("export interface {} {{", st));
-        for (f, e) in c.features.iter().zip(self.n.feature_enum.clone()) {
+        let public = self.n.public.feature.clone();
+        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
             let t = if f.is_bool() { "boolean".to_string() } else { e };
-            self.line(format!("  readonly {}?: {};", f.name, t));
+            self.line(format!("  readonly {}?: {};", x.field, t));
         }
         self.line("}");
         self.line("");
         let strides = crate::backend::feature_strides(c);
         self.line(format!("function $config(f: {} | undefined): number {{", st));
         self.line("  let i = 0;");
-        for (f, s) in c.features.iter().zip(&strides) {
+        for ((f, x), s) in c.features.iter().zip(&public).zip(&strides) {
             if f.is_bool() {
-                self.line(format!("  if (f?.{} === true) i += {};", f.name, s));
+                self.line(format!("  if (f?.{} === true) i += {};", x.field, s));
             } else {
-                self.line(format!("  i += Math.max(0, $values_{}.indexOf(f?.{} ?? {})) * {};", f.name, f.name, ts_str(&f.values[0]), s));
+                self.line(format!("  i += Math.max(0, $values_{}.indexOf(f?.{} ?? {})) * {};", f.name, x.field, ts_str(&f.values[0]), s));
             }
         }
         self.line("  return i;");
@@ -774,7 +766,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Builtin(Builtin::IntOfString)) => "(s, l) => $intOfString(s, l)".to_string(),
                 Some(Convert::Builtin(Builtin::FloatOfString)) => "(s, l) => $floatOfString(s, l)".to_string(),
                 Some(Convert::Builtin(b)) => panic!("unexpected conversion {:?}", b),
-                Some(Convert::Extern(i)) => format!("(s, _l, x) => (x as Externs).{}(s)", self.c.externs[i].name),
+                Some(Convert::Extern(i)) => format!("(s, _l, x) => (x as Externs).{}(s)", self.n.public.externs[i]),
             };
             convs.push(format!("{}: {}", k + FIRST_TOKEN, conv));
         }
@@ -974,14 +966,7 @@ impl<'a> Emitter<'a> {
             let r = &c.rules[rule];
             let ret = self.n.ts(&r.ty);
             let state = self.v.tables[0].1.start_states[k];
-            let mut base = camel_case(&r.name);
-            if base.is_empty() {
-                base = "Start".into();
-            }
-            let fnames = |b: &str| ["parse", "tryParse", "start", "check", "toSexp"].map(|p| format!("{}{}", p, b));
-            while fnames(&base).iter().any(|f| self.n.values.contains(f)) {
-                base.push('_');
-            }
+            let base = &self.n.public.starts[k].base;
             let check = r.check.map(|f| format!("$fn_{} as $CheckFn", c.funs[f].name));
             let (run, run_recover) = if c.glr { ("$glrRun", "$glrRunRecover") } else { ("$run", "$runRecover") };
             let result = format!("ParseResult<{}, {}>", ret, dty);
@@ -1062,23 +1047,22 @@ fn ct_name(d: &crate::elab::types::TypeDecl, k: usize) -> String {
     }
 }
 
-/// A parameter name for a field: reserved words get `_`
-fn param(f: &str) -> String {
-    if KEYWORDS.contains(&f) {
-        format!("{}_", f)
-    } else {
-        f.to_string()
+/// The parameters for some fields: reserved words get `_`
+fn params(fields: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for f in fields {
+        let mut p = f.clone();
+        while KEYWORDS.contains(&p.as_str()) || out.contains(&p) {
+            p.push('_');
+        }
+        out.push(p);
     }
+    out
 }
 
-/// The shorthand property of a parameter (`f` or `case: case_`)
-fn prop(f: &str) -> String {
-    let p = param(f);
-    if p == f {
-        p
-    } else {
-        format!("{}: {}", f, p)
-    }
+/// The property for a field, of its parameter (`f` or `case: case_`)
+fn prop(f: &str, param: &str) -> String {
+    if param == f { f.to_string() } else { format!("{}: {}", f, param) }
 }
 
 fn lower_camel(s: &str) -> String {
@@ -1396,7 +1380,7 @@ impl<'a> FnGen<'a> {
                 let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
                 let call = match callee {
                     Callee::Builtin(b) => self.builtin(*b, &a, args, &e.ty, &cx.loc),
-                    Callee::Extern(i) => format!("($x as Externs).{}({})", c.externs[*i].name, a.join(", ")),
+                    Callee::Extern(i) => format!("($x as Externs).{}({})", self.n.public.externs[*i], a.join(", ")),
                     Callee::Fun(i) => format!(
                         "$fn_{}($x, {}{}{})",
                         c.funs[*i].name,
