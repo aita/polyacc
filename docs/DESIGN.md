@@ -817,6 +817,7 @@ In TypeScript the user sees arrays, which cannot share elements. There the list 
 - `match` is compiled to tag tests and bindings. A constructor's class has a private attribute `_ctor_`, the class itself, which `match` compares (`_k is Num`): faster than `isinstance`, and a subclass, which inherits it, still matches. The value matched is annotated `Any`, because `typing.cast` is a call; the variables it binds have their types. What several arms test (the class, a list's length and first element) is computed once. Python's `match` statement is not used because it cannot tell `Some(x)` from `None` in `T | None`.
 - `Option<Option<T>>` is `Some[T | None] | None`: an option whose content can be `None` is wrapped in `Some`, a small generic frozen dataclass (`some.py`), and all others are the value itself. `map_get` on a `Map<K, Option<V>>` gives such an option (`_map_some`). The class is in the module, and its name reserved, only if the spec has such a type, so that others can call a type of their own `Some`. (It is invariant: mypy refuses a covariant type variable in a dataclass for Python 3.13, whose `__replace__` takes the field.)
 - A `str` can hold surrogates, which UTF-8 cannot encode: undecodable bytes of a file read with `errors="surrogateescape"`. The lexer matches one as U+FFFD (three bytes in offsets, one column), so it is accepted in a string literal or a comment and is an unexpected character elsewhere, and the text of tokens keeps the surrogate itself (messages show it as `\udcff`).
+- A token whose `kind` is none of the grammar's (from a lexer of the user's own) is an error, `unknown token kind 99`, as if the lexer had reported it (`_known`). No row of the tables has an entry for it, so it is looked for only when there is no action.
 - The runtime lives in `src/backend/python/runtime.py` and is embedded verbatim.
 - The tables are ints of 8, 16 or 32 bits in the layout of §6.7, compressed (base64 of a zlib stream, which the module decodes into `array`s with the standard library); strings in them are indexes into one tuple. This keeps the file small (the C grammar's parser is 0.9 MB) and the import fast. With features, the shared rows, each configuration's tables and the lexer are loaded when first used; the rows of a state are made when a parse first comes to it.
 
@@ -1632,7 +1633,7 @@ polyacc/
   tests/ui/               UI tests for diagnostics: *.polyacc with the expected *.stderr (BLESS=1 updates them)
   tests/effects.rs        effects and guarded terminals in the interpreter
   tests/python.rs         Python end-to-end tests: generate → run with python3 → mypy --strict
-  tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, externs, options, c_pp, cpp17)
+  tests/python/           specs and test scripts for the end-to-end tests (calc, feat, recover, externs, options, kinds, c_pp, cpp17)
   python/polycparser/     the polycparser package (C parser and preprocessor); tests/python.rs runs its tests
   tests/cross.rs          cross-language conformance (Python vs Go, Rust, C, OCaml, TypeScript, Java, C++ and `polyacc run`) and per-language API tests
   tests/generate.rs       every generated input of every spec parses; the `polyacc generate` command line

@@ -1,0 +1,16 @@
+// Lists of numbers with commas that may be left out: a state that can only reduce at a token of any
+// known kind (tests/python/test_kinds.py)
+#[repair]
+grammar Kinds
+
+token NUM(int) = /[0-9]+/
+token ","
+skip / +/
+
+start main
+
+type Numbers = Numbers(List<int>)
+
+rule main = | xs=list(item) -> Numbers(xs)
+rule item = | n=NUM comma -> n
+rule comma = | -> () | "," -> ()

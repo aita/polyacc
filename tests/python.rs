@@ -262,3 +262,18 @@ fn python_wrong_externs() {
     run_case(&spec, "test_externs.py", false);
     run_case(&spec, "test_externs.py", true);
 }
+
+/// Tokens of kinds that the grammar has not, from a lexer of the user's own: an error like one of the
+/// lexer, at the token (tests/python/test_kinds.py)
+#[test]
+fn python_token_kinds() {
+    if !have("python") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for spec in ["kinds.polyacc", "kinds_glr.polyacc"] {
+        for cython in [false, true] {
+            run_case(&root.join("tests/python").join(spec), "test_kinds.py", cython);
+        }
+    }
+}

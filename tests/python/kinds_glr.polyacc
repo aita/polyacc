@@ -1,0 +1,15 @@
+// kinds.polyacc as a GLR grammar
+#[glr]
+grammar Kinds
+
+token NUM(int) = /[0-9]+/
+token ","
+skip / +/
+
+start main
+
+type Numbers = Numbers(List<int>)
+
+rule main = | xs=list(item) -> Numbers(xs)
+rule item = | n=NUM comma -> n
+rule comma = | -> () | "," -> ()

@@ -449,6 +449,15 @@ cdef extern from *:
         return !overflow;
     }
 
+    /* The kind of a token from outside: -1 if it is too large for any grammar, -2 with an error if it is
+       no integer */
+    static CYTHON_INLINE int ty_kind(PyObject *x) {
+        int overflow = 0;
+        long long v = PyLong_AsLongLongAndOverflow(x, &overflow);
+        if (v == -1 && !overflow && PyErr_Occurred()) return -2;
+        return overflow || v < 0 || v > INT_MAX ? -1 : (int)v;
+    }
+
     /* Name a class of this module as the class it stands for: type.__module__, __name__ and __qualname__
        come from tp_name. The string is never freed, like the class. */
     static int ty_name_type(PyTypeObject *t, const char *name, int sequence) {
@@ -599,6 +608,7 @@ cdef extern from *:
     PyObject* ty_simple(int, ty_act*) except NULL
     void ty_free_entry(ty_entry*)
     int ty_fits(object) except -1
+    int ty_kind(object) except? -2
     int ty_name_type(PyTypeObject*, const char*, int) except -1
     int ty_set_attr(PyTypeObject*, object, object) except -1
     int ty_add_field(PyTypeObject*, object, int) except -1
@@ -1706,7 +1716,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
                     tok = next(it, None)
                     if tok is None:
                         raise Unreachable()
-                    kind = tok.kind
+                    kind = ty_kind(tok.kind)
                 if kind == 1:
                     if lx is not None:
                         tok = lx.token()
@@ -1793,6 +1803,8 @@ cdef tuple parse(tables, ParseData d, int state, it, externs):
         else:
             if lx is not None:
                 tok = lx.token()
+            elif not 0 <= kind < nterms:
+                return False, InputNeeded(s.env(tables, None, externs)), NS["_known"](tables, tok)
             return False, decide(s.env(tables, tok, externs)), None
 
 

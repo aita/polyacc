@@ -1224,6 +1224,7 @@ class InputNeeded(Checkpoint):
         """Feed the next token. With ``watch`` (production numbers), the parser stops at
         AboutToReduce only for those productions and performs other reductions on its own."""
         e = self.env
+        token = _known(e._tables, token)
         errs = e._errors
         if token.kind == 1:
             # An error token from the lexer has already been diagnosed: record it as is
@@ -1301,6 +1302,15 @@ def _token_error(t: _ParseTables, tok: Token) -> SyntaxErrorInfo:
     if isinstance(tok.value, SyntaxErrorInfo):
         return tok.value
     return SyntaxErrorInfo(tok.loc, "invalid token", FrozenList(), _py_repr(tok.text))
+
+
+def _known(t: _ParseTables, tok: Token) -> Token:
+    """The token, or an error token if its kind is none of the grammar's (a lexer of the user's own can make
+    one). The tables have no actions for such a kind."""
+    if 0 <= tok.kind < len(t.term_names):
+        return tok
+    info = SyntaxErrorInfo(tok.loc, f"unknown token kind {tok.kind}", FrozenList(), _py_repr(tok.text))
+    return Token(1, info, tok.loc, tok.text)
 
 
 def _decide(env: Env) -> Checkpoint:
@@ -1616,6 +1626,9 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: o
                 # The row may have been _PENDING, even if another thread has made it since
                 code = _row(tables, state).get(kind)
                 if code is None:
+                    seen = _known(tables, tok)
+                    if seen is not tok:
+                        return False, InputNeeded(_env_of(tables, states, values, locs, None, externs)), seen
                     return False, _decide(_env_of(tables, states, values, locs, tok, externs)), None
             if code >= 0:
                 state = code
@@ -1836,7 +1849,7 @@ def _try_repair(h: HandlingError, pending: "list[Token | _Insert]", buf: list[To
     while len(toks) < _REPAIR_COST + _REPAIR_CHECK and toks[-1].kind != 0:
         k = len(toks) - 1
         if k == len(buf):
-            buf.append(next(it))
+            buf.append(_known(t, next(it)))
         if buf[k].kind == 1:
             break
         toks.append(buf[k])
@@ -2146,6 +2159,8 @@ def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], live: list[_GNode
     """live: the nodes of the frontier before the reductions that the token caused. What they take is
     expected. What was just read is that of the first stack that died."""
     kind = tok.kind
+    if not 0 <= kind < len(t.term_names):
+        return _token_error(t, _known(t, tok))
     dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
