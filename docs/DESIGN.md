@@ -634,7 +634,7 @@ action a0 "expr -> expr \"/\" NUM"(a: int = rhs 0, b: int = rhs 2) -> int   fail
 - `matching` splits a match into a switch on one value and the tests that are left, or into a chain of tests, with the parts of values that several arms test, to be named once.
 - `moves` orders the assignments of an `Again`, with temporaries where they form a cycle.
 - `names` claims all public names in one fixed order; a `Style` per target (`backend/<target>/style.rs`) says how they are spelled and what is reserved.
-- `header` has the first lines of a generated file (not used yet).
+- `header` has the first lines of every generated file: which spec it is from, and that the parts from polyacc may be used without restriction. `line_header` and `block_header` make a comment of them.
 - `ir::facts` has what backends ask about types: which are used, which the host sees, which hold strings or nodes, which contain themselves by value.
 
 ## 6. Mapping to target languages
