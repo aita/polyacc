@@ -153,6 +153,22 @@ fn f(a: V, n: int) -> int
     );
 }
 
+/// A second name for the whole is a use of it as well
+#[test]
+fn a_tuple_with_two_names_stays_whole() {
+    check(
+        "fn f(a: int, b: int) -> (int, int) =\n  match (a, b) with\n  | x @ y @ (1, _) -> y\n  | x @ y -> (match (a, b) with (p, _) -> if p == 2 then x else y)",
+        NUM,
+        "
+fn f(a: int, b: int) -> (int, int)
+  x = (a, b)
+  match x
+  | (1, _) =>
+    yield x
+",
+    );
+}
+
 #[test]
 fn what_nobody_sees_is_left_out() {
     // A division can fail, so it stays; `g` cannot, and is not called
