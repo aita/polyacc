@@ -119,6 +119,8 @@ struct Gen {
     slots: Vec<&'static str>,
     /// The expression is matched on: an empty list, `None` or map in it needs its type
     infer: bool,
+    /// The names before an `@` in the pattern made last
+    wholes: Vec<(String, T)>,
 }
 
 /// A piece of a pattern: text, or a place for a variable (`true`: `x @ `, before a pattern)
@@ -132,7 +134,7 @@ const NAMES: [&str; 6] = ["x", "y", "z", "t", "v", "w"];
 
 /// The spec for a seed
 pub fn spec(seed: u64) -> String {
-    let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)), funs: vec![], env: vec![], place: Place::Pure, calls: 0, state: T::Int, slots: vec![], infer: false };
+    let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)), funs: vec![], env: vec![], place: Place::Pure, calls: 0, state: T::Int, slots: vec![], infer: false, wholes: vec![] };
     for _ in 0..7 {
         g.r.below(2);
     }
@@ -427,10 +429,31 @@ impl Gen {
             let p = if k + 1 == n { vec![Piece::Hole(u.clone(), false, None)] } else { self.pat(&u, 3) };
             let p = if k + 1 < n && self.r.one_in(3) { self.alternatives(p, &u) } else { self.name_holes(p, 3) };
             let guard = if k + 1 < n && self.r.one_in(3) { format!(" if {}", self.guard(d)) } else { String::new() };
-            out.push_str(&format!(" | {}{} -> {}", p, guard, self.expr(t, d)));
+            let wholes = std::mem::take(&mut self.wholes);
+            // The code of an arm seldom has a use for the whole of what it takes apart: make one, of one name
+            let body = match wholes.is_empty() || self.r.one_in(2) {
+                true => self.expr(t, d),
+                false => {
+                    let (x, u) = self.r.pick(&wholes).clone();
+                    self.use_whole(&x, &u, t, d)
+                }
+            };
+            out.push_str(&format!(" | {}{} -> {}", p, guard, body));
             self.env.truncate(depth);
         }
         out + ")"
+    }
+
+    /// A `t` that needs the variable `x`: a part of it if it is a tuple with one, else what it is bound to is not looked at
+    fn use_whole(&mut self, x: &str, u: &T, t: &T, d: usize) -> String {
+        let part = if let T::Tup(ts) = u { ts.iter().position(|p| p == t).map(|k| (k, ts.len())) } else { None };
+        match part {
+            Some((k, n)) => {
+                let ps: Vec<&str> = (0..n).map(|i| if i == k { "used" } else { "_" }).collect();
+                format!("(let ({}) = {} in used)", ps.join(", "), x)
+            }
+            None => format!("(let used: {} = {} in {})", u, x, self.expr(t, d)),
+        }
     }
 
     /// The guard of an arm: no operations
@@ -588,7 +611,11 @@ impl Gen {
         }
         let d = depth - 1;
         if self.r.one_in(6) {
+            // `x @ (p)`, `x @ y @ (p)`, ...
             let mut out = vec![Piece::Hole(t.clone(), true, None)];
+            while self.r.one_in(2) {
+                out.push(Piece::Hole(t.clone(), true, None));
+            }
             out.extend(group("(", vec![self.pat(t, d)], ")"));
             return out;
         }
@@ -625,13 +652,17 @@ impl Gen {
     /// Give some of the holes names, which are in scope from here on, and write the pattern
     fn name_holes(&mut self, mut p: Vec<Piece>, share: usize) -> String {
         let mut used: Vec<&str> = vec![];
+        self.wholes.clear();
         for x in &mut p {
-            if let Piece::Hole(t, _, name) = x {
+            if let Piece::Hole(t, whole, name) = x {
                 let n = *self.r.pick(&NAMES);
                 if self.r.below(share + 1) > 0 && !used.contains(&n) {
                     used.push(n);
                     *name = Some(n.into());
                     self.env.push((n.into(), t.clone()));
+                    if *whole {
+                        self.wholes.push((n.into(), t.clone()));
+                    }
                 }
             }
         }
