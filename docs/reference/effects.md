@@ -222,5 +222,9 @@ reduce  program -> list(stmt)
 accept  [(Typedef "a") (Declare "a" "b")]
 ```
 
+In a program, a parse starts with the initial states of the spec or with others that you give it, and the
+checkpoint API shows the current ones. The type `States` has them all; see the page of the
+[target](README.md).
+
 [`examples/c/c.polypact`](../../examples/c/c.polypact) is a grammar of C that keeps track
 of `typedef` names in this way.

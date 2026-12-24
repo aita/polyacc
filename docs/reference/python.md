@@ -85,6 +85,11 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
   field for each feature or diagnostic. `levels.set("unknown-name", Level.NONE)` takes a name or
   code. `DIAGNOSTICS` lists them, and `diagnostic_info(d)` gives the code and name of a diagnostic.
 - `Token` is a named tuple: `kind`, `value`, `loc`, `text`. `TokenKind` has the kinds.
+- With [handlers](effects.md), `States` is a named tuple with the state of each, `scopes` for `Scopes`.
+  `initial_states([externs])` gives the initial ones of the spec (it raises a `ParseError` if one raises an
+  error), and `initial_states()._replace(scopes=...)` a copy with another. The parse functions and
+  `start_notes` take the states at the start as `states=...`. `env.states` and the `states` of `Accepted` are
+  those at that point.
 
 ## Types
 

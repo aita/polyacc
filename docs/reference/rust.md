@@ -101,6 +101,11 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   diagnostics, and `d.info()` gives the code and name of one.
 - `Token` has the fields `kind`, `value`, `loc` and `text`. The kinds are `TOK_EOF`, `TOK_STRING`
   and so on. `token.value.get::<i64>()` is an `Option`.
+- With [handlers](effects.md), `States` has a field for the state of each, `scopes` for `Scopes`.
+  `States::new(&arena[, &externs])` gives the initial ones of the spec, in a `Result` if one can raise an
+  error. `ParseOptions` has a field `states` for the states at the start, and `start_notes` takes them as its
+  last argument (`None`: the initial ones). `env.states()` and the field `states` of
+  `Checkpoint::Accepted` are those at that point.
 
 ## Types
 

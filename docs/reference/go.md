@@ -115,6 +115,11 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   the diagnostics, and `DiagnosticInfoOf(d)` gives the code and name of one.
 - `Token` has the fields `Kind`, `Value`, `Loc` and `Text`. The kinds are `TokEOF`, `TokSTRING` and
   so on. A token of another kind is an error in the input.
+- With [handlers](effects.md), `States` has a field for the state of each, `Scopes` for `Scopes`.
+  `NewStates([externs])` gives the initial ones of the spec, and an error too if one can raise an error. The
+  options have a field `States`, a pointer, for the states at the start, and `StartNotes` takes it as its last
+  argument (`nil`: the initial ones). `env.States()` and the field `States` of `Accepted` are those at
+  that point.
 
 ## Types
 

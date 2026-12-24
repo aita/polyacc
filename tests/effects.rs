@@ -1,6 +1,5 @@
 //! Effects, handlers and guarded terminals (docs/DESIGN.md §3.6, §3.8) in the interpreter.
-//! tests/cross/effects.polypact and effects_repair.polypact hold the cases that the generated parsers
-//! will be compared on; tests/conformance.rs runs them.
+//! tests/cross/effects*.polypact hold the cases that the generated parsers are compared on.
 
 use polypact::interp::Interp;
 use std::process::Command;
@@ -10,10 +9,6 @@ const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 fn polypact(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_polypact")).args(args).current_dir(ROOT).output().unwrap();
     (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
-}
-
-fn read(path: &str) -> String {
-    std::fs::read_to_string(std::path::Path::new(ROOT).join(path)).unwrap()
 }
 
 fn check(name: &str, src: &str) -> (polypact::elab::Checked, polypact::grammar::Grammar, polypact::grammar::Variants) {
