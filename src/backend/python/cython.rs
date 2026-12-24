@@ -5,11 +5,19 @@
 //!
 //! An action that only builds values (`{ Binop { op: o, lhs: a, rhs: b } }`), as most do, becomes data
 //! for the stack machine `ty_run` of the template; the others and the `fn`s become Cython functions,
-//! which `FnGen` generates as it does the Python ones.
+//! which `body` prints as it does the Python ones.
 
-use super::*;
+use super::body::{cython_action, cython_function, shape, simple, Simple, CYTHON};
+use super::types::Cx;
+use super::{py_str, tuple_body, RUNTIME};
+use crate::backend::snake_case;
+use crate::elab::Checked;
+use crate::emit::{flow, nest, Def, Exit, Place, Plan, Stm, Value};
+use crate::grammar::{GSym, FIRST_TOKEN};
+use crate::ir::code::*;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write;
 
 const TEMPLATE: &str = include_str!("speedups.pyx");
 
@@ -19,35 +27,34 @@ pub fn extension(c: &Checked) -> String {
 }
 
 /// What the generated code refers to: the classes `T<i>` and the constants
-pub struct Cython<'a> {
-    c: &'a Checked,
-    /// The constructors and records with a class, and their indexes
-    classes: Vec<(TypeId, usize)>,
-    index: HashMap<(TypeId, usize), usize>,
+pub struct Cython {
+    /// The constructors and records (constructor 0) with a class, and their indexes
+    classes: Vec<(usize, usize)>,
+    index: HashMap<(usize, usize), usize>,
     /// Python expressions over `ns`, the globals of the module
     consts: RefCell<Vec<String>>,
     const_index: RefCell<HashMap<String, usize>>,
     /// The numbers of fields for which `node<n>` is called
     arities: RefCell<BTreeSet<usize>>,
+    /// The functions for which `located_<i>` is called: `fn_<i>`, with the errors of externs at a location
+    pub located: RefCell<BTreeSet<usize>>,
 }
 
-impl<'a> Cython<'a> {
-    fn new(c: &'a Checked) -> Self {
+impl Cython {
+    fn new(x: &Cx) -> Self {
         let mut classes = Vec::new();
-        for (i, d) in c.types.decls.iter().enumerate() {
-            let id = TypeId(i as u32);
+        for (i, d) in x.types().defs.iter().enumerate() {
             match &d.kind {
-                _ if id == c.syntax_error_type || d.is_enum() => {}
-                TypeKind::Variant(cs) => classes.extend((0..cs.len()).map(|k| (id, k))),
-                TypeKind::Record(_) => classes.push((id, 0)),
-                TypeKind::Pending => {}
+                _ if x.is_syntax_error(i) || d.is_enum => {}
+                TypeDefKind::Variant(cs) => classes.extend((0..cs.len()).map(|k| (i, k))),
+                TypeDefKind::Record(_) => classes.push((i, 0)),
             }
         }
         let index = classes.iter().enumerate().map(|(i, &k)| (k, i)).collect();
-        Cython { c, classes, index, consts: Default::default(), const_index: Default::default(), arities: Default::default() }
+        Cython { classes, index, consts: Default::default(), const_index: Default::default(), arities: Default::default(), located: Default::default() }
     }
 
-    pub fn class(&self, key: (TypeId, usize)) -> String {
+    pub fn class(&self, key: (usize, usize)) -> String {
         format!("T{}", self.index[&key])
     }
 
@@ -60,175 +67,132 @@ impl<'a> Cython<'a> {
     }
 
     /// The expression that builds a node in a Cython function
-    pub fn node(&self, key: (TypeId, usize), fields: &[String]) -> String {
+    pub fn node(&self, key: (usize, usize), fields: impl Iterator<Item = String>) -> String {
+        let fields: Vec<String> = fields.map(|f| format!(", {}", f)).collect();
         self.arities.borrow_mut().insert(fields.len());
-        format!("node{}(a, {}{})", fields.len(), self.index[&key], fields.iter().map(|f| format!(", {}", f)).collect::<String>())
+        format!("node{}(a, {}{})", fields.len(), self.index[&key], fields.concat())
     }
-
-    /// Field names of a class, and whether the last is the automatic location
-    fn fields(&self, (id, k): (TypeId, usize)) -> (Vec<String>, bool) {
-        if matches!(self.c.types.get(id).kind, TypeKind::Record(_)) {
-            return (Names::record_fields(self.c, id), false);
-        }
-        let mut fields = Names::ctor_fields(self.c, id, k);
-        let auto = Names::auto_loc(self.c, id, k);
-        let has = auto.is_some();
-        fields.extend(auto);
-        (fields, has)
-    }
-}
-
-/// Where the value and the location of a slot of an action are: on the parser's stack, or, for an
-/// inlined rule, on the stack of `ty_run`
-#[derive(Clone, Copy)]
-enum Place {
-    Rhs(usize),
-    Stack { value: usize, loc: usize },
 }
 
 /// The code of an action for `ty_run`
 struct Coder<'a> {
-    cy: &'a Cython<'a>,
-    names: &'a Names,
+    x: &'a Cx<'a>,
+    cy: &'a Cython,
+    f: &'a Fun,
+    plan: &'a Plan<'a>,
+    /// Where on the stack the values are that have a name
+    named: HashMap<VarId, usize>,
     code: String,
     depth: usize,
     max: usize,
 }
 
-impl Coder<'_> {
+impl<'a> Coder<'a> {
+    /// The code and the stack that it takes. None if `ty_run` cannot do it
+    fn action(x: &'a Cx<'a>, cy: &'a Cython, f: &'a Fun) -> Option<(String, usize)> {
+        let plan = nest(&x.p.code, f, &CYTHON.or_flat());
+        let mut coder = Coder { x, cy, f, plan: &plan, named: HashMap::new(), code: String::new(), depth: 0, max: 0 };
+        for s in flow(f, &plan, &CYTHON, Exit::Return, &|_| false) {
+            match s {
+                Stm::Let(v, op) => {
+                    let at = coder.depth;
+                    coder.op(op)?;
+                    coder.named.insert(v, at);
+                }
+                Stm::Return(Some(Value::Op(op))) => coder.op(op)?,
+                Stm::Return(Some(Value::Atom(a))) => coder.atom(a)?,
+                _ => return None,
+            }
+        }
+        coder.code.push_str("TY_RETURN,0");
+        Some((coder.code, coder.max))
+    }
+
     /// An operation that takes `pop` values from the stack and pushes one
-    fn op(&mut self, op: &str, arg: usize, pop: usize) {
+    fn push(&mut self, op: &str, arg: usize, pop: usize) {
         let _ = write!(self.code, "{},{}, ", op, arg);
         self.depth = self.depth + 1 - pop;
         self.max = self.max.max(self.depth);
     }
 
-    /// The value of an action is left on the stack, above those of the inlined rules. outer: where on the
-    /// stack its location is, unless it is the location of the reduction. None if `ty_run` cannot do it
-    fn action(&mut self, ua: &UserAction, outer: Option<usize>) -> Option<()> {
-        let alt = &self.cy.c.rules[ua.rule].alts[ua.alt];
-        let mut slots = Vec::new();
-        for s in &ua.slots {
-            slots.push(match s {
-                SlotSrc::Rhs(j) => Place::Rhs(*j),
-                SlotSrc::Inline(inner) => {
-                    let _ = write!(self.code, "TY_RANGE,{}, {},{}, ", inner.range.0, inner.range.1, outer.map_or(-1, |o| o as i64));
-                    let loc = self.depth;
-                    self.depth += 1;
-                    self.max = self.max.max(self.depth);
-                    self.action(inner, Some(loc))?;
-                    Place::Stack { value: self.depth - 1, loc }
+    fn atoms<'o>(&mut self, xs: impl IntoIterator<Item = &'o Atom>) -> Option<usize> {
+        let mut n = 0;
+        for a in xs {
+            self.atom(a)?;
+            n += 1;
+        }
+        Some(n)
+    }
+
+    fn atom(&mut self, a: &Atom) -> Option<()> {
+        match a {
+            Atom::Here => self.push("TY_LOC", 0, 0),
+            Atom::RhsLoc(j) => self.push("TY_SYM_LOC", *j, 0),
+            Atom::Lit(Lit::Nil(_)) => self.push("TY_LIST", 0, 0),
+            Atom::Lit(l) => {
+                let k = self.cy.constant(self.x.host_literal(l)?);
+                self.push("TY_CONST", k, 0);
+            }
+            Atom::Var(v) => {
+                if let Some(at) = self.named.get(v) {
+                    let at = *at;
+                    self.push("TY_LOAD", at, 0);
+                    return Some(());
                 }
-            });
-        }
-        self.expr(&alt.action, &slots, outer)
-    }
-
-    fn exprs(&mut self, es: &[TExpr], slots: &[Place], outer: Option<usize>) -> Option<usize> {
-        for e in es {
-            self.expr(e, slots, outer)?;
-        }
-        Some(es.len())
-    }
-
-    fn loc(&mut self, outer: Option<usize>) {
-        match outer {
-            None => self.op("TY_LOC", 0, 0),
-            Some(i) => self.op("TY_LOAD", i, 0),
-        }
-    }
-
-    fn expr(&mut self, e: &TExpr, slots: &[Place], outer: Option<usize>) -> Option<()> {
-        let c = self.cy.c;
-        let constant = |s: &mut Self, x: String| {
-            let k = s.cy.constant(x);
-            s.op("TY_CONST", k, 0);
-        };
-        match &e.kind {
-            TExprKind::Var(VarRef::Slot(i)) => match slots[*i] {
-                Place::Rhs(j) => self.op("TY_SLOT", j, 0),
-                Place::Stack { value, .. } => self.op("TY_LOAD", value, 0),
-            },
-            TExprKind::Int(n) => constant(self, n.to_string()),
-            TExprKind::Float(f) => constant(self, py_float(*f)),
-            TExprKind::Str(s) => constant(self, py_str(s)),
-            TExprKind::Bool(b) => constant(self, if *b { "True" } else { "False" }.into()),
-            TExprKind::Unit => constant(self, "()".into()),
-            TExprKind::None => constant(self, "None".into()),
-            TExprKind::Some(x) => self.expr(x, slots, outer)?,
-            TExprKind::Ctor { ty, ctor, .. } if c.types.get(*ty).is_enum() => {
-                constant(self, format!("ns[{}].{}", py_str(&self.names.ty[ty.0 as usize]), c.types.ctor(*ty, *ctor).name))
-            }
-            TExprKind::Ctor { ty, ctor, args } => {
-                let mut n = self.exprs(args, slots, outer)?;
-                if Names::auto_loc(c, *ty, *ctor).is_some() {
-                    self.loc(outer);
-                    n += 1;
+                let plan = self.plan;
+                match plan.def(*v) {
+                    Def::Param => match self.f.params.iter().find(|p| p.var == *v)?.source {
+                        ParamSource::Rhs(j) => self.push("TY_SLOT", j, 0),
+                        _ => return None,
+                    },
+                    Def::Op(op) if plan.place(*v) == Place::InPlace => self.op(op)?,
+                    _ => return None,
                 }
-                self.op("TY_NODE", self.cy.index[&(*ty, *ctor)], n);
             }
-            TExprKind::Record { ty, fields } if *ty != c.syntax_error_type => {
-                let n = self.exprs(fields, slots, outer)?;
-                self.op("TY_NODE", self.cy.index[&(*ty, 0)], n);
+        }
+        Some(())
+    }
+
+    fn op(&mut self, op: &Op) -> Option<()> {
+        match op {
+            Op::Ctor { ty, ctor, .. } => {
+                let n = self.atoms(op.atoms())?;
+                self.push("TY_NODE", self.cy.index[&(*ty, *ctor)], n);
             }
-            TExprKind::Tuple(es) => {
-                let n = self.exprs(es, slots, outer)?;
-                self.op("TY_TUPLE", n, n);
+            Op::Record { ty, fields } if !self.x.is_syntax_error(*ty) => {
+                let n = self.atoms(fields)?;
+                self.push("TY_NODE", self.cy.index[&(*ty, 0)], n);
             }
-            TExprKind::List(es) => {
-                let n = self.exprs(es, slots, outer)?;
-                self.op("TY_LIST", n, n);
+            Op::Tuple(xs) => {
+                let n = self.atoms(xs)?;
+                self.push("TY_TUPLE", n, n);
             }
-            TExprKind::Cons(h, t) => {
-                self.expr(h, slots, outer)?;
-                self.expr(t, slots, outer)?;
-                self.op("TY_PREPEND", 0, 2);
+            Op::List(xs) => {
+                let n = self.atoms(xs)?;
+                self.push("TY_LIST", n, n);
             }
-            TExprKind::Append(a, b) => {
-                self.expr(a, slots, outer)?;
-                self.expr(b, slots, outer)?;
-                self.op("TY_APPEND", 0, 2);
+            Op::Prepend(xs, rest) => {
+                self.atoms(xs.iter().chain([rest]))?;
+                xs.iter().for_each(|_| self.push("TY_PREPEND", 0, 2));
             }
-            TExprKind::Call(Callee::Builtin(Builtin::ListRev), es) => {
-                self.expr(&es[0], slots, outer)?;
-                self.op("TY_REVERSE", 0, 1);
+            Op::Prim(Prim::Append, xs) => {
+                self.atoms(xs)?;
+                self.push("TY_APPEND", 0, 2);
             }
-            TExprKind::Loc(None) => self.loc(outer),
-            TExprKind::Loc(Some(i)) => match slots[*i] {
-                Place::Rhs(j) => self.op("TY_SYM_LOC", j, 0),
-                Place::Stack { loc, .. } => self.op("TY_LOAD", loc, 0),
-            },
+            Op::Prim(Prim::Reverse, xs) => {
+                self.atoms(xs)?;
+                self.push("TY_REVERSE", 0, 1);
+            }
+            // (`Some(x)` is x)
+            Op::Some(x) if !self.x.has_some => self.atom(x)?,
+            Op::RangeLoc { lo, hi } => {
+                self.push("TY_RANGE", *lo, 0);
+                let _ = write!(self.code, "{},0, ", hi);
+            }
             _ => return None,
         }
         Some(())
     }
-}
-
-/// Which functions call an extern that returns a container, themselves or through other functions
-fn calling(c: &Checked, open: &OpenTypes) -> Vec<bool> {
-    let mut out = vec![false; c.funs.len()];
-    loop {
-        let next: Vec<bool> = c.funs.iter().map(|f| calls(&f.body, open, &out)).collect();
-        if next == out {
-            return out;
-        }
-        out = next;
-    }
-}
-
-/// Whether an expression calls an extern that returns a container. funs: the functions that do
-fn calls(e: &TExpr, open: &OpenTypes, funs: &[bool]) -> bool {
-    let here = match &e.kind {
-        TExprKind::Call(Callee::Extern(i), _) => open.is_open(&open.c.externs[*i].ret),
-        TExprKind::Call(Callee::Fun(i), _) => funs[*i],
-        _ => false,
-    };
-    here || e.children().into_iter().any(|x| calls(x, open, funs))
-}
-
-fn action_calls(ua: &UserAction, open: &OpenTypes, funs: &[bool]) -> bool {
-    calls(&open.c.rules[ua.rule].alts[ua.alt].action, open, funs)
-        || ua.slots.iter().any(|s| matches!(s, SlotSrc::Inline(u) if action_calls(u, open, funs)))
 }
 
 /// A C array
@@ -245,39 +209,36 @@ fn table(ty: &str, name: &str, xs: &[String]) -> String {
 }
 
 /// The source of the extension module, and the fingerprint that tells the module it belongs to it
-pub fn generate(x: &Cx, g: &Grammar, n: &Names) -> (String, String) {
-    let c = x.p.c;
-    let cy = Cython::new(c);
-    let open = OpenTypes::new(c);
-    let calling = calling(c, &open);
+pub fn generate(x: &Cx) -> (String, String) {
+    let (c, g) = (x.p.c, x.p.g);
+    let types = &x.p.names.types;
+    let cy = Cython::new(x);
+    let mut all = x.types().clone();
 
     // Classes: the base class of each variant type, then a class for each constructor and record
-    let bases: Vec<TypeId> = (0..c.types.decls.len())
-        .map(|i| TypeId(i as u32))
-        .filter(|&id| id != c.syntax_error_type && matches!(&c.types.get(id).kind, TypeKind::Variant(_)) && !c.types.get(id).is_enum())
-        .collect();
+    let is_variant = |d: &TypeDef| matches!(d.kind, TypeDefKind::Variant(_)) && !d.is_enum;
+    let bases: Vec<usize> = all.defs.iter().enumerate().filter(|(i, d)| !x.is_syntax_error(*i) && is_variant(d)).map(|(i, _)| i).collect();
     let mut classes = String::new();
     for (i, id) in bases.iter().enumerate() {
-        let _ = write!(classes, "cdef class T{}(Node):  # {}\n    pass\n\n\n", cy.classes.len() + i, n.ty[id.0 as usize]);
+        let _ = write!(classes, "cdef class T{}(Node):  # {}\n    pass\n\n\n", cy.classes.len() + i, types[*id].name);
     }
     let mut listed = Vec::new();
     let mut infos = Vec::new();
     for (i, &(id, k)) in cy.classes.iter().enumerate() {
-        let (fields, auto) = cy.fields((id, k));
-        let (name, base) = match bases.iter().position(|b| *b == id) {
-            Some(b) => (&n.ctor[&(id, k)], format!("T{}", cy.classes.len() + b)),
-            None => (&n.ty[id.0 as usize], "Node".to_string()),
-        };
+        let (name, fields) = x.class((id, k));
+        let auto = types[id].ctors.get(k).is_some_and(|c| c.auto_loc.is_some());
+        let base = bases.iter().position(|b| *b == id).map_or("Node".to_string(), |b| format!("T{}", cy.classes.len() + b));
         let slots: Vec<String> = (0..fields.len()).map(|j| format!("f{}", j)).collect();
         let body = if slots.is_empty() { "pass".to_string() } else { format!("cdef object {}", slots.join(", ")) };
         let _ = write!(classes, "@cython.trashcan(True)\ncdef class T{}({}):  # {}({})\n    {}\n\n\n", i, base, name, fields.join(", "), body);
         listed.push(format!("({}, T{})", py_str(name), i));
-        infos.push(format!("{{0, {}, {}, {}}}", fields.len(), fields.len() - auto as usize, !open.is_open(&Ty::Named(id)) as u8));
+        let open = x.open[all.intern(Type::Named(id)).index()];
+        infos.push(format!("{{0, {}, {}, {}}}", fields.len(), fields.len() - auto as usize, !open as u8));
     }
     for (i, id) in bases.iter().enumerate() {
-        listed.push(format!("({}, T{})", py_str(&n.ty[id.0 as usize]), cy.classes.len() + i));
+        listed.push(format!("({}, T{})", py_str(&types[*id].name), cy.classes.len() + i));
     }
-    let leaves: Vec<String> = (0..c.types.decls.len()).filter(|&i| c.types.decls[i].is_enum()).map(|i| py_str(&n.ty[i])).collect();
+    let leaves: Vec<String> = all.defs.iter().zip(types).filter(|(d, _)| d.is_enum).map(|(_, t)| py_str(&t.name)).collect();
     let _ = write!(classes, "# The classes of the module they stand for, and its enums\ncdef tuple CLASSES = ({})\n", tuple_body(&listed));
     let _ = writeln!(classes, "cdef tuple LEAVES = ({})\n", tuple_body(&leaves));
 
@@ -288,53 +249,42 @@ pub fn generate(x: &Cx, g: &Grammar, n: &Names) -> (String, String) {
     let mut at = 0;
     let mut stack = 1;
     let mut acts = Vec::new();
+    // Productions with the same action share it
+    let mut done: HashMap<FunId, (&str, i64, i64)> = HashMap::new();
+    let tokens: Vec<bool> = c.tokens.iter().map(|t| x.open[all.of(&t.ty).index()]).collect();
     for (p, pr) in g.prods.iter().enumerate() {
-        let ty_of = |s: &crate::grammar::GSym| match s {
-            crate::grammar::GSym::T(t) if *t >= FIRST_TOKEN => c.tokens[*t - FIRST_TOKEN].ty.clone(),
-            crate::grammar::GSym::T(_) => Ty::Unit,
-            crate::grammar::GSym::N(x) => g.nonterms[*x].ty.clone(),
+        let is_open = |s: &GSym| match s {
+            GSym::T(t) => *t >= FIRST_TOKEN && tokens[*t - FIRST_TOKEN],
+            GSym::N(n) => x.open[x.p.nonterms[*n].index()],
         };
-        let mut closed = !open.is_open(&g.nonterms[pr.lhs].ty) && !pr.rhs.iter().any(|s| open.is_open(&ty_of(s)));
+        let mut closed = !is_open(&GSym::N(pr.lhs)) && !pr.rhs.iter().any(is_open);
         let pick = |i: usize| if i == 0 && pr.rhs.len() == 1 { ("TY_UNIT", 0, 0) } else { ("TY_PICK", i as i64, 0) };
-        let (kind, arg, arg2) = match &pr.action {
-            ProdAction::Accept | ProdAction::OptNone | ProdAction::BuilderNil => ("TY_NONE", 0, 0),
-            ProdAction::OptSome | ProdAction::Identity => pick(0),
-            ProdAction::ListEmpty => ("TY_EMPTY", 0, 0),
-            ProdAction::ListFreeze => ("TY_FREEZE", 0, 0),
-            ProdAction::BuilderSingle => ("TY_CONS", 0, -1),
-            ProdAction::BuilderCons { list, elem } => ("TY_CONS", *elem as i64, *list as i64),
-            ProdAction::User(ua) => {
-                closed = closed && !action_calls(ua, &open, &calling);
-                let alt = &c.rules[ua.rule].alts[ua.alt];
-                let direct = ua.slots.iter().all(|s| matches!(s, SlotSrc::Rhs(_)));
-                let mut coder = Coder { cy: &cy, names: n, code: String::new(), depth: 0, max: 0 };
-                match &alt.action.kind {
-                    TExprKind::Var(VarRef::Slot(i)) if direct => {
-                        let SlotSrc::Rhs(j) = ua.slots[*i] else { unreachable!() };
-                        pick(j)
-                    }
-                    TExprKind::List(es) if es.is_empty() && direct => ("TY_EMPTY", 0, 0),
-                    _ if coder.action(ua, None).is_some() => {
-                        stack = stack.max(coder.max);
-                        coder.code.push_str("TY_RETURN,0");
-                        let start = at;
-                        at += coder.code.matches(',').count() + 1;
-                        code.push(coder.code);
-                        ("TY_CODE", start as i64, 0)
-                    }
-                    _ => {
-                        let mut f = FnGen::new(c, n);
-                        f.cy = Some(&cy);
-                        let r = f.user_action(ua, "LOC(a)".into());
-                        f.drop_dead_locs(&r);
-                        let _ = write!(funcs, "\ncdef object act_{}(ty_act* a):\n    # {}\n", p, g.show_prod(p, None));
-                        for l in &f.lines {
-                            let _ = writeln!(funcs, "{}", l);
+        let (kind, arg, arg2) = match &x.p.code.actions[p] {
+            ProdAction::Accept | ProdAction::BuilderNil => ("TY_NONE", 0, 0),
+            ProdAction::Pick(j) => pick(*j),
+            ProdAction::Freeze => ("TY_FREEZE", 0, 0),
+            ProdAction::BuilderOne => ("TY_CONS", 0, -1),
+            ProdAction::BuilderPush { list, elem } => ("TY_CONS", *elem as i64, *list as i64),
+            ProdAction::Run(id) => {
+                let f = x.p.code.fun(*id);
+                closed = closed && !f.flags.externs.iter().any(|e| x.open[x.p.code.externs[*e].ret.index()]);
+                match simple(x, f) {
+                    Some(Simple::None) => ("TY_NONE", 0, 0),
+                    Some(Simple::Empty) => ("TY_EMPTY", 0, 0),
+                    Some(Simple::Pick(j)) => pick(j),
+                    None => *done.entry(*id).or_insert_with(|| {
+                        if let Some((ops, max)) = Coder::action(x, &cy, f) {
+                            stack = stack.max(max);
+                            let start = at;
+                            at += ops.matches(',').count() + 1;
+                            code.push(ops);
+                            ("TY_CODE", start as i64, 0)
+                        } else {
+                            cython_action(x, &cy, p, f, &mut funcs);
+                            acts.push(p);
+                            ("TY_FUNC", acts.len() as i64 - 1, 0)
                         }
-                        let _ = write!(funcs, "    return {}\n\n", r);
-                        acts.push(p);
-                        ("TY_FUNC", acts.len() as i64 - 1, 0)
-                    }
+                    }),
                 }
             }
         };
@@ -345,37 +295,20 @@ pub fn generate(x: &Cx, g: &Grammar, n: &Names) -> (String, String) {
     }
 
     // Functions
-    for (i, fd) in c.funs.iter().enumerate() {
-        let mut f = FnGen::new(c, n);
-        f.cy = Some(&cy);
-        f.in_fun = true;
-        let rep = if fd.reports { ", object reporter" } else { "" };
-        let mut params = Vec::new();
-        for (p, _) in &fd.params {
-            let v = f.fresh(p);
-            f.params.push(v.clone());
-            f.scope.push((p.clone(), v.clone()));
-            params.push(v);
-        }
-        let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc".into() };
-        let shape = body::shape(x, crate::ir::code::FunId(i as u32));
-        f.fun_body(fd, &cx);
+    let user = |f: &(usize, &Fun)| f.1.kind == FunKind::User;
+    for (i, _) in x.p.code.funs.iter().enumerate().filter(user) {
+        cython_function(x, &cy, FunId(i as u32), &mut funcs);
+    }
+    for &i in cy.located.borrow().iter() {
+        let s = shape(x, FunId(i as u32));
+        let n = x.p.code.funs[i].params.len() + s.loc as usize + s.reports as usize;
+        let declared: String = (0..n).map(|k| format!(", object x{}", k)).collect();
+        let passed: String = (0..n).map(|k| format!(", x{}", k)).collect();
         let _ = write!(
             funcs,
-            "\ncdef inline object fn_{}(ty_act* a, object loc{}{}):  # {}\n    if a.depth >= FN_DEPTH:\n        return deep({}, ({}{}{}))\n    a.depth += 1\n",
-            i,
-            rep,
-            params.iter().map(|p| format!(", object {}", p)).collect::<String>(),
-            fd.name,
-            py_str(&n.fun[i]),
-            ["<object>a.externs, ", "loc, ", "reporter, "].iter().zip([shape.externs, shape.loc, shape.reports]).filter(|x| x.1).map(|x| *x.0).collect::<String>(),
-            params.iter().map(|p| format!("{}, ", p)).collect::<String>(),
-            "",
+            "\ncdef object located_{0}(ty_act* a, object at_{1}):\n    try:\n        return fn_{0}(a{2})\n    except ActionError as e:\n        raise ActionError_(e.message, at_) from None\n\n",
+            i, declared, passed
         );
-        for l in &f.lines {
-            let _ = writeln!(funcs, "{}", l);
-        }
-        funcs.push('\n');
     }
     let mut makers = String::new();
     for &k in cy.arities.borrow().iter() {
@@ -391,14 +324,14 @@ pub fn generate(x: &Cx, g: &Grammar, n: &Names) -> (String, String) {
     for (i, p) in acts.iter().enumerate() {
         let _ = writeln!(funcs, "FUNCS[{}] = act_{}", i, p);
     }
-    let checks: BTreeSet<usize> = c.rules.iter().filter_map(|r| r.check).collect();
+    let checks: BTreeSet<usize> = x.p.code.checks.iter().flatten().map(|f| f.index()).collect();
     let _ = write!(
         funcs,
         "\n# The functions of `#[check]`\ncdef dict CHECKS = {{{}}}\n\n\ncdef object run_check(int i, ty_act* a, object loc, object reporter, object value):\n",
-        checks.iter().map(|&i| format!("{}: {}", py_str(&n.fun[i]), i)).collect::<Vec<_>>().join(", ")
+        checks.iter().map(|&i| format!("{}: {}", py_str(&x.p.names.funs[i]), i)).collect::<Vec<_>>().join(", ")
     );
     for &i in &checks {
-        let _ = write!(funcs, "    if i == {}:\n        return fn_{}(a, loc{}, value)\n", i, i, if c.funs[i].reports { ", reporter" } else { "" });
+        let _ = write!(funcs, "    if i == {}:\n        return fn_{}(a, loc, reporter, value)\n", i, i);
     }
     funcs.push_str("    raise Unreachable()\n\n");
 

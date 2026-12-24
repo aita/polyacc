@@ -19,14 +19,14 @@ impl Style for PythonStyle {
             What::Ctor { name, .. } => (Module, name.into()),
             What::CtorPart { ctor, .. } => (Module, format!("_mk_{}", ctor)),
             What::Features => (Module, "Features".into()),
-            What::FeatureField(f) => (Scope::FeatureFields, Names::field(f)),
+            What::FeatureField(f) => (Scope::FeatureFields, super::field(f)),
             What::Feature(f) => (Module, camel_case(f)),
             What::FeatureValue { value, .. } => (Scope::Values, value.to_uppercase()),
             What::TypePart { .. } | What::DiagnosticPart(_) => return None,
             What::Fun(f) => (Module, format!("_fn_{}", f)),
-            What::Extern(x) => (Scope::Externs, Names::field(x)),
+            What::Extern(x) => (Scope::Externs, super::field(x)),
             What::Levels => (Module, "Levels".into()),
-            What::LevelField { field, .. } => (Scope::LevelFields, Names::field(field)),
+            What::LevelField { field, .. } => (Scope::LevelFields, super::field(field)),
             What::Start(r) => (Scope::Free, snake_case(r)),
             What::StartPart { start, part } => (Scope::Free, match part.strip_suffix("_tokens") {
                 Some(p) => format!("{}_{}_tokens", p, start),
@@ -52,7 +52,7 @@ impl Style for PythonStyle {
     }
 
     fn field(&self, name: &str, _own_loc: bool, _auto_loc: bool) -> String {
-        Names::field(name)
+        super::field(name)
     }
 
     fn position(&self, k: usize) -> String {
@@ -71,48 +71,4 @@ impl Style for PythonStyle {
     fn start_parts(&self) -> &'static [&'static str] {
         &["parse", "try_parse", "parse_tokens", "try_parse_tokens", "start"]
     }
-}
-
-/// Whether these are the names that this backend has now, with `Names`
-#[cfg(test)]
-pub fn check(c: &Checked, g: &Grammar, v: Option<&Variants>) {
-    let (n, old) = (crate::emit::names(c, g, &PythonStyle), Names::new(c, g));
-    crate::emit::names_tests::Now {
-        terminals: old.term.clone(),
-        types: old.ty.clone(),
-        ctors: old.ctor.clone(),
-        ctor_fields: &|t, k| Names::ctor_fields(c, t, k),
-        record_fields: &|t| Names::record_fields(c, t),
-        features: old.features.clone(),
-        feature_types: old.feature_enum.clone(),
-        levels: old.levels.clone(),
-        generated: &|v| vec![generate(c, g, v)],
-    }
-    .compare(c, v, &n);
-    assert_eq!(n.funs, old.fun);
-    for (i, t) in n.types.iter().enumerate() {
-        let id = TypeId(i as u32);
-        for (k, x) in t.ctors.iter().enumerate() {
-            assert_eq!(x.auto_loc, Names::auto_loc(c, id, k));
-            assert_eq!(x.parts.get("mk"), old.mk.get(&(id, k)));
-        }
-        if t.ctors.is_empty() {
-            assert_eq!(t.record.parts.get("mk"), old.mk.get(&(id, 0)));
-        }
-    }
-        // Maps count as open too, wherever they come from
-        let mut code = crate::lower::lower(c, g, false);
-        let facts = crate::ir::facts::facts(c, g, &mut code);
-        let open = OpenTypes::new(c);
-        fn has_map(c: &Checked, t: &Ty, seen: &mut Vec<Ty>) -> bool {
-            if seen.contains(t) {
-                return false;
-            }
-            seen.push(t.clone());
-            matches!(t, Ty::Map(..)) || t.parts(&c.types).iter().any(|t| has_map(c, t, seen))
-        }
-        for t in crate::emit::names_tests::each_type(c, g) {
-            let made = facts[code.types.of(&t).index()].from_extern;
-            assert_eq!(made || has_map(c, &t, &mut vec![]), open.is_open(&t), "{:?}", t);
-        }
 }

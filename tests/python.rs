@@ -237,3 +237,14 @@ fn python_hostile() {
     run_case(&spec, "test_hostile.py", false);
     run_case(&spec, "test_hostile.py", true);
 }
+
+/// Externs that return values of wrong types: an exception, but no crash (tests/python/test_externs.py)
+#[test]
+fn python_wrong_externs() {
+    if !have("python") {
+        return;
+    }
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/externs.polyacc");
+    run_case(&spec, "test_externs.py", false);
+    run_case(&spec, "test_externs.py", true);
+}

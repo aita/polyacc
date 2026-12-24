@@ -1,0 +1,72 @@
+// Externs that return values of other types than they should (tests/python/test_externs.py)
+
+grammar ExternsTest
+
+type Tree =
+  | Leaf(int)
+  | Pair { l: Tree, r: Tree }
+
+type Rec = { n: int, tree: Tree }
+
+extern tree(int) -> Tree
+extern rec(int) -> Rec
+extern list(int) -> List<int>
+extern pair(int) -> (int, Tree)
+extern opt(int) -> Option<Rec>
+extern many(int) -> List<Tree>
+
+token NUM(int)        = /[0-9]+/
+token LIST(List<int>) = /#/ -> tokens($text)
+extern tokens(string) -> List<int>
+token "tree" "rec" "with" "list" "pair" "opt" "many" "more" "cons" "app"
+skip / +/
+
+start top
+
+rule top =
+  | "tree" n=NUM   -> let t = tree(n) in sum(t) + left(t)
+  | "rec" n=NUM    -> let r = rec(n) in r.n + sum(r.tree)
+  | "with" n=NUM   -> let r = rec(n) in { r with tree: Leaf(n) }.n
+  | "list" n=NUM ->
+      let xs = list(n)
+      len(xs) + total(xs) + third(xs) + len([n, ..xs]) + len(xs ++ xs)
+  | "pair" n=NUM   -> let (a, t) = pair(n) in a + sum(t)
+  | "opt" n=NUM    -> match opt(n) with Some(r) -> r.n | None -> 0
+  | "many" n=NUM   -> trees(many(n))
+  | "more" xs=LIST -> len([1, ..xs])
+  | "cons" xs=more -> len(xs)
+  | "app" xs=both  -> len(xs)
+
+// Built without a function of their own
+rule more = | xs=LIST -> [1, 2, ..xs]
+rule both = | xs=LIST ys=LIST -> xs ++ ys
+
+fn sum(t: Tree) -> int =
+  match t with
+  | Leaf(n) -> n
+  | Pair { l, r } -> sum(l) + sum(r)
+
+fn left(t: Tree) -> int =
+  match t with
+  | Pair { l: Pair { l: Leaf(n), .. }, .. } -> n
+  | Pair { r: Leaf(n), .. } -> n
+  | Leaf(_) -> 0
+  | Pair { l: _, .. } -> 1
+
+fn total(xs: List<int>) -> int =
+  match xs with
+  | [] -> 0
+  | [x, ..rest] -> x + total(rest)
+
+fn third(xs: List<int>) -> int =
+  match xs with
+  | [] -> 0
+  | [_] -> 1
+  | [_, _] -> 2
+  | [_, _, x, .._] -> x
+
+fn trees(ts: List<Tree>) -> int =
+  match ts with
+  | [Leaf(a), Pair { l, r: _ }, .._] -> a + sum(l)
+  | [] -> 0
+  | [t, .._] -> sum(t)

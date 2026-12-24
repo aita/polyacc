@@ -5,6 +5,7 @@
 //! Patterns look into values without casts, which are calls. So what they look into is `Any` for a type
 //! checker: a variable that is only there for that is declared so, a parameter gets a second name.
 
+use super::cython::Cython;
 use super::types::Cx;
 use super::{py_float, py_str, tuple_body, KEYWORDS};
 use crate::emit::matching::{Path, Step, Test};
@@ -25,6 +26,9 @@ pub const POLICY: NestPolicy = NestPolicy {
     open_enums: false,
     max_depth: 16,
 };
+
+/// The same for the extension module, where a function makes an object
+pub const CYTHON: NestPolicy = NestPolicy { statement: |_| false, ..POLICY };
 
 /// An expression, how tightly it binds, and whether its static type is `Any`
 #[derive(Clone, Debug)]
@@ -81,7 +85,7 @@ pub fn shape(x: &Cx, f: FunId) -> Shape {
 pub fn functions(x: &Cx, out: &mut String) {
     for (k, f) in x.p.code.funs.iter().enumerate().filter(|(_, f)| f.kind == FunKind::User) {
         let s = shape(x, FunId(k as u32));
-        let mut b = Body::new(x, f);
+        let mut b = Body::new(x, f, None);
         let mut ps = vec![];
         ps.extend(s.externs.then(|| "__x: _t.Any".to_string()));
         ps.extend(s.loc.then(|| "__loc: Loc".to_string()));
@@ -114,7 +118,7 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
                 (None, None) => {
                     let name = format!("_a{}", p);
                     let fun = x.p.code.fun(*f);
-                    let mut b = Body::new(x, fun);
+                    let mut b = Body::new(x, fun, None);
                     b.function();
                     let _ = write!(
                         out,
@@ -131,6 +135,29 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
         });
     }
     all
+}
+
+/// The functions and actions of the extension module
+pub fn cython_function(x: &Cx, cy: &Cython, id: FunId, out: &mut String) {
+    let f = x.p.code.fun(id);
+    let s = shape(x, id);
+    let mut b = Body::new(x, f, Some(cy));
+    let params: Vec<String> = f.params.iter().map(|p| b.names[p.var.index()].clone()).collect();
+    b.function();
+    let own: Vec<String> = [(s.loc, "loc"), (s.reports, "reporter")].into_iter().filter(|x| x.0).map(|x| x.1.to_string()).chain(params).collect();
+    let declared: String = own.iter().map(|p| format!(", object {}", p)).collect();
+    let _ = write!(out, "\ncdef inline object fn_{}(ty_act* a{}):  # {}\n", id.0, declared, f.name);
+    if x.deep[id.index()] {
+        let args: Vec<String> = s.externs.then(|| "<object>a.externs".to_string()).into_iter().chain(own.clone()).collect();
+        let _ = write!(out, "    if a.depth >= FN_DEPTH:\n        return deep({}, ({}))\n    a.depth += 1\n", py_str(&x.p.names.funs[id.index()]), tuple_body(&args));
+    }
+    let _ = writeln!(out, "{}", b.out);
+}
+
+pub fn cython_action(x: &Cx, cy: &Cython, p: usize, f: &Fun, out: &mut String) {
+    let mut b = Body::new(x, f, Some(cy));
+    b.function();
+    let _ = write!(out, "\ncdef object act_{}(ty_act* a):\n    # {}\n{}\n", p, x.p.g.show_prod(p, None), b.out);
 }
 
 /// An action that the runtime has a function for
@@ -195,6 +222,8 @@ fn untyped(steps: &[Step], test: Option<&Test>) -> bool {
 struct Body<'a> {
     x: &'a Cx<'a>,
     f: &'a Fun,
+    /// For the extension module
+    cy: Option<&'a Cython>,
     plan: Plan<'a>,
     /// Of the variables; empty for those that are printed in place
     names: Vec<String>,
@@ -216,10 +245,13 @@ struct Body<'a> {
 }
 
 impl<'a> Body<'a> {
-    fn new(x: &'a Cx<'a>, f: &'a Fun) -> Body<'a> {
-        let plan = nest(&x.p.code, f, &POLICY.or_flat());
+    fn new(x: &'a Cx<'a>, f: &'a Fun, cy: Option<&'a Cython>) -> Body<'a> {
+        let plan = nest(&x.p.code, f, &if cy.is_some() { CYTHON } else { POLICY }.or_flat());
         let legal = |s: &str| {
-            if KEYWORDS.contains(&s) {
+            if cy.is_some() {
+                // No other name of the extension module starts so
+                format!("u_{}", s)
+            } else if KEYWORDS.contains(&s) {
                 format!("{}_", s)
             } else if s.starts_with("_mk_") || s.starts_with("_fn_") {
                 format!("u{}", s)
@@ -232,6 +264,7 @@ impl<'a> Body<'a> {
         Body {
             x,
             f,
+            cy,
             plan,
             names,
             out: String::new(),
@@ -253,7 +286,9 @@ impl<'a> Body<'a> {
         let _ = writeln!(self.out, "{}{}", "    ".repeat(self.indent), s.as_ref());
     }
 
+    /// A new variable, `_s` or the like
     fn fresh(&self, base: &str) -> String {
+        let base = &if self.cy.is_some() { format!("u{}", base) } else { base.to_string() };
         let mut used = self.used.borrow_mut();
         let name = (1..).map(|k| if k == 1 { base.to_string() } else { format!("{}_{}", base, k) });
         let name = name.into_iter().find(|n| !used.contains(n) && !self.x.taken.contains(n)).unwrap();
@@ -261,12 +296,17 @@ impl<'a> Body<'a> {
         name
     }
 
+    /// The name of a function of the runtime: `_x` in Python, `x` in the extension
+    fn rt(&self, name: &'static str) -> &'static str {
+        if self.cy.is_some() { name.trim_start_matches('_') } else { name }
+    }
+
     /// The whole body
     fn function(&mut self) {
         let f = self.f;
         let stms = flow(f, &self.plan, &POLICY, Exit::Return, &|_| false);
         let reads = self.reads(&stms);
-        for r in reads.iter().filter(|r| r.untyped()) {
+        for r in reads.iter().filter(|r| self.cy.is_none() && r.untyped()) {
             self.any[r.var.index()] = true;
         }
         let mut views = vec![];
@@ -276,10 +316,10 @@ impl<'a> Body<'a> {
                 ParamSource::Rhs(j) => match reads.iter().filter(|r| r.var == p.var).count() {
                     0 => {}
                     1 => {
-                        self.names[v] = format!("__v[{}]", j);
-                        self.any[v] = true;
+                        self.names[v] = self.rhs(j);
+                        self.any[v] = self.cy.is_none();
                     }
-                    _ => self.line(format!("{} = __v[{}]", self.decl(p.var), j)),
+                    _ => self.line(format!("{} = {}", self.decl(p.var), self.rhs(j))),
                 },
                 _ if self.any[v] => {
                     self.any[v] = false;
@@ -296,6 +336,11 @@ impl<'a> Body<'a> {
         }
         views.into_iter().for_each(|l| self.line(l));
         self.stms(&stms);
+    }
+
+    /// The value of a symbol of the right-hand side
+    fn rhs(&self, j: usize) -> String {
+        if self.cy.is_some() { format!("V(a, {})", j) } else { format!("__v[{}]", j) }
     }
 
     // ---------------- What is read ----------------
@@ -424,8 +469,11 @@ impl<'a> Body<'a> {
         self.f.vars[v.index()].ty
     }
 
-    /// The variable with its type
+    /// The variable with its type (which Cython infers)
     fn decl(&self, v: VarId) -> String {
+        if self.cy.is_some() {
+            return self.names[v.index()].clone();
+        }
         let ann = if self.any[v.index()] { "_t.Any".into() } else { self.x.ann(self.ty(v)) };
         format!("{}: {}", self.names[v.index()], ann)
     }
@@ -452,6 +500,7 @@ impl<'a> Body<'a> {
                 s += &self.part(on, &last.1).at(OR);
                 self.line(format!("{} = {}", self.decl(*v), s));
             }
+            Stm::Declare(_) if self.cy.is_some() => {}
             Stm::Declare(v) => self.line(self.decl(*v)),
             Stm::Assign(v, x) => self.give(To::Old(*v), x),
             Stm::Do(op) => {
@@ -465,7 +514,8 @@ impl<'a> Body<'a> {
             Stm::Report { level, diagnostic, body } => {
                 let name = self.fresh("_l");
                 let d = diagnostic.map_or("None".into(), |d| self.atom(d).s);
-                self.line(format!("{}: Level = __r.level(Level.{}, {})", name, level.name().to_ascii_uppercase(), d));
+                let ann = if self.cy.is_some() { "" } else { ": Level" };
+                self.line(format!("{}{} = {}.level(Level.{}, {})", name, ann, self.reporter(), level.name().to_ascii_uppercase(), d));
                 self.line(format!("if {} is not Level.NONE:", name));
                 let outer = std::mem::replace(&mut self.level, name);
                 self.inner(body);
@@ -473,7 +523,7 @@ impl<'a> Body<'a> {
             }
             Stm::Record { diagnostic, message, at, .. } => {
                 let d = diagnostic.map_or("None".into(), |d| self.atom(d).s);
-                let s = format!("__r.add({}, {}, {}, {})", self.level, d, self.atom(message).s, self.atom(at).s);
+                let s = format!("{}.add({}, {}, {}, {})", self.reporter(), self.level, d, self.atom(message).s, self.atom(at).s);
                 self.line(s);
             }
             Stm::If(arms, other) => self.if_(arms, other, true),
@@ -486,7 +536,7 @@ impl<'a> Body<'a> {
                 }
             }
             Stm::Break(_) => self.line("break"),
-            Stm::Return(None) => self.line("return ()"),
+            Stm::Return(None) => self.leave("()".into()),
             Stm::Return(Some(v)) => self.give(To::Return, v),
             Stm::Again(ms) => {
                 let mut held: Vec<(usize, String)> = vec![];
@@ -497,7 +547,8 @@ impl<'a> Body<'a> {
                         Move::Hold(i, a) => {
                             let ann = self.x.ann(self.ty(self.f.params[*i].var));
                             let next = self.fresh("_next");
-                            let s = format!("{}: {} = {}", next, ann, self.atom(a).s);
+                            let ann = if self.cy.is_some() { String::new() } else { format!(": {}", ann) };
+                            let s = format!("{}{} = {}", next, ann, self.atom(a).s);
                             held.push((*i, next));
                             s
                         }
@@ -508,13 +559,39 @@ impl<'a> Body<'a> {
                 self.line("continue");
             }
             Stm::Fail { message, at } => {
-                let s = format!("raise _ActionError({}, {})", self.atom(message).s, self.atom(at).s);
+                let s = format!("raise {}({}, {})", if self.cy.is_some() { "ActionError_" } else { "_ActionError" }, self.atom(message).s, self.atom(at).s);
                 self.line(s);
             }
-            Stm::Unreachable => self.line("raise _Unreachable()"),
+            Stm::Unreachable => self.line(format!("raise {}()", self.rt("_Unreachable"))),
             Stm::Result(_) | Stm::Switch { .. } => unreachable!("not asked for"),
             Stm::SetState(..) => unreachable!("refused by `unsupported`"),
         }
+    }
+
+    /// The collector of the reports
+    fn reporter(&self) -> &'static str {
+        if self.cy.is_some() { "reporter" } else { "__r" }
+    }
+
+    /// Return a value
+    fn leave(&mut self, s: String) {
+        if self.counts() {
+            // (After an exception the whole action is over, and the depth with it)
+            self.line(format!("result = {}", s));
+            self.line("a.depth -= 1");
+            self.line("return result");
+        } else {
+            self.line(format!("return {}", s));
+        }
+    }
+
+    /// Whether this is a function of the extension that counts how deep it is
+    fn counts(&self) -> bool {
+        self.cy.is_some() && self.f.kind == FunKind::User && self.x.deep[self.id().index()]
+    }
+
+    fn id(&self) -> FunId {
+        FunId(self.x.p.code.funs.iter().position(|g| std::ptr::eq(g, self.f)).expect("a function") as u32)
     }
 
     fn if_(&mut self, arms: &[(Cond, Vec<Stm>)], other: &[Stm], first: bool) {
@@ -589,13 +666,16 @@ impl<'a> Body<'a> {
                 self.line(format!("{}: {} = {}", r, self.x.ann(ty), x.s));
                 self.line(format!("return {}", r));
             }
-            To::Return => self.line(format!("return {}", x.s)),
+            To::Return => self.leave(x.s),
         }
     }
 
     /// How to make a value of a user type, whose slots are set directly (see `Emitter::makers`): its
     /// class, the prefix of the setters, and the fields. None for the runtime's own class
     fn make<'o>(&self, op: &'o Op) -> Option<(String, String, Vec<&'o Atom>)> {
+        if self.cy.is_some() {
+            return None;
+        }
         let types = &self.x.p.names.types;
         let (key, names, cls) = match op {
             Op::Ctor { ty, ctor, .. } => ((*ty, *ctor), &types[*ty].ctors[*ctor], &types[*ty].ctors[*ctor].name),
@@ -653,7 +733,7 @@ impl<'a> Body<'a> {
             Atom::Var(v) => matches!(self.plan.def(*v), Def::Op(_)),
             _ => true,
         };
-        !self.named(root) && untyped(&steps, t) && !compared && !self.subjects.iter().any(|(a, _)| std::ptr::eq(*a, root))
+        self.cy.is_none() && !self.named(root) && untyped(&steps, t) && !compared && !self.subjects.iter().any(|(a, _)| std::ptr::eq(*a, root))
     }
 
     fn has_subject(&self, c: &Cond) -> bool {
@@ -695,6 +775,10 @@ impl<'a> Body<'a> {
 
     /// Compute what several of the statements test or read of the values that these conditions look at
     fn share(&mut self, arms: &[(Cond, Vec<Stm>)], stms: &[Stm]) {
+        if self.cy.is_some() {
+            // There it takes no longer than reading a variable
+            return;
+        }
         let mut tests = vec![];
         arms.iter().for_each(|(c, _)| self.cond_reads(c, &mut tests));
         let mut reads: Option<Vec<Read>> = None;
@@ -771,6 +855,22 @@ impl<'a> Body<'a> {
 
     fn follow(&self, mut x: E, mut ty: Option<TyId>, steps: &[Step]) -> E {
         for step in steps {
+            if let Some(cy) = self.cy {
+                // The host can have made a value, of another type than it should: all of this is checked
+                let s = match step {
+                    Step::Arg { ty, ctor, arg } => format!("(<{}?>{}).f{}", cy.class((*ty, *ctor)), x.at(UNARY), arg),
+                    Step::Field { ty, field } => self.field(&x, *ty, *field),
+                    Step::Part(k) => format!("item({}, {})", x.s, k),
+                    Step::Item(k) => format!("fl_at({}, {})", x.s, k),
+                    Step::Rest(0) => x.s,
+                    Step::Rest(n) => format!("fl_rest(a, {}, {})", x.s, n),
+                    Step::Inner if self.x.wraps(ty.expect("an option has a type")) => format!("{}.value", x.at(POSTFIX)),
+                    Step::Inner => x.s,
+                };
+                x = e(s, POSTFIX);
+                ty = ty.map(|t| step.ty(self.x.types(), t));
+                continue;
+            }
             let base = x.at(POSTFIX);
             let s = match step {
                 Step::Arg { ty, ctor, arg } => format!("{}.{}", base, self.x.p.names.types[*ty].ctors[*ctor].fields[*arg]),
@@ -786,6 +886,14 @@ impl<'a> Body<'a> {
             ty = ty.map(|t| step.ty(self.x.types(), t));
         }
         x
+    }
+
+    /// A field of a record
+    fn field(&self, x: &E, ty: usize, field: usize) -> String {
+        match self.cy {
+            Some(cy) if !self.x.is_syntax_error(ty) => format!("(<{}?>{}).f{}", cy.class((ty, 0)), x.at(UNARY), field),
+            _ => format!("{}.{}", x.at(POSTFIX), self.x.p.names.types[ty].record.fields[field]),
+        }
     }
 
     /// Where a path leads to
@@ -804,7 +912,7 @@ impl<'a> Body<'a> {
         }
         let x = self.typed(root);
         // In an expression, where no statement can come before it
-        if untyped(steps, None) && !x.any { e(format!("_t.cast(_t.Any, {})", x.s), POSTFIX).any(true) } else { x }
+        if self.cy.is_none() && untyped(steps, None) && !x.any { e(format!("_t.cast(_t.Any, {})", x.s), POSTFIX).any(true) } else { x }
     }
 
     fn part(&self, on: &[Atom], path: &Path) -> E {
@@ -857,18 +965,22 @@ impl<'a> Body<'a> {
         let is = if not { "is not" } else { "is" };
         let eq = if not { "!=" } else { "==" };
         match test {
+            Test::Ctor { ty, ctor } if self.cy.is_some() => {
+                let is = e(format!("isinstance({}, {})", x.s, self.cy.unwrap().class((*ty, *ctor))), POSTFIX);
+                if not { negate(is) } else { is }
+            }
             Test::Ctor { ty, ctor } => {
                 let tag = known(Known::Tag).map_or_else(|| format!("{}._ctor_", x.at(POSTFIX)), String::from);
                 compare(tag, is, self.x.p.names.types[*ty].ctors[*ctor].name.clone())
             }
-            Test::Enum { ty, ctor } => compare(x.at(BIT_OR), is, self.x.member(*ty, *ctor)),
-            Test::Int(n) => compare(x.at(BIT_OR), eq, n.to_string()),
+            Test::Enum { ty, ctor } => compare(x.at(BIT_OR), is, self.literal(&Lit::Enum { ty: *ty, ctor: *ctor }).s),
+            Test::Int(n) => compare(x.at(BIT_OR), eq, self.literal(&Lit::Int(*n)).s),
             Test::Str(s) => compare(x.at(BIT_OR), eq, py_str(s)),
             Test::Bool(b) if *b == not => negate(x),
             Test::Bool(_) => x,
             Test::IsSome(b) => compare(x.at(BIT_OR), if *b == not { "is" } else { "is not" }, "None".into()),
             Test::Len { n, more } => {
-                let len = known(Known::Len).map_or_else(|| format!("len({})", x.s), String::from);
+                let len = known(Known::Len).map_or_else(|| format!("{}({})", if self.cy.is_some() { "fl_len" } else { "len" }, x.s), String::from);
                 match (n + skip, more, not) {
                     (n, false, _) => compare(len, eq, n.to_string()),
                     (1, true, false) => compare(len, ">", "0".into()),
@@ -928,6 +1040,7 @@ impl<'a> Body<'a> {
     }
 
     fn atom_as(&self, a: &Atom, typed: bool) -> E {
+        let typed = typed && self.cy.is_none();
         match a {
             Atom::Lit(Lit::MapEmpty(t)) if typed => {
                 let name = self.fresh("_m");
@@ -935,7 +1048,8 @@ impl<'a> Body<'a> {
                 e(name, POSTFIX)
             }
             Atom::Lit(l) => self.literal(l),
-            Atom::Here => e("__loc", POSTFIX),
+            Atom::Here => e(self.here(), POSTFIX),
+            Atom::RhsLoc(j) if self.cy.is_some() => e(format!("SYM_LOC(a, {})", j), POSTFIX),
             Atom::RhsLoc(j) => e(format!("__l[{}]", j), POSTFIX),
             Atom::Var(v) if self.plan.place(*v) == Place::Name => e(&self.names[v.index()], POSTFIX).any(self.any[v.index()]),
             Atom::Var(v) => match self.plan.def(*v).clone() {
@@ -948,6 +1062,14 @@ impl<'a> Body<'a> {
                 Def::Part(on, p) => self.part(on, &p.expect("a part in one place")),
                 Def::Param => unreachable!("a parameter has a name"),
             },
+        }
+    }
+
+    fn here(&self) -> &'static str {
+        match (self.cy.is_some(), self.f.kind == FunKind::User) {
+            (false, _) => "__loc",
+            (true, true) => "loc",
+            (true, false) => "LOC(a)",
         }
     }
 
@@ -964,6 +1086,15 @@ impl<'a> Body<'a> {
     }
 
     fn literal(&self, l: &Lit) -> E {
+        if let Some(cy) = self.cy {
+            match l {
+                // (Not a C integer: the arithmetic is on Python's)
+                Lit::Int(n) => return e(format!("K({})", cy.constant(n.to_string())), POSTFIX),
+                Lit::Enum { .. } => return e(format!("K({})", cy.constant(self.x.host_literal(l).unwrap())), POSTFIX),
+                Lit::Nil(_) => return e("fl_new(a, ())", POSTFIX),
+                _ => {}
+            }
+        }
         match l {
             Lit::Int(n) => e(n.to_string(), if *n < 0 { UNARY } else { POSTFIX - 1 }),
             Lit::Float(f) => e(py_float(*f), UNARY),
@@ -1009,12 +1140,28 @@ impl<'a> Body<'a> {
     fn call(&self, f: FunId, args: &[Atom], at: &Atom) -> E {
         let s = shape(self.x, f);
         let mut all = vec![];
-        all.extend(s.externs.then(|| if self.has(|s| s.externs) { "__x".to_string() } else { "None".into() }));
+        if self.cy.is_some() {
+            all.push("a".to_string());
+        } else {
+            all.extend(s.externs.then(|| if self.has(|s| s.externs) { "__x".to_string() } else { "None".into() }));
+        }
         all.extend(s.loc.then(|| if self.x.p.code.fun(f).flags.uses_loc.holds(POLICY.int) { self.atom(at).s } else { "NO_LOC".into() }));
-        all.extend(s.reports.then(|| if self.has(|s| s.reports) { "__r".to_string() } else { "_Reporter(None)".into() }));
+        all.extend(s.reports.then(|| match (self.has(|s| s.reports), self.cy) {
+            (true, _) => self.reporter().to_string(),
+            (_, Some(_)) => "None".into(),
+            (_, None) => "_Reporter(None)".into(),
+        }));
         all.extend(self.atoms(args));
-        let name = &self.x.p.names.funs[f.index()];
         let externs = !self.x.p.code.fun(f).flags.externs.is_empty();
+        if let Some(cy) = self.cy {
+            if externs && self.elsewhere(at) {
+                cy.located.borrow_mut().insert(f.index());
+                all.insert(1, self.atom(at).s);
+                return e(format!("located_{}({})", f.index(), all.join(", ")), POSTFIX);
+            }
+            return e(format!("fn_{}({})", f.index(), all.join(", ")), POSTFIX);
+        }
+        let name = &self.x.p.names.funs[f.index()];
         // Functions recurse as deep as the values they walk: an action calls them with the recursion
         // limit raised
         if self.f.kind != FunKind::User && self.x.deep[f.index()] {
@@ -1034,6 +1181,7 @@ impl<'a> Body<'a> {
     /// A call. `at`: where an error is that an extern raises in it
     fn host(&self, f: &str, mut args: Vec<String>, at: Option<&Atom>) -> E {
         match at.filter(|at| self.elsewhere(at)) {
+            Some(at) if self.cy.is_some() => e(format!("located({}, {}, ({}))", self.atom(at).s, f, tuple_body(&args)), POSTFIX),
             Some(at) => {
                 args.splice(0..0, [self.atom(at).s, f.to_string()]);
                 e(format!("_located({})", args.join(", ")), POSTFIX)
@@ -1046,10 +1194,7 @@ impl<'a> Body<'a> {
     /// `#[check]` functions with it, which do not use it.)
     fn has(&self, what: fn(&Shape) -> bool) -> bool {
         match self.f.kind {
-            FunKind::User => {
-                let k = self.x.p.code.funs.iter().position(|g| std::ptr::eq(g, self.f)).expect("a function");
-                what(&shape(self.x, FunId(k as u32)))
-            }
+            FunKind::User => what(&shape(self.x, self.id())),
             _ => what(&Shape { externs: true, loc: true, reports: false }),
         }
     }
@@ -1094,7 +1239,21 @@ impl<'a> Body<'a> {
 
     fn op(&self, op: &Op, ty: TyId) -> E {
         let x = self.x;
-        let fun = |f: &str, args: Vec<String>| e(format!("{}({})", f, args.join(", ")), POSTFIX);
+        let fun = |f: &'static str, args: Vec<String>| e(format!("{}({})", self.rt(f), args.join(", ")), POSTFIX);
+        if let Some(cy) = self.cy {
+            match op {
+                Op::Ctor { ty, ctor, .. } => return e(cy.node((*ty, *ctor), op.atoms().into_iter().map(|a| self.atom(a).s)), POSTFIX),
+                Op::Record { ty, .. } if !x.is_syntax_error(*ty) => return e(cy.node((*ty, 0), op.atoms().into_iter().map(|a| self.atom(a).s)), POSTFIX),
+                Op::Field { of, ty, field } => return e(self.field(&self.atom(of), *ty, *field), POSTFIX),
+                Op::List(xs) => return e(format!("fl_new(a, {})", self.tuple(xs)), POSTFIX),
+                Op::Prepend(xs, rest) => {
+                    let list = format!("{}{})", xs.iter().map(|h| format!("fl_prepend(a, {}, ", self.atom(h).s)).collect::<String>(), self.atom(rest).s);
+                    return e(list + &")".repeat(xs.len() - 1), POSTFIX);
+                }
+                Op::RangeLoc { lo, hi } => return e(format!("range_loc(a, {}, {})", lo, hi), POSTFIX),
+                _ => {}
+            }
+        }
         match op {
             Op::Prim(p, xs) => self.prim(*p, xs, ty),
             Op::Arith(..) => fun("_i64", vec![self.arith(op).s]),
@@ -1110,7 +1269,7 @@ impl<'a> Body<'a> {
                 };
                 fun(f, [self.atoms(xs), vec![self.atom(at).s]].concat())
             }
-            Op::Record { ty, fields } if x.is_syntax_error(*ty) => fun(&x.p.names.types[*ty].name, self.atoms(fields)),
+            Op::Record { ty, fields } if x.is_syntax_error(*ty) => fun("SyntaxErrorInfo", self.atoms(fields)),
             Op::Ctor { .. } | Op::Record { .. } => unreachable!("a statement"),
             Op::Field { of, ty, field } => {
                 let of = self.atom(of);
@@ -1133,7 +1292,7 @@ impl<'a> Body<'a> {
             }
             Op::Concat(xs) => e(format!("\"\".join({})", self.tuple(xs)), POSTFIX),
             Op::Call { fun, args, at } => self.call(*fun, args, at),
-            Op::Extern { ext, args, at } => self.host(&format!("__x.{}", x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
+            Op::Extern { ext, args, at } => self.host(&format!("{}.{}", if self.cy.is_some() { "(<object>a.externs)" } else { "__x" }, x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
             Op::RangeLoc { lo, hi } => e(format!("_range_loc(__l, {}, {}, __loc)", lo, hi), POSTFIX),
             Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
         }
@@ -1164,7 +1323,7 @@ impl<'a> Body<'a> {
             let (x, y) = (a(0), a(1));
             e(format!("{} {} {}", x.at(inner), sign, y.at(inner)), p).any(x.any || y.any)
         };
-        let fun = |f: &str| e(format!("{}({})", f, a(0).s), POSTFIX);
+        let fun = |f: &'static str| e(format!("{}({})", self.rt(f), a(0).s), POSTFIX);
         if let Prim::Eq(_) | Prim::Ne(_) = p {
             if let (Some(a), Some(b)) = (self.constant(&xs[0]), self.constant(&xs[1])) {
                 return self.literal(&Lit::Bool((a == b) == matches!(p, Prim::Eq(_))));
@@ -1175,6 +1334,15 @@ impl<'a> Body<'a> {
             let x = self.typed(&xs[0]);
             e(format!("{}.{}({})", x.at(POSTFIX), f, self.atoms(&xs[1..]).join(", ")), POSTFIX).any(x.any)
         };
+        if self.cy.is_some() {
+            match p {
+                Prim::Append => return e(format!("fl_append(a, {}, {})", a(0).s, a(1).s), POSTFIX),
+                Prim::Reverse => return e(format!("fl_reverse(a, {})", a(0).s), POSTFIX),
+                Prim::Len => return e(format!("fl_len({})", a(0).s), POSTFIX),
+                Prim::Chars => return e(format!("fl_new(a, {})", a(0).s), POSTFIX),
+                _ => {}
+            }
+        }
         match p {
             Prim::IntAnd => binary("&", BIT_AND, BIT_AND + 1),
             Prim::IntOr => binary("|", BIT_OR, BIT_OR + 1),
@@ -1210,7 +1378,7 @@ impl<'a> Body<'a> {
             }
             Prim::WithLoc => {
                 let (vars, loc) = self.ordered(&xs[..1], &xs[1]);
-                in_order(vars, e(format!("_at({}, {})", a(1).s, loc[0]), POSTFIX).any(true))
+                in_order(vars, e(format!("{}({}, {})", self.rt("_at"), a(1).s, loc[0]), POSTFIX).any(true))
             }
             Prim::MapGet if self.x.wraps(ty) => e(format!("_map_some({}, {})", self.typed(&xs[0]).s, a(1).s), POSTFIX),
             Prim::MapGet => method("get"),
@@ -1223,10 +1391,13 @@ impl<'a> Body<'a> {
     fn loc_of(&self, a: &Atom) -> E {
         let x = self.atom(a);
         let Some(Type::Named(def)) = self.atom_ty(a).map(|t| self.x.types().get(t)) else { unreachable!("loc_of of a non-variant") };
-        let mut renamed: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
-        for c in &self.x.p.names.types[*def].ctors {
+        let mut renamed: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+        for (k, c) in self.x.p.names.types[*def].ctors.iter().enumerate() {
             if let Some(l) = c.auto_loc.as_deref().filter(|l| *l != "loc") {
-                renamed.entry(l).or_default().push(&c.name);
+                renamed.entry(l).or_default().push(match self.cy {
+                    Some(cy) => cy.class((*def, k)),
+                    None => c.name.clone(),
+                });
             }
         }
         if renamed.is_empty() {

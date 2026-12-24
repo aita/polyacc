@@ -1,7 +1,7 @@
 //! Types in Python: annotations, the classes of the grammar, the descriptions with which the runtime
 //! prints values, and the setters that make them.
 
-use super::{py_str, tuple_body, Emitter, KEYWORDS, RESERVED};
+use super::{py_float, py_str, tuple_body, Emitter, KEYWORDS, RESERVED};
 use crate::emit::Program;
 use crate::ir::code::*;
 use std::cell::RefCell;
@@ -15,6 +15,14 @@ pub struct Cx<'a> {
     /// Whether the depth of the recursion of a function depends on its arguments, also through other
     /// functions
     pub deep: Vec<bool>,
+    /// Whether there are options that `wraps` is true for
+    pub has_some: bool,
+    /// By type, whether a value can hold an object that an extern made, or a map. Such objects belong to
+    /// the user, who may have made them part of a reference cycle, so the garbage collector must go on
+    /// tracking them and all that refers to them. Results of plain types (`int`, `string`, enums, ...) do
+    /// not count: they are not containers, and the compiled parsing loop checks that when it runs. Maps
+    /// count since they share a mutable dict
+    pub open: Vec<bool>,
     /// The constructors, and the records (constructor 0), that actions and functions make
     pub made: RefCell<BTreeSet<(usize, usize)>>,
 }
@@ -34,7 +42,7 @@ impl<'a> Cx<'a> {
             taken.extend(t.ctors.iter().chain([&t.record]).flat_map(|c| c.parts.values().cloned()));
         }
         taken.extend(n.funs.iter().chain([&n.features, &n.levels]).chain(n.feature.iter().map(|f| &f.ty)).cloned());
-        Cx { p, taken, deep: deep(&p.code), made: Default::default() }
+        Cx { p, taken, deep: deep(&p.code), has_some: p.facts.iter().any(|f| f.used && f.nested_option), open: open(p), made: Default::default() }
     }
 
     pub fn types(&self) -> &'a Types {
@@ -88,6 +96,23 @@ impl<'a> Cx<'a> {
         format!("{}.{}", t.name, t.ctors[ctor].name)
     }
 
+    /// A literal of the host over `ns`, the globals of the module
+    pub fn host_literal(&self, l: &Lit) -> Option<String> {
+        Some(match l {
+            Lit::Int(n) => n.to_string(),
+            Lit::Float(f) => py_float(*f),
+            Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
+            Lit::Str(s) => py_str(s),
+            Lit::Unit => "()".into(),
+            Lit::Enum { ty, ctor } => {
+                let t = &self.p.names.types[*ty];
+                format!("ns[{}].{}", py_str(&t.name), t.ctors[*ctor].name)
+            }
+            Lit::None(_) => "None".into(),
+            Lit::Nil(_) | Lit::MapEmpty(_) => return None,
+        })
+    }
+
     /// The class of a constructor, or of a record, and its slots; the automatic location is the last
     pub fn class(&self, (def, ctor): (usize, usize)) -> (&'a str, Vec<String>) {
         let t = &self.p.names.types[def];
@@ -113,6 +138,28 @@ impl<'a> Cx<'a> {
             Type::Option(x) => format!("(\"{}\", {})", if self.wraps(t) { "S" } else { "O" }, self.desc(*x)),
             Type::Tuple(ts) => format!("(\"T\", ({},))", ts.iter().map(|t| self.desc(*t)).collect::<Vec<_>>().join(", ")),
         }
+    }
+}
+
+fn open(p: &Program) -> Vec<bool> {
+    let types = &p.code.types;
+    let mut out: Vec<bool> = types.all.iter().zip(&p.facts).map(|(t, f)| f.from_extern || matches!(t, Type::Map(..))).collect();
+    loop {
+        let any = |ts: &[TyId]| ts.iter().any(|t| out[t.index()]);
+        let part = |t: &Type| match t {
+            Type::List(x) | Type::Option(x) => any(&[*x]),
+            Type::Tuple(ts) => any(ts),
+            Type::Named(d) => match &types.defs[*d].kind {
+                TypeDefKind::Variant(cs) => cs.iter().any(|c| c.fields.iter().any(|f| any(&[f.ty]))),
+                TypeDefKind::Record(fs) => fs.iter().any(|f| any(&[f.ty])),
+            },
+            _ => false,
+        };
+        let next: Vec<bool> = types.all.iter().zip(&out).map(|(t, o)| *o || part(t)).collect();
+        if next == out {
+            return out;
+        }
+        out = next;
     }
 }
 

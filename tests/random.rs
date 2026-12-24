@@ -518,7 +518,7 @@ fn python() {
             let commands = if have("mypy") { &mypy[..] } else { &mypy[1..] };
             let out = steps(seed, &src, nest, &["--target", "python"], commands, &main);
             same(seed, &format!("Python, POLYACC_NEST={}", nest), &src, &want, out.last().unwrap());
-            if false && have("cython") {
+            if have("cython") {
                 let out = steps(seed, &src, nest, &["--target", "python", "--cython"], &cython, &main);
                 same(seed, &format!("Cython, POLYACC_NEST={}", nest), &src, &want, out.last().unwrap());
             }

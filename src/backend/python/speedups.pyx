@@ -351,12 +351,19 @@ cdef extern from *:
     }
 
     /* The location of its symbols lo to hi - 1, those of an inlined rule; if there are none, the end of
-       the symbol before them (as _range_loc in the module). outer: the location the inlined rule is in */
-    static PyObject *ty_range_loc(ty_act *a, int lo, int hi, PyObject *outer) {
+       the symbol before them (as _range_loc in the module) */
+    static PyObject *ty_range_loc(ty_act *a, int lo, int hi) {
         PyObject *p;
         if (lo < hi) return ty_new_loc(a->rhs[lo].start, a->rhs[hi - 1].end);
-        p = lo > 0 ? a->rhs[lo - 1].end : PyTuple_GET_ITEM(outer, 0);
+        p = lo > 0 ? a->rhs[lo - 1].end : a->start;
         return ty_new_loc(p, p);
+    }
+
+    /* Whether o is a FrozenList: one of a token or an extern may be none (0 and an error then) */
+    static CYTHON_INLINE int ty_is_list(PyObject *o) {
+        if (PyObject_TypeCheck(o, ty_List)) return 1;
+        PyErr_Format(PyExc_TypeError, "expected a FrozenList, got %.100s", Py_TYPE(o)->tp_name);
+        return 0;
     }
 
     /* Run an action that only builds values, given as code for a stack machine: pairs of an operation
@@ -373,14 +380,9 @@ cdef extern from *:
             case TY_CONST: v = ty_consts[n]; Py_INCREF(v); break;
             case TY_LOC: v = ty_act_loc(a); Py_XINCREF(v); break;
             case TY_SYM_LOC: v = ty_sym_loc(a, n); Py_XINCREF(v); break;
-            /* The location of symbols n to pc[2] - 1; the outer location is on the stack at pc[3], or
-               is that of the action if pc[3] is -1 */
-            case TY_RANGE:
-                v = pc[3] >= 0 ? stack[pc[3]] : ty_act_loc(a);
-                if (v) v = ty_range_loc(a, n, pc[2], v);
-                pc += 2;
-                break;
-            /* The value of an inlined rule, or its location, which stay on the stack */
+            /* The location of symbols n to pc[2] - 1 */
+            case TY_RANGE: v = ty_range_loc(a, n, pc[2]); pc += 2; break;
+            /* A value that is used more than once, and stays on the stack */
             case TY_LOAD: v = stack[n]; Py_INCREF(v); break;
             case TY_NODE: sp -= ty_classes[n].fields; v = ty_node(n, sp, a->settle); break;
             case TY_TUPLE: sp -= n; v = ty_tuple(n, sp, a->settle); break;
@@ -391,13 +393,13 @@ cdef extern from *:
             case TY_PREPEND: /* head, tail */
             case TY_APPEND:
                 sp -= 2;
-                v = pc[0] == TY_PREPEND ? ty_cons(sp[0], sp[1], a->settle) : ty_concat(sp[0], sp[1], a->settle);
+                v = !ty_is_list(sp[1]) || (pc[0] == TY_APPEND && !ty_is_list(sp[0])) ? NULL : pc[0] == TY_PREPEND ? ty_cons(sp[0], sp[1], a->settle) : ty_concat(sp[0], sp[1], a->settle);
                 Py_DECREF(sp[0]);
                 Py_DECREF(sp[1]);
                 break;
             case TY_REVERSE:
                 sp--;
-                v = ty_concat(NULL, *sp, a->settle);
+                v = ty_is_list(*sp) ? ty_concat(NULL, *sp, a->settle) : NULL;
                 Py_DECREF(*sp);
                 break;
             default: /* TY_RETURN */
@@ -593,7 +595,7 @@ cdef extern from *:
     void ty_no_head(PyObject*)
     PyObject* ty_act_loc(ty_act*) except NULL
     PyObject* ty_sym_loc(ty_act*, int) except NULL
-    object ty_range_loc(ty_act*, int, int, PyObject*)
+    object ty_range_loc(ty_act*, int, int)
     PyObject* ty_simple(int, ty_act*) except NULL
     void ty_free_entry(ty_entry*)
     int ty_fits(object) except -1
@@ -858,8 +860,8 @@ cdef inline object SYM_LOC(ty_act* a, int i):
     return <object>ty_sym_loc(a, i)
 
 
-cdef inline object range_loc(ty_act* a, int lo, int hi, object outer):
-    return ty_range_loc(a, lo, hi, <PyObject*>outer)
+cdef inline object range_loc(ty_act* a, int lo, int hi):
+    return ty_range_loc(a, lo, hi)
 
 
 cdef inline object K(int i):
@@ -881,13 +883,21 @@ cdef inline Py_ssize_t fl_len(object x) except -1:
     return ty_len(lst(x))
 
 
+cdef int too_short() except -1:
+    raise TypeError("a list from outside the parser is too short")
+
+
 cdef inline object fl_at(object x, Py_ssize_t i):
-    """Element i of a list, which is long enough."""
+    """Element i of a list."""
+    if fl_len(x) <= i:
+        too_short()
     return ty_at(<PyObject*>x, i)
 
 
 cdef inline object fl_rest(ty_act* a, object x, Py_ssize_t k):
-    """The list x, which has at least k elements, without its first k."""
+    """The list x without its first k elements."""
+    if fl_len(x) < k:
+        too_short()
     return ty_rest(<PyObject*>x, k, a.settle)
 
 
@@ -933,6 +943,14 @@ cdef enum:
 cdef inline object deep(str name, tuple args):
     """Call the Python version of a function."""
     return py_deep(NS[name], *args)
+
+
+cdef object located(object loc, object f, tuple args):
+    """Call an extern in the action of an inlined rule: its errors are at loc."""
+    try:
+        return f(*args)
+    except ActionError as e:
+        raise ActionError_(e.message, loc) from None
 
 @FUNCS@
 
