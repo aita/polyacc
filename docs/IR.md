@@ -456,11 +456,11 @@ interpreter itself.
 `polypact-pyref` is polypact plus the `pyref` target.
 
 - **The generated module** is `<module>.py`. It holds the IR as JSON and a generic table-driven
-  runtime of about 1600 lines, which implements everything above by interpreting the IR. It
+  runtime of about 1900 lines, which implements everything above by interpreting the IR. It
   exposes `parse`, `tokenize` and `to_sexp`.
 - **Its driver** is a Python script that follows the driver protocol.
-- **It passes conformance on every spec of the manifest** except those with effects and guarded
-  terminals, which it does not support yet and which are skipped.
+- **It passes conformance on every spec of the manifest**, those with effects and guarded terminals
+  included.
 
 ```
 cd examples/backend-plugin

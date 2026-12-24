@@ -57,6 +57,20 @@ class Externs:
 X = Externs()
 
 
+def init_states():
+    """The initial states of the conformance specs' `init` settings (docs/IR.md), by handler."""
+    state_types = {h["name"]: h["ty"] for h in m.HANDLERS}
+    out = {}
+    if "Counter" in state_types:
+        out["Counter"] = 100
+    if "Scopes" in state_types:
+        scope = m.Map().set("x", True).set("T", False)
+        out["Scopes"] = m.Rec(state_types["Scopes"]["id"], (m.Lst([m.Map(), scope]), 7))
+    if "Seen" in state_types:
+        out["Seen"] = m.Map().set("z", True)
+    return out
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     out = []
@@ -65,15 +79,17 @@ def main():
             c = json.loads(line)
             start, text, config = c["start"], c["input"], c["config"]
             out.append(f"# {i}")
-            reports = []
+            init = init_states() if c.get("init") else None
+            reports, states = [], {}
             accepted, errors = True, []
             try:
-                value = m.parse(start, text, config, X, reports=reports)
+                value = m.parse(start, text, config, X, reports=reports, states=init, last_states=states)
             except m.ParseError as e:
                 accepted, value, errors = e.has_value, e.value, e.errors
             if accepted:
                 out.append("accepted")
                 out.append("value " + m.to_sexp(value))
+                out += [f"state {h} {m.sexp(v)}" for h, v in states.items()]
             else:
                 out.append("rejected")
             for e in errors:
@@ -84,7 +100,7 @@ def main():
                 out.append(f"report {r.level} {r.loc.start} {d} {r.message}")
                 out += [f"in {l} {r.message_in(l)}" for l in m.LOCALES]
             try:
-                out.append("strict ok " + m.to_sexp(m.parse(start, text, config, X, max_errors=1)))
+                out.append("strict ok " + m.to_sexp(m.parse(start, text, config, X, max_errors=1, states=init)))
             except m.ParseError as e:
                 out.append("strict error " + str(e))
                 out += [f"in {l} {e.message_in(l)}" for l in m.LOCALES]

@@ -3,7 +3,7 @@
 //! The `pyref` backend is the reference external backend. It proves that the IR
 //! (`polypact::ir::Ir`) holds everything a backend needs: its Python module is the IR, embedded
 //! as JSON, plus a generic table-driven runtime that interprets it (lexer, LR parsing, recovery,
-//! repairs, GLR, the typed action IR, reports). It reads nothing but the IR.
+//! repairs, effects and guards, GLR, the typed action IR, reports). It reads nothing but the IR.
 //!
 //! ```text
 //! cargo run --release -- build spec.polypact -t pyref -o out
@@ -100,10 +100,10 @@ impl Backend for PyRef {
         }
     }
 
-    /// The runtime has no effects, handlers and guarded terminals yet: polypact refuses specs that
-    /// use them (false is also the default)
+    /// The runtime has effects, handlers and guarded terminals. (The default is false: polypact then
+    /// refuses specs that use them.)
     fn supports_effects(&self) -> bool {
-        false
+        true
     }
 
     fn generate(&self, ir: &Ir, opts: &Options) -> Result<Generated, Vec<Problem>> {
@@ -118,6 +118,13 @@ impl Backend for PyRef {
         }
         for f in &ir.functions {
             unknown(&f.body, &mut missing);
+        }
+        for h in &ir.handlers {
+            unknown(&h.init, &mut missing);
+            h.clauses.iter().for_each(|c| unknown(&c.body, &mut missing));
+        }
+        for g in &ir.guards {
+            unknown(&g.expr, &mut missing);
         }
         if ir.lexers.is_empty() {
             missing.push("an external lexer (the spec has no token patterns)".to_string());

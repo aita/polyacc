@@ -303,6 +303,9 @@ PRODS = IR["productions"]
 RULES = IR["rules"]
 FUNCTIONS = IR["functions"]
 EXTERNS = IR["externs"]
+EFFECTS = IR["effects"]
+HANDLERS = IR["handlers"]
+GUARDS = IR["guards"]
 STRIDES = IR["strides"]
 TERM_NAMES = [t["name"] for t in TERMINALS]
 NT_NAMES = [n["display"] for n in NONTERMS]
@@ -598,17 +601,19 @@ BUILTINS = {
 
 
 class _Cx:
-    """What an expression sees: slots, their locations, `$loc`, the externs and the reports."""
+    """What an expression sees: slots, their locations, `$loc`, the externs, the reports and the states of the
+    handlers (a list that operations change)."""
 
-    __slots__ = ("slots", "locs", "loc", "x", "reports", "levels")
+    __slots__ = ("slots", "locs", "loc", "x", "reports", "levels", "states")
 
-    def __init__(self, slots, locs, loc, x, reports=None, levels=None):
+    def __init__(self, slots, locs, loc, x, reports=None, levels=None, states=None):
         self.slots = slots
         self.locs = locs
         self.loc = loc
         self.x = x
         self.reports = reports
         self.levels = levels
+        self.states = states
 
 
 def _matches(p, v, env):
@@ -798,6 +803,14 @@ def _call(callee, args, cx, env):
         f = FUNCTIONS[callee["id"]]
         fenv = [(p[0], v) for p, v in zip(f["params"], a)]
         return ev(f["body"], _Cx([], [], cx.loc, cx.x, cx.reports, cx.levels), fenv)
+    if ck == "Operation":
+        h = EFFECTS[callee["effect"]]["handler"]
+        handler = HANDLERS[h]
+        clause = handler["clauses"][callee["op"]]
+        cenv = [(handler["state"], cx.states[h])] + list(zip(clause["params"], a))
+        # The clause gives the result and the new state. If it fails, the state stays
+        result, cx.states[h] = ev(clause["body"], _Cx([], [], cx.loc, cx.x), cenv)
+        return result
     raise NotImplementedError(f"callee {ck}")
 
 
@@ -819,7 +832,7 @@ def _range_loc(locs, lo, hi, loc):
     return Loc(p, p)
 
 
-def _user_action(ua, vals, locs, loc, x):
+def _user_action(ua, vals, locs, loc, x, states):
     slots = []
     slocs = []
     for s in ua["slots"]:
@@ -829,14 +842,14 @@ def _user_action(ua, vals, locs, loc, x):
         else:
             inner = s["action"]
             il = _range_loc(locs, inner["range"][0], inner["range"][1], loc)
-            slots.append(_user_action(inner, vals, locs, il, x))
+            slots.append(_user_action(inner, vals, locs, il, x, states))
             slocs.append(il)
     alt = RULES[ua["rule"]]["alts"][ua["alt"]]
-    return ev(alt["action"], _Cx(slots, slocs, loc, x), [])
+    return ev(alt["action"], _Cx(slots, slocs, loc, x, states=states), [])
 
 
-def production(p, vals, locs, loc, x):
-    """The value of a reduction by production p"""
+def production(p, vals, locs, loc, x, states):
+    """The value of a reduction by production p. Its action may change states, a list."""
     vals = [_val(v) for v in vals]
     a = PRODS[p]["action"]
     k = a if isinstance(a, str) else a["k"]
@@ -859,8 +872,15 @@ def production(p, vals, locs, loc, x):
     if k == "ListFreeze":
         return Lst(_builder_items(vals[0]))
     if k == "User":
-        return _user_action(a["action"], vals, locs, loc, x)
+        return _user_action(a["action"], vals, locs, loc, x, states)
     raise NotImplementedError(f"production action {k}")
+
+
+def initial_states(x=None, given=None):
+    """The initial states of the handlers: those given by name, else the declared ones. An initial value
+    that fails raises _ActionError."""
+    given = {} if given is None else given
+    return tuple(given[h["name"]] if h["name"] in given else ev(h["init"], _Cx([], [], NO_LOC, x), []) for h in HANDLERS)
 
 
 def run_check(f, v, x, levels=None):
@@ -1054,6 +1074,7 @@ class Tables:
         self.categories, self.err_expects, self.err_ctx, self.err_bracket = e["categories"], e["expects"], e["ctx"], e["bracket"]
         self.start_states = t["start_states"]
         self.reducing = t["reducing"]
+        self.classify = [dict((k, c) for k, c in row) for row in t["classify"]]
         self.x = x
 
     def prod(self, p):
@@ -1061,8 +1082,29 @@ class Tables:
         pr = PRODS[p]
         return pr["lhs"], len(pr["rhs"])
 
-    def act(self, p, vals, locs, loc):
-        return production(p, vals, locs, loc, self.x)
+    def act(self, p, vals, locs, loc, states):
+        return production(p, vals, locs, loc, self.x, states)
+
+    def holds(self, terminal, tok, states):
+        """Whether the guard of a hidden terminal is true for a token. It may change states, a list."""
+        g = GUARDS[TERMINALS[terminal]["guard"]]
+        return ev(g["expr"], _Cx([tok.value], [tok.loc], tok.loc, self.x, states=states), [])
+
+
+def _readings(kind):
+    """The terminals that a token may be read as: its own, then the hidden ones of its guarded occurrences."""
+    return [kind] + [g["terminal"] for g in GUARDS if g["token"] == kind]
+
+
+def _named(kinds):
+    """The terminals of kinds that a message or a list of expected tokens names: a hidden one adds nothing
+    where its token is expected too, and several may have the same name."""
+    named = {}
+    for k in kinds:
+        g = TERMINALS[k]["guard"]
+        if g is None or GUARDS[g]["token"] not in kinds:
+            named.setdefault(TERM_NAMES[k], k)
+    return list(named.values())
 
 
 _TABLES = {}
@@ -1084,6 +1126,8 @@ class _Frame(_NamedTuple):
     value: object
     loc: Loc
     below: object
+    # The states of the handlers after the step that made the frame. (Frames that are only tried have none)
+    states: tuple = ()
 
 
 _ERR_SHIFTS = 3
@@ -1106,9 +1150,9 @@ def _errs_list(e):
 
 
 class Env:
-    __slots__ = ("t", "top", "la", "err_shifts", "errors", "nest")
+    __slots__ = ("t", "top", "la", "err_shifts", "errors", "nest", "states", "read", "before")
 
-    def __init__(self, t, top, la, err_shifts=0, errors=None, nest=0):
+    def __init__(self, t, top, la, err_shifts=0, errors=None, nest=0, states=(), read=None, before=None):
         self.t = t
         self.top = top
         self.la = la
@@ -1116,12 +1160,32 @@ class Env:
         self.errors = errors
         # The brackets opened in the tokens that recovery dropped since the error symbol was shifted
         self.nest = nest
+        # The states of the handlers
+        self.states = states
+        # The terminal as which the lookahead is read, once that is decided
+        self.read = read
+        # The parser before the first reduction that it made only because guarded readings of the lookahead
+        # make it: if the token turns out to be plain, the error is about this state
+        self.before = before
 
     def replace(self, **kw):
         return Env(*(kw.get(k, getattr(self, k)) for k in self.__slots__))
 
+    def unread(self, top):
+        """The parser with top as its stack and the states of that frame: what has been dropped has no
+        effects. Nothing is decided about the lookahead."""
+        return self.replace(top=top, states=top.states, read=None, before=None)
+
+    def push(self, state, value, loc, below):
+        """The parser with one more frame on below, a part of its stack"""
+        return self.replace(top=_Frame(state, value, loc, below, self.states))
+
     def expected_tokens(self):
-        return [TERM_NAMES[k] for k in _expected(self)]
+        return [TERM_NAMES[k] for k in _named(_expected(self))]
+
+    def acceptable(self, kind):
+        """Whether a token can be shifted next, in some reading. (Guards are not evaluated.)"""
+        return any(_feed(self.t, self.top, k) is not None for k in _readings(kind))
 
 
 class InputNeeded:
@@ -1129,11 +1193,15 @@ class InputNeeded:
         self.env = env
 
     def offer(self, tok):
+        return _decide(self.offered(tok))
+
+    def offered(self, tok):
+        """The parser with a token as its lookahead, whose reading is undecided"""
         e = self.env
         errs = e.errors
         if tok.kind == 1:
             errs = _add_err(errs, _token_error(tok))
-        return _decide(e.replace(la=tok, errors=errs))
+        return e.replace(la=tok, errors=errs, read=None, before=None)
 
 
 class Shifting:
@@ -1174,9 +1242,10 @@ class HandlingError:
 
 
 class Accepted:
-    def __init__(self, value, errors):
+    def __init__(self, value, errors, states):
         self.value = value
         self.errors = errors
+        self.states = states
 
 
 class Rejected:
@@ -1185,14 +1254,44 @@ class Rejected:
         self.errors = errors
 
 
-def start(t, state):
-    return InputNeeded(Env(t, _Frame(state, None, NO_LOC, None), None))
+def start(t, state, states=()):
+    """The parser before the first token, with the initial states of the handlers"""
+    return InputNeeded(Env(t, _Frame(state, None, NO_LOC, None, states), None, states=states))
 
 
 def _token_error(tok):
     if isinstance(tok.value, SyntaxErrorInfo):
         return tok.value
     return SyntaxErrorInfo(tok.loc, _text("invalid token"), (), py_repr(tok.text))
+
+
+def _read(env):
+    """Decide how to read the lookahead: by the first guard that is true, or plainly. Something else may come
+    first: a reduction, which the token causes whichever way it is read, or the error of a guard."""
+    if env.read is not None:
+        return env
+    t, la = env.t, env.la
+    step = t.classify[env.top.state].get(la.kind)
+    if step is None:
+        return env.replace(read=la.kind)
+    if step["k"] == "Reduce":
+        if env.before is None and la.kind not in t.action[env.top.state]:
+            env = env.replace(before=env)
+        return AboutToReduce(env, step["production"])
+    states = list(env.states)
+    read = la.kind
+    for g in step["tries"]:
+        if g["probe"] and _feed(t, env.top, g["terminal"], None) is None:
+            continue
+        try:
+            holds = t.holds(g["terminal"], la, states)
+        except _ActionError as e:
+            info = SyntaxErrorInfo(e.loc, e.message, (), "")
+            return HandlingError(env, info, info, 0, None, False)
+        if holds:
+            read = g["terminal"]
+            break
+    return env.replace(read=read, states=tuple(states))
 
 
 def _decide(env):
@@ -1204,7 +1303,10 @@ def _decide(env):
         return AboutToReduce(env, _only_reduction(t.action[env.top.state]))
     if la is None:
         return InputNeeded(env)
-    code = t.action[env.top.state].get(la.kind)
+    env = _read(env)
+    if not isinstance(env, Env):
+        return env
+    code = t.action[env.top.state].get(env.read)
     if code is None:
         if la.kind == 1:
             return HandlingError(env, None, _token_error(la), 0, None, True)
@@ -1220,17 +1322,19 @@ def _decide(env):
         else:
             value = la.value
             n = max(env.err_shifts - 1, 0)
-        return Shifting(env, Env(t, _Frame(code, value, la.loc, env.top), None, n, env.errors, env.nest))
+        top = _Frame(code, value, la.loc, env.top, env.states)
+        return Shifting(env, Env(t, top, None, n, env.errors, env.nest, env.states))
     if code == -1:
-        return Accepted(env.top.value, _errs_list(env.errors))
+        return Accepted(env.top.value, _errs_list(env.errors), env.states)
     return AboutToReduce(env, -code - 2)
 
 
 def _reduce(env, prod):
-    return env.replace(top=_reduce_frame(env.t, env.top, prod))
+    top = _reduce_frame(env.t, env.top, prod, env.states)
+    return env.replace(top=top, states=top.states)
 
 
-def _reduce_frame(t, f, prod):
+def _reduce_frame(t, f, prod, states):
     lhs, n = t.prod(prod)
     vals = [None] * n
     locs = [NO_LOC] * n
@@ -1240,12 +1344,13 @@ def _reduce_frame(t, f, prod):
         f = f.below
     loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
     if any(v is _VOID for v in vals):
-        return _Frame(t.goto[f.state][lhs], _VOID, loc, f)
+        return _Frame(t.goto[f.state][lhs], _VOID, loc, f, states)
+    states = list(states)
     try:
-        value = t.act(prod, vals, locs, loc)
+        value = t.act(prod, vals, locs, loc, states)
     except ActionError as e:
         raise _ActionError(_text(e.message), loc) from None
-    return _Frame(t.goto[f.state][lhs], value, loc, f)
+    return _Frame(t.goto[f.state][lhs], value, loc, f, tuple(states))
 
 
 def _reduce_void(h, prod):
@@ -1258,7 +1363,7 @@ def _reduce_void(h, prod):
         start = f.loc.start
         f = f.below
     errors = e.errors if h.error is None else _add_err(e.errors, h.error)
-    return e.replace(top=_Frame(e.t.goto[f.state][lhs], _VOID, Loc(start, end), f), errors=errors)
+    return e.replace(errors=errors, states=e.top.states).push(e.t.goto[f.state][lhs], _VOID, Loc(start, end), f)
 
 
 def _close(h):
@@ -1274,7 +1379,7 @@ def _close(h):
     while top is not None and budget > 0:
         st, _, budget = _repair_step(t, top, e.la.kind, budget - 1)
         if st != 2:
-            return e.replace(top=top)
+            return e.unread(top)
         b = t.err_bracket[top.state]
         if b < 0:
             closed.append(-b)
@@ -1331,7 +1436,7 @@ def _try_recover(h):
         red = _only_reduction(row) if not popped else None
         if red is not None:
             try:
-                top = _reduce_frame(t, top, red)
+                top = _reduce_frame(t, top, red, top.states)
                 continue
             except _ActionError as ex:
                 errors = _add_err(errors, SyntaxErrorInfo(ex.loc, ex.message, (), ""))
@@ -1348,7 +1453,8 @@ def _try_recover(h):
     lo, hi = span
     if lo is None or hi is None:
         lo = hi = top.loc.end
-    return Shifting(e, Env(t, _Frame(code, h.info, Loc(lo, hi), top), la, _ERR_SHIFTS, errors, nest))
+    states = top.states
+    return Shifting(e, Env(t, _Frame(code, h.info, Loc(lo, hi), top, states), la, _ERR_SHIFTS, errors, nest, states))
 
 
 def _only_reduction(row):
@@ -1364,8 +1470,9 @@ def _only_reduction(row):
 _TRIAL_STEPS = 1000
 
 
-def _feed(t, top, kind):
-    """Feed a terminal on states only: the frame after shifting it, the same frame on accept, None on an error."""
+def _feed(t, top, kind, most=_TRIAL_STEPS):
+    """Feed a terminal on states only, with at most `most` reductions (None: any number): the frame after
+    shifting it, the same frame on accept, None on an error."""
     steps = 0
     while True:
         code = t.action[top.state].get(kind)
@@ -1375,7 +1482,7 @@ def _feed(t, top, kind):
             return top
         if code >= 0:
             return _Frame(code, None, top.loc, top)
-        if steps == _TRIAL_STEPS:
+        if steps == most:
             return top
         steps += 1
         lhs, n = t.prod(-code - 2)
@@ -1393,12 +1500,14 @@ def _expected(env):
 
 def _describe(t, at, kinds):
     """What the states at expect, whose terminals are kinds ("": say nothing), and whether that is a single category.
-    A category stands for its terminals only if all of them are in kinds."""
+    A category stands for its terminals only if all of them are in kinds; the others are named as by _named."""
     names = []
-    rest = set(kinds)
+    left = set(kinds)
+    rest = set(_named(kinds))
     for c in [c for s in at for c in t.err_expects[s]]:
         c = t.categories[c]
-        if all(k in kinds for k in c["terminals"]) and not rest.isdisjoint(c["terminals"]):
+        if all(k in kinds for k in c["terminals"]) and not left.isdisjoint(c["terminals"]):
+            left.difference_update(c["terminals"])
             rest.difference_update(c["terminals"])
             if c["name"] not in names:
                 names.append(c["name"])
@@ -1421,6 +1530,8 @@ def _unexpected(desc, ctx, found):
 
 
 def _syntax_error(env):
+    if env.before is not None:
+        env = env.before
     la = env.la
     t = env.t
     s = env.top.state
@@ -1454,13 +1565,14 @@ def _syntax_error(env):
             if pending.pop() != b:
                 break
         fr = fr.below
-    return SyntaxErrorInfo(la.loc, msg, [TERM_NAMES[k] for k in kinds], found)
+    return SyntaxErrorInfo(la.loc, msg, [TERM_NAMES[k] for k in _named(kinds)], found)
 
 
-def run(t, state, tokens, max_errors=100):
-    """Parse, and go on after errors, up to max_errors of them: the value (_VOID: none) and the errors."""
+def run(t, state, tokens, max_errors=100, states=()):
+    """Parse from the initial states, and go on after errors, up to max_errors of them: the value (_VOID:
+    none), the errors and the last states of the handlers (() without a value)."""
     it = iter(tokens)
-    cp = start(t, state)
+    cp = start(t, state, states)
     while isinstance(cp, (InputNeeded, Shifting, AboutToReduce)):
         cp = cp.offer(next(it)) if isinstance(cp, InputNeeded) else cp.resume()
     return _go_on(t, cp, it, max_errors)
@@ -1521,17 +1633,17 @@ def _go_on(t, cp, it, limit):
     while True:
         errors = _full(cp, limit)
         if errors is not None:
-            return _VOID, errors
+            return _VOID, errors, ()
         if isinstance(cp, InputNeeded):
             e = cp.env
             if pending:
                 nxt = pending.pop(0)
                 if isinstance(nxt, _Insert):
-                    fr = _Frame(t.goto[e.top.state][nxt.nt], nxt.value, nxt.loc, e.top)
-                    cp = _decide(e.replace(top=fr))
+                    cp = _decide(e.push(t.goto[e.top.state][nxt.nt], nxt.value, nxt.loc, e.top))
                 else:
                     void = lost
-                    cp = cp.offer(nxt)
+                    # It is plain, whatever its guards say
+                    cp = _decide(cp.offered(nxt).replace(read=nxt.kind))
             else:
                 since += 1
                 cp = cp.offer(buf.pop(0) if buf else read())
@@ -1572,9 +1684,9 @@ def _go_on(t, cp, it, limit):
             else:
                 cp = _recover(cp)
         elif isinstance(cp, Accepted):
-            return _VOID if lost else cp.value, cp.errors[:limit]
+            return (_VOID, cp.errors[:limit], ()) if lost else (cp.value, cp.errors[:limit], cp.states)
         elif isinstance(cp, Rejected):
-            return _VOID, cp.errors[:limit]
+            return _VOID, cp.errors[:limit], ()
         else:
             raise RuntimeError("the tokens must end with EOF")
 
@@ -1618,15 +1730,22 @@ def _repair_search(t, keep, top, toks):
     reach = -1
     best = None
 
+    def furthest(fr, i):
+        """The token that the parser gets to from token i, if a token is taken in any reading."""
+        nonlocal budget
+        far = i
+        if i < end:
+            for k in _readings(toks[i].kind):
+                st, nf, budget = _repair_step(t, fr, k, budget)
+                far = max(far, i if st == 2 else end if st == 1 else furthest(nf, i + 1))
+                if far == end:
+                    break
+        return far
+
     def check(fr, d, seq):
         """Look at a repair. True if none can be better."""
-        nonlocal budget, reach, best
-        i = d
-        while i < end:
-            st, fr, budget = _repair_step(t, fr, toks[i].kind, budget)
-            if st == 2:
-                break
-            i = i + 1 if st == 0 else end
+        nonlocal reach, best
+        i = furthest(fr, d)
         if i >= min(end, d + _REPAIR_CHECK) and i > reach:
             reach, best = i, (d, seq)
         return i == end
@@ -1666,7 +1785,7 @@ def _repair_search(t, keep, top, toks):
 def _unfit(env):
     """Whether the error is a syntax error at the lookahead. Otherwise an action failed, which no edit of the
     input repairs."""
-    return env.la is not None and env.top.state < env.t.reducing and env.la.kind not in env.t.action[env.top.state]
+    return env.la is not None and env.top.state < env.t.reducing and env.read is not None and env.read not in env.t.action[env.top.state]
 
 
 def _try_repair(h, keep, pending, buf, read):
@@ -1688,15 +1807,16 @@ def _try_repair(h, keep, pending, buf, read):
     at = toks[d].loc.start
     loc = Loc(at, at)
     inserted = []
+    states = list(e.states)
     try:
         for c in seq:
             if c >= 0:
                 code = REPAIR_TERMS[c]
-                v = UNIT if code < 0 or not keep else t.act(code, [], [], loc)
+                v = UNIT if code < 0 or not keep else t.act(code, [], [], loc, states)
                 inserted.append(Token(c, v, loc, ""))
             else:
                 p = next(p for n, p in REPAIR_NTS if n == -c - 1)
-                inserted.append(_Insert(-c - 1, t.act(p, [], [], loc), loc))
+                inserted.append(_Insert(-c - 1, t.act(p, [], [], loc, states), loc))
     except (ActionError, _ActionError):
         return None
     names = " ".join([_text(TERM_NAMES[c] if c >= 0 else NT_NAMES[-c - 1]) for c in seq])
@@ -1715,7 +1835,7 @@ def _try_repair(h, keep, pending, buf, read):
     else:
         buf.insert(0, la)
     pending.extend(inserted)
-    return e.replace(la=None, errors=errors)
+    return e.unread(e.top).replace(la=None, errors=errors)
 
 
 # ---------------- GLR ----------------
@@ -1958,7 +2078,7 @@ def _glr_eval(t, root):
         locs = [k.loc for k in d.kids]
         loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
         try:
-            e.value = t.act(d.prod, vals, locs, loc)
+            e.value = t.act(d.prod, vals, locs, loc, [])
         except (ActionError, _ActionError) as ex:
             raise _GlrFail(SyntaxErrorInfo(ex.loc if isinstance(ex, _ActionError) else loc, ex.message if isinstance(ex, _ActionError) else _text(ex.message), (), "")) from None
         e.loc = loc
@@ -1985,9 +2105,10 @@ def check(start_rule, value, x=None, levels=None):
     return run_check(s["check"], value, x, levels)
 
 
-def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, reports=None):
+def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, reports=None, states=None, last_states=None):
     """Parse and give the value. Errors and error-level reports of the check raise ParseError. `reports`
-    gets all reports."""
+    gets all reports. `states` are the initial states of the handlers, by name; the others start with
+    the declared ones. `last_states`, a dict, gets the states at the end, if there is a value."""
     k, _ = _start_of(start_rule)
     t = tables(config, x)
     toks = tokenize(text, config, x)
@@ -1997,7 +2118,14 @@ def parse(start_rule, text, config=0, x=None, levels=None, max_errors=100, repor
         except _GlrFail as f:
             value, errors = _VOID, [f.info]
     else:
-        value, errors = run(t, t.start_states[k], toks, max_errors)
+        try:
+            first = initial_states(x, states)
+        except _ActionError as e:
+            value, errors, last = _VOID, [SyntaxErrorInfo(e.loc, e.message, (), "")], ()
+        else:
+            value, errors, last = run(t, t.start_states[k], toks, max_errors, first)
+        if last_states is not None:
+            last_states.update(zip([h["name"] for h in HANDLERS], last))
     has_value = value is not _VOID
     found = check(start_rule, value, x, levels) if has_value else []
     if reports is not None:
