@@ -9,11 +9,12 @@ fn strings(lists: &[&[&str]]) -> Vec<String> {
 pub struct JavaStyle {
     class: String,
     diagnostics: bool,
+    runtime: Vec<String>,
 }
 
 impl JavaStyle {
     pub fn new(c: &Checked) -> JavaStyle {
-        JavaStyle { class: class_name(&c.name), diagnostics: c.diagnostic_type.is_some() }
+        JavaStyle { class: class_name(&c.name), diagnostics: c.diagnostic_type.is_some(), runtime: runtime_types(c) }
     }
 }
 
@@ -47,6 +48,7 @@ impl Style for JavaStyle {
         match scope {
             Scope::Module => {
                 let mut out = strings(&[RESERVED, KEYWORDS]);
+                out.extend(self.runtime.iter().cloned());
                 out.push(self.class.clone());
                 out.extend((1..=24).map(|n| format!("Tuple{}", n)));
                 // The runtime's, without diagnostics
@@ -55,6 +57,7 @@ impl Style for JavaStyle {
             }
             Scope::Members => {
                 let mut out = strings(&[RESERVED, KEYWORDS]);
+                out.extend(self.runtime.iter().cloned());
                 out.push(self.class.clone());
                 out
             }

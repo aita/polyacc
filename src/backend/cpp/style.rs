@@ -50,7 +50,7 @@ impl Style for CppStyle {
     fn reserved(&self, scope: Scope) -> Vec<String> {
         match scope {
             Scope::Module => {
-                let more = ["Value", "Externs", "Features", "Levels", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize", "Kind"];
+                let more = ["Value", "Externs", "Features", "Levels", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize", "Kind", "TyNode"];
                 runtime_names().into_iter().chain(strings(&[KEYWORDS, &more])).collect()
             }
             Scope::Members => strings(&[KEYWORDS, &["Kind", "TyNode", "Arena", "kind", "loc", "is", "as", "get_if", "index", "with_loc", "node_"]]),
