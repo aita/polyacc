@@ -70,6 +70,8 @@ tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 4:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 0:1:4-1:4
@@ -77,6 +79,8 @@ tokens 8:1:1-1:2 1:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:6-1:6 :message "expected an expression after `+`, found end of input" :expected ["NUM" "NAME" "\"(\""] :found "end of input"}
+in ja `+`の後には式が必要ですが、入力の終わりがあります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 0:1:6-1:6
@@ -91,6 +95,12 @@ tokens 5:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 1:1:5-1:6 6:1:7-1:8 7:1:9-1:10 3:1:11-1:12 6:1:13-1:14 1:1:15-1:16 7:1:17-1:18 3:1:19-1:20 2:1:21-1:22 8:1:23-1:24 0:1:24-1:24
@@ -112,6 +122,8 @@ tokens 7:1:1-1:2 3:1:3-1:4 6:1:5-1:6 8:1:7-1:8 1:1:9-1:10 2:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NUM after `-`, found \"(\"" :expected ["NUM"] :found "\"(\""}
 in ja `-`の後には整数が必要ですが、"("があります
+error {SyntaxError :loc @1:17-1:18 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `(`の後には式が必要ですが、")"があります
 strict error 1:5: expected NUM after `-`, found "("
 in ja 1:5: `-`の後には整数が必要ですが、"("があります
 tokens 3:1:1-1:2 5:1:3-1:4 6:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 4:1:13-1:14 6:1:15-1:16 7:1:17-1:18 0:1:18-1:18
@@ -133,6 +145,8 @@ tokens 7:1:1-1:2 2:1:3-1:4 6:1:5-1:6 3:1:7-1:8 2:1:9-1:10 8:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 6:1:7-1:8 7:1:9-1:10 7:1:11-1:12 6:1:13-1:14 0:1:14-1:14
@@ -152,6 +166,10 @@ tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 4:1:7-1:8 0:1:8-1:8
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
 tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 1:1:7-1:8 7:1:9-1:10 3:1:11-1:12 1:1:13-1:14 5:1:15-1:16 0:1:16-1:16
@@ -159,6 +177,8 @@ tokens 3:1:1-1:2 1:1:3-1:4 2:1:5-1:6 1:1:7-1:8 7:1:9-1:10 3:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `-`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+in ja `-`の後には整数が必要ですが、"("があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 4:1:3-1:4 3:1:5-1:6 5:1:7-1:8 6:1:9-1:10 3:1:11-1:12 2:1:13-1:14 3:1:15-1:16 8:1:17-1:18 8:1:19-1:20 2:1:21-1:22 6:1:23-1:24 3:1:25-1:26 2:1:27-1:28 2:1:29-1:30 0:1:30-1:30
@@ -180,6 +200,8 @@ tokens 4:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、";"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\", \"-\" or \")\", found NAME" :expected ["\"+\"" "\"-\"" "\")\""] :found "NAME"}
+in ja "+"、"-"か")"が必要ですが、名前があります
 strict error 1:5: expected end of input, NUM, NAME or "(" after `;`, found ";"
 in ja 1:5: `;`の後には入力の終わり、整数、名前か"("が必要ですが、";"があります
 tokens 2:1:1-1:2 8:1:3-1:4 8:1:5-1:6 4:1:7-1:8 6:1:9-1:10 3:1:11-1:12 3:1:13-1:14 4:1:15-1:16 5:1:17-1:18 5:1:19-1:20 7:1:21-1:22 6:1:23-1:24 5:1:25-1:26 0:1:26-1:26
@@ -194,6 +216,10 @@ tokens 2:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\", \"-\" or \";\", found \")\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\")\""}
+in ja "+"、"-"か";"が必要ですが、")"があります
+error {SyntaxError :loc @1:20-1:20 :message "expected \"+\", \"-\" or \")\", found end of input" :expected ["\"+\"" "\"-\"" "\")\""] :found "end of input"}
+in ja "+"、"-"か")"が必要ですが、入力の終わりがあります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 3:1:3-1:4 2:1:5-1:6 7:1:7-1:8 4:1:9-1:10 3:1:11-1:12 7:1:13-1:14 4:1:15-1:16 6:1:17-1:18 3:1:19-1:20 0:1:20-1:20
@@ -208,6 +234,8 @@ tokens 8:1:1-1:2 7:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
 in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NAME
 in ja 1:3: "+"、"-"か";"が必要ですが、名前があります
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 4:1:7-1:8 1:1:9-1:10 7:1:11-1:12 2:1:13-1:14 6:1:15-1:16 8:1:17-1:18 8:1:19-1:20 1:1:21-1:22 4:1:23-1:24 1:1:25-1:26 8:1:27-1:28 0:1:28-1:28
@@ -215,6 +243,10 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 4:1:7-1:8 1:1:9-1:10 7:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
 in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NAME
 in ja 1:3: "+"、"-"か";"が必要ですが、名前があります
 tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 4:1:7-1:8 5:1:9-1:10 8:1:11-1:12 1:1:13-1:14 8:1:15-1:16 2:1:17-1:18 3:1:19-1:20 4:1:21-1:22 3:1:23-1:24 4:1:25-1:26 3:1:27-1:28 8:1:29-1:30 0:1:30-1:30
@@ -234,6 +266,12 @@ tokens 4:1:1-1:2 2:1:3-1:4 6:1:5-1:6 4:1:7-1:8 6:1:9-1:10 5:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `(`の後には式が必要ですが、")"があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 1:1:7-1:8 7:1:9-1:10 8:1:11-1:12 6:1:13-1:14 7:1:15-1:16 6:1:17-1:18 5:1:19-1:20 5:1:21-1:22 3:1:23-1:24 6:1:25-1:26 0:1:26-1:26
@@ -241,6 +279,10 @@ tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 1:1:7-1:8 7:1:9-1:10 8:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"+"があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 6:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 5:1:13-1:14 1:1:15-1:16 5:1:17-1:18 7:1:19-1:20 5:1:21-1:22 5:1:23-1:24 3:1:25-1:26 8:1:27-1:28 0:1:28-1:28
@@ -253,6 +295,8 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:7-1:8 1:1:9-1:10 5:1:11-1:12 3:1:13-1:14 6:1:15-1:16 0:1:16-1:16
@@ -265,6 +309,8 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
 in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
 strict error 1:3: expected an expression after `(`, found ";"
 in ja 1:3: `(`の後には式が必要ですが、";"があります
 tokens 6:1:1-1:2 8:1:3-1:4 3:1:5-1:6 8:1:7-1:8 7:1:9-1:10 7:1:11-1:12 7:1:13-1:14 8:1:15-1:16 1:1:17-1:18 5:1:19-1:20 1:1:21-1:22 8:1:23-1:24 0:1:24-1:24
@@ -272,6 +318,8 @@ tokens 6:1:1-1:2 8:1:3-1:4 3:1:5-1:6 8:1:7-1:8 7:1:9-1:10 7:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NUM after `-`, found \";\"" :expected ["NUM"] :found "\";\""}
 in ja `-`の後には整数が必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected NUM after `-`, found ";"
 in ja 1:5: `-`の後には整数が必要ですが、";"があります
 tokens 2:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:7-1:8 1:1:9-1:10 0:1:10-1:10
@@ -286,6 +334,10 @@ tokens 8:1:1-1:2 4:1:3-1:4 3:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
 in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NAME
 in ja 1:3: "+"、"-"か";"が必要ですが、名前があります
 tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 1:1:7-1:8 3:1:9-1:10 1:1:11-1:12 4:1:13-1:14 7:1:15-1:16 3:1:17-1:18 0:1:18-1:18
@@ -293,6 +345,8 @@ tokens 3:1:1-1:2 3:1:3-1:4 4:1:5-1:6 1:1:7-1:8 3:1:9-1:10 1:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `(`の後には式が必要ですが、")"があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 7:1:3-1:4 2:1:5-1:6 4:1:7-1:8 6:1:9-1:10 7:1:11-1:12 5:1:13-1:14 8:1:15-1:16 5:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:24 7:1:25-1:26 0:1:26-1:26
@@ -300,6 +354,10 @@ tokens 7:1:1-1:2 7:1:3-1:4 2:1:5-1:6 4:1:7-1:8 6:1:9-1:10 7:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected end of input, NUM, NAME or "(" after `;`, found ")"
 in ja 1:5: `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 7:1:5-1:6 3:1:7-1:8 7:1:9-1:10 7:1:11-1:12 1:1:13-1:14 1:1:15-1:16 5:1:17-1:18 0:1:18-1:18
@@ -314,6 +372,10 @@ tokens 3:1:1-1:2 5:1:3-1:4 7:1:5-1:6 5:1:7-1:8 2:1:9-1:10 2:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 1:1:3-1:4 4:1:5-1:6 2:1:7-1:8 1:1:9-1:10 4:1:11-1:12 5:1:13-1:14 5:1:15-1:16 4:1:17-1:18 7:1:19-1:20 5:1:21-1:22 5:1:23-1:24 8:1:25-1:26 8:1:27-1:28 1:1:29-1:30 0:1:30-1:30
@@ -321,6 +383,12 @@ tokens 7:1:1-1:2 1:1:3-1:4 4:1:5-1:6 2:1:7-1:8 1:1:9-1:10 4:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:7-1:8 0:1:8-1:8
@@ -328,6 +396,12 @@ tokens 4:1:1-1:2 1:1:3-1:4 1:1:5-1:6 1:1:7-1:8 0:1:8-1:8
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
 tokens 2:1:1-1:2 1:1:3-1:4 3:1:5-1:6 5:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 6:1:15-1:16 7:1:17-1:18 4:1:19-1:20 3:1:21-1:22 8:1:23-1:24 5:1:25-1:26 0:1:26-1:26
@@ -342,6 +416,10 @@ tokens 1:1:1-1:2 2:1:3-1:4 3:1:5-1:6 7:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 6:1:3-1:4 7:1:5-1:6 3:1:7-1:8 5:1:9-1:10 1:1:11-1:12 5:1:13-1:14 4:1:15-1:16 1:1:17-1:18 5:1:19-1:20 0:1:20-1:20
@@ -349,6 +427,14 @@ tokens 5:1:1-1:2 6:1:3-1:4 7:1:5-1:6 3:1:7-1:8 5:1:9-1:10 1:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 6:1:3-1:4 6:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 3:1:15-1:16 1:1:17-1:18 6:1:19-1:20 4:1:21-1:22 5:1:23-1:24 0:1:24-1:24
@@ -356,6 +442,10 @@ tokens 5:1:1-1:2 6:1:3-1:4 6:1:5-1:6 1:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"-\"" :expected ["NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja `(`の後には式が必要ですが、"-"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM after `-`, found NAME" :expected ["NUM"] :found "NAME"}
+in ja `-`の後には整数が必要ですが、名前があります
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found "-"
 in ja 1:3: `(`の後には式が必要ですが、"-"があります
 tokens 6:1:1-1:2 5:1:3-1:4 7:1:5-1:6 8:1:7-1:8 2:1:9-1:10 5:1:11-1:12 3:1:13-1:14 3:1:15-1:16 4:1:17-1:18 2:1:19-1:20 1:1:21-1:22 0:1:22-1:22
@@ -363,6 +453,8 @@ tokens 6:1:1-1:2 5:1:3-1:4 7:1:5-1:6 8:1:7-1:8 2:1:9-1:10 5:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"+"があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:9: expected end of input, NUM, NAME or "(" after `;`, found "+"
 in ja 1:9: `;`の後には入力の終わり、整数、名前か"("が必要ですが、"+"があります
 tokens 3:1:1-1:2 8:1:3-1:4 2:1:5-1:6 8:1:7-1:8 4:1:9-1:10 1:1:11-1:12 5:1:13-1:14 7:1:15-1:16 7:1:17-1:18 0:1:18-1:18
@@ -370,6 +462,14 @@ tokens 3:1:1-1:2 8:1:3-1:4 2:1:5-1:6 8:1:7-1:8 4:1:9-1:10 1:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:23-1:24 :message "expected \"+\", \"-\" or \";\" after `(...)`, found \"(\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\"(\""}
+in ja `(...)`の後には"+"、"-"か";"が必要ですが、"("があります
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 7:1:3-1:4 8:1:5-1:6 1:1:7-1:8 6:1:9-1:10 3:1:11-1:12 1:1:13-1:14 8:1:15-1:16 2:1:17-1:18 7:1:19-1:20 7:1:21-1:22 6:1:23-1:24 8:1:25-1:26 1:1:27-1:28 6:1:29-1:30 0:1:30-1:30
@@ -377,6 +477,12 @@ tokens 8:1:1-1:2 7:1:3-1:4 8:1:5-1:6 1:1:7-1:8 6:1:9-1:10 3:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:27-1:28 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
+in ja "+"、"-"か";"が必要ですが、名前があります
 strict error 1:5: expected end of input, NUM, NAME or "(" after `;`, found ")"
 in ja 1:5: `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
 tokens 3:1:1-1:2 8:1:3-1:4 7:1:5-1:6 4:1:7-1:8 1:1:9-1:10 8:1:11-1:12 2:1:13-1:14 7:1:15-1:16 1:1:17-1:18 3:1:19-1:20 7:1:21-1:22 4:1:23-1:24 2:1:25-1:26 3:1:27-1:28 0:1:28-1:28
@@ -417,6 +523,8 @@ tokens 5:1:1-1:2 5:1:3-1:4 6:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM after `-`, found \")\"" :expected ["NUM"] :found "\")\""}
+in ja `-`の後には整数が必要ですが、")"があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 5:1:3-1:4 3:1:5-1:6 6:1:7-1:8 3:1:9-1:10 5:1:11-1:12 7:1:13-1:14 7:1:15-1:16 4:1:17-1:18 5:1:19-1:20 5:1:21-1:22 8:1:23-1:24 1:1:25-1:26 6:1:27-1:28 0:1:28-1:28
@@ -450,6 +558,10 @@ tokens 7:1:1-1:2 6:1:3-1:4 4:1:5-1:6 8:1:7-1:8 3:1:9-1:10 4:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 7:1:3-1:4 1:1:5-1:6 3:1:7-1:8 5:1:9-1:10 1:1:11-1:12 3:1:13-1:14 4:1:15-1:16 0:1:16-1:16
@@ -539,6 +651,8 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja `(`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found "+"
 in ja 1:3: `(`の後には式が必要ですが、"+"があります
 tokens 6:1:1-1:2 4:1:3-1:4 1:1:5-1:6 6:1:7-1:8 7:1:9-1:10 6:1:11-1:12 7:1:13-1:14 0:1:14-1:14
@@ -546,6 +660,8 @@ tokens 6:1:1-1:2 4:1:3-1:4 1:1:5-1:6 6:1:7-1:8 7:1:9-1:10 6:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found \")\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\")\""}
 in ja "+"、"-"か";"が必要ですが、")"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found ")"
 in ja 1:3: "+"、"-"か";"が必要ですが、")"があります
 tokens 2:1:1-1:2 7:1:3-1:4 6:1:5-1:6 1:1:7-1:8 8:1:9-1:10 4:1:11-1:12 8:1:13-1:14 4:1:15-1:16 6:1:17-1:18 0:1:18-1:18
@@ -579,6 +695,8 @@ tokens 4:1:1-1:2 5:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:6 5:1:7-1:8 1:1:9-1:10 0:1:10-1:10
@@ -593,6 +711,8 @@ tokens 5:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\", \"-\" or \")\", found NUM" :expected ["\"+\"" "\"-\"" "\")\""] :found "NUM"}
+in ja "+"、"-"か")"が必要ですが、整数があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 6:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 5:1:17-1:18 2:1:19-1:20 8:1:21-1:22 3:1:23-1:24 0:1:24-1:24
@@ -600,6 +720,8 @@ tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 6:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \";\", found \")\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\")\""}
+in ja "+"、"-"か";"が必要ですが、")"があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 7:1:3-1:4 8:1:5-1:6 3:1:7-1:8 7:1:9-1:10 7:1:11-1:12 1:1:13-1:14 5:1:15-1:16 6:1:17-1:18 0:1:18-1:18
@@ -628,6 +750,8 @@ tokens 2:1:1-1:2 4:1:3-1:4 6:1:5-1:6 4:1:7-1:8 4:1:9-1:10 8:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 7:1:3-1:4 1:1:5-1:6 2:1:7-1:8 3:1:9-1:10 5:1:11-1:12 7:1:13-1:14 4:1:15-1:16 8:1:17-1:18 1:1:19-1:20 3:1:21-1:22 8:1:23-1:24 7:1:25-1:26 7:1:27-1:28 0:1:28-1:28
@@ -649,6 +773,8 @@ tokens 4:1:1-1:2 5:1:3-1:4 6:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `+`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
 in ja `+`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected an expression after `+`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `+`の後には式が必要ですが、")"があります
 strict error 1:5: expected an expression after `+`, found ";"
 in ja 1:5: `+`の後には式が必要ですが、";"があります
 tokens 2:1:1-1:2 4:1:3-1:4 8:1:5-1:6 8:1:7-1:8 3:1:9-1:10 4:1:11-1:12 7:1:13-1:14 6:1:15-1:16 8:1:17-1:18 4:1:19-1:20 7:1:21-1:22 7:1:23-1:24 3:1:25-1:26 2:1:27-1:28 8:1:29-1:30 0:1:30-1:30
@@ -656,6 +782,10 @@ tokens 2:1:1-1:2 4:1:3-1:4 8:1:5-1:6 8:1:7-1:8 3:1:9-1:10 4:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"-\" or \")\", found NAME" :expected ["\"+\"" "\"-\"" "\")\""] :found "NAME"}
+in ja "+"、"-"か")"が必要ですが、名前があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 6:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 5:1:11-1:12 7:1:13-1:14 1:1:15-1:16 3:1:17-1:18 6:1:19-1:20 2:1:21-1:22 3:1:23-1:24 5:1:25-1:26 6:1:27-1:28 8:1:29-1:30 0:1:30-1:30
@@ -663,6 +793,10 @@ tokens 4:1:1-1:2 6:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 5:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 5:1:5-1:6 3:1:7-1:8 1:1:9-1:10 4:1:11-1:12 5:1:13-1:14 4:1:15-1:16 8:1:17-1:18 8:1:19-1:20 3:1:21-1:22 2:1:23-1:24 0:1:24-1:24
@@ -684,6 +818,12 @@ tokens 8:1:1-1:2 8:1:3-1:4 8:1:5-1:6 7:1:7-1:8 1:1:9-1:10 8:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
 in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:20-1:20 :message "expected \"+\", \"-\" or \";\", found end of input" :expected ["\"+\"" "\"-\"" "\";\""] :found "end of input"}
+in ja "+"、"-"か";"が必要ですが、入力の終わりがあります
 strict error 1:3: expected an expression after `(`, found ";"
 in ja 1:3: `(`の後には式が必要ですが、";"があります
 tokens 6:1:1-1:2 8:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 3:1:11-1:12 8:1:13-1:14 2:1:15-1:16 8:1:17-1:18 3:1:19-1:20 0:1:20-1:20
@@ -695,6 +835,12 @@ tokens 0:1:1-1:1
 # 102
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
+error {SyntaxError :loc @1:15-1:16 :message "expected an expression after `(`, found \"-\"" :expected ["NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `(`の後には式が必要ですが、"-"があります
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -717,12 +863,18 @@ tokens 3:1:1-1:2 4:1:3-1:4 7:1:5-1:6 8:1:7-1:8 5:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \";\" after `- ...`, found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja `- ...`の後には"+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:17-1:18 :message "expected an expression after `+`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `+`の後には式が必要ですが、"+"があります
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 3:1:13-1:14 4:1:15-1:16 4:1:17-1:18 6:1:19-1:20 8:1:21-1:22 8:1:23-1:24 4:1:25-1:26 6:1:27-1:28 8:1:29-1:30 0:1:30-1:30
 # 106
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -731,6 +883,10 @@ tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 4:1:7-1:8 7:1:9-1:10 7:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 8:1:3-1:4 8:1:5-1:6 6:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 6:1:15-1:16 1:1:17-1:18 0:1:18-1:18
@@ -738,6 +894,8 @@ tokens 5:1:1-1:2 8:1:3-1:4 8:1:5-1:6 6:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 4:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 4:1:11-1:12 6:1:13-1:14 4:1:15-1:16 7:1:17-1:18 0:1:18-1:18
@@ -750,6 +908,10 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
 in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected "+", "-" or ")" after `(...`, found ";"
 in ja 1:5: `(...`の後には"+"、"-"か")"が必要ですが、";"があります
 tokens 6:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 7:1:9-1:10 5:1:11-1:12 1:1:13-1:14 1:1:15-1:16 3:1:17-1:18 2:1:19-1:20 5:1:21-1:22 0:1:22-1:22
@@ -757,6 +919,10 @@ tokens 6:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 7:1:9-1:10 5:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:27-1:28 :message "expected \"+\", \"-\" or \")\", found NUM" :expected ["\"+\"" "\"-\"" "\")\""] :found "NUM"}
+in ja "+"、"-"か")"が必要ですが、整数があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 8:1:3-1:4 3:1:5-1:6 6:1:7-1:8 6:1:9-1:10 3:1:11-1:12 4:1:13-1:14 6:1:15-1:16 2:1:17-1:18 1:1:19-1:20 4:1:21-1:22 6:1:23-1:24 2:1:25-1:26 2:1:27-1:28 3:1:29-1:30 0:1:30-1:30
@@ -771,6 +937,10 @@ tokens 3:1:1-1:2 6:1:3-1:4 8:1:5-1:6 4:1:7-1:8 7:1:9-1:10 4:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
+in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:16-1:16 :message "expected \"+\", \"-\" or \";\" after `- ...`, found end of input" :expected ["\"+\"" "\"-\"" "\";\""] :found "end of input"}
+in ja `- ...`の後には"+"、"-"か";"が必要ですが、入力の終わりがあります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 3:1:3-1:4 8:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 0:1:16-1:16
@@ -813,6 +983,10 @@ tokens 3:1:1-1:2 6:1:3-1:4 8:1:5-1:6 3:1:7-1:8 6:1:9-1:10 4:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"-\"" :expected ["NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja `(`の後には式が必要ですが、"-"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM after `-`, found NAME" :expected ["NUM"] :found "NAME"}
+in ja `-`の後には整数が必要ですが、名前があります
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found "-"
 in ja 1:3: `(`の後には式が必要ですが、"-"があります
 tokens 6:1:1-1:2 5:1:3-1:4 5:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 3:1:13-1:14 6:1:15-1:16 1:1:17-1:18 6:1:19-1:20 0:1:20-1:20
@@ -827,6 +1001,8 @@ tokens 4:1:1-1:2 8:1:3-1:4 5:1:5-1:6 5:1:7-1:8 8:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 5:1:11-1:12 0:1:12-1:12
@@ -841,6 +1017,10 @@ tokens 6:1:1-1:2 5:1:3-1:4 8:1:5-1:6 4:1:7-1:8 8:1:9-1:10 4:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "expected \"+\", \"-\" or \")\" after `(...)`, found NAME" :expected ["\"+\"" "\"-\"" "\")\""] :found "NAME"}
+in ja `(...)`の後には"+"、"-"か")"が必要ですが、名前があります
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 6:1:3-1:4 3:1:5-1:6 6:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:14 7:1:15-1:16 3:1:17-1:18 1:1:19-1:20 0:1:20-1:20
@@ -848,6 +1028,8 @@ tokens 1:1:1-1:2 6:1:3-1:4 3:1:5-1:6 6:1:7-1:8 3:1:9-1:10 6:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 8:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:14 0:1:14-1:14
@@ -883,12 +1065,16 @@ tokens 6:1:1-1:2 4:1:3-1:4 7:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:8-1:8 :message "expected an expression after `+`, found end of input" :expected ["NUM" "NAME" "\"(\""] :found "end of input"}
+in ja `+`の後には式が必要ですが、入力の終わりがあります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 8:1:3-1:4 2:1:5-1:6 4:1:7-1:8 0:1:8-1:8
 # 130
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
@@ -904,12 +1090,16 @@ tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja `(`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found "+"
 in ja 1:3: `(`の後には式が必要ですが、"+"があります
 tokens 6:1:1-1:2 4:1:3-1:4 1:1:5-1:6 5:1:7-1:8 7:1:9-1:10 2:1:11-1:12 4:1:13-1:14 5:1:15-1:16 7:1:17-1:18 1:1:19-1:20 3:1:21-1:22 2:1:23-1:24 6:1:25-1:26 5:1:27-1:28 0:1:28-1:28
 # 133
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -918,6 +1108,8 @@ tokens 1:1:1-1:2 3:1:3-1:4 1:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:15-1:16 :message "expected an expression after `+`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `+`の後には式が必要ですが、";"があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 3:1:3-1:4 3:1:5-1:6 6:1:7-1:8 6:1:9-1:10 2:1:11-1:12 4:1:13-1:14 8:1:15-1:16 3:1:17-1:18 6:1:19-1:20 8:1:21-1:22 0:1:22-1:22
@@ -930,12 +1122,20 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \"-\" or \";\", found \"(\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\"(\""}
+in ja "+"、"-"か";"が必要ですが、"("があります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:6 8:1:7-1:8 2:1:9-1:10 6:1:11-1:12 5:1:13-1:14 6:1:15-1:16 5:1:17-1:18 4:1:19-1:20 1:1:21-1:22 2:1:23-1:24 7:1:25-1:26 0:1:26-1:26
 # 137
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -998,6 +1198,10 @@ tokens 7:1:1-1:2 4:1:3-1:4 5:1:5-1:6 5:1:7-1:8 6:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"+"があります
+error {SyntaxError :loc @1:22-1:22 :message "expected \"+\", \"-\" or \")\", found end of input" :expected ["\"+\"" "\"-\"" "\")\""] :found "end of input"}
+in ja "+"、"-"か")"が必要ですが、入力の終わりがあります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 5:1:3-1:4 2:1:5-1:6 8:1:7-1:8 3:1:9-1:10 4:1:11-1:12 3:1:13-1:14 8:1:15-1:16 4:1:17-1:18 6:1:19-1:20 2:1:21-1:22 0:1:22-1:22
@@ -1005,6 +1209,10 @@ tokens 1:1:1-1:2 5:1:3-1:4 2:1:5-1:6 8:1:7-1:8 3:1:9-1:10 4:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"+"があります
+error {SyntaxError :loc @1:15-1:16 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、";"があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 4:1:7-1:8 8:1:9-1:10 2:1:11-1:12 8:1:13-1:14 8:1:15-1:16 8:1:17-1:18 0:1:18-1:18
@@ -1040,6 +1248,8 @@ tokens 4:1:1-1:2 6:1:3-1:4 7:1:5-1:6 8:1:7-1:8 6:1:9-1:10 1:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"-\" or \")\", found NAME" :expected ["\"+\"" "\"-\"" "\")\""] :found "NAME"}
 in ja "+"、"-"か")"が必要ですが、名前があります
+error {SyntaxError :loc @1:12-1:12 :message "expected an expression after `+`, found end of input" :expected ["NUM" "NAME" "\"(\""] :found "end of input"}
+in ja `+`の後には式が必要ですが、入力の終わりがあります
 strict error 1:5: expected "+", "-" or ")", found NAME
 in ja 1:5: "+"、"-"か")"が必要ですが、名前があります
 tokens 6:1:1-1:2 2:1:3-1:4 3:1:5-1:6 8:1:7-1:8 2:1:9-1:10 4:1:11-1:12 0:1:12-1:12
@@ -1085,6 +1295,8 @@ tokens 6:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\", \"-\" or \";\", found \")\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\")\""}
+in ja "+"、"-"か";"が必要ですが、")"があります
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:10 7:1:11-1:12 7:1:13-1:14 7:1:15-1:16 0:1:16-1:16
@@ -1099,6 +1311,8 @@ tokens 8:1:1-1:2 2:1:3-1:4 6:1:5-1:6 5:1:7-1:8 1:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NUM after `-`, found \"(\"" :expected ["NUM"] :found "\"(\""}
 in ja `-`の後には整数が必要ですが、"("があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected NUM after `-`, found "("
 in ja 1:5: `-`の後には整数が必要ですが、"("があります
 tokens 3:1:1-1:2 5:1:3-1:4 6:1:5-1:6 6:1:7-1:8 3:1:9-1:10 1:1:11-1:12 8:1:13-1:14 5:1:15-1:16 7:1:17-1:18 2:1:19-1:20 7:1:21-1:22 6:1:23-1:24 0:1:24-1:24
@@ -1106,6 +1320,14 @@ tokens 3:1:1-1:2 5:1:3-1:4 6:1:5-1:6 6:1:7-1:8 3:1:9-1:10 1:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
+in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:14 3:1:15-1:16 4:1:17-1:18 5:1:19-1:20 1:1:21-1:22 5:1:23-1:24 1:1:25-1:26 0:1:26-1:26
@@ -1113,6 +1335,10 @@ tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 3:1:7-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
+in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
+error {SyntaxError :loc @1:19-1:20 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
+in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 6:1:3-1:4 2:1:5-1:6 8:1:7-1:8 8:1:9-1:10 3:1:11-1:12 8:1:13-1:14 6:1:15-1:16 3:1:17-1:18 8:1:19-1:20 2:1:21-1:22 6:1:23-1:24 5:1:25-1:26 5:1:27-1:28 0:1:28-1:28
@@ -1127,6 +1353,8 @@ tokens 4:1:1-1:2 4:1:3-1:4 6:1:5-1:6 7:1:7-1:8 7:1:9-1:10 7:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 5:1:3-1:4 1:1:5-1:6 2:1:7-1:8 8:1:9-1:10 7:1:11-1:12 4:1:13-1:14 4:1:15-1:16 8:1:17-1:18 0:1:18-1:18
@@ -1134,12 +1362,20 @@ tokens 8:1:1-1:2 5:1:3-1:4 1:1:5-1:6 2:1:7-1:8 8:1:9-1:10 7:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `(`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:28-1:28 :message "expected an expression after `+`, found end of input" :expected ["NUM" "NAME" "\"(\""] :found "end of input"}
+in ja `+`の後には式が必要ですが、入力の終わりがあります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 7:1:7-1:8 1:1:9-1:10 2:1:11-1:12 3:1:13-1:14 8:1:15-1:16 6:1:17-1:18 6:1:19-1:20 4:1:21-1:22 6:1:23-1:24 2:1:25-1:26 4:1:27-1:28 0:1:28-1:28
 # 167
 rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
+error {SyntaxError :loc @1:17-1:18 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
 strict error 1:9: expected end of input, NUM, NAME or "(" after `;`, found "-"
 in ja 1:9: `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
@@ -1148,6 +1384,8 @@ tokens 6:1:1-1:2 3:1:3-1:4 7:1:5-1:6 8:1:7-1:8 5:1:9-1:10 2:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 3:1:3-1:4 8:1:5-1:6 7:1:7-1:8 2:1:9-1:10 1:1:11-1:12 0:1:12-1:12
@@ -1155,6 +1393,10 @@ tokens 1:1:1-1:2 3:1:3-1:4 8:1:5-1:6 7:1:7-1:8 2:1:9-1:10 1:1:11-1:12 0:1:12-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 8:1:3-1:4 3:1:5-1:6 8:1:7-1:8 7:1:9-1:10 5:1:11-1:12 1:1:13-1:14 8:1:15-1:16 2:1:17-1:18 0:1:18-1:18
@@ -1162,6 +1404,12 @@ tokens 5:1:1-1:2 8:1:3-1:4 3:1:5-1:6 8:1:7-1:8 7:1:9-1:10 5:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NUM after `-`, found \"-\"" :expected ["NUM"] :found "\"-\""}
 in ja `-`の後には整数が必要ですが、"-"があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected NUM after `-`, found "-"
 in ja 1:5: `-`の後には整数が必要ですが、"-"があります
 tokens 3:1:1-1:2 5:1:3-1:4 5:1:5-1:6 4:1:7-1:8 5:1:9-1:10 2:1:11-1:12 4:1:13-1:14 1:1:15-1:16 1:1:17-1:18 6:1:19-1:20 8:1:21-1:22 8:1:23-1:24 1:1:25-1:26 0:1:26-1:26
@@ -1169,6 +1417,10 @@ tokens 3:1:1-1:2 5:1:3-1:4 5:1:5-1:6 4:1:7-1:8 5:1:9-1:10 2:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM after `-`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+in ja `-`の後には整数が必要ですが、"+"があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 6:1:5-1:6 8:1:7-1:8 6:1:9-1:10 2:1:11-1:12 5:1:13-1:14 4:1:15-1:16 0:1:16-1:16
@@ -1197,6 +1449,16 @@ tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 6:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 7:1:3-1:4 1:1:5-1:6 7:1:7-1:8 1:1:9-1:10 7:1:11-1:12 6:1:13-1:14 1:1:15-1:16 1:1:17-1:18 4:1:19-1:20 1:1:21-1:22 0:1:22-1:22
@@ -1218,12 +1480,20 @@ tokens 1:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `-`, found NAME" :expected ["NUM"] :found "NAME"}
+in ja `-`の後には整数が必要ですが、名前があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:26-1:26 :message "expected \"+\", \"-\" or \")\", found end of input" :expected ["\"+\"" "\"-\"" "\")\""] :found "end of input"}
+in ja "+"、"-"か")"が必要ですが、入力の終わりがあります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:8 1:1:9-1:10 6:1:11-1:12 2:1:13-1:14 8:1:15-1:16 2:1:17-1:18 4:1:19-1:20 6:1:21-1:22 6:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 179
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
@@ -1232,6 +1502,8 @@ tokens 6:1:1-1:2 1:1:3-1:4 5:1:5-1:6 1:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 5:1:3-1:4 1:1:5-1:6 0:1:6-1:6
@@ -1239,12 +1511,20 @@ tokens 5:1:1-1:2 5:1:3-1:4 1:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、";"があります
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 3:1:3-1:4 5:1:5-1:6 2:1:7-1:8 8:1:9-1:10 8:1:11-1:12 8:1:13-1:14 8:1:15-1:16 6:1:17-1:18 1:1:19-1:20 2:1:21-1:22 1:1:23-1:24 3:1:25-1:26 2:1:27-1:28 6:1:29-1:30 0:1:30-1:30
 # 182
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -1253,6 +1533,12 @@ tokens 1:1:1-1:2 7:1:3-1:4 1:1:5-1:6 8:1:7-1:8 2:1:9-1:10 2:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `-`, found \")\"" :expected ["NUM"] :found "\")\""}
+in ja `-`の後には整数が必要ですが、")"があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 7:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 7:1:19-1:20 1:1:21-1:22 3:1:23-1:24 6:1:25-1:26 0:1:26-1:26
@@ -1267,6 +1553,12 @@ tokens 7:1:1-1:2 5:1:3-1:4 5:1:5-1:6 7:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `(`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 6:1:5-1:6 5:1:7-1:8 8:1:9-1:10 2:1:11-1:12 4:1:13-1:14 6:1:15-1:16 4:1:17-1:18 6:1:19-1:20 3:1:21-1:22 1:1:23-1:24 5:1:25-1:26 0:1:26-1:26
@@ -1274,6 +1566,10 @@ tokens 8:1:1-1:2 1:1:3-1:4 6:1:5-1:6 5:1:7-1:8 8:1:9-1:10 2:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:19-1:20 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 5:1:3-1:4 8:1:5-1:6 1:1:7-1:8 3:1:9-1:10 2:1:11-1:12 8:1:13-1:14 2:1:15-1:16 8:1:17-1:18 5:1:19-1:20 0:1:20-1:20
@@ -1293,6 +1589,8 @@ tokens 2:1:1-1:2 3:1:3-1:4 6:1:5-1:6 7:1:7-1:8 5:1:9-1:10 5:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"-\" or \")\", found \"(\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\"(\""}
 in ja "+"、"-"か")"が必要ですが、"("があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:7: expected "+", "-" or ")", found "("
 in ja 1:7: "+"、"-"か")"が必要ですが、"("があります
 tokens 6:1:1-1:2 6:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:10 1:1:11-1:12 6:1:13-1:14 0:1:14-1:14
@@ -1307,6 +1605,8 @@ tokens 7:1:1-1:2 6:1:3-1:4 3:1:5-1:6 3:1:7-1:8 4:1:9-1:10 4:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `-`, found \")\"" :expected ["NUM"] :found "\")\""}
+in ja `-`の後には整数が必要ですが、")"があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 3:1:3-1:4 5:1:5-1:6 7:1:7-1:8 4:1:9-1:10 7:1:11-1:12 2:1:13-1:14 7:1:15-1:16 2:1:17-1:18 7:1:19-1:20 3:1:21-1:22 8:1:23-1:24 0:1:24-1:24
@@ -1321,6 +1621,10 @@ tokens 8:1:1-1:2 4:1:3-1:4 8:1:5-1:6 4:1:7-1:8 8:1:9-1:10 2:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
+in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \"-\" or \";\" after `(...)`, found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja `(...)`の後には"+"、"-"か";"が必要ですが、整数があります
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 3:1:7-1:8 3:1:9-1:10 7:1:11-1:12 7:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
@@ -1328,6 +1632,8 @@ tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 3:1:7-1:8 3:1:9-1:10 7:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 7:1:3-1:4 1:1:5-1:6 4:1:7-1:8 8:1:9-1:10 8:1:11-1:12 4:1:13-1:14 0:1:14-1:14
@@ -1341,6 +1647,12 @@ tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:8 8:1:9-1:10 0:1:10-1:10
 # 196
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -1382,6 +1694,8 @@ tokens 8:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 6:1:3-1:4 2:1:5-1:6 1:1:7-1:8 7:1:9-1:10 0:1:10-1:10
@@ -1389,6 +1703,12 @@ tokens 5:1:1-1:2 6:1:3-1:4 2:1:5-1:6 1:1:7-1:8 7:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 4:1:5-1:6 8:1:7-1:8 1:1:9-1:10 6:1:11-1:12 2:1:13-1:14 1:1:15-1:16 8:1:17-1:18 6:1:19-1:20 7:1:21-1:22 2:1:23-1:24 4:1:25-1:26 7:1:27-1:28 0:1:28-1:28
@@ -1396,6 +1716,8 @@ tokens 8:1:1-1:2 1:1:3-1:4 4:1:5-1:6 8:1:7-1:8 1:1:9-1:10 6:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 0:1:16-1:16
@@ -1403,6 +1725,8 @@ tokens 8:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 1:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"-\" or \";\" after `- ...`, found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja `- ...`の後には"+"、"-"か";"が必要ですが、整数があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 4:1:11-1:12 0:1:12-1:12
@@ -1422,6 +1746,14 @@ tokens 5:1:1-1:2 8:1:3-1:4 6:1:5-1:6 7:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected an expression after `+`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `+`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja "+"、"-"か";"が必要ですが、整数があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 3:1:3-1:4 4:1:5-1:6 4:1:7-1:8 7:1:9-1:10 1:1:11-1:12 6:1:13-1:14 1:1:15-1:16 7:1:17-1:18 7:1:19-1:20 4:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
@@ -1429,6 +1761,8 @@ tokens 8:1:1-1:2 3:1:3-1:4 4:1:5-1:6 4:1:7-1:8 7:1:9-1:10 1:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `-`, found \")\"" :expected ["NUM"] :found "\")\""}
+in ja `-`の後には整数が必要ですが、")"があります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 5:1:3-1:4 6:1:5-1:6 2:1:7-1:8 5:1:9-1:10 7:1:11-1:12 0:1:12-1:12
@@ -1462,6 +1796,8 @@ tokens 4:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 8:1:7-1:8 5:1:9-1:10 3:1:11-1:12 3:1:13-1:14 0:1:14-1:14
@@ -1469,6 +1805,8 @@ tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 8:1:7-1:8 5:1:9-1:10 3:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 2:1:3-1:4 1:1:5-1:6 4:1:7-1:8 4:1:9-1:10 4:1:11-1:12 6:1:13-1:14 5:1:15-1:16 1:1:17-1:18 8:1:19-1:20 2:1:21-1:22 2:1:23-1:24 5:1:25-1:26 5:1:27-1:28 4:1:29-1:30 0:1:30-1:30
@@ -1497,6 +1835,8 @@ tokens 5:1:1-1:2 7:1:3-1:4 6:1:5-1:6 4:1:7-1:8 2:1:9-1:10 1:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 2:1:5-1:6 6:1:7-1:8 0:1:8-1:8
@@ -1511,6 +1851,12 @@ tokens 8:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 1:1:5-1:6 8:1:7-1:8 1:1:9-1:10 2:1:11-1:12 0:1:12-1:12
@@ -1518,6 +1864,16 @@ tokens 8:1:1-1:2 1:1:3-1:4 1:1:5-1:6 8:1:7-1:8 1:1:9-1:10 2:1:11-1:12 0:1:12-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "expected \"+\", \"-\" or \")\", found NAME" :expected ["\"+\"" "\"-\"" "\")\""] :found "NAME"}
+in ja "+"、"-"か")"が必要ですが、名前があります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 1:1:3-1:4 4:1:5-1:6 1:1:7-1:8 4:1:9-1:10 4:1:11-1:12 1:1:13-1:14 6:1:15-1:16 1:1:17-1:18 4:1:19-1:20 6:1:21-1:22 2:1:23-1:24 3:1:25-1:26 2:1:27-1:28 8:1:29-1:30 0:1:30-1:30
@@ -1525,6 +1881,12 @@ tokens 5:1:1-1:2 1:1:3-1:4 4:1:5-1:6 1:1:7-1:8 4:1:9-1:10 4:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 3:1:5-1:6 8:1:7-1:8 6:1:9-1:10 8:1:11-1:12 6:1:13-1:14 1:1:15-1:16 6:1:17-1:18 4:1:19-1:20 7:1:21-1:22 2:1:23-1:24 0:1:24-1:24
@@ -1532,6 +1894,10 @@ tokens 4:1:1-1:2 1:1:3-1:4 3:1:5-1:6 8:1:7-1:8 6:1:9-1:10 8:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
 in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NAME
 in ja 1:3: "+"、"-"か";"が必要ですが、名前があります
 tokens 2:1:1-1:2 3:1:3-1:4 1:1:5-1:6 1:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 8:1:19-1:20 3:1:21-1:22 8:1:23-1:24 4:1:25-1:26 0:1:26-1:26
@@ -1546,6 +1912,10 @@ tokens 7:1:1-1:2 4:1:3-1:4 8:1:5-1:6 3:1:7-1:8 6:1:9-1:10 6:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NUM after `-`, found NAME" :expected ["NUM"] :found "NAME"}
 in ja `-`の後には整数が必要ですが、名前があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected NUM after `-`, found NAME
 in ja 1:5: `-`の後には整数が必要ですが、名前があります
 tokens 3:1:1-1:2 5:1:3-1:4 3:1:5-1:6 3:1:7-1:8 1:1:9-1:10 1:1:11-1:12 7:1:13-1:14 7:1:15-1:16 7:1:17-1:18 0:1:18-1:18
@@ -1558,6 +1928,12 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `-`, found \";\"" :expected ["NUM"] :found "\";\""}
+in ja `-`の後には整数が必要ですが、";"があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:7-1:8 5:1:9-1:10 8:1:11-1:12 4:1:13-1:14 1:1:15-1:16 7:1:17-1:18 7:1:19-1:20 1:1:21-1:22 2:1:23-1:24 0:1:24-1:24
@@ -1593,6 +1969,12 @@ tokens 3:1:1-1:2 4:1:3-1:4 1:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `(`, found \"-\"" :expected ["NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja `(`の後には式が必要ですが、"-"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `-`, found \")\"" :expected ["NUM"] :found "\")\""}
+in ja `-`の後には整数が必要ですが、")"があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "expected \"+\", \"-\" or \")\" after `- ...`, found NUM" :expected ["\"+\"" "\"-\"" "\")\""] :found "NUM"}
+in ja `- ...`の後には"+"、"-"か")"が必要ですが、整数があります
 strict error 1:5: expected an expression after `(`, found "-"
 in ja 1:5: `(`の後には式が必要ですが、"-"があります
 tokens 6:1:1-1:2 6:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 7:1:11-1:12 1:1:13-1:14 5:1:15-1:16 7:1:17-1:18 2:1:19-1:20 5:1:21-1:22 2:1:23-1:24 2:1:25-1:26 3:1:27-1:28 7:1:29-1:30 0:1:30-1:30
@@ -1600,12 +1982,24 @@ tokens 6:1:1-1:2 6:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 7:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
 in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "expected NUM after `-`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+in ja `-`の後には整数が必要ですが、"+"があります
+error {SyntaxError :loc @1:23-1:24 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、")"があります
 strict error 1:3: expected an expression after `(`, found ";"
 in ja 1:3: `(`の後には式が必要ですが、";"があります
 tokens 6:1:1-1:2 8:1:3-1:4 4:1:5-1:6 2:1:7-1:8 1:1:9-1:10 6:1:11-1:12 3:1:13-1:14 5:1:15-1:16 4:1:17-1:18 3:1:19-1:20 8:1:21-1:22 7:1:23-1:24 6:1:25-1:26 0:1:26-1:26
 # 235
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \";\" after `(...)`, found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja `(...)`の後には"+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -1628,6 +2022,8 @@ tokens 8:1:1-1:2 8:1:3-1:4 8:1:5-1:6 6:1:7-1:8 4:1:9-1:10 1:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `-`, found NAME" :expected ["NUM"] :found "NAME"}
+in ja `-`の後には整数が必要ですが、名前があります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 5:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:14 0:1:14-1:14
@@ -1635,6 +2031,12 @@ tokens 5:1:1-1:2 5:1:3-1:4 2:1:5-1:6 5:1:7-1:8 3:1:9-1:10 3:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"-\" or \")\", found \"(\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\"(\""}
+in ja "+"、"-"か")"が必要ですが、"("があります
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "expected \"+\", \"-\" or \")\", found \"(\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\"(\""}
+in ja "+"、"-"か")"が必要ですが、"("があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:8 6:1:9-1:10 4:1:11-1:12 4:1:13-1:14 7:1:15-1:16 1:1:17-1:18 4:1:19-1:20 6:1:21-1:22 2:1:23-1:24 6:1:25-1:26 4:1:27-1:28 0:1:28-1:28
@@ -1642,6 +2044,12 @@ tokens 4:1:1-1:2 4:1:3-1:4 6:1:5-1:6 2:1:7-1:8 6:1:9-1:10 4:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `-`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+in ja `-`の後には整数が必要ですが、"("があります
+error {SyntaxError :loc @1:21-1:22 :message "expected \"+\", \"-\" or \")\", found \"(\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\"(\""}
+in ja "+"、"-"か")"が必要ですが、"("があります
+error {SyntaxError :loc @1:29-1:30 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 7:1:3-1:4 4:1:5-1:6 3:1:7-1:8 5:1:9-1:10 6:1:11-1:12 5:1:13-1:14 8:1:15-1:16 6:1:17-1:18 3:1:19-1:20 6:1:21-1:22 4:1:23-1:24 2:1:25-1:26 8:1:27-1:28 5:1:29-1:30 0:1:30-1:30
@@ -1656,6 +2064,12 @@ tokens 4:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:27-1:28 :message "expected NUM after `-`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+in ja `-`の後には整数が必要ですが、"+"があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 4:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 6:1:11-1:12 3:1:13-1:14 2:1:15-1:16 5:1:17-1:18 1:1:19-1:20 3:1:21-1:22 7:1:23-1:24 5:1:25-1:26 4:1:27-1:28 0:1:28-1:28
@@ -1663,6 +2077,8 @@ tokens 1:1:1-1:2 4:1:3-1:4 3:1:5-1:6 2:1:7-1:8 1:1:9-1:10 6:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 3:1:3-1:4 1:1:5-1:6 0:1:6-1:6
@@ -1684,6 +2100,8 @@ tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 7:1:7-1:8 2:1:9-1:10 5:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"-\" or \";\" after `(...)`, found \"(\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\"(\""}
+in ja `(...)`の後には"+"、"-"か";"が必要ですが、"("があります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 2:1:3-1:4 7:1:5-1:6 6:1:7-1:8 8:1:9-1:10 5:1:11-1:12 2:1:13-1:14 3:1:15-1:16 8:1:17-1:18 6:1:19-1:20 6:1:21-1:22 0:1:22-1:22
@@ -1719,12 +2137,18 @@ tokens 2:1:1-1:2 3:1:3-1:4 4:1:5-1:6 8:1:7-1:8 0:1:8-1:8
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 7:1:3-1:4 3:1:5-1:6 4:1:7-1:8 1:1:9-1:10 3:1:11-1:12 5:1:13-1:14 0:1:14-1:14
 # 252
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -1740,6 +2164,10 @@ tokens 6:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 2:1:3-1:4 6:1:5-1:6 1:1:7-1:8 7:1:9-1:10 6:1:11-1:12 2:1:13-1:14 1:1:15-1:16 4:1:17-1:18 5:1:19-1:20 3:1:21-1:22 5:1:23-1:24 0:1:24-1:24
@@ -1792,6 +2220,12 @@ tokens 4:1:1-1:2 6:1:3-1:4 7:1:5-1:6 4:1:7-1:8 3:1:9-1:10 1:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 7:1:3-1:4 1:1:5-1:6 4:1:7-1:8 7:1:9-1:10 6:1:11-1:12 1:1:13-1:14 1:1:15-1:16 8:1:17-1:18 0:1:18-1:18
@@ -1806,6 +2240,10 @@ tokens 6:1:1-1:2 2:1:3-1:4 3:1:5-1:6 8:1:7-1:8 0:1:8-1:8
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 4:1:7-1:8 3:1:9-1:10 1:1:11-1:12 6:1:13-1:14 3:1:15-1:16 8:1:17-1:18 8:1:19-1:20 3:1:21-1:22 1:1:23-1:24 2:1:25-1:26 2:1:27-1:28 0:1:28-1:28
@@ -1848,6 +2286,8 @@ tokens 7:1:1-1:2 4:1:3-1:4 7:1:5-1:6 6:1:7-1:8 5:1:9-1:10 2:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
+in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 2:1:9-1:10 8:1:11-1:12 3:1:13-1:14 8:1:15-1:16 0:1:16-1:16
@@ -1869,6 +2309,8 @@ tokens 7:1:1-1:2 2:1:3-1:4 4:1:5-1:6 7:1:7-1:8 4:1:9-1:10 6:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 8:1:3-1:4 7:1:5-1:6 8:1:7-1:8 6:1:9-1:10 1:1:11-1:12 2:1:13-1:14 0:1:14-1:14
@@ -1883,6 +2325,8 @@ tokens 4:1:1-1:2 8:1:3-1:4 6:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `-`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+in ja `-`の後には整数が必要ですが、"("があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 2:1:3-1:4 5:1:5-1:6 6:1:7-1:8 6:1:9-1:10 7:1:11-1:12 8:1:13-1:14 0:1:14-1:14
@@ -1910,6 +2354,8 @@ tokens 1:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 6:1:9-1:10 7:1:11-1:12 7:1:13-1:1
 # 279
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -1949,6 +2395,8 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 6:1:7-1:8 0:1:8-1:8
@@ -1977,6 +2425,8 @@ tokens 3:1:1-1:2 1:1:3-1:4 6:1:5-1:6 5:1:7-1:8 4:1:9-1:10 7:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 2:1:5-1:6 7:1:7-1:8 7:1:9-1:10 7:1:11-1:12 2:1:13-1:14 4:1:15-1:16 0:1:16-1:16
@@ -1984,6 +2434,10 @@ tokens 4:1:1-1:2 1:1:3-1:4 2:1:5-1:6 7:1:7-1:8 7:1:9-1:10 7:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 1:1:9-1:10 6:1:11-1:12 8:1:13-1:14 1:1:15-1:16 2:1:17-1:18 0:1:18-1:18
@@ -1998,12 +2452,20 @@ tokens 1:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、";"があります
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 7:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 8:1:11-1:12 5:1:13-1:14 4:1:15-1:16 1:1:17-1:18 4:1:19-1:20 5:1:21-1:22 8:1:23-1:24 0:1:24-1:24
 # 293
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
@@ -2012,6 +2474,8 @@ tokens 2:1:1-1:2 1:1:3-1:4 7:1:5-1:6 1:1:7-1:8 4:1:9-1:10 2:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected an expression after `+`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `+`の後には式が必要ですが、"+"があります
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 0:1:10-1:10
@@ -2024,6 +2488,8 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
 in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM after `-`, found \";\"" :expected ["NUM"] :found "\";\""}
+in ja `-`の後には整数が必要ですが、";"があります
 strict error 1:3: expected "+", "-" or ";", found NAME
 in ja 1:3: "+"、"-"か";"が必要ですが、名前があります
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 5:1:11-1:12 8:1:13-1:14 8:1:15-1:16 8:1:17-1:18 2:1:19-1:20 0:1:20-1:20
@@ -2031,6 +2497,8 @@ tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 6:1:7-1:8 2:1:9-1:10 5:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `+`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `+`の後には式が必要ですが、"+"があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 4:1:9-1:10 7:1:11-1:12 3:1:13-1:14 0:1:14-1:14
@@ -2045,6 +2513,8 @@ tokens 4:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 3:1:5-1:6 6:1:7-1:8 7:1:9-1:10 3:1:11-1:12 7:1:13-1:14 2:1:15-1:16 5:1:17-1:18 3:1:19-1:20 4:1:21-1:22 8:1:23-1:24 1:1:25-1:26 5:1:27-1:28 3:1:29-1:30 0:1:30-1:30
@@ -2052,6 +2522,10 @@ tokens 8:1:1-1:2 1:1:3-1:4 3:1:5-1:6 6:1:7-1:8 7:1:9-1:10 3:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "expected an expression after `+`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `+`の後には式が必要ですが、"+"があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 8:1:3-1:4 4:1:5-1:6 6:1:7-1:8 1:1:9-1:10 7:1:11-1:12 3:1:13-1:14 3:1:15-1:16 7:1:17-1:18 4:1:19-1:20 4:1:21-1:22 5:1:23-1:24 7:1:25-1:26 4:1:27-1:28 3:1:29-1:30 0:1:30-1:30
@@ -2066,6 +2540,8 @@ tokens 1:1:1-1:2 6:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found \"(\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\"(\""}
 in ja "+"、"-"か";"が必要ですが、"("があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found "("
 in ja 1:3: "+"、"-"か";"が必要ですが、"("があります
 tokens 2:1:1-1:2 6:1:3-1:4 6:1:5-1:6 1:1:7-1:8 5:1:9-1:10 0:1:10-1:10
@@ -2111,6 +2587,8 @@ tokens 2:1:1-1:2 6:1:3-1:4 8:1:5-1:6 7:1:7-1:8 7:1:9-1:10 1:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
+in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 4:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:10 4:1:11-1:12 3:1:13-1:14 8:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 0:1:22-1:22
@@ -2123,6 +2601,8 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 2:1:3-1:4 1:1:5-1:6 4:1:7-1:8 6:1:9-1:10 0:1:10-1:10
@@ -2136,6 +2616,8 @@ tokens 6:1:1-1:2 7:1:3-1:4 2:1:5-1:6 7:1:7-1:8 6:1:9-1:10 4:1:11-1:12 7:1:13-1:1
 # 313
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -2158,6 +2640,8 @@ tokens 1:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 6:1:3-1:4 1:1:5-1:6 6:1:7-1:8 7:1:9-1:10 5:1:11-1:12 4:1:13-1:14 5:1:15-1:16 0:1:16-1:16
@@ -2179,6 +2663,10 @@ tokens 6:1:1-1:2 8:1:3-1:4 8:1:5-1:6 8:1:7-1:8 8:1:9-1:10 6:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
 in ja `(`の後には式が必要ですが、")"があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:27-1:28 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
+in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
 strict error 1:3: expected an expression after `(`, found ")"
 in ja 1:3: `(`の後には式が必要ですが、")"があります
 tokens 6:1:1-1:2 7:1:3-1:4 7:1:5-1:6 7:1:7-1:8 3:1:9-1:10 1:1:11-1:12 2:1:13-1:14 5:1:15-1:16 8:1:17-1:18 6:1:19-1:20 3:1:21-1:22 5:1:23-1:24 2:1:25-1:26 8:1:27-1:28 7:1:29-1:30 0:1:30-1:30
@@ -2193,6 +2681,8 @@ tokens 4:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 3:1:9-1:10 7:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `(`の後には式が必要ですが、"+"があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 7:1:3-1:4 6:1:5-1:6 2:1:7-1:8 8:1:9-1:10 6:1:11-1:12 4:1:13-1:14 8:1:15-1:16 4:1:17-1:18 5:1:19-1:20 3:1:21-1:22 4:1:23-1:24 1:1:25-1:26 0:1:26-1:26
@@ -2235,6 +2725,10 @@ tokens 6:1:1-1:2 5:1:3-1:4 4:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:17-1:18 :message "expected \"+\", \"-\" or \";\" after `(...)`, found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja `(...)`の後には"+"、"-"か";"が必要ですが、整数があります
 strict error 1:5: expected end of input, NUM, NAME or "(" after `;`, found "-"
 in ja 1:5: `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
 tokens 3:1:1-1:2 8:1:3-1:4 5:1:5-1:6 4:1:7-1:8 1:1:9-1:10 4:1:11-1:12 3:1:13-1:14 7:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
@@ -2242,6 +2736,8 @@ tokens 3:1:1-1:2 8:1:3-1:4 5:1:5-1:6 4:1:7-1:8 1:1:9-1:10 4:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 1:1:3-1:4 3:1:5-1:6 5:1:7-1:8 4:1:9-1:10 7:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 6:1:19-1:20 4:1:21-1:22 2:1:23-1:24 0:1:24-1:24
@@ -2254,12 +2750,18 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 8:1:9-1:10 4:1:11-1:12 1:1:13-1:14 8:1:15-1:16 6:1:17-1:18 5:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 331
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
@@ -2268,6 +2770,8 @@ tokens 3:1:1-1:2 1:1:3-1:4 4:1:5-1:6 1:1:7-1:8 5:1:9-1:10 5:1:11-1:12 0:1:12-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja `(`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found "+"
 in ja 1:3: `(`の後には式が必要ですが、"+"があります
 tokens 6:1:1-1:2 4:1:3-1:4 1:1:5-1:6 7:1:7-1:8 5:1:9-1:10 7:1:11-1:12 3:1:13-1:14 3:1:15-1:16 1:1:17-1:18 6:1:19-1:20 0:1:20-1:20
@@ -2275,6 +2779,8 @@ tokens 6:1:1-1:2 4:1:3-1:4 1:1:5-1:6 7:1:7-1:8 5:1:9-1:10 7:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 1:1:3-1:4 5:1:5-1:6 0:1:6-1:6
@@ -2301,6 +2807,10 @@ tokens 5:1:1-1:2 3:1:3-1:4 4:1:5-1:6 7:1:7-1:8 7:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja `(`の後には式が必要ですが、"+"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected an expression after `(`, found "+"
 in ja 1:5: `(`の後には式が必要ですが、"+"があります
 tokens 6:1:1-1:2 6:1:3-1:4 4:1:5-1:6 1:1:7-1:8 5:1:9-1:10 2:1:11-1:12 5:1:13-1:14 1:1:15-1:16 5:1:17-1:18 0:1:18-1:18
@@ -2308,6 +2818,12 @@ tokens 6:1:1-1:2 6:1:3-1:4 4:1:5-1:6 1:1:7-1:8 5:1:9-1:10 2:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected NUM after `-`, found \"(\"" :expected ["NUM"] :found "\"(\""}
+in ja `-`の後には整数が必要ですが、"("があります
+error {SyntaxError :loc @1:17-1:18 :message "expected \"+\", \"-\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\"-\"" "\")\""] :found "\";\""}
+in ja `(...`の後には"+"、"-"か")"が必要ですが、";"があります
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 4:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 6:1:11-1:12 6:1:13-1:14 3:1:15-1:16 8:1:17-1:18 1:1:19-1:20 0:1:20-1:20
@@ -2315,6 +2831,8 @@ tokens 8:1:1-1:2 4:1:3-1:4 5:1:5-1:6 2:1:7-1:8 5:1:9-1:10 6:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 0:1:8-1:8
@@ -2322,6 +2840,14 @@ tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 1:1:7-1:8 0:1:8-1:8
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:23-1:24 :message "expected an expression after `+`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
+in ja `+`の後には式が必要ですが、")"があります
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 1:1:3-1:4 2:1:5-1:6 8:1:7-1:8 3:1:9-1:10 2:1:11-1:12 1:1:13-1:14 4:1:15-1:16 4:1:17-1:18 2:1:19-1:20 4:1:21-1:22 7:1:23-1:24 2:1:25-1:26 0:1:26-1:26
@@ -2334,6 +2860,10 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
 in ja "+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NAME
 in ja 1:3: "+"、"-"か";"が必要ですが、名前があります
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 1:1:7-1:8 8:1:9-1:10 1:1:11-1:12 5:1:13-1:14 5:1:15-1:16 6:1:17-1:18 0:1:18-1:18
@@ -2355,6 +2885,8 @@ tokens 1:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 8:1:9-1:10 5:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 1:1:3-1:4 5:1:5-1:6 7:1:7-1:8 3:1:9-1:10 6:1:11-1:12 4:1:13-1:14 5:1:15-1:16 5:1:17-1:18 5:1:19-1:20 3:1:21-1:22 7:1:23-1:24 0:1:24-1:24
@@ -2404,6 +2936,8 @@ tokens 1:1:1-1:2 6:1:3-1:4 6:1:5-1:6 5:1:7-1:8 2:1:9-1:10 3:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found \"(\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\"(\""}
 in ja "+"、"-"か";"が必要ですが、"("があります
+error {SyntaxError :loc @1:13-1:14 :message "expected NUM after `-`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+in ja `-`の後には整数が必要ですが、"+"があります
 strict error 1:3: expected "+", "-" or ";", found "("
 in ja 1:3: "+"、"-"か";"が必要ですが、"("があります
 tokens 3:1:1-1:2 6:1:3-1:4 3:1:5-1:6 4:1:7-1:8 2:1:9-1:10 5:1:11-1:12 4:1:13-1:14 0:1:14-1:14
@@ -2418,6 +2952,10 @@ tokens 4:1:1-1:2 6:1:3-1:4 7:1:5-1:6 2:1:7-1:8 2:1:9-1:10 8:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 1:1:5-1:6 0:1:6-1:6
@@ -2432,6 +2970,8 @@ tokens 7:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 0:1:10-1:10
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 1:1:3-1:4 0:1:4-1:4
@@ -2439,6 +2979,8 @@ tokens 1:1:1-1:2 1:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 1:1:3-1:4 7:1:5-1:6 4:1:7-1:8 8:1:9-1:10 2:1:11-1:12 0:1:12-1:12
@@ -2519,6 +3061,8 @@ tokens 5:1:1-1:2 7:1:3-1:4 7:1:5-1:6 8:1:7-1:8 4:1:9-1:10 1:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found \"(\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\"(\""}
 in ja "+"、"-"か";"が必要ですが、"("があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found "("
 in ja 1:3: "+"、"-"か";"が必要ですが、"("があります
 tokens 2:1:1-1:2 6:1:3-1:4 3:1:5-1:6 6:1:7-1:8 8:1:9-1:10 1:1:11-1:12 7:1:13-1:14 5:1:15-1:16 5:1:17-1:18 4:1:19-1:20 0:1:20-1:20
@@ -2538,6 +3082,14 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:19-1:20 :message "expected \"+\", \"-\" or \";\" after `- ...`, found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
+in ja `- ...`の後には"+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 4:1:3-1:4 3:1:5-1:6 8:1:7-1:8 2:1:9-1:10 1:1:11-1:12 2:1:13-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:20 5:1:21-1:22 1:1:23-1:24 8:1:25-1:26 1:1:27-1:28 7:1:29-1:30 0:1:30-1:30
@@ -2552,6 +3104,10 @@ tokens 4:1:1-1:2 0:1:2-1:2
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: unexpected character '$'
 in ja 1:3: 予期しない文字'$'です
 tokens 3:1:1-1:2 1:1:3-1:4 5:1:5-1:6 1:1:7-1:8 2:1:9-1:10 1:1:11-1:12 6:1:13-1:14 3:1:15-1:16 8:1:17-1:18 0:1:18-1:18
@@ -2559,6 +3115,8 @@ tokens 3:1:1-1:2 1:1:3-1:4 5:1:5-1:6 1:1:7-1:8 2:1:9-1:10 1:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected NUM after `-`, found NAME" :expected ["NUM"] :found "NAME"}
+in ja `-`の後には整数が必要ですが、名前があります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 4:1:3-1:4 3:1:5-1:6 5:1:7-1:8 3:1:9-1:10 6:1:11-1:12 0:1:12-1:12
@@ -2585,6 +3143,10 @@ tokens 0:1:1-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 4:1:7-1:8 4:1:9-1:10 1:1:11-1:12 8:1:13-1:14 8:1:15-1:16 2:1:17-1:18 6:1:19-1:20 5:1:21-1:22 4:1:23-1:24 0:1:24-1:24
@@ -2592,6 +3154,8 @@ tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 4:1:7-1:8 4:1:9-1:10 1:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \"-\"" :expected ["NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja `(`の後には式が必要ですが、"-"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found "-"
 in ja 1:3: `(`の後には式が必要ですが、"-"があります
 tokens 6:1:1-1:2 5:1:3-1:4 1:1:5-1:6 0:1:6-1:6
@@ -2606,6 +3170,10 @@ tokens 2:1:1-1:2 8:1:3-1:4 5:1:5-1:6 8:1:7-1:8 8:1:9-1:10 8:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:23-1:24 :message "expected an expression after `+`, found \"+\"" :expected ["NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `+`の後には式が必要ですが、"+"があります
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
 tokens 1:1:1-1:2 7:1:3-1:4 5:1:5-1:6 4:1:7-1:8 3:1:9-1:10 5:1:11-1:12 1:1:13-1:14 3:1:15-1:16 4:1:17-1:18 3:1:19-1:20 4:1:21-1:22 4:1:23-1:24 0:1:24-1:24
@@ -2613,6 +3181,12 @@ tokens 1:1:1-1:2 7:1:3-1:4 5:1:5-1:6 4:1:7-1:8 3:1:9-1:10 5:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:20-1:20 :message "expected an expression after `+`, found end of input" :expected ["NUM" "NAME" "\"(\""] :found "end of input"}
+in ja `+`の後には式が必要ですが、入力の終わりがあります
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 5:1:3-1:4 1:1:5-1:6 5:1:7-1:8 6:1:9-1:10 4:1:11-1:12 1:1:13-1:14 8:1:15-1:16 3:1:17-1:18 4:1:19-1:20 0:1:20-1:20
@@ -2620,6 +3194,10 @@ tokens 4:1:1-1:2 5:1:3-1:4 1:1:5-1:6 5:1:7-1:8 6:1:9-1:10 4:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"-"があります
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 2:1:3-1:4 8:1:5-1:6 5:1:7-1:8 1:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
@@ -2641,6 +3219,8 @@ tokens 6:1:1-1:2 3:1:3-1:4 3:1:5-1:6 6:1:7-1:8 6:1:9-1:10 4:1:11-1:12 7:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "expected NUM after `-`, found \"+\"" :expected ["NUM"] :found "\"+\""}
 in ja `-`の後には整数が必要ですが、"+"があります
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:5: expected NUM after `-`, found "+"
 in ja 1:5: `-`の後には整数が必要ですが、"+"があります
 tokens 3:1:1-1:2 5:1:3-1:4 4:1:5-1:6 7:1:7-1:8 4:1:9-1:10 1:1:11-1:12 5:1:13-1:14 3:1:15-1:16 5:1:17-1:18 6:1:19-1:20 0:1:20-1:20
@@ -2655,6 +3235,8 @@ tokens 1:1:1-1:2 4:1:3-1:4 0:1:4-1:4
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
 in ja プログラムか入力の終わりが必要ですが、"+"があります
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "+"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"+"があります
 tokens 4:1:1-1:2 6:1:3-1:4 8:1:5-1:6 3:1:7-1:8 8:1:9-1:10 3:1:11-1:12 1:1:13-1:14 7:1:15-1:16 0:1:16-1:16
@@ -2662,6 +3244,8 @@ tokens 4:1:1-1:2 6:1:3-1:4 8:1:5-1:6 3:1:7-1:8 8:1:9-1:10 3:1:11-1:12 1:1:13-1:1
 rejected
 error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "expected NUM after `-`, found \"+\"" :expected ["NUM"] :found "\"+\""}
+in ja `-`の後には整数が必要ですが、"+"があります
 strict error 1:5: unexpected character '$'
 in ja 1:5: 予期しない文字'$'です
 tokens 6:1:1-1:2 3:1:3-1:4 1:1:5-1:6 3:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:14 8:1:15-1:16 2:1:17-1:18 5:1:19-1:20 4:1:21-1:22 8:1:23-1:24 0:1:24-1:24
@@ -2676,6 +3260,10 @@ tokens 2:1:1-1:2 3:1:3-1:4 6:1:5-1:6 7:1:7-1:8 6:1:9-1:10 1:1:11-1:12 8:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found \")\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\")\""}
 in ja "+"、"-"か";"が必要ですが、")"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:15-1:16 :message "expected an expression after `(`, found \"-\"" :expected ["NUM" "NAME" "\"(\""] :found "\"-\""}
+in ja `(`の後には式が必要ですが、"-"があります
 strict error 1:3: expected "+", "-" or ";", found ")"
 in ja 1:3: "+"、"-"か";"が必要ですが、")"があります
 tokens 3:1:1-1:2 7:1:3-1:4 2:1:5-1:6 1:1:7-1:8 2:1:9-1:10 8:1:11-1:12 6:1:13-1:14 5:1:15-1:16 0:1:16-1:16
@@ -2716,6 +3304,8 @@ tokens 1:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 7:1:9-1:10 1:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:13-1:14 :message "expected end of input, NUM, NAME or \"(\" after `;`, found \"+\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"+\""}
+in ja `;`の後には入力の終わり、整数、名前か"("が必要ですが、"+"があります
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 7:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 8:1:11-1:12 4:1:13-1:14 3:1:15-1:16 0:1:16-1:16
@@ -2723,6 +3313,8 @@ tokens 7:1:1-1:2 7:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 8:1:11-1:12 4:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found NUM" :expected ["\"+\"" "\"-\"" "\";\""] :found "NUM"}
 in ja "+"、"-"か";"が必要ですが、整数があります
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected "+", "-" or ";", found NUM
 in ja 1:3: "+"、"-"か";"が必要ですが、整数があります
 tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 0:1:6-1:6
@@ -2730,6 +3322,10 @@ tokens 3:1:1-1:2 2:1:3-1:4 1:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \";\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\";\""}
 in ja プログラムか入力の終わりが必要ですが、";"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ";"
 in ja 1:1: プログラムか入力の終わりが必要ですが、";"があります
 tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 1:1:7-1:8 3:1:9-1:10 6:1:11-1:12 3:1:13-1:14 6:1:15-1:16 4:1:17-1:18 3:1:19-1:20 1:1:21-1:22 0:1:22-1:22
@@ -2737,12 +3333,16 @@ tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 1:1:7-1:8 3:1:9-1:10 6:1:11-1:12 3:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \"-\" or \";\", found \")\"" :expected ["\"+\"" "\"-\"" "\";\""] :found "\")\""}
 in ja "+"、"-"か";"が必要ですが、")"があります
+error {SyntaxError :loc @1:14-1:14 :message "expected an expression after `(`, found end of input" :expected ["NUM" "NAME" "\"(\""] :found "end of input"}
+in ja `(`の後には式が必要ですが、入力の終わりがあります
 strict error 1:3: expected "+", "-" or ";", found ")"
 in ja 1:3: "+"、"-"か";"が必要ですが、")"があります
 tokens 3:1:1-1:2 7:1:3-1:4 6:1:5-1:6 7:1:7-1:8 8:1:9-1:10 6:1:11-1:12 6:1:13-1:14 0:1:14-1:14
 # 402
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
 in ja 予期しない文字'$'です
 strict error 1:1: unexpected character '$'
 in ja 1:1: 予期しない文字'$'です
@@ -2751,6 +3351,8 @@ tokens 1:1:1-1:2 1:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \"-\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\"-\""}
 in ja プログラムか入力の終わりが必要ですが、"-"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found "-"
 in ja 1:1: プログラムか入力の終わりが必要ですが、"-"があります
 tokens 5:1:1-1:2 1:1:3-1:4 3:1:5-1:6 5:1:7-1:8 7:1:9-1:10 3:1:11-1:12 5:1:13-1:14 6:1:15-1:16 5:1:17-1:18 2:1:19-1:20 5:1:21-1:22 5:1:23-1:24 0:1:24-1:24
@@ -2758,6 +3360,12 @@ tokens 5:1:1-1:2 1:1:3-1:4 3:1:5-1:6 5:1:7-1:8 7:1:9-1:10 3:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
 in ja `(`の後には式が必要ですが、")"があります
+error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
+in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found ")"
 in ja 1:3: `(`の後には式が必要ですが、")"があります
 tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 6:1:7-1:8 8:1:9-1:10 8:1:11-1:12 6:1:13-1:14 3:1:15-1:16 1:1:17-1:18 8:1:19-1:20 4:1:21-1:22 7:1:23-1:24 1:1:25-1:26 6:1:27-1:28 0:1:28-1:28
@@ -2765,6 +3373,8 @@ tokens 6:1:1-1:2 7:1:3-1:4 4:1:5-1:6 6:1:7-1:8 8:1:9-1:10 8:1:11-1:12 6:1:13-1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected a program or end of input, found \")\"" :expected ["end of input" "NUM" "NAME" "\"(\""] :found "\")\""}
 in ja プログラムか入力の終わりが必要ですが、")"があります
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:1: expected a program or end of input, found ")"
 in ja 1:1: プログラムか入力の終わりが必要ですが、")"があります
 tokens 7:1:1-1:2 1:1:3-1:4 0:1:4-1:4
@@ -2779,6 +3389,10 @@ tokens 8:1:1-1:2 4:1:3-1:4 8:1:5-1:6 4:1:7-1:8 6:1:9-1:10 3:1:11-1:12 5:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \")\"" :expected ["NUM" "NAME" "\"(\""] :found "\")\""}
 in ja `(`の後には式が必要ですが、")"があります
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found ")"
 in ja 1:3: `(`の後には式が必要ですが、")"があります
 tokens 6:1:1-1:2 7:1:3-1:4 5:1:5-1:6 1:1:7-1:8 5:1:9-1:10 5:1:11-1:12 1:1:13-1:14 7:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
@@ -2793,6 +3407,10 @@ tokens 3:1:1-1:2 7:1:3-1:4 5:1:5-1:6 4:1:7-1:8 8:1:9-1:10 7:1:11-1:12 2:1:13-1:1
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "NAME" "\"(\""] :found "\";\""}
 in ja `(`の後には式が必要ですが、";"があります
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \"-\" or \";\" after `(...)`, found NAME" :expected ["\"+\"" "\"-\"" "\";\""] :found "NAME"}
+in ja `(...)`の後には"+"、"-"か";"が必要ですが、名前があります
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+in ja 予期しない文字'$'です
 strict error 1:3: expected an expression after `(`, found ";"
 in ja 1:3: `(`の後には式が必要ですが、";"があります
 tokens 6:1:1-1:2 8:1:3-1:4 5:1:5-1:6 2:1:7-1:8 7:1:9-1:10 3:1:11-1:12 8:1:13-1:14 1:1:15-1:16 4:1:17-1:18 0:1:18-1:18
