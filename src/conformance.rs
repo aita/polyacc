@@ -251,17 +251,10 @@ pub fn run_spec(e: &SpecEntry, target: &Target, keep: Option<&Path>) -> Outcome 
     let name = e.path.to_string_lossy().to_string();
     let load = || -> Result<(crate::elab::Checked, crate::grammar::Grammar, crate::grammar::Variants), String> {
         let out = crate::check(&name, &src);
-        let (Some(c), Some((g, mut v))) = (out.checked, out.grammar) else {
+        let (Some(c), Some((g, v))) = (out.checked, out.grammar) else {
             let errs: Vec<String> = out.diags.items.iter().filter(|d| d.severity == crate::diag::Severity::Error).map(|d| crate::diag::render_short(&out.file, d)).collect();
             return Err(format!("the spec has errors:\n{}", errs.join("\n")));
         };
-        let messages = e.path.with_extension("messages");
-        if let Ok(m) = std::fs::read_to_string(&messages) {
-            let (_, errors) = crate::apply_messages(&c, &g, &mut v, &messages.to_string_lossy(), &m);
-            if !errors.is_empty() {
-                return Err(errors.join("\n"));
-            }
-        }
         Ok((c, g, v))
     };
     let (c, g, v) = match load() {

@@ -860,12 +860,10 @@ class _Shared(_t.NamedTuple):
     # The kernel items of kernel k: (production, dot) pairs kernel_ptr[k] .. kernel_ptr[k + 1] - 1
     kernel_ptr: "_array.array[int]"
     kernel_items: "_array.array[int]"
-    # Records for syntax error messages (see _syntax_error): what a state expects, what was just read, a
-    # hand-written message from a .messages file ("": none), all as indexes into strs; whether it expects a
-    # single category, and +close / -close for bracket states
+    # Records for syntax error messages (see _syntax_error): what a state expects, what was just read, both
+    # as indexes into strs; whether it expects a single category, and +close / -close for bracket states
     err_desc: "_array.array[int]"
     err_ctx: "_array.array[int]"
-    err_message: "_array.array[int]"
     err_single: "_array.array[int]"
     err_bracket: "_array.array[int]"
 
@@ -944,10 +942,10 @@ def _symbol(t: _ParseTables, s: int) -> str:
     return next((t.prod_syms[p][1][dot - 1] for p, dot in _items(t, s) if dot), "")
 
 
-def _message(t: _ParseTables, s: int) -> tuple[str, str, str]:
-    """For syntax errors in state s: what it expects, what was just read, the hand-written message."""
+def _message(t: _ParseTables, s: int) -> tuple[str, str]:
+    """For syntax errors in state s: what it expects and what was just read."""
     r, sh = t.error[s], t.shared
-    return t.strs[sh.err_desc[r]], t.strs[sh.err_ctx[r]], t.strs[sh.err_message[r]]
+    return t.strs[sh.err_desc[r]], t.strs[sh.err_ctx[r]]
 
 
 def _load_prod_syms(data: str, strs: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
@@ -1420,9 +1418,7 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
             f = _feed(t, env._top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
-    desc, ctx, message = _message(t, s)
-    if message:
-        return SyntaxErrorInfo(la.loc, message, FrozenList(expected), found)
+    desc, ctx = _message(t, s)
     msg = ""
     if not t.shared.err_single[t.error[s]]:
         if len(fits) == 1:
@@ -1874,8 +1870,8 @@ def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], tok: Token) -> Sy
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
     kinds = sorted({k for n in dead for k in _row(t, n.state) if k != 1})
-    desc, ctx, message = _message(t, s)
-    msg = message or (f"expected {desc}{ctx}, found {found}" if desc else f"unexpected {found}{ctx}")
+    desc, ctx = _message(t, s)
+    msg = f"expected {desc}{ctx}, found {found}" if desc else f"unexpected {found}{ctx}"
     return SyntaxErrorInfo(tok.loc, msg, FrozenList([t.term_names[k] for k in kinds]), found)
 
 

@@ -1,17 +1,0 @@
-# Hand-written messages that try to leave the strings and comments of the generated code
-
-items: "a\npwned(1);#" EOF
-a
-pwned(1);#
-
-items: "b\rpwned(2);#" EOF
-b pwned(2);#
-
-items: "c\u{2028}pwned(3);//\u{202e}\u{2066}" EOF
-c pwned(3);//‮⁦
-
-items: "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" EOF
-d*/pwned(4); *) \u000a\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \x
-
-items: "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" EOF
-e'"'"""'''`$(id)`+pwned(5)+'

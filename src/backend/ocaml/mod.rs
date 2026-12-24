@@ -94,7 +94,7 @@ pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions
     let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c));
     let mut e = Emitter { c, g, v, n: &names, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_strings: 0 };
     for r in e.tables.errors.clone() {
-        for s in [&r.desc, &r.ctx, &r.message] {
+        for s in [&r.desc, &r.ctx] {
             e.intern(s);
         }
     }
@@ -842,7 +842,6 @@ impl<'a> Emitter<'a> {
             ("kernel_items", nums_literal(&l.kernel_items, self.offset("TyKernelItem"))),
             ("err_desc", err_strings(|e| &e.desc)),
             ("err_ctx", err_strings(|e| &e.ctx)),
-            ("err_message", err_strings(|e| &e.message)),
             ("err_single", format!("Array.map (fun x -> x <> 0) (ty_unpack {})", pack(l.errors.iter().map(|e| e.single as i64)))),
             ("err_bracket", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.bracket)))),
         ];
@@ -862,7 +861,7 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(configs, "  extra = ty_extra (Array.length ty_term_names) {};", pack(extra));
             let _ = writeln!(configs, "  strings = ty_pool;");
             for f in [
-                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_desc", "err_ctx", "err_message", "err_single", "err_bracket",
+                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_desc", "err_ctx", "err_single", "err_bracket",
                 "prod_lhs", "prod_len", "prod_fn", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
             ] {
                 let _ = writeln!(configs, "  {} = {}{};", f, if shared.iter().any(|x| x.0 == f) { "ty_shared_" } else { "ty_" }, f);

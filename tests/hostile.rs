@@ -123,20 +123,18 @@ fn compile(target: &str, name: &str, files: &[polyacc::backend::OutputFile]) {
     build(&format!("{}-{}", name, target), &fs, &commands);
 }
 
-
-fn generate(target: &str, path: &str, src: &str, messages: Option<(&str, &str)>) -> Vec<polyacc::backend::OutputFile> {
-    polyacc::compile_with_messages(target, path, src, messages).unwrap_or_else(|e| panic!("{}: {}", target, e.join("\n"))).0
+fn generate(target: &str, path: &str, src: &str) -> Vec<polyacc::backend::OutputFile> {
+    polyacc::compile_target(target, path, src).unwrap_or_else(|e| panic!("{}: {}", target, e.join("\n")))
 }
 
 /// The strings and comments of a spec and its file's name stay in strings and comments.
 #[test]
 fn strings_and_comments() {
     let src = std::fs::read_to_string(root().join("tests/cross/hostile.polyacc")).unwrap();
-    let messages = std::fs::read_to_string(root().join("tests/cross/hostile.messages")).unwrap();
     let path = "dir/x\npwned(9);\r\u{2028}pwned(9);*/ pwned(9); *) pwned(9) \\u000a pwned(9); \"\"\"\\";
     // Its strings say `pwned(` in the code of every target, or this shows nothing
     for target in TARGETS {
-        for f in generate(target, path, &src, Some((path, &messages))) {
+        for f in generate(target, path, &src) {
             assert!(f.contents.contains("pwned(") || f.path.ends_with(".h") || f.path.ends_with(".hpp"), "{}: {}", target, f.path);
             let code = strip(target, &f.contents);
             assert!(!code.contains("pwned("), "{}: {}", target, code.lines().find(|l| l.contains("pwned(")).unwrap());
@@ -153,7 +151,7 @@ fn strings_and_comments() {
 fn nul_characters() {
     let src = std::fs::read_to_string(root().join("tests/hostile/nul.polyacc")).unwrap();
     for target in TARGETS {
-        let files = generate(target, "nul.polyacc", &src, None);
+        let files = generate(target, "nul.polyacc", &src);
         for f in &files {
             assert!(!f.contents.contains('\0'), "{}: {}", target, f.path);
         }
@@ -186,7 +184,7 @@ fn names_of_the_interface() {
         let threads = TARGETS.map(|target| {
             let src = &src;
             s.spawn(move || {
-                let files = generate(target, "interface.polyacc", src, None);
+                let files = generate(target, "interface.polyacc", src);
                 if have(target) {
                     compile(target, "interface", &files);
                 }

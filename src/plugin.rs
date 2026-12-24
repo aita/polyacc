@@ -178,8 +178,7 @@ pub fn build(
     b: &dyn Backend,
     c: &crate::elab::Checked,
     g: &crate::grammar::Grammar,
-    mut v: crate::grammar::Variants,
-    messages: Option<&str>,
+    v: crate::grammar::Variants,
     opts: &[String],
     out_dir: &str,
 ) -> ExitCode {
@@ -193,22 +192,6 @@ pub fn build(
     if let Some(e) = effects_problem(b, c) {
         crate::report!("error: {}", e);
         return ExitCode::from(1);
-    }
-    if let Some(mp) = messages {
-        let msrc = match std::fs::read_to_string(mp) {
-            Ok(s) => s,
-            Err(e) => {
-                crate::report!("error: cannot read {}: {}", mp, e);
-                return ExitCode::from(2);
-            }
-        };
-        let (warnings, errors) = crate::apply_messages(c, g, &mut v, mp, &msrc);
-        for w in warnings.iter().chain(&errors) {
-            crate::report!("{}", w);
-        }
-        if !errors.is_empty() {
-            return ExitCode::from(1);
-        }
     }
     let ir = crate::ir::build(c, g, &v);
     let opts = Options { module: ir.module.clone(), options };

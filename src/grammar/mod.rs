@@ -5,7 +5,6 @@
 
 pub mod classify;
 pub mod counterexample;
-pub mod messages;
 pub mod errors;
 pub mod dot;
 pub mod ielr;

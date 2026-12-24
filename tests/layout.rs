@@ -41,8 +41,8 @@ fn check_parse(name: &str, c: &Checked, g: &Grammar, v: &Variants, l: &ParseLayo
             assert_eq!(items, t.states[s].kernel, "{}: table {}, state {}", name, i, s);
             let e = &l.errors[st.error.values[s] as usize];
             assert_eq!(
-                (&e.desc, &e.ctx, &e.message, e.single, e.bracket),
-                (&ei.desc[s], &ei.ctx[s], &ei.message[s], ei.single[s], ei.bracket[s]),
+                (&e.desc, &e.ctx, e.single, e.bracket),
+                (&ei.desc[s], &ei.ctx[s], ei.single[s], ei.bracket[s]),
                 "{}: table {}, state {}",
                 name,
                 i,
@@ -303,7 +303,7 @@ fn wide_tables() {
         if !common::have(target) {
             return;
         }
-        let (files, _) = polyacc::compile_with_messages(target, "wide.polyacc", &src, None).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let files = polyacc::compile_target(target, "wide.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         // A Go package has a directory of its own
         let code_dir = if target == "go" { dir.join("wide") } else { dir.clone() };
         std::fs::create_dir_all(&code_dir).unwrap();
