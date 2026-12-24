@@ -6,18 +6,21 @@
 //! `&'a [T]`, `&'a str`; DESIGN §6.5). `Owned<T>` keeps a value together with its arena.
 
 use super::layout::{self, LexLayout, Nums, ParseLayout};
-use super::{camel_case, snake_case, terminal_idents, OutputFile};
-use crate::ast::{BinOp, UnOp};
-use crate::elab::tail::{assign_arms, tail_arms, Arm, Body, Tail};
-use crate::elab::texpr::{Callee, TExpr, TExprKind, TPat, VarRef};
-use crate::elab::types::{Builtin, Payload, Ty, TypeId, TypeKind};
+use super::{camel_case, snake_case, OutputFile};
+use crate::elab::types::{Builtin, Ty, TypeKind};
 use crate::elab::{Checked, Convert};
+use crate::emit::Program;
 use crate::grammar::lalr::Tables;
-use crate::grammar::{Grammar, ProdAction, SlotSrc, UserAction, Variants, FIRST_TOKEN};
-use std::collections::{HashMap, HashSet};
+use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
+use crate::ir::code::{FunId, Type};
 use std::fmt::Write as _;
+use types::Cx;
 
+mod body;
 pub mod style;
+mod types;
+#[cfg(test)]
+pub(crate) use body::POLICY;
 
 const RUNTIME: &str = include_str!("runtime.rs");
 const ARENA_RUNTIME: &str = include_str!("arena_rt.rs");
@@ -110,9 +113,6 @@ fn runtime_types() -> Vec<&'static str> {
     [RUNTIME, ARENA_RUNTIME].into_iter().flat_map(str::lines).flat_map(declared_type).collect()
 }
 
-/// Value-level names locals must avoid.
-const RESERVED_VALUES: &[&str] = &["v_", "l_", "loc_", "x_", "r_", "cx_", "d_", "to_owned", "to_sexp", "tokenize", "fmt"];
-
 /// A byte string literal, on lines of about 120 columns
 fn rs_bytes(b: &[u8]) -> String {
     let mut out = String::with_capacity(3 * b.len());
@@ -179,8 +179,9 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let names = Names::new(c, g);
-    let mut e = Emitter { c, g, v, n: &names, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)), out: String::new() };
+    let p = Program::new(c, g, &style::RustStyle);
+    let x = Cx::new(&p, g);
+    let mut e = Emitter { c, g, v, x: &x, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c)), out: String::new() };
     e.emit_all();
     OutputFile { path: format!("{}.rs", module_name(&c.name)), contents: e.out }
 }
@@ -195,198 +196,18 @@ pub fn module_name(grammar: &str) -> String {
     }
 }
 
-// ---------------- Names ----------------
-
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    Enum,
-    Variant,
-    Record,
-    SyntaxError,
-    Pending,
-}
-
-struct Names {
-    /// TypeId -> type name
-    ty: Vec<String>,
-    /// TypeId -> `ExprKind` / `DefData` (variants / records)
-    inner: Vec<String>,
-    /// TypeId -> `ExprNode` (variants)
-    node: Vec<String>,
-    /// TypeId -> whether `ExprKind` / `DefData` (and `ExprNode`) hold
-    /// references into the arena, so that they take the lifetime `'a`
-    inner_lt: Vec<bool>,
-    /// (TypeId, constructor) -> enum variant name
-    ctor: HashMap<(TypeId, usize), String>,
-    term: Vec<String>,
-    kinds: Vec<Kind>,
-    /// Struct of the feature settings (`Features`), and the enum of each enumerated feature
-    features: String,
-    feature_enum: Vec<String>,
-    /// Struct of the diagnostics' levels (`Levels`), when the spec declares diagnostics
-    levels: String,
-    /// From `crate::emit`: the names of externs, features, levels and start rules
-    public: crate::emit::Names,
-}
-
-impl Names {
-    fn new(c: &Checked, g: &Grammar) -> Names {
-        let mut taken: HashSet<String> = RESERVED_TYPES.iter().chain(KEYWORDS).copied().chain(runtime_types()).map(|s| s.to_string()).collect();
-        let mut claim = |base: String| {
-            let mut cand = if base.is_empty() { "T".to_string() } else { base };
-            while taken.contains(&cand) {
-                cand.push('_');
-            }
-            taken.insert(cand.clone());
-            cand
-        };
-        let (mut ty, mut inner, mut node, mut kinds) = (vec![], vec![], vec![], vec![]);
-        for (i, d) in c.types.decls.iter().enumerate() {
-            let kind = if TypeId(i as u32) == c.syntax_error_type {
-                Kind::SyntaxError
-            } else {
-                match &d.kind {
-                    TypeKind::Variant(_) if d.is_enum() => Kind::Enum,
-                    TypeKind::Variant(_) => Kind::Variant,
-                    TypeKind::Record(_) => Kind::Record,
-                    TypeKind::Pending => Kind::Pending,
-                }
-            };
-            kinds.push(kind);
-            if kind == Kind::SyntaxError {
-                ty.push("ErrorValue".into());
-                inner.push(String::new());
-                node.push(String::new());
-                continue;
-            }
-            let base = claim(camel_case(&d.name));
-            inner.push(match kind {
-                Kind::Variant => claim(format!("{}Kind", base)),
-                Kind::Record => claim(format!("{}Data", base)),
-                _ => String::new(),
-            });
-            node.push(if kind == Kind::Variant { claim(format!("{}Node", base)) } else { String::new() });
-            ty.push(base);
-        }
-        let mut ctor = HashMap::new();
-        for (i, d) in c.types.decls.iter().enumerate() {
-            if let TypeKind::Variant(cs) = &d.kind {
-                for (k, ct) in cs.iter().enumerate() {
-                    let n = if KEYWORDS.contains(&ct.name.as_str()) { format!("{}_", ct.name) } else { ct.name.clone() };
-                    ctor.insert((TypeId(i as u32), k), n);
-                }
-            }
-        }
-        let (mut features, mut feature_enum) = (String::new(), Vec::new());
-        if !c.features.is_empty() {
-            features = claim("Features".into());
-            for f in &c.features {
-                feature_enum.push(if f.is_bool() { String::new() } else { claim(camel_case(&f.name)) });
-            }
-        }
-        let levels = if c.diagnostics.is_empty() { String::new() } else { claim("Levels".into()) };
-        // (`Num` and `NUM` are two tokens)
-        let mut tused = HashSet::new();
-        let term = terminal_idents(g, c)
-            .into_iter()
-            .map(|t| {
-                let mut n = format!("TOK_{}", t.to_ascii_uppercase());
-                while !tused.insert(n.clone()) {
-                    n.push('_');
-                }
-                n
-            })
-            .collect();
-        let mut n = Names { ty, inner, node, inner_lt: vec![], ctor, term, kinds, features, feature_enum, levels, public: crate::emit::names(c, g, &style::RustStyle) };
-        n.inner_lt = c
-            .types
-            .decls
-            .iter()
-            .map(|d| match &d.kind {
-                TypeKind::Variant(cs) => cs.iter().flat_map(|ct| ct.payload.tys()).any(|t| n.has_lt(&t)),
-                TypeKind::Record(fs) => fs.iter().any(|f| n.has_lt(&f.ty)),
-                TypeKind::Pending => false,
-            })
-            .collect();
-        n
-    }
-
-    fn kind(&self, id: TypeId) -> Kind {
-        self.kinds[id.0 as usize]
-    }
-
-    fn field(name: &str) -> String {
-        let f = snake_case(name);
-        if KEYWORDS.contains(&f.as_str()) || f.is_empty() {
-            format!("{}_", f)
-        } else {
-            f
-        }
-    }
-
-    fn record_fields(c: &Checked, ty: TypeId) -> Vec<String> {
-        crate::emit::field_names(c.types.record_fields(ty).unwrap(), false, |f, _, _| Self::field(f))
-    }
-
-    /// Of a constructor whose fields have names
-    fn ctor_fields(fs: &[crate::elab::types::Field]) -> Vec<String> {
-        crate::emit::field_names(fs, true, |f, _, _| Self::field(f))
-    }
-
-    /// Whether the type for `t` holds a reference into the arena
-    fn has_lt(&self, t: &Ty) -> bool {
-        match t {
-            Ty::Int | Ty::Float | Ty::Bool | Ty::Loc | Ty::Unit | Ty::Var(_) | Ty::Error => false,
-            Ty::String | Ty::List(_) | Ty::Map(..) => true,
-            Ty::Named(id) => self.kind(*id) != Kind::Enum,
-            Ty::Option(x) => self.has_lt(x),
-            Ty::Tuple(ts) => ts.iter().any(|t| self.has_lt(t)),
-        }
-    }
-
-    /// `ExprKind` / `DefData`, with its lifetime if it has one
-    fn inner_a(&self, id: TypeId) -> String {
-        let i = id.0 as usize;
-        if self.inner_lt[i] {
-            format!("{}<'a>", self.inner[i])
-        } else {
-            self.inner[i].clone()
-        }
-    }
-
-    /// The type for `t`, with the lifetime `'a`
-    fn ra(&self, t: &Ty) -> String {
-        match t {
-            Ty::String => "&'a str".into(),
-            Ty::Named(id) => match self.kind(*id) {
-                Kind::Enum => self.ty[id.0 as usize].clone(),
-                _ => format!("{}<'a>", self.ty[id.0 as usize]),
-            },
-            Ty::List(x) => format!("&'a [{}]", self.ra(x)),
-            Ty::Option(x) => format!("Option<{}>", self.ra(x)),
-            Ty::Map(k, v) => format!("Map<'a, {}, {}>", self.ra(k), self.ra(v)),
-            Ty::Tuple(ts) => format!("({},)", ts.iter().map(|t| self.ra(t)).collect::<Vec<_>>().join(", ")),
-            Ty::Int => "i64".into(),
-            Ty::Float => "f64".into(),
-            Ty::Bool => "bool".into(),
-            Ty::Loc => "Loc".into(),
-            Ty::Unit | Ty::Var(_) | Ty::Error => "()".into(),
-        }
+/// The name of a field, or of something else in snake case
+fn field(name: &str) -> String {
+    let f = snake_case(name);
+    if KEYWORDS.contains(&f.as_str()) || f.is_empty() {
+        format!("{}_", f)
+    } else {
+        f
     }
 }
 
 fn rs_str(s: &str) -> String {
     format!("{:?}", s)
-}
-
-fn rs_int(n: i64) -> String {
-    if n == i64::MIN {
-        "i64::MIN".into()
-    } else if n < 0 {
-        format!("({}_i64)", n)
-    } else {
-        format!("{}_i64", n)
-    }
 }
 
 fn rs_float(f: f64) -> String {
@@ -397,12 +218,7 @@ fn rs_float(f: f64) -> String {
         return if f > 0.0 { "f64::INFINITY".into() } else { "f64::NEG_INFINITY".into() };
     }
     let s = format!("{:?}", f);
-    let s = if s.contains('.') || s.contains('e') { s } else { format!("{}.0", s) };
-    if f < 0.0 {
-        format!("({}_f64)", s)
-    } else {
-        format!("{}_f64", s)
-    }
+    if s.contains('.') || s.contains('e') { s } else { format!("{}.0", s) }
 }
 
 // ---------------- Whole file ----------------
@@ -411,7 +227,7 @@ struct Emitter<'a> {
     c: &'a Checked,
     g: &'a Grammar,
     v: &'a Variants,
-    n: &'a Names,
+    x: &'a Cx<'a>,
     tables: ParseLayout,
     /// None if the spec has no lexer
     lex: Option<LexLayout>,
@@ -439,7 +255,7 @@ impl<'a> Emitter<'a> {
             self.out.push_str(TY_CX_FN);
         }
         self.line("/// The type of the diagnostics in reports");
-        let diag = c.diagnostic_type.map_or("()".to_string(), |d| self.n.ra(&Ty::Named(d)));
+        let diag = self.x.diagnostic().unwrap_or("()".into());
         self.line(format!("type TyDiag<'a> = {};", diag));
         self.line("");
         self.table_types();
@@ -477,162 +293,10 @@ impl<'a> Emitter<'a> {
 
     fn token_kinds(&mut self) {
         self.line("// Token kinds (`Token::kind`).");
-        for (i, name) in self.n.term.clone().iter().enumerate() {
+        for (i, name) in self.x.p.names.terminals.iter().enumerate() {
             let disp = &self.g.terminals[i].name;
             self.line(format!("pub const {}: usize = {}; // {}", name, i, disp));
         }
-        self.line("");
-    }
-
-    fn types(&mut self) {
-        let c = self.c;
-        for (i, d) in c.types.decls.iter().enumerate() {
-            let id = TypeId(i as u32);
-            let name = self.n.ty[i].clone();
-            match self.n.kind(id) {
-                Kind::Enum => {
-                    let TypeKind::Variant(cs) = &d.kind else { unreachable!() };
-                    self.line(format!("/// The enum `{}`.", d.name));
-                    // Ord: in the key order of maps (declaration order)
-                    self.line("#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]");
-                    self.line(format!("pub enum {} {{", name));
-                    for k in 0..cs.len() {
-                        self.line(format!("    {},", self.n.ctor[&(id, k)]));
-                    }
-                    self.line("}");
-                    self.line("");
-                    self.line(format!("ty_arena_plain!({});", name));
-                    self.line("");
-                }
-                Kind::Variant => {
-                    let TypeKind::Variant(cs) = &d.kind else { unreachable!() };
-                    let (kind, node) = (self.n.inner[i].clone(), self.n.node[i].clone());
-                    let lt = if self.n.inner_lt[i] { "<'a>" } else { "" };
-                    let (kind_a, node_a) = (format!("{}{}", kind, lt), format!("{}{}", node, lt));
-                    self.line(format!("/// The variant type `{}`: a `Copy` handle to a node.", d.name));
-                    self.line("/// Equality ignores locations.");
-                    self.line("#[derive(Clone, Copy)]");
-                    self.line(format!("pub struct {}<'a>(&'a {});", name, node_a));
-                    self.line("");
-                    self.line("#[derive(Clone, Copy, Debug)]");
-                    self.line(format!("pub struct {} {{", node_a));
-                    self.line(format!("    pub kind: {},", kind_a));
-                    self.line("    /// Source range the node was built from (not compared, not in `to_sexp`).");
-                    self.line("    pub loc: Loc,");
-                    self.line("}");
-                    self.line("");
-                    self.line("#[derive(Clone, Copy, Debug, PartialEq)]");
-                    self.line(format!("pub enum {} {{", kind_a));
-                    let mut copies = Vec::new();
-                    for (k, ct) in cs.iter().enumerate() {
-                        let cn = &self.n.ctor[&(id, k)];
-                        match &ct.payload {
-                            Payload::None => {
-                                self.line(format!("    {},", cn));
-                                copies.push(format!("{}::{} => {}::{},", kind, cn, kind, cn));
-                            }
-                            Payload::Tuple(ts) => {
-                                let parts: Vec<String> = ts.iter().map(|t| self.n.ra(t)).collect();
-                                self.line(format!("    {}({}),", cn, parts.join(", ")));
-                                let vs: Vec<String> = (0..ts.len()).map(|j| format!("f{}", j)).collect();
-                                let os: Vec<String> = vs.iter().map(|v| format!("{}.copy_into(a)", v)).collect();
-                                copies.push(format!("{}::{}({}) => {}::{}({}),", kind, cn, vs.join(", "), kind, cn, os.join(", ")));
-                            }
-                            Payload::Record(fs) => {
-                                let fns = Names::ctor_fields(fs);
-                                let parts: Vec<String> = fs.iter().zip(&fns).map(|(f, name)| format!("{}: {}", name, self.n.ra(&f.ty))).collect();
-                                self.line(format!("    {} {{ {} }},", cn, parts.join(", ")));
-                                // (Bound to `f0`, ...: a field may be called `a`, like the arena)
-                                let vs: Vec<String> = fns.iter().enumerate().map(|(j, f)| format!("{}: f{}", f, j)).collect();
-                                let os: Vec<String> = fns.iter().enumerate().map(|(j, f)| format!("{}: f{}.copy_into(a)", f, j)).collect();
-                                copies.push(format!("{}::{} {{ {} }} => {}::{} {{ {} }},", kind, cn, vs.join(", "), kind, cn, os.join(", ")));
-                            }
-                        }
-                    }
-                    self.line("}");
-                    self.line("");
-                    self.line(format!("impl<'a> {}<'a> {{", name));
-                    self.line(format!("    pub fn new(a: &'a Arena, kind: {}, loc: Loc) -> {}<'a> {{", kind_a, name));
-                    self.line(format!("        {}(a.alloc({} {{ kind, loc }}))", name, node));
-                    self.line("    }");
-                    self.line("}");
-                    self.line("");
-                    self.family(&name, &[format!("let k = match self.0.kind {{ {} }};", copies.join(" ")), format!("{}::new(a, k, self.0.loc)", name)]);
-                    self.wrapper_impls(&name, &node_a, "kind");
-                }
-                Kind::Record => {
-                    let TypeKind::Record(fs) = &d.kind else { unreachable!() };
-                    let data = self.n.inner[i].clone();
-                    let data_a = self.n.inner_a(id);
-                    self.line(format!("/// The record type `{}`: a `Copy` handle.", d.name));
-                    self.line("#[derive(Clone, Copy)]");
-                    self.line(format!("pub struct {}<'a>(&'a {});", name, data_a));
-                    self.line("");
-                    self.line("#[derive(Clone, Copy, Debug, PartialEq)]");
-                    self.line(format!("pub struct {} {{", data_a));
-                    let fns = Names::record_fields(c, id);
-                    for (f, fd) in fns.iter().zip(fs) {
-                        self.line(format!("    pub {}: {},", f, self.n.ra(&fd.ty)));
-                    }
-                    self.line("}");
-                    self.line("");
-                    self.line(format!("impl<'a> {}<'a> {{", name));
-                    self.line(format!("    pub fn new(a: &'a Arena, data: {}) -> {}<'a> {{", data_a, name));
-                    self.line(format!("        {}(a.alloc(data))", name));
-                    self.line("    }");
-                    self.line("}");
-                    self.line("");
-                    let os: Vec<String> = fns.iter().map(|f| format!("{}: self.0.{}.copy_into(a)", f, f)).collect();
-                    self.family(&name, &[format!("{}::new(a, {} {{ {} }})", name, data, os.join(", "))]);
-                    self.wrapper_impls(&name, &data_a, "");
-                }
-                Kind::SyntaxError | Kind::Pending => {}
-            }
-        }
-    }
-
-    /// `Family` and `ArenaValue` for a handle; `copy` makes a deep copy of `self` in the arena `a`.
-    fn family(&mut self, name: &str, copy: &[String]) {
-        self.line(format!("unsafe impl Family for {}<'static> {{", name));
-        self.line(format!("    type At<'a> = {}<'a>;", name));
-        self.line(format!("    fn shorten<'s, 'l: 's>(v: {}<'l>) -> {}<'s> {{", name, name));
-        self.line("        v");
-        self.line("    }");
-        self.line("}");
-        self.line("");
-        self.line(format!("unsafe impl<'a> ArenaValue<'a> for {}<'a> {{", name));
-        self.line(format!("    type Static = {}<'static>;", name));
-        self.line(format!("    fn copy_into<'b>(self, a: &'b Arena) -> {}<'b> {{", name));
-        for l in copy {
-            self.line(format!("        {}", l));
-        }
-        self.line("    }");
-        self.line("}");
-        self.line("");
-    }
-
-    /// Deref, PartialEq and Debug for a handle.
-    fn wrapper_impls(&mut self, name: &str, target: &str, eq_field: &str) {
-        self.line(format!("impl<'a> std::ops::Deref for {}<'a> {{", name));
-        self.line(format!("    type Target = {};", target));
-        self.line(format!("    fn deref(&self) -> &{} {{", target));
-        self.line("        self.0");
-        self.line("    }");
-        self.line("}");
-        self.line("");
-        let acc = if eq_field.is_empty() { "*self.0".to_string() } else { format!("self.0.{}", eq_field) };
-        let acc2 = if eq_field.is_empty() { "*other.0".to_string() } else { format!("other.0.{}", eq_field) };
-        self.line(format!("impl PartialEq for {}<'_> {{", name));
-        self.line("    fn eq(&self, other: &Self) -> bool {");
-        self.line(format!("        std::ptr::eq(self.0, other.0) || {} == {}", acc, acc2));
-        self.line("    }");
-        self.line("}");
-        self.line("");
-        self.line(format!("impl fmt::Debug for {}<'_> {{", name));
-        self.line("    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {");
-        self.line("        self.0.fmt(f)");
-        self.line("    }");
-        self.line("}");
         self.line("");
     }
 
@@ -654,9 +318,9 @@ impl<'a> Emitter<'a> {
         self.line("/// The extern functions declared in the grammar. Returning `Err(message)` reports an error");
         self.line("/// at the rule being reduced. Strings, lists and new nodes of a result go in `arena`.");
         self.line("pub trait Externs {");
-        for (x, name) in c.externs.iter().zip(self.n.public.externs.clone()) {
-            let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!(", a{}: {}", i, self.n.ra(t))).collect();
-            self.line(format!("    fn {}<'a>(&self, arena: &'a Arena{}) -> Result<{}, String>;", name, ps.concat(), self.n.ra(&x.ret)));
+        for (x, name) in self.x.p.code.externs.iter().zip(&self.x.p.names.externs) {
+            let ps: Vec<String> = x.params.iter().enumerate().map(|(i, t)| format!(", a{}: {}", i, self.x.ty(*t))).collect();
+            self.line(format!("    fn {}<'a>(&self, arena: &'a Arena{}) -> Result<{}, String>;", name, ps.concat(), self.x.ty(x.ret)));
         }
         self.line("}");
         self.line("");
@@ -675,20 +339,20 @@ impl<'a> Emitter<'a> {
         }
         self.line("];");
         self.line("");
-        let dn = self.n.ty[dt.0 as usize].clone();
-        let kind = self.n.inner[dt.0 as usize].clone();
+        let dt = dt.0 as usize;
+        let dn = self.x.name(dt);
         self.line(format!("impl {}<'_> {{", dn));
         self.line("    /// Its declaration's index in `DIAGNOSTICS`.");
         self.line("    pub fn index(&self) -> usize {");
         self.line("        match &self.kind {");
         for (i, d) in c.diagnostics.iter().enumerate() {
-            let ct = c.types.ctor(dt, d.ctor);
-            let pat = match &ct.payload {
-                Payload::None => String::new(),
-                Payload::Tuple(_) => "(..)".into(),
-                Payload::Record(_) => " { .. }".into(),
+            let ct = &self.x.types().ctors(dt)[d.ctor];
+            let pat = match ct.labeled {
+                true => " { .. }",
+                false if ct.fields.is_empty() => "",
+                false => "(..)",
             };
-            self.line(format!("            {}::{}{} => {},", kind, self.n.ctor[&(dt, d.ctor)], pat, i));
+            self.line(format!("            {}{} => {},", self.x.ctor(dt, d.ctor), pat, i));
         }
         self.line("        }");
         self.line("    }");
@@ -709,13 +373,13 @@ impl<'a> Emitter<'a> {
         self.line("    }");
         self.line("}");
         self.line("");
-        let st = self.n.levels.clone();
+        let st = &self.x.p.names.levels;
         self.line("/// The level each diagnostic is reported at; `None` (the default) keeps the level the check");
         self.line("/// function reports it at, and `Some(Level::None)` drops it.");
         self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]");
         self.line(format!("pub struct {} {{", st));
-        let fields = self.n.public.level_fields.clone();
-        for f in &fields {
+        let fields = &self.x.p.names.level_fields;
+        for f in fields {
             self.line(format!("    pub {}: Option<Level>,", f));
         }
         self.line("}");
@@ -735,7 +399,7 @@ impl<'a> Emitter<'a> {
         self.line("    /// false if there is none.");
         self.line("    pub fn set(&mut self, name_or_code: &str, level: Level) -> bool {");
         self.line("        match name_or_code {");
-        for (d, f) in c.diagnostics.iter().zip(&fields) {
+        for (d, f) in c.diagnostics.iter().zip(fields) {
             let mut pats = vec![rs_str(&d.kebab())];
             pats.extend(d.code.iter().map(|x| rs_str(x)));
             self.line(format!("            {} => self.{} = Some(level),", pats.join(" | "), f));
@@ -753,14 +417,14 @@ impl<'a> Emitter<'a> {
         if c.features.is_empty() {
             return;
         }
-        let public = self.n.public.feature.clone();
-        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
+        let public = &self.x.p.names.feature;
+        for (f, x) in c.features.iter().zip(public) {
             if f.is_bool() {
                 continue;
             }
             self.line(format!("/// Values of feature `{}`, in order.", f.name));
             self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]");
-            self.line(format!("pub enum {} {{", e));
+            self.line(format!("pub enum {} {{", x.ty));
             for (i, v) in x.values.iter().enumerate() {
                 if i == 0 {
                     self.line("    #[default]");
@@ -770,12 +434,12 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
         }
-        let st = self.n.features.clone();
+        let st = &self.x.p.names.features;
         self.line("/// Which grammar the parser accepts: the spec's `feature` declarations.");
         self.line("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]");
         self.line(format!("pub struct {} {{", st));
-        for ((f, e), x) in c.features.iter().zip(self.n.feature_enum.clone()).zip(&public) {
-            let ty = if f.is_bool() { "bool".to_string() } else { e };
+        for (f, x) in c.features.iter().zip(public) {
+            let ty = if f.is_bool() { "bool" } else { &x.ty };
             self.line(format!("    pub {}: {},", x.field, ty));
         }
         self.line("}");
@@ -792,49 +456,11 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
-    /// The spec's `fn` declarations (`ty_fn_<name>`). They take the
-    /// location of the rule being reduced (where their errors are reported) and the context
-    /// (arena and externs) before their own parameters.
-    fn funs(&mut self) {
-        for fd in &self.c.funs {
-            let mut f = FnGen::new(self.c, self.n);
-            let mut params = Vec::new();
-            for (i, (p, t)) in fd.params.iter().enumerate() {
-                let v = f.fresh(p);
-                let assigned = fd.looped.as_ref().is_some_and(|l| l.assigned[i]);
-                params.push(format!(", {}{}: {}", if assigned { "mut " } else { "" }, v, self.n.ra(t)));
-                f.params.push((v.clone(), t.clone()));
-                f.scope.push((p.clone(), v));
-            }
-            let cx = Ctx { slots: vec![], slot_locs: vec![], loc: "loc_".into() };
-            let r = match &fd.looped {
-                Some(l) => format!("loop {{ {} }}", f.tail(&l.body, &cx)),
-                None => f.expr(&fd.body, &cx),
-            };
-            let rt = self.n.ra(&fd.ret);
-            // A function that reports takes the collector of the reports
-            let rp = if fd.reports { ", r_: &TyReporter<'_, '_>" } else { "" };
-            let _ = writeln!(self.out, "fn ty_fn_{}<'a>(loc_: Loc, cx_: TyCx<'a>{}{}) -> TyResult<{}> {{", fd.name, rp, params.concat(), rt);
-            for l in &f.lines {
-                self.out.push_str(l);
-                self.out.push('\n');
-            }
-            if fd.looped.is_some() {
-                let _ = writeln!(self.out, "    {}", r);
-            } else {
-                let _ = writeln!(self.out, "    let ty_r: {} = {};", rt, r);
-                self.line("    Ok(ty_r)");
-            }
-            self.line("}");
-            self.line("");
-        }
-    }
-
     /// `ty_check_<base>`: the reports of the check function `f` on a value of the rule `base`, at
     /// the levels in `levels`. What the function makes goes in a scratch arena.
-    fn check_fn(&mut self, base: &str, f: usize, reta: &str) {
+    fn check_fn(&mut self, base: &str, f: FunId, reta: &str) {
         let (lp, level_of) = if self.c.diagnostic_type.is_some() {
-            (format!(", levels: &{}", self.n.levels), "|d: usize| levels.get(d)")
+            (format!(", levels: &{}", self.x.p.names.levels), "|d: usize| levels.get(d)")
         } else {
             (String::new(), "|_d: usize| None")
         };
@@ -842,18 +468,17 @@ impl<'a> Emitter<'a> {
         self.line(format!("    let level_of = {};", level_of));
         self.line("    let scratch = TyScratch::new(cx.a);");
         self.line("    let r_ = TyReporter::new(cx.a, &level_of);");
-        self.line(format!("    let res = ty_fn_{}(NO_LOC, TyCx {{ a: scratch.arena(), x: cx.x }}, &r_, v);", self.c.funs[f].name));
+        self.line("    let cx_ = TyCx { a: scratch.arena(), x: cx.x };");
+        let call = body::call(self.x, f, &["v".into()], || "NO_LOC".into(), "&r_");
+        self.line(format!("    let res = {};", if body::can_fail(self.x, f) { call } else { format!("Ok({})", call) }));
         self.line("    r_.finish(res)");
         self.line("}");
         self.line("");
     }
 
     fn actions_and_tables(&mut self) {
-        self.funs();
-        let mut fns = Vec::new();
-        for p in 0..self.g.prods.len() {
-            fns.push(self.production_fn(p));
-        }
+        body::functions(self.x, &mut self.out);
+        let fns = body::actions(self.x, &mut self.out);
         let g = self.g;
         self.line("static TY_PRODS: &[(usize, usize, TyActionFn)] = &[");
         for (p, f) in fns.iter().enumerate() {
@@ -957,67 +582,6 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
-    /// Emit the action function for a production and return the
-    /// expression to put in the table.
-    fn production_fn(&mut self, p: usize) -> String {
-        let pr = &self.g.prods[p];
-        let lhs_ty = &self.g.nonterms[pr.lhs].ty;
-        let elem = |t: &Ty| match t {
-            Ty::List(x) | Ty::Option(x) => (**x).clone(),
-            _ => unreachable!("macro nonterminal of unexpected type"),
-        };
-        // The actions of the EBNF expansions that need the element type: a wrapper that names it
-        let typed = |e: &mut Self, call: String| {
-            let name = format!("ty_a{}", p);
-            let _ = writeln!(e.out, "// {}", e.g.show_prod(p, None));
-            let _ = writeln!(e.out, "fn {}<'a>(v_: &[Value<'a>], l_: &[Loc], loc_: Loc, cx_: TyCx<'a>) -> TyResult<Value<'a>> {{", name);
-            let _ = writeln!(e.out, "    {}", call);
-            e.line("}");
-            e.line("");
-            name
-        };
-        match &pr.action {
-            ProdAction::Accept => "ty_m_unit".into(),
-            ProdAction::BuilderNil => "ty_m_nil".into(),
-            ProdAction::OptNone => {
-                let t = self.n.ra(&elem(lhs_ty));
-                typed(self, format!("ty_m_none::<{}>(cx_)", t))
-            }
-            ProdAction::OptSome => {
-                let t = self.n.ra(&elem(lhs_ty));
-                typed(self, format!("ty_m_some::<{}>(v_, cx_)", t))
-            }
-            ProdAction::Identity => "ty_m_first".into(),
-            ProdAction::ListEmpty => {
-                let t = self.n.ra(&elem(lhs_ty));
-                typed(self, format!("ty_m_empty::<{}>(cx_)", t))
-            }
-            ProdAction::ListFreeze => {
-                let t = self.n.ra(&elem(lhs_ty));
-                typed(self, format!("ty_m_freeze::<{}>(v_, cx_)", t))
-            }
-            ProdAction::BuilderSingle => "ty_m_single".into(),
-            ProdAction::BuilderCons { list, elem } => format!("ty_m_cons::<{}, {}>", list, elem),
-            ProdAction::User(ua) => {
-                let name = format!("ty_a{}", p);
-                let rule = &self.c.rules[ua.rule];
-                let mut f = FnGen::new(self.c, self.n);
-                let r = f.user_action(ua, "loc_".into());
-                let _ = writeln!(self.out, "// {}", self.g.show_prod(p, None));
-                let _ = writeln!(self.out, "fn {}<'a>(v_: &[Value<'a>], l_: &[Loc], loc_: Loc, cx_: TyCx<'a>) -> TyResult<Value<'a>> {{", name);
-                for l in &f.lines {
-                    self.out.push_str(l);
-                    self.out.push('\n');
-                }
-                let _ = writeln!(self.out, "    let ty_r: {} = {};", self.n.ra(&rule.ty), r);
-                self.line("    Ok(Value::new(cx_.a, ty_r))");
-                self.line("}");
-                self.line("");
-                name
-            }
-        }
-    }
-
     fn lexer(&mut self) {
         let c = self.c;
         if c.lexers.is_empty() {
@@ -1043,7 +607,7 @@ impl<'a> Emitter<'a> {
         let by: Vec<String> = c.lexer_by_config.iter().map(|i| i.to_string()).collect();
         self.line(format!("static TY_LEX_BY_CONFIG: &[usize] = &[{}];", by.join(", ")));
         self.line("");
-        self.line(format!("fn ty_lexer(f: {}) -> &'static TyLexTables {{", self.n.features));
+        self.line(format!("fn ty_lexer(f: {}) -> &'static TyLexTables {{", self.x.p.names.features));
         self.line("    TY_LEXERS[TY_LEX_BY_CONFIG[ty_config(f)]]");
         self.line("}");
         self.line("");
@@ -1079,7 +643,7 @@ impl<'a> Emitter<'a> {
                 Some(Convert::Expr(_)) => unreachable!("rejected"),
                 Some(Convert::Extern(i)) => format!(
                     "Some(cx.x.{}(cx.a, s).map_err(|m| ty_err(&m, l)).map(|v| Value::new(cx.a, v)))",
-                    self.n.public.externs[i]
+                    self.x.p.names.externs[i]
                 ),
             };
             self.line(format!("        {} => {}, // {}", k + FIRST_TOKEN, body, tok.display()));
@@ -1092,100 +656,18 @@ impl<'a> Emitter<'a> {
 
     /// The check of the type of a token's value
     fn token_ok(&mut self) {
-        let typed: Vec<(usize, Ty)> = self
-            .c
-            .tokens
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.has_value && t.ty != Ty::Unit)
-            .map(|(k, t)| (k + FIRST_TOKEN, t.ty.clone()))
-            .collect();
         self.line("/// Whether the token's value has its terminal's type (the parser reads it as that type).");
         self.line("fn ty_token_ok<'a>(t: &Token<'a>) -> bool {");
         self.line("    match t.kind {");
-        for (k, t) in &typed {
-            self.line(format!("        {} => t.value.is::<{}>(),", k, self.n.ra(t)));
+        for (k, (t, ty)) in self.c.tokens.iter().zip(&self.x.tokens).enumerate() {
+            if t.has_value && *self.x.types().get(*ty) != Type::Unit {
+                self.line(format!("        {} => t.value.is::<{}>(),", k + FIRST_TOKEN, self.x.ty(*ty)));
+            }
         }
         self.line("        _ => true,");
         self.line("    }");
         self.line("}");
         self.line("");
-    }
-
-    fn sexp(&mut self) {
-        let c = self.c;
-        let mut out = String::new();
-        let mut line = |s: String| {
-            out.push_str(&s);
-            out.push('\n');
-        };
-        for (i, d) in c.types.decls.iter().enumerate() {
-            let id = TypeId(i as u32);
-            let name = &self.n.ty[i];
-            match self.n.kind(id) {
-                Kind::Enum => {
-                    let TypeKind::Variant(cs) = &d.kind else { unreachable!() };
-                    line(format!("impl Sexp for {} {{", name));
-                    line("    fn sexp(&self) -> String {".into());
-                    line("        match self {".into());
-                    for (k, ct) in cs.iter().enumerate() {
-                        line(format!("            {}::{} => {}.into(),", name, self.n.ctor[&(id, k)], rs_str(&ct.name)));
-                    }
-                    line("        }".into());
-                    line("    }".into());
-                    line("}".into());
-                }
-                Kind::Variant => {
-                    let TypeKind::Variant(cs) = &d.kind else { unreachable!() };
-                    let kind = &self.n.inner[i];
-                    let mut arms = Vec::new();
-                    for (k, ct) in cs.iter().enumerate() {
-                        let cn = &self.n.ctor[&(id, k)];
-                        let (pat, parts) = match &ct.payload {
-                            Payload::None => (format!("{}::{}", kind, cn), vec![]),
-                            Payload::Tuple(ts) => {
-                                let vs: Vec<String> = (0..ts.len()).map(|j| format!("ty_f{}", j)).collect();
-                                let parts = vs.iter().map(|v| format!("{}.sexp()", v)).collect();
-                                (format!("{}::{}({})", kind, cn, vs.join(", ")), parts)
-                            }
-                            Payload::Record(fs) => {
-                                let binds: Vec<String> =
-                                    Names::ctor_fields(fs).iter().enumerate().map(|(j, f)| format!("{}: ty_f{}", f, j)).collect();
-                                let parts =
-                                    fs.iter().enumerate().map(|(j, f)| format!("format!(\":{} {{}}\", ty_f{}.sexp())", f.name, j)).collect();
-                                (format!("{}::{} {{ {} }}", kind, cn, binds.join(", ")), parts)
-                            }
-                        };
-                        arms.push(format!("            {} => ty_sexp_node({}, &[{}]),", pat, rs_str(&ct.name), parts.join(", ")));
-                    }
-                    line(format!("impl Sexp for {}<'_> {{", name));
-                    line("    fn sexp(&self) -> String {".into());
-                    line("        match &self.kind {".into());
-                    for a in arms {
-                        line(a.to_string());
-                    }
-                    line("        }".into());
-                    line("    }".into());
-                    line("}".into());
-                }
-                Kind::Record => {
-                    let TypeKind::Record(fs) = &d.kind else { unreachable!() };
-                    let parts: Vec<String> = Names::record_fields(c, id)
-                        .iter()
-                        .zip(fs)
-                        .map(|(f, fd)| format!("format!(\":{} {{}}\", self.{}.sexp())", fd.name, f))
-                        .collect();
-                    line(format!("impl Sexp for {}<'_> {{", name));
-                    line("    fn sexp(&self) -> String {".into());
-                    line(format!("        ty_sexp_record({}, &[{}])", rs_str(&d.name), parts.join(", ")));
-                    line("    }".into());
-                    line("}".into());
-                }
-                Kind::SyntaxError | Kind::Pending => continue,
-            }
-            line(String::new());
-        }
-        self.out.push_str(&out);
     }
 
     fn api(&mut self) {
@@ -1197,12 +679,12 @@ impl<'a> Emitter<'a> {
         let mut tail_p = String::new();
         let mut tail_a = String::new();
         if multi {
-            tail_p.push_str(&format!(", features: {}", self.n.features));
+            tail_p.push_str(&format!(", features: {}", self.x.p.names.features));
             tail_a.push_str(", features");
         }
         let (mut lp, mut la) = (String::new(), "");
         if has_diag {
-            lp = format!(", levels: &{}", self.n.levels);
+            lp = format!(", levels: &{}", self.x.p.names.levels);
             la = ", levels";
         }
         tail_p.push_str(&lp);
@@ -1211,11 +693,11 @@ impl<'a> Emitter<'a> {
         let cx = if has_ext { "ty_cx(arena, x)" } else { "TyCx { a: arena, x: &TY_NO_EXTERNS }" };
         let tables = if multi { "ty_tables(features)" } else { "&TY_TABLES" };
         let lex = if c.tokens_vary { "ty_lexer(features)" } else { "&TY_LEXER" };
-        let diag = c.diagnostic_type.map(|d| self.n.ra(&Ty::Named(d)));
+        let diag = self.x.diagnostic();
         let report = diag.as_ref().map_or("Report".to_string(), |d| format!("Report<{}>", d));
         let diag_ty = diag.map_or(String::new(), |d| format!(", {}", d));
         if !c.lexers.is_empty() {
-            let fp = if c.tokens_vary { format!(", features: {}", self.n.features) } else { String::new() };
+            let fp = if c.tokens_vary { format!(", features: {}", self.x.p.names.features) } else { String::new() };
             self.line("/// Split the input, which is copied into `arena`, into tokens. The last token is EOF; lexical");
             self.line("/// errors become ERROR tokens.");
             self.line(format!("pub fn tokenize<'a>(arena: &'a Arena, text: &str{}{}) -> Vec<Token<'a>> {{", xp, fp));
@@ -1225,19 +707,20 @@ impl<'a> Emitter<'a> {
         }
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
-            let ret = self.n.ra(&r.ty);
+            let ret = self.x.ty(self.x.p.rules[rule]);
+            let check = self.x.p.code.checks[k];
             let state = self.v.tables[0].1.start_states[k];
-            let base = &self.n.public.starts[k].base;
+            let base = &self.x.p.names.starts[k].base;
             let run = if c.glr { "ty_glr_run" } else { "ty_run" };
             let run_rec = if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" };
             let limit = if c.glr { ", cx.a.glr_limit.get()" } else { "" };
-            if let Some(f) = r.check {
+            if let Some(f) = check {
                 self.check_fn(base, f, &ret);
             }
             // The parse of a token sequence, shared by the public functions
             self.line(format!("fn ty_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> Result<{}, SyntaxError> {{", base, tail_p, ret));
             self.line(format!("    let v = {}({}, {}, tokens{}, cx).map(|v| ty_get::<{}>(&v))?;", run, tables, state, limit, ret));
-            if r.check.is_some() {
+            if check.is_some() {
                 // `#[check(f)]`: the first error-level report fails the parse
                 self.line(format!("    if let Some(r) = ty_check_{}(cx, v{}).iter().find(|r| r.level == Level::Error) {{", base, la));
                 self.line("        return Err(ty_report_error(r));");
@@ -1249,7 +732,7 @@ impl<'a> Emitter<'a> {
             self.line(format!("fn ty_try_parse_{}<'a>(cx: TyCx<'a>, tokens: impl Iterator<Item = Token<'a>>{}) -> ParseResult<{}{}> {{", base, tail_p, ret, diag_ty));
             self.line(format!("    let (v, errors, accepted) = {}({}, {}, tokens{}, cx);", run_rec, tables, state, limit));
             self.line(format!("    let v = v.map(|v| ty_get::<{}>(&v));", ret));
-            if r.check.is_some() {
+            if check.is_some() {
                 self.line(format!("    let diagnostics = v.map_or(vec![], |v| ty_check_{}(cx, v{}));", base, la));
             } else {
                 self.line("    let diagnostics = vec![];");
@@ -1287,7 +770,7 @@ impl<'a> Emitter<'a> {
             self.line("}");
             self.line("");
             // `check_<rule>`: the check function on a value of the rule
-            if r.check.is_some() {
+            if check.is_some() {
                 self.line(format!("/// What `#[check]` reports on a value of `{}`, in the order it reports it. An error raised in", r.name));
                 self.line("/// the check function (`fail`) is the last report, an error. The diagnostics live in `arena`.");
                 self.line(format!("pub fn check_{}<'a>(arena: &'a Arena, value: {}{}{}) -> Vec<{}> {{", base, ret, xp, lp, report));
@@ -1299,515 +782,12 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             self.line("/// Entry point of the checkpoint API: the values it builds live in `arena`.");
-            let fparam = if multi { format!(", features: {}", self.n.features) } else { String::new() };
+            let fparam = if multi { format!(", features: {}", self.x.p.names.features) } else { String::new() };
             let (xp, cx) = if has_ext { (", x: &'a dyn Externs", "TyCx { a: arena, x }") } else { ("", cx) };
             self.line(format!("pub fn start_{}<'a>(arena: &'a Arena{}{}) -> Checkpoint<'a> {{", base, xp, fparam));
             self.line(format!("    ty_start({}, {}, {})", tables, state, cx));
             self.line("}");
             self.line("");
-        }
-    }
-}
-
-// ---------------- Action bodies ----------------
-//
-// Every value in actions and functions is `Copy` (handles, `&'a [T]`, `&'a str`, ...), so a variable is used
-// without a clone, a list's tail is a subslice, and whatever an action builds goes in the arena
-// (`cx_.a`).
-
-/// Action context: slot values and locations, and `$loc`.
-struct Ctx {
-    slots: Vec<(String, Ty)>,
-    slot_locs: Vec<String>,
-    loc: String,
-}
-
-struct FnGen<'a> {
-    c: &'a Checked,
-    n: &'a Names,
-    lines: Vec<String>,
-    used: HashSet<String>,
-    scope: Vec<(String, String)>,
-    /// The variables of the parameters and their types, in a function
-    params: Vec<(String, Ty)>,
-}
-
-impl<'a> FnGen<'a> {
-    fn new(c: &'a Checked, n: &'a Names) -> Self {
-        let used: HashSet<String> = RESERVED_VALUES.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
-        FnGen { c, n, lines: vec![], used, scope: vec![], params: vec![] }
-    }
-
-    fn fresh(&mut self, base: &str) -> String {
-        let mut base = snake_case(base);
-        if base.starts_with("ty_") || base.is_empty() {
-            base = format!("u_{}", base);
-        }
-        let mut cand = base.clone();
-        let mut k = 2;
-        while self.used.contains(&cand) {
-            cand = format!("{}_{}", base, k);
-            k += 1;
-        }
-        self.used.insert(cand.clone());
-        cand
-    }
-
-    fn lookup(&self, user: &str) -> String {
-        self.scope.iter().rev().find(|(u, _)| u == user).map(|(_, p)| p.clone()).expect("unbound local after type checking")
-    }
-
-    fn user_action(&mut self, ua: &UserAction, loc: String) -> String {
-        let alt = &self.c.rules[ua.rule].alts[ua.alt];
-        let mut slots = Vec::new();
-        let mut slot_locs = Vec::new();
-        for (i, src) in ua.slots.iter().enumerate() {
-            let item = &alt.items[i];
-            let rt = self.n.ra(&item.ty);
-            match src {
-                SlotSrc::Rhs(j) => {
-                    let get = format!("ty_get::<{}>(&v_[{}])", rt, j);
-                    let v = self.fresh(item.binder.as_deref().unwrap_or("slot"));
-                    self.lines.push(format!("    let {}: {} = {};", v, rt, get));
-                    slots.push((v, item.ty.clone()));
-                    slot_locs.push(format!("l_[{}]", j));
-                }
-                SlotSrc::Inline(inner) => {
-                    let lv = self.fresh("loc");
-                    self.lines.push(format!("    let {}: Loc = ty_range_loc(l_, {}, {}, loc_);", lv, inner.range.0, inner.range.1));
-                    let r = self.user_action(inner, lv.clone());
-                    let v = self.fresh(item.binder.as_deref().unwrap_or("inl"));
-                    self.lines.push(format!("    let {}: {} = {};", v, rt, r));
-                    slots.push((v, item.ty.clone()));
-                    slot_locs.push(lv);
-                }
-            }
-        }
-        let cx = Ctx { slots, slot_locs, loc };
-        self.expr(&alt.action, &cx)
-    }
-
-    /// A constructor's own `loc: loc` field is its location
-    fn own_loc_ctors(&self, id: TypeId) -> Vec<String> {
-        match &self.c.types.get(id).kind {
-            TypeKind::Variant(cs) => cs
-                .iter()
-                .enumerate()
-                .filter(|(_, ct)| matches!(&ct.payload, Payload::Record(fs) if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc)))
-                .map(|(k, _)| format!("{}::{} {{ loc, .. }}", self.n.inner[id.0 as usize], self.n.ctor[&(id, k)]))
-                .collect(),
-            _ => vec![],
-        }
-    }
-
-    /// A Rust expression for `e` (a `Copy` value). Rust evaluates operands left
-    /// to right, which matches the hoisting order of the other backends.
-    fn expr(&mut self, e: &TExpr, cx: &Ctx) -> String {
-        let c = self.c;
-        let n = self.n;
-        match &e.kind {
-            TExprKind::Var(VarRef::Slot(i)) => cx.slots[*i].0.clone(),
-            TExprKind::Var(VarRef::Local(x)) => self.lookup(x),
-            TExprKind::Int(v) => rs_int(*v),
-            TExprKind::Float(f) => rs_float(*f),
-            TExprKind::Str(s) => rs_str(s),
-            TExprKind::Bool(b) => b.to_string(),
-            TExprKind::Unit => "()".into(),
-            TExprKind::Ctor { ty, ctor, args } => {
-                let tn = &n.ty[ty.0 as usize];
-                let cn = &n.ctor[&(*ty, *ctor)];
-                if c.types.get(*ty).is_enum() {
-                    return format!("{}::{}", tn, cn);
-                }
-                let kind = &n.inner[ty.0 as usize];
-                let vals: Vec<String> = args.iter().map(|a| self.expr(a, cx)).collect();
-                let k = match &c.types.ctor(*ty, *ctor).payload {
-                    Payload::None => format!("{}::{}", kind, cn),
-                    Payload::Tuple(_) => format!("{}::{}({})", kind, cn, vals.join(", ")),
-                    Payload::Record(fs) => {
-                        let parts: Vec<String> = Names::ctor_fields(fs).iter().zip(&vals).map(|(f, v)| format!("{}: {}", f, v)).collect();
-                        let k = format!("{}::{} {{ {} }}", kind, cn, parts.join(", "));
-                        if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc) {
-                            return format!(
-                                "{{ let ty_k = {}; let ty_l = match ty_k {{ {}::{} {{ loc, .. }} => loc, _ => unreachable!() }}; {}::new(cx_.a, ty_k, ty_l) }}",
-                                k, kind, cn, tn
-                            );
-                        }
-                        k
-                    }
-                };
-                format!("{}::new(cx_.a, {}, {})", tn, k, cx.loc)
-            }
-            TExprKind::Record { ty, fields } => {
-                let names = Names::record_fields(c, *ty);
-                let vals: Vec<String> = fields.iter().map(|f| self.expr(f, cx)).collect();
-                let parts: Vec<String> = names.iter().zip(&vals).map(|(f, v)| format!("{}: {}", f, v)).collect();
-                if n.kind(*ty) == Kind::SyntaxError {
-                    return format!("ErrorValue {{ {} }}", parts.join(", "));
-                }
-                format!("{}::new(cx_.a, {} {{ {} }})", n.ty[ty.0 as usize], n.inner[ty.0 as usize], parts.join(", "))
-            }
-            TExprKind::Field { expr, ty, field } => {
-                let v = self.expr(expr, cx);
-                let f = &Names::record_fields(c, *ty)[*field];
-                format!("({}).{}", v, f)
-            }
-            TExprKind::Tuple(es) => {
-                let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
-                format!("({},)", parts.join(", "))
-            }
-            TExprKind::List(es) => {
-                let Ty::List(et) = &e.ty else { unreachable!() };
-                if es.is_empty() {
-                    return format!("(&[] as &'a [{}])", n.ra(et));
-                }
-                let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
-                format!("cx_.a.alloc_slice::<{}>(&[{}])", n.ra(et), parts.join(", "))
-            }
-            TExprKind::Cons(h, t) => {
-                let hv = self.expr(h, cx);
-                let tv = self.expr(t, cx);
-                format!("ty_cons(cx_.a, {}, {})", hv, tv)
-            }
-            TExprKind::Append(a, b) => {
-                let av = self.expr(a, cx);
-                let bv = self.expr(b, cx);
-                format!("ty_append(cx_.a, {}, {})", av, bv)
-            }
-            TExprKind::None => format!("None::<{}>", match &e.ty {
-                Ty::Option(x) => n.ra(x),
-                _ => "()".into(),
-            }),
-            TExprKind::Some(x) => format!("Some({})", self.expr(x, cx)),
-            TExprKind::Call(Callee::Builtin(Builtin::StringConcat), args) if matches!(args[0].kind, TExprKind::List(_)) => {
-                // `a ++ b` on strings: the parts on the stack, joined in the arena
-                let TExprKind::List(es) = &args[0].kind else { unreachable!() };
-                let parts: Vec<String> = es.iter().map(|x| self.expr(x, cx)).collect();
-                format!("ty_concat(cx_.a, &[{}])", parts.join(", "))
-            }
-            TExprKind::Call(callee, args) => {
-                let a: Vec<String> = args.iter().map(|x| self.expr(x, cx)).collect();
-                match callee {
-                    Callee::Builtin(Builtin::IntOfString) => format!("ty_int_of_string({}, {})?", a[0], cx.loc),
-                    Callee::Builtin(Builtin::FloatOfString) => format!("ty_float_of_string({}, {})?", a[0], cx.loc),
-                    Callee::Builtin(Builtin::StringOfInt) => format!("ty_int_str(cx_.a, {})", a[0]),
-                    Callee::Builtin(Builtin::MapEmpty) => "Map::new()".to_string(),
-                    Callee::Builtin(Builtin::MapGet) => format!("({}).get(&{})", a[0], a[1]),
-                    Callee::Builtin(Builtin::MapSet) => format!("({}).set(cx_.a, {}, {})", a[0], a[1], a[2]),
-                    Callee::Builtin(Builtin::MapRemove) => format!("({}).remove(cx_.a, &{})", a[0], a[1]),
-                    Callee::Builtin(Builtin::StringConcat) => format!("ty_concat(cx_.a, {})", a[0]),
-                    Callee::Builtin(Builtin::ListRev) => format!("ty_rev(cx_.a, {})", a[0]),
-                    Callee::Builtin(Builtin::ListLength) => format!("(({}).len() as i64)", a[0]),
-                    Callee::Builtin(Builtin::Trace) => a[0].clone(),
-                    Callee::Builtin(Builtin::LocOf) => format!("({}).loc", a[0]),
-                    Callee::Builtin(Builtin::SameStart) => format!("(({}).start == ({}).start)", a[0], a[1]),
-                    Callee::Builtin(Builtin::At) => match &args[1].ty {
-                        Ty::Named(id) => {
-                            let own = self.own_loc_ctors(*id);
-                            if own.is_empty() {
-                                format!("{}::new(cx_.a, ({}).kind, {})", n.ty[id.0 as usize], a[1], a[0])
-                            } else {
-                                format!(
-                                    "{{ let mut ty_k = ({}).kind; let ty_l: Loc = {}; if let {} = &mut ty_k {{ *loc = ty_l; }} {}::new(cx_.a, ty_k, ty_l) }}",
-                                    a[1],
-                                    a[0],
-                                    own.join(" | "),
-                                    n.ty[id.0 as usize]
-                                )
-                            }
-                        }
-                        _ => unreachable!("`at` takes a variant"),
-                    },
-                    Callee::Builtin(Builtin::Chars) => format!("ty_chars(cx_.a, {})", a[0]),
-                    Callee::Builtin(Builtin::CharCode) => format!("ty_char_code({})", a[0]),
-                    Callee::Builtin(Builtin::CharOf) => format!("ty_char_of(cx_.a, {})", a[0]),
-                    Callee::Extern(i) => format!(
-                        "cx_.x.{}(cx_.a{}).map_err(|m| ty_err(&m, {}))?",
-                        self.n.public.externs[*i],
-                        a.iter().map(|x| format!(", {}", x)).collect::<String>(),
-                        cx.loc
-                    ),
-                    Callee::Fun(i) => format!(
-                        "ty_fn_{}({}, cx_{}{})?",
-                        c.funs[*i].name,
-                        cx.loc,
-                        if c.funs[*i].reports { ", r_" } else { "" },
-                        a.iter().map(|x| format!(", {}", x)).collect::<String>()
-                    ),
-                    // The message and the location are evaluated only if the report is kept
-                    Callee::Op { .. } => unreachable!("refused by `unsupported`"),
-                    Callee::Report(l) => {
-                        let index = if c.diagnostic_type.is_some() { "d_.map(|d| d.index())" } else { "None" };
-                        format!(
-                            "{{ let d_ = {}; let l_ = r_.level(Level::{}, {}); if l_ != Level::None {{ r_.add(l_, d_, {}, {}) }} }}",
-                            a[0],
-                            camel_case(l.name()),
-                            index,
-                            a[1],
-                            a[2]
-                        )
-                    }
-                }
-            }
-            TExprKind::Let(p, e1, e2) => {
-                let depth = self.scope.len();
-                let bs = self.bind_let(p, e1, cx);
-                let r = self.expr(e2, cx);
-                self.scope.truncate(depth);
-                format!("{{ {} {} }}", bs, r)
-            }
-            TExprKind::If(cond, t, f) => {
-                let cv = self.expr(cond, cx);
-                let tv = self.expr(t, cx);
-                let fv = self.expr(f, cx);
-                format!("(if {} {{ {} }} else {{ {} }})", cv, tv, fv)
-            }
-            TExprKind::Match(scrut, arms) => {
-                let arms: Vec<Arm> = assign_arms(arms, "");
-                self.matching(scrut, &arms, cx)
-            }
-            TExprKind::Binary(op, a, b) => {
-                let av = self.expr(a, cx);
-                let bv = self.expr(b, cx);
-                match op {
-                    BinOp::Add => format!("i64::wrapping_add({}, {})", av, bv),
-                    BinOp::Sub => format!("i64::wrapping_sub({}, {})", av, bv),
-                    BinOp::Mul => format!("i64::wrapping_mul({}, {})", av, bv),
-                    BinOp::Div => format!("ty_int_div({}, {}, {})?", av, bv, cx.loc),
-                    BinOp::Rem => format!("ty_int_rem({}, {}, {})?", av, bv, cx.loc),
-                    BinOp::Shl => format!("ty_int_shl({}, {}, {})?", av, bv, cx.loc),
-                    BinOp::Shr => format!("ty_int_shr({}, {}, {})?", av, bv, cx.loc),
-                    _ => format!("({} {} {})", av, op.spelling(), bv),
-                }
-            }
-            TExprKind::Not(a) => format!("(!{})", self.expr(a, cx)),
-            TExprKind::Unary(UnOp::Neg, a) => format!("i64::wrapping_neg({})", self.expr(a, cx)),
-            TExprKind::Unary(UnOp::BitNot, a) => format!("(!{})", self.expr(a, cx)),
-            TExprKind::Fail(msg, at) => {
-                let m = if let TExprKind::Str(m) = &msg.kind { rs_str(m) } else { self.expr(msg, cx) };
-                format!("(return Err(ty_err({}, {})))", m, self.expr(at, cx))
-            }
-            TExprKind::Loc(None) => cx.loc.clone(),
-            TExprKind::Loc(Some(i)) => cx.slot_locs[*i].clone(),
-        }
-    }
-
-    /// The statements of `let p = e1 in`: evaluate `e1` and bind the variables of `p` to its parts
-    fn bind_let(&mut self, p: &TPat, e1: &TExpr, cx: &Ctx) -> String {
-        let v = self.expr(e1, cx);
-        let t = self.fresh("t");
-        let mut conds = Vec::new();
-        let mut binds = Vec::new();
-        self.pat(p, &t, &e1.ty, &mut conds, &mut binds);
-        let bs = self.bind(binds);
-        format!("let {}: {} = {}; {}", t, self.n.ra(&e1.ty), v, bs)
-    }
-
-    /// The body of a function with self tail calls, inside its loop: each path ends in `return` or
-    /// `continue`.
-    fn tail(&mut self, t: &Tail, cx: &Ctx) -> String {
-        match t {
-            Tail::Return(e) => format!("return Ok({});", self.expr(e, cx)),
-            Tail::Again(args) => {
-                // All arguments are evaluated before the first parameter changes
-                let mut lets = String::new();
-                let mut sets = String::new();
-                for (i, e) in args {
-                    let v = self.expr(e, cx);
-                    let (p, t) = self.params[*i].clone();
-                    if args.len() == 1 {
-                        let _ = write!(sets, "{} = {}; ", p, v);
-                    } else {
-                        let n = self.fresh("n");
-                        let _ = write!(lets, "let {}: {} = {}; ", n, self.n.ra(&t), v);
-                        let _ = write!(sets, "{} = {}; ", p, n);
-                    }
-                }
-                format!("{}{}continue;", lets, sets)
-            }
-            Tail::Let(p, e1, e2) => {
-                let depth = self.scope.len();
-                let bs = self.bind_let(p, e1, cx);
-                let r = self.tail(e2, cx);
-                self.scope.truncate(depth);
-                format!("{} {}", bs, r)
-            }
-            Tail::If(cond, t, f) => {
-                let cv = self.expr(cond, cx);
-                let tv = self.tail(t, cx);
-                let fv = self.tail(f, cx);
-                format!("if {} {{ {} }} else {{ {} }}", cv, tv, fv)
-            }
-            Tail::Match(scrut, arms) => self.matching(scrut, &tail_arms(arms), cx),
-        }
-    }
-
-    fn body(&mut self, b: Body, cx: &Ctx) -> String {
-        match b {
-            Body::Assign(_, e) => self.expr(e, cx),
-            Body::Tail(t) => self.tail(t, cx),
-        }
-    }
-
-    /// A `match`, as an expression (its value is that of the arm taken)
-    fn matching(&mut self, scrut: &TExpr, arms: &[Arm], cx: &Ctx) -> String {
-        let s = self.fresh("s");
-        let sv = self.expr(scrut, cx);
-        let mut out = format!("{{ let {}: {} = {}; ", s, self.n.ra(&scrut.ty), sv);
-        if arms.iter().any(|a| a.guard.is_some()) {
-            out.push_str(&self.guarded_match(&s, &scrut.ty, arms, cx));
-            out.push_str(" }");
-            return out;
-        }
-        let mut first = true;
-        let mut closed = false;
-        for arm in arms {
-            let mut conds = Vec::new();
-            let mut binds = Vec::new();
-            self.pat(arm.pat, &s, &scrut.ty, &mut conds, &mut binds);
-            let depth = self.scope.len();
-            let bs = self.bind(binds);
-            let v = self.body(arm.body, cx);
-            self.scope.truncate(depth);
-            let block = format!("{{ {} {} }}", bs, v);
-            if conds.is_empty() {
-                if first {
-                    out.push_str(&block);
-                } else {
-                    let _ = write!(out, " else {}", block);
-                }
-                closed = true;
-                break;
-            }
-            let _ = write!(out, "{}if {} {}", if first { "" } else { " else " }, conds.join(" && "), block);
-            first = false;
-        }
-        if !closed {
-            out.push_str(" else { unreachable!() }");
-        }
-        out.push_str(" }");
-        out
-    }
-
-    /// A `match` with guards, as a labeled block that the arm taken leaves with `break` (an arm
-    /// whose guard is false falls through to the next one). In tail position, the arm taken leaves
-    /// the function or starts it again, and the block needs no label.
-    fn guarded_match(&mut self, s: &str, sty: &Ty, arms: &[Arm], cx: &Ctx) -> String {
-        let label = arms.iter().any(|a| !a.body.is_tail()).then(|| format!("'{}", self.fresh("m")));
-        let mut out = label.as_ref().map_or("{ ".to_string(), |l| format!("{}: {{ ", l));
-        let mut closed = false;
-        for arm in arms {
-            let mut conds = Vec::new();
-            let mut binds = Vec::new();
-            self.pat(arm.pat, s, sty, &mut conds, &mut binds);
-            let depth = self.scope.len();
-            let bs = self.bind(binds);
-            let g = arm.guard.map(|g| self.expr(g, cx));
-            let v = self.body(arm.body, cx);
-            self.scope.truncate(depth);
-            let leave = label.as_ref().map_or(v.clone(), |l| format!("break {} ({});", l, v));
-            let inner = match &g {
-                Some(g) => format!("{} if {} {{ {} }}", bs, g, leave),
-                None if conds.is_empty() => format!("{} {}", bs, v),
-                None => format!("{} {}", bs, leave),
-            };
-            if conds.is_empty() {
-                let _ = write!(out, "{{ {} }} ", inner);
-            } else {
-                let _ = write!(out, "if {} {{ {} }} ", conds.join(" && "), inner);
-            }
-            if conds.is_empty() && g.is_none() {
-                closed = true;
-                break;
-            }
-        }
-        if !closed {
-            out.push_str("unreachable!() ");
-        }
-        out.push('}');
-        out
-    }
-
-    fn bind(&mut self, binds: Vec<(String, String, Ty)>) -> String {
-        let mut out = String::new();
-        for (user, acc, ty) in binds {
-            let v = self.fresh(&user);
-            let _ = write!(out, "let {}: {} = {}; ", v, self.n.ra(&ty), acc);
-            self.scope.push((user, v));
-        }
-        out
-    }
-
-    /// Turn a pattern into conditions and bindings. `acc` is an expression of type `ty` (a place
-    /// or a `Copy` value).
-    fn pat(&mut self, p: &TPat, acc: &str, ty: &Ty, conds: &mut Vec<String>, binds: &mut Vec<(String, String, Ty)>) {
-        let c = self.c;
-        let n = self.n;
-        match p {
-            TPat::Wild | TPat::Unit => {}
-            TPat::Var(x) => binds.push((x.clone(), acc.to_string(), ty.clone())),
-            TPat::As(x, inner) => {
-                binds.push((x.clone(), acc.to_string(), ty.clone()));
-                self.pat(inner, acc, ty, conds, binds);
-            }
-            TPat::Int(v) => conds.push(format!("{} == {}", acc, rs_int(*v))),
-            TPat::Str(s) => conds.push(format!("{} == {}", acc, rs_str(s))),
-            TPat::Bool(b) => conds.push(if *b { acc.to_string() } else { format!("!{}", acc) }),
-            TPat::Tuple(ps) => {
-                let Ty::Tuple(ts) = ty else { unreachable!() };
-                for (i, (p, t)) in ps.iter().zip(ts).enumerate() {
-                    self.pat(p, &format!("{}.{}", acc, i), t, conds, binds);
-                }
-            }
-            TPat::Ctor { ty: tid, ctor, args } => {
-                let tn = &n.ty[tid.0 as usize];
-                let cn = &n.ctor[&(*tid, *ctor)];
-                if c.types.get(*tid).is_enum() {
-                    conds.push(format!("{} == {}::{}", acc, tn, cn));
-                    return;
-                }
-                let kind = &n.inner[tid.0 as usize];
-                let payload = &c.types.ctor(*tid, *ctor).payload;
-                let any = match payload {
-                    Payload::None => format!("{}::{}", kind, cn),
-                    Payload::Tuple(_) => format!("{}::{}(..)", kind, cn),
-                    Payload::Record(_) => format!("{}::{} {{ .. }}", kind, cn),
-                };
-                conds.push(format!("matches!({}.kind, {})", acc, any));
-                let tys = payload.tys();
-                for (j, (p, t)) in args.iter().zip(&tys).enumerate() {
-                    if matches!(p, TPat::Wild) {
-                        continue;
-                    }
-                    let pat = match payload {
-                        Payload::Tuple(_) => format!("{}::{}({}ty_f, ..)", kind, cn, "_, ".repeat(j)),
-                        Payload::Record(fs) => format!("{}::{} {{ {}: ty_f, .. }}", kind, cn, Names::ctor_fields(fs)[j]),
-                        Payload::None => unreachable!(),
-                    };
-                    let field = format!("(match {}.kind {{ {} => ty_f, _ => unreachable!() }})", acc, pat);
-                    self.pat(p, &field, t, conds, binds);
-                }
-            }
-            TPat::Record { ty: tid, fields } => {
-                let names = Names::record_fields(c, *tid);
-                let tys: Vec<Ty> = c.types.record_fields(*tid).unwrap().iter().map(|f| f.ty.clone()).collect();
-                for ((p, f), t) in fields.iter().zip(&names).zip(&tys) {
-                    self.pat(p, &format!("{}.{}", acc, f), t, conds, binds);
-                }
-            }
-            TPat::Nil => conds.push(format!("{}.is_empty()", acc)),
-            TPat::Cons(h, tl) => {
-                let Ty::List(et) = ty else { unreachable!() };
-                conds.push(format!("!{}.is_empty()", acc));
-                self.pat(h, &format!("{}[0]", acc), et, conds, binds);
-                self.pat(tl, &format!("(&{}[1..])", acc), ty, conds, binds);
-            }
-            TPat::None => conds.push(format!("{}.is_none()", acc)),
-            TPat::Some(inner) => {
-                let Ty::Option(it) = ty else { unreachable!() };
-                conds.push(format!("{}.is_some()", acc));
-                self.pat(inner, &format!("{}.unwrap()", acc), it, conds, binds);
-            }
         }
     }
 }

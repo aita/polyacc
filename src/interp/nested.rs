@@ -412,7 +412,7 @@ pub const POLICIES: [(&str, NestPolicy); 12] = {
         ("Java", crate::backend::java::POLICY),
         ("OCaml", crate::backend::ocaml::policy(false)),
         ("OCaml, int64", crate::backend::ocaml::policy(true)),
-        ("Rust", NestPolicy { native: true, ..BASE }),
+        ("Rust", crate::backend::rust::POLICY),
         ("nothing nested", BASE.flat()),
         ("shallow", NestPolicy { effects: EffectsInExpr::One, max_depth: 2, ..BASE }),
         ("checked", NestPolicy { int: IntModel::Checked63, statement: |op| matches!(op, Op::Concat(_) | Op::List(_) | Op::Some(_)), switch: HEADS, max_depth: 63, ..BASE }),

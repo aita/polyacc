@@ -19,13 +19,13 @@ impl Style for RustStyle {
             What::TypePart { ty, part, .. } => (Module, format!("{}{}", ty, part)),
             What::Ctor { name, .. } => (Scope::Cases, if KEYWORDS.contains(&name) { format!("{}_", name) } else { name.into() }),
             What::Features => (Module, "Features".into()),
-            What::FeatureField(f) => (Scope::FeatureFields, Names::field(f)),
+            What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, or_t(camel_case(f))),
             What::FeatureValue { value, .. } => (Scope::Values, camel_case(value)),
             What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
-            What::Extern(x) => (Scope::Externs, Names::field(x)),
+            What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Module, "Levels".into()),
-            What::LevelField { field, .. } => (Scope::LevelFields, Names::field(field)),
+            What::LevelField { field: f, .. } => (Scope::LevelFields, field(f)),
             What::Start(r) => (Scope::Free, module_name(r)),
             What::StartPart { start, part } => (Scope::Free, match part.strip_suffix("_tokens") {
                 Some(p) => format!("{}_{}_tokens", p, start),
@@ -43,7 +43,7 @@ impl Style for RustStyle {
     }
 
     fn field(&self, name: &str, _own_loc: bool, _auto_loc: bool) -> String {
-        Names::field(name)
+        field(name)
     }
 
     /// The enum of a variant's constructors, what a handle points to
@@ -58,34 +58,4 @@ impl Style for RustStyle {
     fn start_parts(&self) -> &'static [&'static str] {
         &["parse", "try_parse", "parse_tokens", "try_parse_tokens", "start"]
     }
-}
-
-/// Whether these are the names that this backend has now, with `Names`
-#[cfg(test)]
-pub fn check(c: &Checked, g: &Grammar, v: Option<&Variants>) {
-    let (n, old) = (crate::emit::names(c, g, &RustStyle), Names::new(c, g));
-    crate::emit::names_tests::Now {
-        terminals: old.term.clone(),
-        types: old.ty.clone(),
-        ctors: old.ctor.clone(),
-        ctor_fields: &|t, k| match &c.types.ctor(t, k).payload {
-            Payload::Record(fs) => Names::ctor_fields(fs),
-            p => (0..p.tys().len()).map(|i| format!("f{}", i)).collect(),
-        },
-        record_fields: &|t| Names::record_fields(c, t),
-        features: old.features.clone(),
-        feature_types: old.feature_enum.clone(),
-        levels: old.levels.clone(),
-        generated: &|v| vec![generate(c, g, v)],
-    }
-    .compare(c, v, &n);
-    for (i, t) in n.types.iter().enumerate() {
-        assert_eq!(t.parts.get("Kind").or(t.parts.get("Data")).cloned().unwrap_or_default(), old.inner[i]);
-        assert_eq!(t.parts.get("Node").cloned().unwrap_or_default(), old.node[i]);
-    }
-        let mut code = crate::lower::lower(c, g, false);
-        let facts = crate::ir::facts::facts(c, g, &mut code);
-        for t in crate::emit::names_tests::each_type(c, g) {
-            assert_eq!(facts[code.types.of(&t).index()].arena, old.has_lt(&t), "{:?}", t);
-        }
 }

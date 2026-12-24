@@ -1030,8 +1030,9 @@ fn ty_m_unit<'a>(_v: &[Value<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyRe
     Ok(Value::unit())
 }
 
-fn ty_m_first<'a>(v: &[Value<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<Value<'a>> {
-    Ok(v[0])
+/// The value of a symbol, as it is
+fn ty_m_pick<'a, const I: usize>(v: &[Value<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<Value<'a>> {
+    Ok(v[I])
 }
 
 fn ty_m_nil<'a>(_v: &[Value<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<Value<'a>> {
@@ -1047,22 +1048,6 @@ fn ty_m_cons<'a, const LI: usize, const EI: usize>(v: &[Value<'a>], _l: &[Loc], 
     let tail = ty_get::<Option<&'a TyBuilder<'a>>>(&v[LI]);
     let b: &'a TyBuilder<'a> = cx.a.alloc(TyBuilder { head: v[EI], tail, len: tail.map_or(0, |t| t.len) + 1 });
     Ok(Value::new(cx.a, Some(b)))
-}
-
-#[inline]
-fn ty_m_none<'a, T: ArenaValue<'a>>(cx: TyCx<'a>) -> TyResult<Value<'a>> {
-    Ok(Value::new(cx.a, None::<T>))
-}
-
-#[inline]
-fn ty_m_some<'a, T: ArenaValue<'a>>(v: &[Value<'a>], cx: TyCx<'a>) -> TyResult<Value<'a>> {
-    Ok(Value::new(cx.a, Some(ty_get::<T>(&v[0]))))
-}
-
-#[inline]
-fn ty_m_empty<'a, T: ArenaValue<'a>>(cx: TyCx<'a>) -> TyResult<Value<'a>> {
-    let l: &'a [T] = &[];
-    Ok(Value::new(cx.a, l))
 }
 
 /// The list a builder holds, in order

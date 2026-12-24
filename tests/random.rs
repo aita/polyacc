@@ -184,6 +184,60 @@ int main() {
 }
 "##;
 
+const RUST_MAIN: &str = r##"mod random;
+use random::*;
+use std::cell::Cell;
+
+struct Notes(Cell<i32>);
+
+impl Notes {
+    fn next<T>(&self, x: T) -> Result<T, String> {
+        self.0.set(self.0.get() + 1);
+        let n = self.0.get();
+        if n % 19 == 0 || n > 5000 { Err(format!("note {} fails", n)) } else { Ok(x) }
+    }
+}
+
+impl Externs for Notes {
+    fn note<'a>(&self, _: &'a Arena, x: i64) -> Result<(), String> {
+        println!("note {}", x);
+        self.next(())
+    }
+    fn note_int<'a>(&self, _: &'a Arena, x: i64) -> Result<i64, String> {
+        println!("note_int {}", x);
+        self.next(x)
+    }
+    fn note_str<'a>(&self, _: &'a Arena, x: &'a str) -> Result<&'a str, String> {
+        println!("note_str {}", x);
+        self.next(x)
+    }
+    fn note_bool<'a>(&self, _: &'a Arena, x: bool) -> Result<bool, String> {
+        println!("note_bool {}", x);
+        self.next(x)
+    }
+}
+
+fn main() {
+    let mut levels = Levels::default();
+    let notes = Notes(Cell::new(0));
+    for (k, input) in [INPUTS].into_iter().enumerate() {
+        notes.0.set(7 * k as i32);
+        if k == 8 {
+            assert!(levels.set("plain", Level::None) && levels.set("RN01", Level::Warning));
+        }
+        let a = Arena::new();
+        let r = try_parse_main(&a, input, &notes, &levels);
+        println!("# {}\n{}", input, r.value.filter(|_| r.accepted).map_or("-".into(), |v| to_sexp(&v)));
+        for e in &r.errors {
+            println!("error {}", to_sexp(e));
+        }
+        for d in &r.diagnostics {
+            println!("report {} {}:{} {} {}", d.level, d.loc.start.line, d.loc.start.col, d.message, d.diagnostic.as_ref().map_or("-".into(), to_sexp));
+        }
+    }
+}
+"##;
+
 const OCAML_MAIN: &str = r##"open P_random
 
 let calls = ref 0
@@ -495,6 +549,16 @@ fn cpp() {
         args.extend(SANITIZE);
     }
     both("cpp", "RandomSpec", &args, &[("main.cpp", CPP_MAIN.replace("INPUTS", &inputs(", ")))]);
+}
+
+#[test]
+fn rust() {
+    if !have("rust") {
+        return;
+    }
+    // (Such programs compare with the largest integer)
+    let rustc = ["rustc", "--edition", "2021", "-D", "warnings", "-A", "unused-comparisons", "-C", "debug-assertions", "-C", "overflow-checks=off", "main.rs", "-o", "random"];
+    both("rust", "Random", &rustc, &[("main.rs", RUST_MAIN.replace("INPUTS", &inputs(", ")))]);
 }
 
 /// With `int` as OCaml's `int`, an input can fail where the program computes more than 63 bits: up to
