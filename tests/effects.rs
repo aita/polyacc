@@ -35,7 +35,7 @@ fn parse(it: &Interp, start: &str, text: &str) -> String {
     }
 }
 
-/// Without typedef names, examples/c_effects.polyacc and c.polyacc give the same results.
+/// Without typedef names, examples/c/c_effects.polyacc and c.polyacc give the same results.
 /// (tests/cross/c_effects.inputs has the cases with typedef names.)
 #[test]
 fn c_effects_is_c() {
@@ -45,7 +45,7 @@ fn c_effects_is_c() {
             .filter(|l| !l.is_empty() && !l.starts_with("//"))
             .map(|l| ("translation_unit".to_string(), l.replace("\\n", "\n")))
             .collect();
-        let its = ["examples/c.polyacc", "examples/c_effects.polyacc"].map(|p| interp(p, &read(p)));
+        let its = ["examples/c/c.polyacc", "examples/c/c_effects.polyacc"].map(|p| interp(p, &read(p)));
         for settings in [&[][..], &["std=c17", "gnu=false"][..], &["std=c23", "gnu=true"][..]] {
             let [a, b] = its.each_ref().map(|it| {
                 let config = it.config(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
@@ -101,7 +101,7 @@ fn trace_shows_guards_and_states() {
 
 #[test]
 fn json_output() {
-    let (code, out, _) = polyacc(&["run", "examples/c_effects.polyacc", "-e", "typedef int T; T x;", "--json", "--compact"]);
+    let (code, out, _) = polyacc(&["run", "examples/c/c_effects.polyacc", "-e", "typedef int T; T x;", "--json", "--compact"]);
     assert_eq!(code, 0);
     assert!(out.contains("{\"ctor\":\"TypedefName\",\"args\":[\"T\"]"), "{}", out);
 }

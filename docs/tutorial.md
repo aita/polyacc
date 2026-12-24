@@ -957,9 +957,9 @@ In [C](tutorial/c.md#step-9) · [C++](tutorial/cpp.md#step-9) · [Go](tutorial/g
 - The [reference](reference/README.md) describes the spec language, the command line and the API of
   each target.
 - [`examples/`](../examples) has larger specs: C from C89 to C23
-  ([`c.polyacc`](../examples/c.polyacc)), its preprocessor
-  ([`c_pp.polyacc`](../examples/c_pp.polyacc)) and C++17
-  ([`cpp17.polyacc`](../examples/cpp17.polyacc)), whose grammar is ambiguous and uses a [GLR
+  ([`c.polyacc`](../examples/c/c.polyacc)), its preprocessor
+  ([`c_pp.polyacc`](../examples/c/c_pp.polyacc)) and C++17
+  ([`cpp17.polyacc`](../examples/cpp17/cpp17.polyacc)), whose grammar is ambiguous and uses a [GLR
   parser](reference/rules.md#glr-parsers).
 - `polyacc run --trace` prints each step of the parser, which helps when a grammar does not do what
   you expect.

@@ -33,7 +33,7 @@ vocab = ["1", "x", "f", "+", "-", "%", "*", "**", "(", ")", ",", "?", ":", ";"]
 configs = [[], ["ext=false", "level=middle"], ["ext=false", "level=full"], ["ext=true"], ["ext=true", "level=full"]]
 
 [calc]
-path = examples/calc.polyacc
+path = examples/calc/calc.polyacc
 inputs = tests/cross/calc.inputs
 expected = tests/cross/calc.expected
 starts = ["program"]
@@ -65,7 +65,7 @@ vocab = ["dot", "box", "tag", "if", "pos", "?", "(", ")", ",", "1", "0", "22", "
 configs = []
 
 [c]
-path = examples/c.polyacc
+path = examples/c/c.polyacc
 inputs = tests/cross/c.inputs
 expected = tests/cross/c.expected
 starts = ["translation_unit"]
@@ -73,7 +73,7 @@ vocab = ["int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-"
 configs = [[], ["std=c17", "gnu=false"], ["std=c23", "gnu=true"]]
 
 [c_pp]
-path = examples/c_pp.polyacc
+path = examples/c/c_pp.polyacc
 inputs = tests/cross/c_pp.inputs
 expected = tests/cross/c_pp.expected
 starts = ["source", "if_expression"]
@@ -81,7 +81,7 @@ vocab = ["#if", "#ifdef", "#elif", "#else", "#endif", "#define", "#include", "#"
 configs = []
 
 [cpp17]
-path = examples/cpp17.polyacc
+path = examples/cpp17/cpp17.polyacc
 inputs = tests/cross/cpp17.inputs
 expected = tests/cross/cpp17.expected
 starts = ["translation_unit"]
@@ -291,7 +291,7 @@ vocab = ["T", "T", "x", "u", "var", "type", "{", "}", "(", ")", ";", ";", ",", "
 configs = []
 
 [c_effects]
-path = examples/c_effects.polyacc
+path = examples/c/c_effects.polyacc
 inputs = tests/cross/c_effects.inputs
 expected = tests/cross/c_effects.expected
 starts = ["translation_unit"]

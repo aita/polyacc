@@ -2,7 +2,7 @@
 
 Each case is a snippet with the diagnostics polycparser reports for it in each dialect, as
 "line:col: error[PC0101]: message" (or warning[...]; "syntax" when the grammar already rejects
-it). The checks are the `#[check]` function of examples/c.polyacc, so these cases test the
+it). The checks are the `#[check]` function of examples/c/c.polyacc, so these cases test the
 generated code. The snippets were run through GCC 13 (`gcc -fsyntax-only -std=cXX
 -pedantic-errors` for the ISO dialects, `-std=gnuXX` for the GNU ones): in every case listed in
 CASES, GCC rejects the snippet exactly in the dialects where polycparser reports an error or a

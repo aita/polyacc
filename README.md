@@ -169,8 +169,8 @@ error at 1:41: expected "=" before NUM
   languages.
 - The [reference](docs/reference/README.md) describes the spec language, the command line, and the
   API of each target.
-- [`examples/`](examples) has larger specs, among them [C from C89 to C23](examples/c.polyacc) and
-  [C++17](examples/cpp17.polyacc).
+- [`examples/`](examples) has larger specs, among them [C from C89 to C23](examples/c/c.polyacc) and
+  [C++17](examples/cpp17/cpp17.polyacc).
 - [`python/polycparser`](python/polycparser/README.md) is a Python package made with polyacc: a
   parser and preprocessor for C.
 - For those who work on polyacc: the [design document](docs/DESIGN.md), and the [IR](docs/IR.md) for

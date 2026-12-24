@@ -208,5 +208,5 @@ $ polyacc build typedefs.polyacc --target python
 error: effects and guarded terminals are not supported by the Python backend yet
 ```
 
-[`examples/c_effects.polyacc`](../../examples/c_effects.polyacc) is a grammar of C that keeps track
+[`examples/c/c_effects.polyacc`](../../examples/c/c_effects.polyacc) is a grammar of C that keeps track
 of `typedef` names in this way.

@@ -13,7 +13,7 @@ use std::process::Command;
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 fn specs() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = ["examples", "tests/cross", "tests/python"]
+    let mut out: Vec<PathBuf> = ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python"]
         .iter()
         .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
         .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
@@ -109,7 +109,7 @@ fn polyacc(args: &[&str]) -> (i32, String, String) {
 
 #[test]
 fn command() {
-    let calc = "examples/calc.polyacc";
+    let calc = "examples/calc/calc.polyacc";
     // Without --count, as many as use every production
     let (code, out, err) = polyacc(&["generate", calc]);
     assert_eq!(code, 0, "{}", err);
@@ -127,7 +127,7 @@ fn command() {
     let len = |depth: &str| polyacc(&["generate", calc, "--count", "50", "--depth", depth]).1.len();
     assert!(len("0") * 2 < len("8"));
     // JSON strings, start rules and features
-    let (code, out, err) = polyacc(&["generate", "examples/c_pp.polyacc", "--start", "if_expression", "--json", "--count", "3"]);
+    let (code, out, err) = polyacc(&["generate", "examples/c/c_pp.polyacc", "--start", "if_expression", "--json", "--count", "3"]);
     assert_eq!((code, out.lines().count()), (0, 3), "{}", err);
     assert!(out.lines().all(|l| l.starts_with('"') && l.ends_with('"')), "{}", out);
     let count = |args: &[&str]| polyacc(&[&["generate", "tests/cross/pact_glr.polyacc"][..], args].concat()).2;

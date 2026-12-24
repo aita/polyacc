@@ -40,17 +40,16 @@ fn ui() {
     assert!(failures.is_empty(), "{} ui test(s) failed:\n{}", failures.len(), failures.join("\n"));
 }
 
-/// All specs in examples/ must pass without errors.
+/// All specs in the directories of examples/ must pass without errors.
 #[test]
 fn examples_check() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    for e in fs::read_dir(dir).unwrap() {
-        let path = e.unwrap().path();
-        if path.extension().is_none_or(|e| e != "polyacc") {
-            continue;
-        }
+    let list = |d: &Path| -> Vec<_> { fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).collect() };
+    let specs: Vec<_> = list(&dir).iter().filter(|p| p.is_dir()).flat_map(|d| list(d)).filter(|p| p.extension().is_some_and(|e| e == "polyacc")).collect();
+    assert!(specs.len() >= 5, "{:?}", specs);
+    for path in specs {
         let out = polyacc::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());
-        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in examples/c.polyacc)
+        // A token without a pattern is intentional where the driver supplies it (TYPE_NAME in examples/c/c.polyacc)
         let msgs: Vec<String> = out
             .diags
             .items

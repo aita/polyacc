@@ -87,16 +87,16 @@ fn expected_tokens() {
     let show = std::env::var_os("POLYACC_SHOW").is_some();
     // How many of 1000 sets may have too few terminals
     let specs = [
-        ("examples/calc.polyacc", 60, 60),
-        ("examples/c.polyacc", 60, 40),
-        ("examples/c_pp.polyacc", 60, 15),
+        ("examples/calc/calc.polyacc", 60, 60),
+        ("examples/c/c.polyacc", 60, 40),
+        ("examples/c/c_pp.polyacc", 60, 15),
         ("tests/cross/dialects.polyacc", 60, 90),
         ("tests/cross/params.polyacc", 60, 5),
         ("tests/python/recover.polyacc", 60, 90),
         ("tests/cross/pact.polyacc", 60, 5),
         ("tests/cross/glr.polyacc", 60, 0),
         ("tests/cross/pact_glr.polyacc", 60, 0),
-        ("examples/cpp17.polyacc", 20, 0),
+        ("examples/cpp17/cpp17.polyacc", 20, 0),
     ];
     std::thread::scope(|s| {
         for (name, inputs, most) in specs {

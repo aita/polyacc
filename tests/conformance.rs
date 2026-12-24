@@ -20,7 +20,7 @@ fn polyacc(args: &[&str]) -> (i32, String, String) {
 }
 
 /// Specs with tables, GLR, features and configurations, repairs, functions, effects and externs
-const SPECS: &[&str] = &["examples/calc.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/cross/effects.polyacc", "tests/python/feat.polyacc"];
+const SPECS: &[&str] = &["examples/calc/calc.polyacc", "tests/cross/glr.polyacc", "tests/cross/dialects.polyacc", "tests/cross/repair.polyacc", "tests/cross/funs.polyacc", "tests/cross/effects.polyacc", "tests/python/feat.polyacc"];
 
 #[test]
 fn ir_dumps_agree() {
@@ -45,7 +45,7 @@ fn ir_dumps_agree() {
 
 #[test]
 fn ir_layouts() {
-    let lines = |args: &[&str]| polyacc(&[&["ir", "examples/calc.polyacc"][..], args].concat()).1;
+    let lines = |args: &[&str]| polyacc(&[&["ir", "examples/calc/calc.polyacc"][..], args].concat()).1;
     for args in [&["--compact"][..], &["--json", "--compact"][..]] {
         assert_eq!(lines(args).lines().count(), 1, "{:?}", args);
     }
@@ -139,13 +139,13 @@ fn reference_backend() {
     assert!(text.contains("SKIP effects: effects and guarded terminals are not supported by the pyref backend yet\n"), "{}", text);
     // `build -t pyref` writes a module that parses on its own
     let dir = polyacc::files::temp_dir(&format!("polyacc-pyref-test-{}", std::process::id())).unwrap();
-    let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap()], root);
+    let out = run(&exe, &["build", "examples/calc/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap()], root);
     assert!(out.status.success(), "{:?}", out);
     // --opt: checked by the backend before generating (one mechanism for every target)
-    let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", "module=calc2"], root);
+    let out = run(&exe, &["build", "examples/calc/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", "module=calc2"], root);
     assert!(out.status.success() && dir.join("calc2.py").exists(), "{:?}", out);
     for (bad, msg) in [("bogus=1", "unknown option `bogus` for --target pyref"), ("module", "--opt takes <key>=<value>, not `module`"), ("module=a-b", "--opt module takes a Python identifier")] {
-        let out = run(&exe, &["build", "examples/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", bad], root);
+        let out = run(&exe, &["build", "examples/calc/calc.polyacc", "-t", "pyref", "-o", dir.to_str().unwrap(), "--opt", bad], root);
         assert_eq!(out.status.code(), Some(2), "{:?}", out);
         assert!(String::from_utf8_lossy(&out.stderr).contains(msg), "{:?}", out);
     }
@@ -160,11 +160,11 @@ fn options_of_built_in_targets() {
     // The built-in targets go through the same `--opt` parsing: only OCaml has options
     let dir = polyacc::files::temp_dir(&format!("polyacc-opt-test-{}", std::process::id())).unwrap();
     let d = dir.to_str().unwrap();
-    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "python", "-o", d, "--opt", "int=int64"]);
+    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "python", "-o", d, "--opt", "int=int64"]);
     assert_eq!((code, err.trim()), (2, "error: unknown option `int` for --target python"));
-    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int"]);
+    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int"]);
     assert_eq!((code, err.trim()), (2, "error: --opt takes <key>=<value>, not `int`"));
-    let (code, _, err) = polyacc(&["build", "examples/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int=int64"]);
+    let (code, _, err) = polyacc(&["build", "examples/calc/calc.polyacc", "-t", "ocaml", "-o", d, "--opt", "int=int64"]);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(code, 0, "{}", err);
 }

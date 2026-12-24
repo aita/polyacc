@@ -84,7 +84,7 @@ A [GLR parser](rules.md#glr-parsers) follows all readings of its input, and ther
 them that this takes very long. So it counts the reductions it makes (the alternatives it completes,
 in all readings), and gives up when there are more than 200 for each token it has read, and for 1000
 more: the parse fails with a syntax error, `too ambiguous: gave up after 245600 reductions`, at the
-token it had come to. C++17 with `examples/cpp17.polyacc` takes about 10 per token. The parse
+token it had come to. C++17 with `examples/cpp17/cpp17.polyacc` takes about 10 per token. The parse
 functions of a GLR parser take another limit than 200, or 0 for none:
 
 | | |

@@ -146,7 +146,7 @@ fn check_lexers(name: &str, c: &Checked, l: &LexLayout) {
 }
 
 fn specs() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = ["examples", "tests/cross", "tests/python"]
+    let mut out: Vec<PathBuf> = ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python"]
         .iter()
         .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
         .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))

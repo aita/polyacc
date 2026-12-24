@@ -38,7 +38,7 @@ fn python_calc() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc"), "test_calc.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polyacc"), "test_calc.py", false);
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn python_calc_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc"), "test_calc.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polyacc"), "test_calc.py", true);
 }
 
 #[test]
@@ -108,8 +108,8 @@ fn python_polycparser_cython() {
     run_polycparser(true);
 }
 
-/// The polycparser package (python/polycparser): the parsers generated from examples/c.polyacc
-/// and examples/c_pp.polyacc go into a copy of the package, whose tests then run (and mypy --strict
+/// The polycparser package (python/polycparser): the parsers generated from examples/c/c.polyacc
+/// and examples/c/c_pp.polyacc go into a copy of the package, whose tests then run (and mypy --strict
 /// checks the package). With `cython`, the parsers use their compiled extensions.
 fn run_polycparser(cython: bool) {
     if !have("python") {
@@ -130,7 +130,7 @@ fn run_polycparser(cython: bool) {
         }
     }
     for g in ["c.polyacc", "c_pp.polyacc"] {
-        let spec = root.join("examples").join(g);
+        let spec = root.join("examples/c").join(g);
         let src = std::fs::read_to_string(&spec).unwrap();
         let out = polyacc::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(pkg.join(&out.path), &out.contents).unwrap();
@@ -167,7 +167,7 @@ fn python_c_pp() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c_pp.polyacc"), "test_c_pp.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c/c_pp.polyacc"), "test_c_pp.py", false);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn python_c_pp_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c_pp.polyacc"), "test_c_pp.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/c/c_pp.polyacc"), "test_c_pp.py", true);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn python_cpp17() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py", false);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17/cpp17.polyacc"), "test_cpp17.py", false);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn python_cpp17_cython() {
     if !have("python") {
         return;
     }
-    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17.polyacc"), "test_cpp17.py", true);
+    run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/cpp17/cpp17.polyacc"), "test_cpp17.py", true);
 }
 
 /// mypy --strict on the parser of a spec that has no Python test script.
@@ -233,7 +233,7 @@ fn python_hostile() {
     if !have("python") {
         return;
     }
-    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc.polyacc");
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calc/calc.polyacc");
     run_case(&spec, "test_hostile.py", false);
     run_case(&spec, "test_hostile.py", true);
 }

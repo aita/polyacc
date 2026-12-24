@@ -5,7 +5,7 @@ Cython).
     python3 generate.py [OUTPUT_DIR]
 
 polyacc is the one in $POLYACC, else `polyacc` on PATH, else built from this repository with
-cargo. The grammars are examples/c.polyacc and examples/c_pp.polyacc of the repository.
+cargo. The grammars are examples/c/c.polyacc and examples/c/c_pp.polyacc of the repository.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def polyacc_command() -> list[str]:
 def generate(out_dir: str) -> None:
     cmd = polyacc_command()
     for g in GRAMMARS:
-        spec = os.path.join(REPO, "examples", g)
+        spec = os.path.join(REPO, "examples", "c", g)
         subprocess.run(cmd + ["build", spec, "--target", "python", "--cython", "-o", out_dir], check=True)
 
 

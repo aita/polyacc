@@ -65,7 +65,7 @@ rule expr =
 rule binop =
   | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }
 
-// Tests: `polyacc test examples/calc.polyacc` parses each input with the interpreter and
+// Tests: `polyacc test examples/calc/calc.polyacc` parses each input with the interpreter and
 // compares the value (constructors' locations are not compared).
 test program "1 + 2 * 3" =
   Program {

@@ -8,7 +8,7 @@
 //!
 //!     POLYACC_FUZZ=600 POLYACC_FUZZ_SEED=7 cargo test --release --test fuzz -- --nocapture
 //!
-//! which gives each parser 600 s of CPU time, and fuzzes `examples/c.polyacc` too. `POLYACC_FUZZ_SEED`
+//! which gives each parser 600 s of CPU time, and fuzzes `examples/c/c.polyacc` too. `POLYACC_FUZZ_SEED`
 //! selects other inputs. What is found is printed, and kept in the file `finding` in the directory named: `./fuzz
 //! finding` tries it again.
 
@@ -36,7 +36,7 @@ struct Target {
 }
 
 const TARGETS: &[Target] = &[
-    Target { spec: "examples/calc.polyacc", runs: [4000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
+    Target { spec: "examples/calc/calc.polyacc", runs: [4000, 2000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/python/recover.polyacc", runs: [2000, 1000], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/repair.polyacc", runs: [1000, 400], max_len: 300, c: NONE, cpp: NONE, configs: &[] },
     Target { spec: "tests/cross/glr.polyacc", runs: [4000, 1500], max_len: 400, c: NONE, cpp: NONE, configs: &[] },
@@ -99,7 +99,7 @@ static const Ext X;
 
 /// Only in a longer run, for its size
 const LONG: &[Target] = &[Target {
-    spec: "examples/c.polyacc",
+    spec: "examples/c/c.polyacc",
     configs: &[&["std=c89", "gnu=true"], &["std=c99", "gnu=true"], &["std=c11", "gnu=true"], &["std=c17", "gnu=true"], &["std=c23", "gnu=true"]],
     runs: [2000, 2000],
     max_len: 4000,

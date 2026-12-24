@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn a_rule_without_a_column_takes_its_neighbours() {
-        // Like `def` in examples/calc.polyacc: its only alternative is too long to set a column
+        // Like `def` in examples/calc/calc.polyacc: its only alternative is too long to set a column
         let rule_b = "rule b =\n  | \"def\" f=IDENT \"(\" ps=separated_list(\",\", IDENT) \")\" \"=\" body=expression \";\" { Def { name: f, params: ps } }\n";
         let src = "grammar G\nrule a =\n  | x=IDENT { Var(x) }\n  | \"(\" x=a \")\" { x }\n".to_string() + rule_b;
         assert_eq!(

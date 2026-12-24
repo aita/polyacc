@@ -739,7 +739,7 @@ fn glr_keeps_what_precedence_leaves() {
 fn specs() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut n = 0;
-    for dir in ["examples", "tests/cross", "tests/python", "tests/run", "tests/ocaml", "tests/c", "tests/ts"] {
+    for dir in ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python", "tests/run", "tests/ocaml", "tests/c", "tests/ts"] {
         for e in std::fs::read_dir(root.join(dir)).unwrap() {
             let path = e.unwrap().path();
             if path.extension().is_none_or(|e| e != "polyacc") {

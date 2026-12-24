@@ -408,7 +408,7 @@ interpreter itself.
 ```
 cd examples/backend-plugin
 cargo run --release -- conformance --target pyref --manifest ../../tests/cross/conformance.manifest
-cargo run --release -- build ../../examples/calc.polyacc -t pyref -o out
+cargo run --release -- build ../../examples/calc/calc.polyacc -t pyref -o out
 ```
 
 `tests/conformance.rs` builds it with the `cargo` that runs the tests, into its own target

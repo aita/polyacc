@@ -515,7 +515,7 @@ fn specs() {
     if !have("lean") {
         return;
     }
-    let mut paths: Vec<PathBuf> = ["examples", "tests/cross", "tests/python", "tests/ui", "tests/ocaml", "tests/c", "tests/ts", "tests/fmt", "tests/run", "docs/tutorial", "docs/reference"]
+    let mut paths: Vec<PathBuf> = ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python", "tests/ui", "tests/ocaml", "tests/c", "tests/ts", "tests/fmt", "tests/run", "docs/tutorial", "docs/reference"]
         .iter()
         .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
         .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
@@ -644,7 +644,7 @@ fn command_line() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lean");
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("calc.json");
-    let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["ir", "--json", "examples/calc.polyacc", "-o"]).arg(&file).current_dir(ROOT).run();
+    let r = Command::new(env!("CARGO_BIN_EXE_polyacc")).args(["ir", "--json", "examples/calc/calc.polyacc", "-o"]).arg(&file).current_dir(ROOT).run();
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     let r = Command::new(model()).arg(&file).run();
     let out = String::from_utf8_lossy(&r.stdout);

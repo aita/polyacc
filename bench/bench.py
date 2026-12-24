@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parser runtime benchmark: the C parser (examples/c.polyacc with std = c11) on a generated input,
+"""Parser runtime benchmark: the C parser (examples/c/c.polyacc with std = c11) on a generated input,
 in every target language.
 
 Usage: python3 bench/bench.py [--size N] [--only python,cython,go,rust,c,cpp,java,ocaml,ts] [--memory]
@@ -400,7 +400,7 @@ def build(lang: str, tmp: str, inp: str) -> list[str]:
 
     def gen(target, out=d, *flags):
         exe = os.path.join(ROOT, "target", "release", "polyacc")
-        run([exe, "build", os.path.join(ROOT, "examples", "c.polyacc"), "--target", target, "-o", out, *flags], ROOT)
+        run([exe, "build", os.path.join(ROOT, "examples", "c", "c.polyacc"), "--target", target, "-o", out, *flags], ROOT)
 
     def write(name, text):
         with open(os.path.join(d, name), "w") as f:

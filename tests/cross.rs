@@ -1911,7 +1911,7 @@ fn cross_dialects() {
 #[test]
 fn cross_calc() {
     run_spec(&Spec {
-        path: "examples/calc.polyacc",
+        path: "examples/calc/calc.polyacc",
         starts: &[("program", "Program")],
         vocab: &["1", "x", "f", "+", "-", "*", "/", "(", ")", ",", "=", "let", "in", "if", "then", "else", "def", ";", "@", "99999999999999999999"],
         py_externs: "X: tuple[object, ...] = ()",
@@ -2033,7 +2033,7 @@ fn cross_shapes() {
 #[test]
 fn cross_c() {
     run_spec(&Spec {
-        path: "examples/c.polyacc",
+        path: "examples/c/c.polyacc",
         starts: &[("translation_unit", "TranslationUnit")],
         vocab: &[
             "int", "char", "x", "y", "f", "1", "2.5", "'c'", "\"s\"", "*", "+", "-", "&", "=", "+=", "==", "<", "?", ":", ",", ";",
@@ -2067,7 +2067,7 @@ fn cross_c() {
 #[test]
 fn cross_c_pp() {
     run_spec(&Spec {
-        path: "examples/c_pp.polyacc",
+        path: "examples/c/c_pp.polyacc",
         starts: &[("source", "Source"), ("if_expression", "IfExpression")],
         vocab: &[
             "#if", "#ifdef", "#elif", "#else", "#endif", "#define", "#include", "#", "##", "\n", "x", "F", "(", " (", ")", ",",
@@ -2086,7 +2086,7 @@ fn cross_c_pp() {
 #[test]
 fn cross_cpp17() {
     run_spec(&Spec {
-        path: "examples/cpp17.polyacc",
+        path: "examples/cpp17/cpp17.polyacc",
         starts: &[("translation_unit", "TranslationUnit")],
         vocab: &[
             "int", "auto", "T", "x", "f", "1", "\"s\"", "*", "&", "&&", "+", "-", "=", "<", ">", ">>", "::", ",", ";", ":", "(", ")",
@@ -2638,8 +2638,8 @@ fn go_calc_api() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = polyacc::files::temp_dir(&format!("polyacc-go-{}-calc", std::process::id())).unwrap();
     std::fs::create_dir_all(dir.join("calc")).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let go = polyacc::compile_go("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let go = polyacc::compile_go("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join("go.mod"), "module gotest\n\ngo 1.21\n").unwrap();
     std::fs::write(dir.join("calc").join(&go.path), &go.contents).unwrap();
     std::fs::copy(root.join("tests/go/calc_test.go"), dir.join("calc/calc_test.go")).unwrap();
@@ -2655,8 +2655,8 @@ fn rust_calc_api() {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = polyacc::files::temp_dir(&format!("polyacc-rs-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let rs = polyacc::compile_rust("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     if std::env::var_os("POLYACC_MIRI").is_some() {
         let r = miri("calc_api", &rs, &std::fs::read_to_string(root.join("tests/rust/calc_api.rs")).unwrap(), &["test", "-q"]);
         assert!(r.status.success(), "Miri:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
@@ -2677,8 +2677,8 @@ fn rust_misuse() {
     let dir = std::env::temp_dir().join(format!("polyacc-rs-{}-misuse", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let rs = polyacc::compile_rust("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let rs = polyacc::compile_rust("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&rs.path), &rs.contents).unwrap();
     let rustc = |args: &[&str]| Command::new("rustc").args(["--edition", "2021", "--emit", "metadata"]).args(args).current_dir(&dir).output().unwrap();
     let r = rustc(&["--crate-type", "lib", "calc.rs"]);
@@ -2711,8 +2711,8 @@ fn ocaml_calc_api() {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = polyacc::files::temp_dir(&format!("polyacc-ml-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let ml = polyacc::compile_ocaml("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let ml = polyacc::compile_ocaml("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
     std::fs::copy(root.join("tests/ocaml/calc_api.ml"), dir.join("main.ml")).unwrap();
     let r = Command::new("ocamlopt")
@@ -2733,8 +2733,8 @@ fn ts_calc_api() {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = polyacc::files::temp_dir(&format!("polyacc-ts-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let ts = polyacc::compile_ts("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let ts = polyacc::compile_ts("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&ts.path), &ts.contents).unwrap();
     std::fs::write(dir.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
     std::fs::write(dir.join("node.d.ts"), TS_NODE_DECLS).unwrap();
@@ -2834,7 +2834,7 @@ fn c_test(spec: &str, main: &str) {
 /// C-specific API tests against the generated calc parser.
 #[test]
 fn c_calc_api() {
-    c_test("examples/calc.polyacc", "tests/c/calc_api.c");
+    c_test("examples/calc/calc.polyacc", "tests/c/calc_api.c");
 }
 
 /// The lifetime rule in C: AddressSanitizer reports a value read after its arena was reset or freed.
@@ -2847,8 +2847,8 @@ fn c_misuse() {
     let dir = std::env::temp_dir().join(format!("polyacc-c-{}-calc_misuse", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    for f in polyacc::compile_c("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    for f in polyacc::compile_c("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }
     std::fs::copy(root.join("tests/c/calc_misuse.c"), dir.join("main.c")).unwrap();
@@ -2925,8 +2925,8 @@ fn java_calc_api() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = polyacc::files::temp_dir(&format!("polyacc-java-{}-calc", std::process::id())).unwrap();
     std::fs::create_dir_all(dir.join("calc")).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let jf = polyacc::compile_java("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let jf = polyacc::compile_java("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     std::fs::write(dir.join(&jf.path), &jf.contents).unwrap();
     std::fs::copy(root.join("tests/java/CalcApi.java"), dir.join("CalcApi.java")).unwrap();
     let r = Command::new("javac").args(["-Xlint:all", "-Werror", "-d", "classes", "CalcApi.java", &jf.path]).current_dir(&dir).run();
@@ -2954,8 +2954,8 @@ fn cpp_calc_api() {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = polyacc::files::temp_dir(&format!("polyacc-cpp-{}-calc", std::process::id())).unwrap();
-    let src = std::fs::read_to_string(root.join("examples/calc.polyacc")).unwrap();
-    let files = polyacc::compile_cpp("examples/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let src = std::fs::read_to_string(root.join("examples/calc/calc.polyacc")).unwrap();
+    let files = polyacc::compile_cpp("examples/calc/calc.polyacc", &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();
     }

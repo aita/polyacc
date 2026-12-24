@@ -141,7 +141,7 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
             continue;
         }
         // Nor does the head of a diagnostic (`diagnostic(PC0101) Name(`), and code nested deeper
-        // than half the width (examples/c.polyacc's checks at width 40) cannot move left
+        // than half the width (examples/c/c.polyacc's checks at width 40) cannot move left
         let indent = l.chars().count() - l.trim_start().chars().count();
         if t.starts_with("diagnostic(") || indent > width / 2 {
             continue;
