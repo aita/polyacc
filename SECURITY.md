@@ -36,7 +36,9 @@ overflow stops the program instead of giving too little memory. Exceptions to th
   as below, and set a lower limit if the grammar allows it.
 - The grammar's own code. Pact functions always end, but the work may be more than linear: a walk over
   a list in the action of each of its elements is quadratic. So is going back and forth between old versions of a
-  `Map`, and in TypeScript prepending to a list that is part of a value (`docs/DESIGN.md` §6.2). Externs are the
+  `Map`, and in TypeScript prepending to a list that is part of a value (`docs/DESIGN.md` §6.2), which a list
+  comprehension with such a list as its value does too. In C, C++, OCaml and Java, `contains`, `replace` and `split` take
+  the product of the two lengths at worst, which matters where the text that they look for comes from the input and is long. Externs are the
   program's.
 
 **Deep nesting.** Values are nested at most 1000 levels deep, unless the program asks for more: deeper input is a

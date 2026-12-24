@@ -62,6 +62,13 @@ const KINDS: &[Kind] = &[
     kind("map of multiples", "ints", ["", "@0000000 ", "", "", ""]),
     kind("prepending", "turned", ["", "a ", "", "", ""]),
     kind("characters", "letters", ["\"", "a", "", "", "\""]),
+    kind("replacing, splitting and joining", "letters", ["fail \"", "xa", "", "", "\""]),
+    // (Half of the text is looked for in the other)
+    kind("search for a long text", "letters", ["? \"", "aa", "", "", "\""]),
+    kind("slicing and escapes", "letters", ["* \"", " \\\\n", "", " ", "\""]),
+    kind("long number of base 16", "letters", ["/ \"", "0", "7", "", "\""]),
+    kind("comprehension", "letters", ["(", "a b ", ")", "", ""]),
+    kind("comprehension of two lists", "letters", ["(", "a b ", ";)", "", ""]),
     deep("nesting", ["", "( x; ", "", ") ", ""]),
     deep("open brackets", ["", "( ", "", "", ""]),
     deep("errors in depth", ["", "( ", "", ") ; x ; x ; ", ""]),
@@ -101,6 +108,12 @@ const GLR_KINDS: &[Kind] = &[
 const KNOWN: &[(&str, &str, &str)] = &[
     // DESIGN.md section 6.2
     ("ts", "prepending", "a list that users see is an array, which `[x, ..xs]` copies"),
+    // (C++ and Cython too)
+    ("c", "search for a long text", "the search compares at each place; in most specs what is looked for is a short literal"),
+    ("ocaml", "search for a long text", "as in C"),
+    ("java", "search for a long text", "as in C (String.indexOf)"),
+    ("ts", "comprehension", "it puts the elements on such a list"),
+    ("ts", "comprehension of two lists", "it puts the elements on such a list"),
 ];
 
 fn known(lang: &str, k: &Kind) -> Option<&'static str> {

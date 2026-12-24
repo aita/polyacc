@@ -69,6 +69,13 @@ fn turn(xs: List<string>, done: List<string>) -> List<string> =
 rule letters =
   | x=TEXT                    -> concat(reverse(chars(x)))
   | xs=nonempty_list(failing) -> concat(xs)
+  // The functions on strings, and comprehensions
+  | "fail" x=TEXT             -> join(split(replace(x, "a", "bb"), "b"), ", ")
+  | "?" x=TEXT -> if contains(x, slice(x, len(x) / 2, len(x) - 1) ++ "b") then "yes" else "no"
+  | "*" x=TEXT -> to_upper(trim(slice(x, 1, len(x) - 1))) ++ unescape(slice(x, 1, len(x) - 1))
+  | "/" x=TEXT -> if parse_int(slice(x, 1, len(x) - 1), base: 16) == 7 then "7" else ""
+  | "(" xs=list(NAME) ")"     -> join([x ++ "." | x <- xs, x != "b"], " ")
+  | "(" xs=list(NAME) ";" ")" -> join([x ++ y | x <- xs, y <- [x, "c"]], " ")
 
 rule failing =
   | "?" no "!" ";"          -> "?"
