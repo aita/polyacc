@@ -31,7 +31,7 @@ const KEYWORDS: &[&str] = &[
     "to", "transitive", "uses", "with",
 ];
 
-/// Type names the generated class uses unqualified: java.lang, the imports and the runtime's.
+/// Type names the generated class uses unqualified: java.lang, the imports and the runtime's public ones.
 const RESERVED: &[&str] = &[
     "Object", "String", "Long", "Double", "Boolean", "Integer", "Math", "Character", "Override", "SuppressWarnings", "Deprecated",
     "RuntimeException", "IllegalStateException", "IllegalArgumentException", "NumberFormatException", "Exception", "Error",
@@ -40,9 +40,19 @@ const RESERVED: &[&str] = &[
     "ArrayDeque", "ArrayList", "Arrays", "Collections", "HashMap", "List", "Map", "Objects", "Optional", "Comparator", "Pos", "Loc", "Unit",
     "SyntaxError", "ParseError", "ActionError", "Level", "DiagnosticInfo", "Report", "ParseResult", "Token", "Element", "Item",
     "Env", "Checkpoint", "InputNeeded", "Shifting", "AboutToReduce", "HandlingError", "Accepted", "Rejected", "Externs",
-    "TyActionFailure", "TyReporter", "TyReader", "TyShared", "TyParseTables", "TyLexTables", "TyFrame", "TyErrList", "TyCursor",
-    "TyRecovered", "TyInsert", "TyRepairSearch", "TyGNode", "TyGDeriv", "TyGEdge", "TyGPath", "TyGItem", "TyBuilder", "TySh",
 ];
+
+/// The other types that the runtime declares, and the classes with the tables
+fn runtime_types(c: &Checked) -> Vec<String> {
+    let words: Vec<&str> = RUNTIME.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
+    words
+        .windows(2)
+        .filter(|w| matches!(w[0], "class" | "record" | "interface" | "enum") && w[1].starts_with("Ty"))
+        .map(|w| w[1].to_string())
+        .chain(["TySh".into(), "TyLex".into()])
+        .chain((0..c.lexer_by_config.len()).map(|i| format!("TyTab{}", i)))
+        .collect()
+}
 
 /// Names of record components that would clash with the methods of every record or variant.
 const FIELD_RESERVED: &[&str] = &[
@@ -151,7 +161,7 @@ fn claim_in(taken: &mut HashSet<String>, base: String) -> String {
 impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
         let class = class_name(&c.name);
-        let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
+        let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).chain(runtime_types(c)).collect();
         taken.insert(class.clone());
         for n in 1..=24 {
             taken.insert(format!("Tuple{}", n));
@@ -185,7 +195,7 @@ impl Names {
             if let TypeKind::Variant(cs) = &d.kind {
                 // Records nested in the interface: unique among themselves, and not the names the
                 // interface's body uses unqualified
-                let mut local: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
+                let mut local: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).chain(runtime_types(c)).collect();
                 local.insert(class.clone());
                 local.insert(ty[i].clone());
                 for (k, ct) in cs.iter().enumerate() {

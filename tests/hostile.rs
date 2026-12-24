@@ -161,6 +161,22 @@ fn nul_characters() {
     }
 }
 
+/// Generate a spec in every target and compile it, side by side
+fn compile_all(name: &str, src: &str) {
+    let failures: Vec<String> = std::thread::scope(|s| {
+        let threads = TARGETS.map(|target| {
+            s.spawn(move || {
+                let files = generate(target, &format!("{}.polyacc", name), src);
+                if have(target) {
+                    compile(target, name, &files);
+                }
+            })
+        });
+        threads.into_iter().filter_map(|t| t.join().err()).map(|e| e.downcast_ref::<String>().cloned().unwrap_or_default()).collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
 /// Externs and features with the names of tests/cross/reserved.polyacc, whose functions become externs here
 #[test]
 fn names_of_the_interface() {
@@ -180,19 +196,33 @@ fn names_of_the_interface() {
         src += &format!("  | \"@{}\" n=NUM {{ {}(n, \"{}\") }}\n", i, n, n);
     }
     src += "  | #[when(class)] \"@0\" { 0 }\n  | #[when(delete >= int)] \"@1\" { 1 }\n  | #[when(constructor >= b)] \"@2\" { 2 }\n  | #[when(with_import)] \"@3\" { 3 }\n";
-    let failures: Vec<String> = std::thread::scope(|s| {
-        let threads = TARGETS.map(|target| {
-            let src = &src;
-            s.spawn(move || {
-                let files = generate(target, "interface.polyacc", src);
-                if have(target) {
-                    compile(target, "interface", &files);
-                }
-            })
-        });
-        threads.into_iter().filter_map(|t| t.join().err()).map(|e| e.downcast_ref::<String>().cloned().unwrap_or_default()).collect()
-    });
-    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    compile_all("interface", &src);
+}
+
+/// Types and constructors with the names that the runtimes give to their own
+#[test]
+fn names_of_the_runtimes() {
+    let mut names = std::collections::BTreeSet::new();
+    for path in ["tests/growth/growth.polyacc", "tests/cross/repair.polyacc", "tests/cross/pact_glr.polyacc"] {
+        let src = std::fs::read_to_string(root().join(path)).unwrap();
+        for f in TARGETS.iter().flat_map(|t| generate(t, path, &src)) {
+            let words = f.contents.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(polyacc::backend::camel_case);
+            names.extend(words.filter(|w| w.strip_prefix("Ty").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_uppercase()))));
+        }
+    }
+    assert!(names.contains("TyStack") && names.len() > 60, "{:?}", names);
+    // Each is a variant type with a constructor of the same name, then a record
+    for record in [false, true] {
+        let mut src = "grammar Runtimes\n\ntoken NUM(int) = /[0-9]+/\nskip / /\nstart top\n".to_string();
+        let mut top = String::new();
+        for n in &names {
+            src += &if record { format!("type {} = {{ n: int, ns: List<{}> }}\n", n, n) } else { format!("type {} = {}(int, List<{}>) | {}No\n", n, n, n, n) };
+            top += &format!("  | \"{}\" n=NUM {{ let _x = [{}] in n }}\n", n, if record { format!("{} {{ n, ns: [] }}", n) } else { format!("{}(n, [{}No])", n, n) });
+            src += &format!("token \"{}\"\n", n);
+        }
+        src += &format!("\nrule top =\n{}", top);
+        compile_all("runtimes", &src);
+    }
 }
 
 fn polyacc(args: &[&str]) -> String {

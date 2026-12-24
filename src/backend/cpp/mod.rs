@@ -218,7 +218,7 @@ impl Names {
     fn new(c: &Checked, g: &Grammar) -> Names {
         let mut taken = runtime_names();
         taken.extend(KEYWORDS.iter().map(|s| s.to_string()));
-        for s in ["Value", "Externs", "Features", "Levels", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize", "Kind"] {
+        for s in ["Value", "Externs", "Features", "Levels", "DIAGNOSTICS", "diagnostic_index", "diagnostic_info", "tokenize", "Kind", "TyNode"] {
             taken.insert(s.to_string());
         }
         let mut ns = ident(&file_base(&c.name));
