@@ -242,14 +242,14 @@ tokens 8:1:1-1:2 3:1:2-1:5 10:1:5-1:6 2:1:7-1:9 0:1:9-1:9
 # 45
 accepted
 value (A 13)
-error {SyntaxError :loc @1:4-1:6 :message "expected end of input, \")\", \",\" or \";\", found NUM (repaired by deleting NUM)" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:4-1:6 :message "expected end of input, found NUM (repaired by deleting NUM)" :expected ["end of input"] :found "NUM"}
 report error 1:1 (Unlucky 13) unlucky
-strict error 1:4: expected end of input, ")", "," or ";", found NUM
+strict error 1:4: expected end of input, found NUM
 tokens 2:1:1-1:3 2:1:4-1:6 0:1:6-1:6
 # 46
 accepted
 value (C (A 13) (A 13))
-error {SyntaxError :loc @1:5-1:7 :message "expected \",\" before NUM (repaired by inserting \",\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:5-1:7 :message "expected \",\" before NUM (repaired by inserting \",\")" :expected ["\",\""] :found "NUM"}
 report error 1:2 (Unlucky 13) unlucky
 report error 1:5 (Unlucky 13) unlucky
 strict error 1:5: expected "," before NUM
@@ -257,9 +257,9 @@ tokens 8:1:1-1:2 2:1:2-1:4 2:1:5-1:7 9:1:7-1:8 0:1:8-1:8
 # 47
 accepted
 value (C (A 13) (B "x"))
-error {SyntaxError :loc @1:9-1:10 :message "expected end of input, \")\", \",\" or \";\" after `(..., ...)`, found WORD (repaired by deleting WORD)" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
+error {SyntaxError :loc @1:9-1:10 :message "expected end of input after `(..., ...)`, found WORD (repaired by deleting WORD)" :expected ["end of input"] :found "WORD"}
 report error 1:2 (Unlucky 13) unlucky
-strict error 1:9: expected end of input, ")", "," or ";" after `(..., ...)`, found WORD
+strict error 1:9: expected end of input after `(..., ...)`, found WORD
 tokens 8:1:1-1:2 2:1:2-1:4 10:1:4-1:5 3:1:6-1:7 9:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 48
 accepted
@@ -605,7 +605,7 @@ tokens 3:1:1-1:2 2:1:3-1:5 3:1:6-1:9 13:1:10-1:11 12:1:12-1:13 13:1:14-1:15 3:1:
 accepted
 value [(I 6) (O (Some 99))]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by inserting \"i\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"e\" (repaired by replacing \"e\" with \";\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"e\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"e\" (repaired by replacing \"e\" with \";\")" :expected ["end of input" "NUM" "\";\""] :found "\"e\""}
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 13:1:13-1:14 7:1:15-1:16 2:1:17-1:19 0:1:19-1:19
 # 108
@@ -617,8 +617,8 @@ strict error 1:1: expected "f", found "u"
 tokens 6:1:1-1:2 7:1:3-1:4 0:1:4-1:4
 # 109
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found \"(\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
-strict error 1:5: expected end of input, ")", "," or ";", found "("
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"(\"" :expected ["end of input"] :found "\"(\""}
+strict error 1:5: expected end of input, found "("
 tokens 3:1:1-1:4 8:1:5-1:6 2:1:7-1:8 3:1:9-1:10 8:1:11-1:12 5:1:13-1:14 13:1:15-1:16 2:1:17-1:18 11:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
 # 110
 rejected
@@ -635,9 +635,9 @@ tokens 0:1:1-1:1
 # 112
 accepted
 value (A 99)
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found \"e\" (repaired by deleting \"e\" NUM NUM)" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"e\""}
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found \"e\" (repaired by deleting \"e\" NUM NUM)" :expected ["end of input"] :found "\"e\""}
 report error 1:1 - check raised
-strict error 1:4: expected end of input, ")", "," or ";", found "e"
+strict error 1:4: expected end of input, found "e"
 tokens 2:1:1-1:3 13:1:4-1:5 2:1:6-1:8 2:1:9-1:10 0:1:10-1:10
 # 113
 rejected
@@ -701,15 +701,15 @@ tokens 0:1:1-1:1
 # 124
 accepted
 value [Bad]
-error {SyntaxError :loc @1:10-1:11 :message "expected \";\" before \"g\"" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"g\""}
+error {SyntaxError :loc @1:10-1:11 :message "expected \";\" before \"g\"" :expected ["end of input" "NUM" "\";\""] :found "\"g\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:10: expected ";" before "g"
 tokens 14:1:1-1:2 2:1:3-1:5 2:1:6-1:7 2:1:8-1:9 5:1:10-1:11 3:1:12-1:15 2:1:16-1:17 3:1:18-1:19 6:1:20-1:21 0:1:21-1:21
 # 125
 accepted
 value [(I 0) Bad (I 2) (O (Some 13))]
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"g\" (repaired by replacing \"g\" with \";\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"g\""}
-error {SyntaxError :loc @1:15-1:16 :message "expected \",\" before NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"g\" (repaired by replacing \"g\" with \";\")" :expected ["end of input" "\";\""] :found "\"g\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \",\" before NUM" :expected ["\",\""] :found "NUM"}
 error {SyntaxError :loc @1:24-1:25 :message "unexpected \"(\" after `;` (repaired by replacing \"(\" \"n\" with \"f\")" :expected ["\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "\"(\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:7: expected ";" before "g"
@@ -727,8 +727,8 @@ strict error 1:1: expected a top, found end of input
 tokens 0:1:1-1:1
 # 128
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:3: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:3: expected end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 3:1:5-1:6 8:1:7-1:8 3:1:9-1:10 13:1:11-1:12 3:1:13-1:16 2:1:17-1:19 0:1:19-1:19
 # 129
 accepted
@@ -794,8 +794,8 @@ strict error 1:1: expected "f" before NUM
 tokens 2:1:1-1:3 3:1:4-1:7 2:1:8-1:9 2:1:10-1:11 11:1:12-1:13 11:1:14-1:15 2:1:16-1:18 2:1:19-1:20 3:1:21-1:22 2:1:23-1:24 2:1:25-1:26 9:1:27-1:28 11:1:29-1:30 0:1:30-1:30
 # 140
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:3: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:3: expected end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 20:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 8:1:15-1:16 0:1:16-1:16
 # 141
 rejected
@@ -804,8 +804,8 @@ strict error 1:3: expected a tree after `(`, found "v"
 tokens 8:1:1-1:2 20:1:3-1:4 2:1:5-1:6 11:1:7-1:8 7:1:9-1:10 6:1:11-1:12 2:1:13-1:14 9:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
 # 142
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"(\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"(\"" :expected ["end of input"] :found "\"(\""}
+strict error 1:3: expected end of input, found "("
 tokens 3:1:1-1:2 8:1:3-1:4 7:1:5-1:6 2:1:7-1:8 6:1:9-1:10 9:1:11-1:12 2:1:13-1:15 14:1:16-1:17 2:1:18-1:20 20:1:21-1:22 3:1:23-1:24 3:1:25-1:26 0:1:26-1:26
 # 143
 rejected
@@ -816,7 +816,7 @@ tokens 8:1:1-1:2 13:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1
 accepted
 value [Bad]
 error {SyntaxError :loc @1:1-1:3 :message "unexpected NUM (repaired by replacing NUM with \"n\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:10-1:11 :message "expected end of input, NUM, \")\" or \";\", found \"v\"" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"v\""}
+error {SyntaxError :loc @1:10-1:11 :message "expected NUM or \")\", found \"v\"" :expected ["NUM" "\")\""] :found "\"v\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:3 8:1:4-1:5 2:1:6-1:7 2:1:8-1:9 20:1:10-1:11 3:1:12-1:15 3:1:16-1:17 2:1:18-1:19 7:1:20-1:21 0:1:21-1:21
@@ -936,8 +936,8 @@ strict error 1:3: expected end of input, NUM or ";" after `v`, found WORD
 tokens 20:1:1-1:2 3:1:3-1:6 2:1:7-1:8 11:1:9-1:10 0:1:10-1:10
 # 166
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found \"n\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"n\""}
-strict error 1:4: expected end of input, ")", "," or ";", found "n"
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found \"n\"" :expected ["end of input"] :found "\"n\""}
+strict error 1:4: expected end of input, found "n"
 tokens 2:1:1-1:3 4:1:4-1:5 3:1:6-1:9 2:1:10-1:11 9:1:12-1:13 0:1:13-1:13
 # 167
 rejected
@@ -1004,7 +1004,7 @@ tokens 11:1:1-1:2 2:1:3-1:4 11:1:5-1:6 0:1:6-1:6
 accepted
 value [Bad]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \")\" (repaired by deleting \")\" \",\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "\")\""}
-error {SyntaxError :loc @1:12-1:13 :message "expected \";\" before \"f\"" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"f\""}
+error {SyntaxError :loc @1:12-1:13 :message "expected \";\" before \"f\"" :expected ["end of input" "NUM" "\";\""] :found "\"f\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected ")"
 tokens 9:1:1-1:2 10:1:3-1:4 20:1:5-1:6 2:1:7-1:8 2:1:9-1:11 7:1:12-1:13 3:1:14-1:15 7:1:16-1:17 4:1:18-1:19 2:1:20-1:22 5:1:23-1:24 2:1:25-1:26 0:1:26-1:26
@@ -1017,7 +1017,7 @@ tokens 7:1:1-1:2 2:1:3-1:5 2:1:6-1:7 9:1:8-1:9 7:1:10-1:11 2:1:12-1:14 2:1:15-1:
 accepted
 value (C (B "a") (B "a"))
 error {SyntaxError :loc @1:1-1:2 :message "expected \"f\" before WORD (repaired by replacing WORD with \"f\" \"(\")" :expected ["\"f\""] :found "WORD"}
-error {SyntaxError :loc @1:9-1:10 :message "expected end of input, \")\", \",\" or \";\", found \"e\" (repaired by replacing \"e\" with \")\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"e\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \")\", found \"e\" (repaired by replacing \"e\" with \")\")" :expected ["\")\""] :found "\"e\""}
 strict error 1:1: expected "f" before WORD
 tokens 3:1:1-1:2 3:1:3-1:4 10:1:5-1:6 3:1:7-1:8 13:1:9-1:10 0:1:10-1:10
 # 181
@@ -1045,13 +1045,13 @@ strict error 1:1: expected "f", found "g"
 tokens 5:1:1-1:2 0:1:2-1:2
 # 185
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:3: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:3: expected end of input, found WORD
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:12 0:1:12-1:12
 # 186
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:3: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:3: expected end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:6 2:1:7-1:8 6:1:9-1:10 12:1:11-1:12 10:1:13-1:14 13:1:15-1:16 3:1:17-1:20 10:1:21-1:22 3:1:23-1:24 7:1:25-1:26 11:1:27-1:28 2:1:29-1:31 2:1:32-1:33 8:1:34-1:35 0:1:35-1:35
 # 187
 rejected
@@ -1060,8 +1060,8 @@ strict error 1:3: expected a tree or end of input after `f`, found "f"
 tokens 7:1:1-1:2 7:1:3-1:4 2:1:5-1:6 11:1:7-1:8 2:1:9-1:10 9:1:11-1:12 2:1:13-1:15 2:1:16-1:17 9:1:18-1:19 8:1:20-1:21 2:1:22-1:23 4:1:24-1:25 2:1:26-1:27 2:1:28-1:29 14:1:30-1:31 0:1:31-1:31
 # 188
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:4: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:4: expected end of input, found NUM
 tokens 2:1:1-1:3 2:1:4-1:5 2:1:6-1:7 14:1:8-1:9 2:1:10-1:11 12:1:12-1:13 4:1:14-1:15 2:1:16-1:18 6:1:19-1:20 4:1:21-1:22 4:1:23-1:24 5:1:25-1:26 0:1:26-1:26
 # 189
 accepted
@@ -1077,8 +1077,8 @@ strict error 1:1: expected a top, found "f"
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:6 8:1:7-1:8 12:1:9-1:10 3:1:11-1:12 2:1:13-1:15 14:1:16-1:17 3:1:18-1:19 3:1:20-1:21 10:1:22-1:23 10:1:24-1:25 11:1:26-1:27 2:1:28-1:29 11:1:30-1:31 0:1:31-1:31
 # 191
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:4: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:4: expected end of input, found WORD
 tokens 2:1:1-1:3 3:1:4-1:5 4:1:6-1:7 3:1:8-1:9 2:1:10-1:11 6:1:12-1:13 9:1:14-1:15 2:1:16-1:17 2:1:18-1:20 3:1:21-1:22 0:1:22-1:22
 # 192
 accepted
@@ -1092,8 +1092,8 @@ strict error 1:1: expected "f", found WORD
 tokens 3:1:1-1:2 2:1:3-1:5 9:1:6-1:7 3:1:8-1:9 8:1:10-1:11 6:1:12-1:13 20:1:14-1:15 10:1:16-1:17 11:1:18-1:19 6:1:20-1:21 0:1:21-1:21
 # 194
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 3:1:7-1:8 20:1:9-1:10 14:1:11-1:12 5:1:13-1:14 2:1:15-1:16 5:1:17-1:18 0:1:18-1:18
 # 195
 rejected
@@ -1104,7 +1104,7 @@ tokens 10:1:1-1:2 8:1:3-1:4 9:1:5-1:6 12:1:7-1:8 3:1:9-1:12 0:1:12-1:12
 accepted
 value [Bad (I 2)]
 error {SyntaxError :loc @1:3-1:4 :message "expected a tree, \"e\" or \"i\" after `l`, found \"u\"" :expected ["NUM" "WORD" "\"(\"" "\"e\"" "\"i\""] :found "\"u\""}
-error {SyntaxError :loc @1:28-1:29 :message "expected end of input, NUM, \")\" or \";\", found \"(\" (repaired by deleting \"(\" NUM WORD)" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:28-1:29 :message "expected end of input, NUM or \";\", found \"(\" (repaired by deleting \"(\" NUM WORD)" :expected ["end of input" "NUM" "\";\""] :found "\"(\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:3: expected a tree, "e" or "i" after `l`, found "u"
 tokens 12:1:1-1:2 6:1:3-1:4 11:1:5-1:6 10:1:7-1:8 2:1:9-1:10 3:1:11-1:12 8:1:13-1:14 3:1:15-1:18 12:1:19-1:20 2:1:21-1:22 2:1:23-1:25 2:1:26-1:27 8:1:28-1:29 2:1:30-1:31 3:1:32-1:33 0:1:33-1:33
@@ -1203,8 +1203,8 @@ tokens 3:1:1-1:4 8:1:5-1:6 12:1:7-1:8 3:1:9-1:10 3:1:11-1:12 3:1:13-1:16 0:1:16-
 # 213
 accepted
 value [Bad]
-error {SyntaxError :loc @1:8-1:9 :message "expected \";\" before \"l\" (repaired by inserting \";\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"l\""}
-error {SyntaxError :loc @1:20-1:21 :message "expected end of input, \")\", \",\" or \";\", found \"e\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"e\""}
+error {SyntaxError :loc @1:8-1:9 :message "expected \";\" before \"l\" (repaired by inserting \";\")" :expected ["end of input" "NUM" "\";\""] :found "\"l\""}
+error {SyntaxError :loc @1:20-1:21 :message "expected \")\", found \"e\"" :expected ["\")\""] :found "\"e\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:8: expected ";" before "l"
 tokens 20:1:1-1:2 2:1:3-1:4 2:1:5-1:7 12:1:8-1:9 8:1:10-1:11 3:1:12-1:15 10:1:16-1:17 2:1:18-1:19 13:1:20-1:21 9:1:22-1:23 2:1:24-1:25 6:1:26-1:27 12:1:28-1:29 0:1:29-1:29
@@ -1212,7 +1212,7 @@ tokens 20:1:1-1:2 2:1:3-1:4 2:1:5-1:7 12:1:8-1:9 8:1:10-1:11 3:1:12-1:15 10:1:16
 accepted
 value [Bad]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by inserting \"l\" \"(\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \")\", \",\" or \";\", found \"v\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"v\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\", found \"v\"" :expected ["\")\""] :found "\"v\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 10:1:3-1:4 2:1:5-1:6 20:1:7-1:8 3:1:9-1:10 2:1:11-1:12 2:1:13-1:14 13:1:15-1:16 3:1:17-1:18 3:1:19-1:20 0:1:20-1:20
@@ -1235,7 +1235,7 @@ tokens 13:1:1-1:2 2:1:3-1:5 6:1:6-1:7 2:1:8-1:9 3:1:10-1:13 0:1:13-1:13
 accepted
 value [(I 3) (O (Some 9))]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by replacing NUM \"g\" with \"i\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"n\" (repaired by replacing \"n\" NUM with \";\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"n\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"n\" (repaired by replacing \"n\" NUM with \";\")" :expected ["end of input" "NUM" "\";\""] :found "\"n\""}
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:7 2:1:8-1:9 2:1:10-1:12 4:1:13-1:14 2:1:15-1:16 7:1:17-1:18 2:1:19-1:20 0:1:20-1:20
 # 219
@@ -1251,14 +1251,14 @@ strict error 1:1: expected "f" before WORD
 tokens 3:1:1-1:4 9:1:5-1:6 3:1:7-1:8 20:1:9-1:10 0:1:10-1:10
 # 221
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"(\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"(\"" :expected ["end of input"] :found "\"(\""}
+strict error 1:3: expected end of input, found "("
 tokens 3:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 13:1:9-1:10 11:1:11-1:12 3:1:13-1:14 11:1:15-1:16 7:1:17-1:18 14:1:19-1:20 3:1:21-1:24 0:1:24-1:24
 # 222
 accepted
 value (A 1)
-error {SyntaxError :loc @1:3-1:5 :message "expected end of input, \")\", \",\" or \";\", found NUM (repaired by deleting NUM \"(\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:5 :message "expected end of input, found NUM (repaired by deleting NUM \"(\")" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:5 8:1:6-1:7 0:1:7-1:7
 # 223
 rejected
@@ -1275,10 +1275,10 @@ tokens 2:1:1-1:2 11:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 # 225
 accepted
 value [Bad (Lc [@1:15-1:24 @1:15-1:16 @1:19-1:22])]
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-error {SyntaxError :loc @1:23-1:24 :message "expected end of input, \")\", \",\" or \";\", found WORD (repaired by replacing WORD with \")\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \";\", found NUM" :expected ["end of input" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:23-1:24 :message "expected \")\", found WORD (repaired by replacing WORD with \")\")" :expected ["\")\""] :found "WORD"}
 report error 1:1 BadStmt bad stmt 1
-strict error 1:5: expected end of input, ")", "," or ";", found NUM
+strict error 1:5: expected end of input or ";", found NUM
 tokens 12:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 12:1:11-1:12 3:1:13-1:14 3:1:15-1:16 10:1:17-1:18 3:1:19-1:22 3:1:23-1:24 0:1:24-1:24
 # 226
 accepted
@@ -1315,8 +1315,8 @@ strict error 1:1: unexpected ";"
 tokens 11:1:1-1:2 0:1:2-1:2
 # 232
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 3:1:1-1:2 2:1:3-1:4 3:1:5-1:6 12:1:7-1:8 2:1:9-1:11 2:1:12-1:14 3:1:15-1:16 0:1:16-1:16
 # 233
 accepted
@@ -1343,9 +1343,9 @@ tokens 9:1:1-1:2 6:1:3-1:4 5:1:5-1:6 3:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 237
 accepted
 value [Bad]
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM, \")\" or \";\", found \",\"" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\",\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, NUM or \";\", found \",\"" :expected ["end of input" "NUM" "\";\""] :found "\",\""}
 report error 1:1 BadStmt bad stmt 1
-strict error 1:5: expected end of input, NUM, ")" or ";", found ","
+strict error 1:5: expected end of input, NUM or ";", found ","
 tokens 14:1:1-1:2 2:1:3-1:4 10:1:5-1:6 14:1:7-1:8 2:1:9-1:11 9:1:12-1:13 9:1:14-1:15 6:1:16-1:17 2:1:18-1:19 3:1:20-1:21 13:1:22-1:23 0:1:23-1:23
 # 238
 rejected
@@ -1415,7 +1415,7 @@ tokens 3:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 accepted
 value [Bad (L [1 0 1])]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by replacing NUM with \"l\" \"(\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:9-1:10 :message "expected end of input, \")\", \",\" or \";\", found \"g\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"g\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \")\", found \"g\"" :expected ["\")\""] :found "\"g\""}
 error {SyntaxError :loc @1:16-1:16 :message "expected \")\" at end of input; \"(\" at 1:11 has no matching \")\" (repaired by inserting \")\")" :expected ["\")\""] :found "end of input"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected NUM
@@ -1428,9 +1428,9 @@ tokens 9:1:1-1:2 3:1:3-1:4 4:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 252
 accepted
 value [Bad]
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found \"(\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \";\", found \"(\"" :expected ["end of input" "\";\""] :found "\"(\""}
 report error 1:1 BadStmt bad stmt 1
-strict error 1:5: expected end of input, ")", "," or ";", found "("
+strict error 1:5: expected end of input or ";", found "("
 tokens 12:1:1-1:2 2:1:3-1:4 8:1:5-1:6 3:1:7-1:10 6:1:11-1:12 3:1:13-1:16 14:1:17-1:18 10:1:19-1:20 3:1:21-1:24 3:1:25-1:26 10:1:27-1:28 12:1:29-1:30 0:1:30-1:30
 # 253
 rejected
@@ -1467,8 +1467,8 @@ strict error 1:1: unexpected ";"
 tokens 11:1:1-1:2 3:1:3-1:6 2:1:7-1:9 7:1:10-1:11 3:1:12-1:13 4:1:14-1:15 2:1:16-1:18 2:1:19-1:21 4:1:22-1:23 9:1:24-1:25 2:1:26-1:28 4:1:29-1:30 0:1:30-1:30
 # 259
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:5: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:5: expected end of input, found WORD
 tokens 7:1:1-1:2 3:1:3-1:4 3:1:5-1:6 5:1:7-1:8 3:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 260
 rejected
@@ -1479,7 +1479,7 @@ tokens 9:1:1-1:2 10:1:3-1:4 20:1:5-1:6 3:1:7-1:8 11:1:9-1:10 10:1:11-1:12 8:1:13
 accepted
 value [Bad]
 error {SyntaxError :loc @1:3-1:4 :message "expected NUM or \"(\" after `n`, found \"f\" (repaired by replacing \"f\" WORD with \"(\")" :expected ["NUM" "\"(\""] :found "\"f\""}
-error {SyntaxError :loc @1:15-1:16 :message "expected end of input, NUM, \")\" or \";\", found \"g\"" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"g\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected NUM or \")\", found \"g\"" :expected ["NUM" "\")\""] :found "\"g\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:3: expected NUM or "(" after `n`, found "f"
 tokens 4:1:1-1:2 7:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 5:1:15-1:16 5:1:17-1:18 5:1:19-1:20 2:1:21-1:22 3:1:23-1:26 12:1:27-1:28 0:1:28-1:28
@@ -1490,8 +1490,8 @@ strict error 1:1: expected "f" before WORD
 tokens 3:1:1-1:2 5:1:3-1:4 20:1:5-1:6 3:1:7-1:10 8:1:11-1:12 11:1:13-1:14 10:1:15-1:16 5:1:17-1:18 0:1:18-1:18
 # 263
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"u\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"u\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "u"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"u\"" :expected ["end of input"] :found "\"u\""}
+strict error 1:3: expected end of input, found "u"
 tokens 2:1:1-1:2 6:1:3-1:4 6:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:12 4:1:13-1:14 0:1:14-1:14
 # 264
 rejected
@@ -1525,8 +1525,8 @@ strict error 1:1: expected a top, found ","
 tokens 10:1:1-1:2 0:1:2-1:2
 # 269
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found \"e\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"e\""}
-strict error 1:4: expected end of input, ")", "," or ";", found "e"
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found \"e\"" :expected ["end of input"] :found "\"e\""}
+strict error 1:4: expected end of input, found "e"
 tokens 2:1:1-1:3 13:1:4-1:5 2:1:6-1:8 10:1:9-1:10 3:1:11-1:12 3:1:13-1:14 11:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 14:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 270
 accepted
@@ -1538,8 +1538,8 @@ tokens 5:1:1-1:2 9:1:3-1:4 6:1:5-1:6 9:1:7-1:8 3:1:9-1:10 2:1:11-1:12 6:1:13-1:1
 # 271
 accepted
 value (A 0)
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM (repaired by deleting NUM WORD)" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM (repaired by deleting NUM WORD)" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 0:1:6-1:6
 # 272
 rejected
@@ -1548,8 +1548,8 @@ strict error 1:1: expected a top, found "e"
 tokens 13:1:1-1:2 13:1:3-1:4 12:1:5-1:6 2:1:7-1:8 2:1:9-1:10 14:1:11-1:12 2:1:13-1:14 7:1:15-1:16 3:1:17-1:20 11:1:21-1:22 3:1:23-1:24 2:1:25-1:26 14:1:27-1:28 2:1:29-1:30 8:1:31-1:32 0:1:32-1:32
 # 273
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 3:1:7-1:8 6:1:9-1:10 8:1:11-1:12 3:1:13-1:16 14:1:17-1:18 0:1:18-1:18
 # 274
 rejected
@@ -1583,20 +1583,20 @@ strict error 1:1: expected "f" before NUM
 tokens 2:1:1-1:2 9:1:3-1:4 12:1:5-1:6 6:1:7-1:8 8:1:9-1:10 13:1:11-1:12 14:1:13-1:14 10:1:15-1:16 20:1:17-1:18 4:1:19-1:20 3:1:21-1:22 14:1:23-1:24 8:1:25-1:26 0:1:26-1:26
 # 280
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 6:1:7-1:8 3:1:9-1:10 10:1:11-1:12 8:1:13-1:14 0:1:14-1:14
 # 281
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found \"f\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"f\""}
-strict error 1:4: expected end of input, ")", "," or ";", found "f"
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found \"f\"" :expected ["end of input"] :found "\"f\""}
+strict error 1:4: expected end of input, found "f"
 tokens 2:1:1-1:3 7:1:4-1:5 3:1:6-1:9 9:1:10-1:11 2:1:12-1:14 10:1:15-1:16 7:1:17-1:18 6:1:19-1:20 3:1:21-1:22 6:1:23-1:24 0:1:24-1:24
 # 282
 accepted
 value [(L [1 2 1]) (O (Some 13)) (I 2)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by inserting \"u\" \"(\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
 error {SyntaxError :loc @1:7-1:8 :message "expected \")\" after `u (...`, found \"f\" (repaired by inserting \")\" \";\")" :expected ["\")\""] :found "\"f\""}
-error {SyntaxError :loc @1:20-1:21 :message "expected \";\" before \"e\" (repaired by deleting \"e\" \"g\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"e\""}
+error {SyntaxError :loc @1:20-1:21 :message "expected \";\" before \"e\" (repaired by deleting \"e\" \"g\")" :expected ["end of input" "NUM" "\";\""] :found "\"e\""}
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 7:1:7-1:8 2:1:9-1:11 11:1:12-1:13 14:1:14-1:15 2:1:16-1:17 2:1:18-1:19 13:1:20-1:21 5:1:22-1:23 2:1:24-1:25 0:1:25-1:25
 # 283
@@ -1611,8 +1611,8 @@ strict error 1:3: expected a tree after `(`, found ")"
 tokens 8:1:1-1:2 9:1:3-1:4 2:1:5-1:7 9:1:8-1:9 4:1:10-1:11 12:1:12-1:13 3:1:14-1:15 11:1:16-1:17 7:1:18-1:19 0:1:19-1:19
 # 285
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"g\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"g\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "g"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"g\"" :expected ["end of input"] :found "\"g\""}
+strict error 1:3: expected end of input, found "g"
 tokens 2:1:1-1:2 5:1:3-1:4 2:1:5-1:7 9:1:8-1:9 4:1:10-1:11 2:1:12-1:14 2:1:15-1:17 0:1:17-1:17
 # 286
 rejected
@@ -1623,7 +1623,7 @@ tokens 5:1:1-1:2 12:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 accepted
 value [Bad (Lc [@1:19-1:28 @1:19-1:20 @1:23-1:26])]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected WORD" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "WORD"}
-error {SyntaxError :loc @1:27-1:28 :message "expected end of input, \")\", \",\" or \";\", found \"(\" (repaired by replacing \"(\" with \")\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:27-1:28 :message "expected \")\", found \"(\" (repaired by replacing \"(\" with \")\")" :expected ["\")\""] :found "\"(\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected WORD
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 7:1:7-1:8 13:1:9-1:10 7:1:11-1:12 9:1:13-1:14 6:1:15-1:16 4:1:17-1:18 3:1:19-1:20 10:1:21-1:22 3:1:23-1:26 8:1:27-1:28 0:1:28-1:28
@@ -1688,7 +1688,7 @@ tokens 0:1:1-1:1
 accepted
 value [Bad (I 2)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \",\"" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "\",\""}
-error {SyntaxError :loc @1:25-1:26 :message "expected \";\" before \"v\" (repaired by deleting \"v\" \"l\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"v\""}
+error {SyntaxError :loc @1:25-1:26 :message "expected \";\" before \"v\" (repaired by deleting \"v\" \"l\")" :expected ["end of input" "NUM" "\";\""] :found "\"v\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected ","
 tokens 10:1:1-1:2 13:1:3-1:4 10:1:5-1:6 2:1:7-1:9 2:1:10-1:11 7:1:12-1:13 2:1:14-1:16 2:1:17-1:18 14:1:19-1:20 2:1:21-1:22 2:1:23-1:24 20:1:25-1:26 12:1:27-1:28 0:1:28-1:28
@@ -1699,8 +1699,8 @@ strict error 1:1: expected "f", found "i"
 tokens 14:1:1-1:2 13:1:3-1:4 3:1:5-1:8 5:1:9-1:10 2:1:11-1:13 2:1:14-1:16 2:1:17-1:18 2:1:19-1:20 11:1:21-1:22 7:1:23-1:24 2:1:25-1:26 3:1:27-1:28 2:1:29-1:31 0:1:31-1:31
 # 300
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:5 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:5 8:1:6-1:7 6:1:8-1:9 8:1:10-1:11 10:1:12-1:13 0:1:13-1:13
 # 301
 rejected
@@ -1731,8 +1731,8 @@ strict error 1:1: expected "f" before WORD
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 14:1:11-1:12 8:1:13-1:14 0:1:14-1:14
 # 306
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found \"n\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"n\""}
-strict error 1:5: expected end of input, ")", "," or ";", found "n"
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input, found \"n\"" :expected ["end of input"] :found "\"n\""}
+strict error 1:5: expected end of input, found "n"
 tokens 3:1:1-1:4 4:1:5-1:6 10:1:7-1:8 11:1:9-1:10 20:1:11-1:12 2:1:13-1:14 2:1:15-1:17 8:1:18-1:19 9:1:20-1:21 11:1:22-1:23 8:1:24-1:25 8:1:26-1:27 2:1:28-1:29 2:1:30-1:31 5:1:32-1:33 0:1:33-1:33
 # 307
 rejected
@@ -1762,8 +1762,8 @@ strict error 1:1: expected "f" before NUM
 tokens 2:1:1-1:2 0:1:2-1:2
 # 312
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"v\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"v\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "v"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"v\"" :expected ["end of input"] :found "\"v\""}
+strict error 1:3: expected end of input, found "v"
 tokens 2:1:1-1:2 20:1:3-1:4 2:1:5-1:6 4:1:7-1:8 3:1:9-1:10 10:1:11-1:12 0:1:12-1:12
 # 313
 accepted
@@ -1836,8 +1836,8 @@ strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 4:1:3-1:4 7:1:5-1:6 9:1:7-1:8 13:1:9-1:10 20:1:11-1:12 2:1:13-1:14 5:1:15-1:16 10:1:17-1:18 11:1:19-1:20 2:1:21-1:22 3:1:23-1:24 3:1:25-1:26 20:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 325
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:7 3:1:8-1:11 3:1:12-1:13 2:1:14-1:15 9:1:16-1:17 7:1:18-1:19 2:1:20-1:21 20:1:22-1:23 3:1:24-1:27 9:1:28-1:29 3:1:30-1:31 0:1:31-1:31
 # 326
 accepted
@@ -1865,8 +1865,8 @@ strict error 1:1: expected "f" before NUM
 tokens 2:1:1-1:2 20:1:3-1:4 10:1:5-1:6 6:1:7-1:8 3:1:9-1:10 3:1:11-1:14 5:1:15-1:16 0:1:16-1:16
 # 330
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found \"l\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"l\""}
-strict error 1:4: expected end of input, ")", "," or ";", found "l"
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found \"l\"" :expected ["end of input"] :found "\"l\""}
+strict error 1:4: expected end of input, found "l"
 tokens 2:1:1-1:3 12:1:4-1:5 20:1:6-1:7 3:1:8-1:9 9:1:10-1:11 2:1:12-1:13 20:1:14-1:15 2:1:16-1:18 11:1:19-1:20 10:1:21-1:22 13:1:23-1:24 20:1:25-1:26 3:1:27-1:30 10:1:31-1:32 0:1:32-1:32
 # 331
 rejected
@@ -1914,9 +1914,9 @@ tokens 2:1:1-1:2 8:1:3-1:4 7:1:5-1:6 3:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 339
 accepted
 value [(I 1) (L [])]
-error {SyntaxError :loc @1:6-1:7 :message "expected end of input, NUM, \")\" or \";\", found \",\" (repaired by deleting \",\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\",\""}
+error {SyntaxError :loc @1:6-1:7 :message "expected end of input, NUM or \";\", found \",\" (repaired by deleting \",\")" :expected ["end of input" "NUM" "\";\""] :found "\",\""}
 error {SyntaxError :loc @1:14-1:15 :message "expected NUM or \")\" after `n (`, found \"g\" (repaired by replacing \"g\" with \")\")" :expected ["NUM" "\")\""] :found "\"g\""}
-strict error 1:6: expected end of input, NUM, ")" or ";", found ","
+strict error 1:6: expected end of input, NUM or ";", found ","
 tokens 14:1:1-1:2 2:1:3-1:5 10:1:6-1:7 11:1:8-1:9 4:1:10-1:11 8:1:12-1:13 5:1:14-1:15 0:1:15-1:15
 # 340
 rejected
@@ -1930,8 +1930,8 @@ strict error 1:1: expected "f", found ","
 tokens 10:1:1-1:2 2:1:3-1:5 20:1:6-1:7 10:1:8-1:9 0:1:9-1:9
 # 342
 rejected
-error {SyntaxError :loc @1:4-1:5 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:4: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:4-1:5 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:4: expected end of input, found NUM
 tokens 2:1:1-1:3 2:1:4-1:5 7:1:6-1:7 12:1:8-1:9 2:1:10-1:11 2:1:12-1:13 2:1:14-1:15 0:1:15-1:15
 # 343
 accepted
@@ -1988,22 +1988,22 @@ strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 6:1:3-1:4 0:1:4-1:4
 # 352
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"i\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"i\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "i"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"i\"" :expected ["end of input"] :found "\"i\""}
+strict error 1:3: expected end of input, found "i"
 tokens 2:1:1-1:2 14:1:3-1:4 7:1:5-1:6 3:1:7-1:8 14:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 5:1:17-1:18 2:1:19-1:20 2:1:21-1:23 14:1:24-1:25 3:1:26-1:27 0:1:27-1:27
 # 353
 accepted
 value [Bad (I 4)]
 error {SyntaxError :loc @1:3-1:4 :message "expected a tree after `e`, found \"f\"" :expected ["NUM" "WORD" "\"(\""] :found "\"f\""}
-error {SyntaxError :loc @1:18-1:19 :message "expected end of input, NUM, \")\" or \";\", found WORD (repaired by deleting WORD)" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "WORD"}
+error {SyntaxError :loc @1:18-1:19 :message "expected end of input, NUM or \";\", found WORD (repaired by deleting WORD)" :expected ["end of input" "NUM" "\";\""] :found "WORD"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:3: expected a tree after `e`, found "f"
 tokens 13:1:1-1:2 7:1:3-1:4 11:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:17 3:1:18-1:19 0:1:19-1:19
 # 354
 accepted
 value (A 0)
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found WORD (repaired by deleting WORD NUM NUM)" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:3: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found WORD (repaired by deleting WORD NUM NUM)" :expected ["end of input"] :found "WORD"}
+strict error 1:3: expected end of input, found WORD
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:9 0:1:9-1:9
 # 355
 rejected
@@ -2019,7 +2019,7 @@ tokens 3:1:1-1:4 4:1:5-1:6 6:1:7-1:8 0:1:8-1:8
 accepted
 value [(I 3)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by inserting \"i\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:8-1:9 :message "expected \";\" before \"n\" (repaired by deleting \"n\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"n\""}
+error {SyntaxError :loc @1:8-1:9 :message "expected \";\" before \"n\" (repaired by deleting \"n\")" :expected ["end of input" "NUM" "\";\""] :found "\"n\""}
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 2:1:3-1:5 2:1:6-1:7 4:1:8-1:9 0:1:9-1:9
 # 358
@@ -2036,7 +2036,7 @@ tokens 3:1:1-1:2 11:1:3-1:4 11:1:5-1:6 11:1:7-1:8 2:1:9-1:10 14:1:11-1:12 3:1:13
 accepted
 value [Bad (O (Some 99))]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected WORD (repaired by deleting WORD WORD NUM)" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "WORD"}
-error {SyntaxError :loc @1:15-1:16 :message "expected \",\" before WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
+error {SyntaxError :loc @1:15-1:16 :message "expected \",\" before WORD" :expected ["\",\""] :found "WORD"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected WORD
 tokens 3:1:1-1:2 3:1:3-1:4 2:1:5-1:6 12:1:7-1:8 13:1:9-1:10 8:1:11-1:12 3:1:13-1:14 3:1:15-1:16 9:1:17-1:18 10:1:19-1:20 5:1:21-1:22 2:1:23-1:24 7:1:25-1:26 2:1:27-1:29 0:1:29-1:29
@@ -2068,10 +2068,10 @@ tokens 2:1:1-1:3 2:1:4-1:5 4:1:6-1:7 0:1:7-1:7
 # 366
 accepted
 value [Bad]
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \")\", \",\" or \";\", found \"v\" (repaired by replacing \"v\" with \",\" \"(\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"v\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \",\", found \"v\" (repaired by replacing \"v\" with \",\" \"(\")" :expected ["\",\""] :found "\"v\""}
 error {SyntaxError :loc @1:15-1:15 :message "expected a tree after `(`, found end of input" :expected ["NUM" "WORD" "\"(\""] :found "end of input"}
 report error 1:1 BadStmt bad stmt 1
-strict error 1:7: expected end of input, ")", "," or ";", found "v"
+strict error 1:7: expected ",", found "v"
 tokens 12:1:1-1:2 8:1:3-1:4 2:1:5-1:6 20:1:7-1:8 2:1:9-1:11 10:1:12-1:13 8:1:14-1:15 0:1:15-1:15
 # 367
 accepted
@@ -2107,8 +2107,8 @@ strict error 1:1: expected "f" before "("
 tokens 8:1:1-1:2 2:1:3-1:5 6:1:6-1:7 11:1:8-1:9 2:1:10-1:11 6:1:12-1:13 13:1:14-1:15 2:1:16-1:17 9:1:18-1:19 3:1:20-1:23 20:1:24-1:25 13:1:26-1:27 0:1:27-1:27
 # 373
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found \"v\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"v\""}
-strict error 1:5: expected end of input, ")", "," or ";", found "v"
+error {SyntaxError :loc @1:5-1:6 :message "expected \",\", found \"v\"" :expected ["\",\""] :found "\"v\""}
+strict error 1:5: expected ",", found "v"
 tokens 8:1:1-1:2 2:1:3-1:4 20:1:5-1:6 2:1:7-1:8 2:1:9-1:10 3:1:11-1:12 13:1:13-1:14 2:1:15-1:16 2:1:17-1:19 3:1:20-1:23 2:1:24-1:25 8:1:26-1:27 6:1:28-1:29 2:1:30-1:31 0:1:31-1:31
 # 374
 accepted
@@ -2125,8 +2125,8 @@ strict error 1:1: expected "f" at end of input
 tokens 0:1:1-1:1
 # 376
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \")\", \",\" or \";\", found \"v\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"v\""}
-strict error 1:5: expected end of input, ")", "," or ";", found "v"
+error {SyntaxError :loc @1:5-1:6 :message "expected \",\", found \"v\"" :expected ["\",\""] :found "\"v\""}
+strict error 1:5: expected ",", found "v"
 tokens 8:1:1-1:2 2:1:3-1:4 20:1:5-1:6 14:1:7-1:8 0:1:8-1:8
 # 377
 rejected
@@ -2146,8 +2146,8 @@ strict error 1:1: expected a top, found "n"
 tokens 4:1:1-1:2 2:1:3-1:4 6:1:5-1:6 11:1:7-1:8 2:1:9-1:10 2:1:11-1:12 3:1:13-1:14 8:1:15-1:16 12:1:17-1:18 0:1:18-1:18
 # 380
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"i\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"i\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "i"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"i\"" :expected ["end of input"] :found "\"i\""}
+strict error 1:3: expected end of input, found "i"
 tokens 3:1:1-1:2 14:1:3-1:4 2:1:5-1:7 11:1:8-1:9 3:1:10-1:11 7:1:12-1:13 2:1:14-1:16 6:1:17-1:18 0:1:18-1:18
 # 381
 rejected
@@ -2259,7 +2259,7 @@ tokens 13:1:1-1:2 7:1:3-1:4 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 6:1:11-1:12 12:1:13-1
 # 399
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"f\", found \",\" (repaired by inserting \"f\" \"(\" a tree)" :expected ["\"f\""] :found "\",\""}
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \")\", \",\" or \";\" after `(..., ...)`, found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input after `(..., ...)`, found NUM" :expected ["end of input"] :found "NUM"}
 strict error 1:1: expected "f", found ","
 tokens 10:1:1-1:2 2:1:3-1:4 9:1:5-1:6 2:1:7-1:8 3:1:9-1:10 7:1:11-1:12 3:1:13-1:14 5:1:15-1:16 13:1:17-1:18 6:1:19-1:20 2:1:21-1:22 2:1:23-1:24 2:1:25-1:26 6:1:27-1:28 10:1:29-1:30 0:1:30-1:30
 # 400
@@ -2284,7 +2284,7 @@ tokens 14:1:1-1:2 2:1:3-1:4 3:1:5-1:6 13:1:7-1:8 7:1:9-1:10 0:1:10-1:10
 accepted
 value [Bad]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\" before WORD" :expected ["NUM" "\"(\""] :found "WORD"}
-error {SyntaxError :loc @1:18-1:19 :message "expected \",\" before WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
+error {SyntaxError :loc @1:18-1:19 :message "expected \",\" before WORD" :expected ["\",\""] :found "WORD"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:3: expected "(" before WORD
 tokens 7:1:1-1:2 3:1:3-1:4 3:1:5-1:6 2:1:7-1:9 2:1:10-1:11 8:1:12-1:13 8:1:14-1:15 3:1:16-1:17 3:1:18-1:19 5:1:20-1:21 2:1:22-1:24 10:1:25-1:26 0:1:26-1:26
@@ -2302,8 +2302,8 @@ tokens 20:1:1-1:2 0:1:2-1:2
 # 406
 accepted
 value (A 0)
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"f\" (repaired by deleting \"f\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"f\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "f"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"f\" (repaired by deleting \"f\")" :expected ["end of input"] :found "\"f\""}
+strict error 1:3: expected end of input, found "f"
 tokens 2:1:1-1:2 7:1:3-1:4 0:1:4-1:4
 # 407
 rejected
@@ -2321,14 +2321,14 @@ accepted
 value [Bad (I 0)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected WORD (repaired by replacing WORD with \"l\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "WORD"}
 error {SyntaxError :loc @1:9-1:10 :message "expected a tree after `(...,`, found \";\"" :expected ["NUM" "WORD" "\"(\""] :found "\";\""}
-error {SyntaxError :loc @1:20-1:23 :message "expected end of input, NUM, \")\" or \";\", found WORD" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "WORD"}
+error {SyntaxError :loc @1:20-1:23 :message "expected NUM or \")\", found WORD" :expected ["NUM" "\")\""] :found "WORD"}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected WORD
 tokens 3:1:1-1:2 8:1:3-1:4 3:1:5-1:6 10:1:7-1:8 11:1:9-1:10 8:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:19 3:1:20-1:23 13:1:24-1:25 3:1:26-1:27 12:1:28-1:29 12:1:30-1:31 14:1:32-1:33 0:1:33-1:33
 # 410
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"i\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"i\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "i"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"i\"" :expected ["end of input"] :found "\"i\""}
+strict error 1:3: expected end of input, found "i"
 tokens 2:1:1-1:2 14:1:3-1:4 8:1:5-1:6 10:1:7-1:8 3:1:9-1:10 11:1:11-1:12 2:1:13-1:14 2:1:15-1:16 8:1:17-1:18 6:1:19-1:20 6:1:21-1:22 13:1:23-1:24 2:1:25-1:27 5:1:28-1:29 2:1:30-1:31 0:1:31-1:31
 # 411
 rejected
@@ -2337,8 +2337,8 @@ strict error 1:5: expected end of input, found ";"
 tokens 3:1:1-1:4 11:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:13 3:1:14-1:15 2:1:16-1:17 0:1:17-1:17
 # 412
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"n\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"n\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "n"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"n\"" :expected ["end of input"] :found "\"n\""}
+strict error 1:3: expected end of input, found "n"
 tokens 2:1:1-1:2 4:1:3-1:4 9:1:5-1:6 3:1:7-1:8 2:1:9-1:10 7:1:11-1:12 20:1:13-1:14 6:1:15-1:16 4:1:17-1:18 2:1:19-1:21 2:1:22-1:24 10:1:25-1:26 4:1:27-1:28 0:1:28-1:28
 # 413
 rejected
@@ -2396,7 +2396,7 @@ tokens 0:1:1-1:1
 accepted
 value [Bad (I 4)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected WORD" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "WORD"}
-error {SyntaxError :loc @1:26-1:27 :message "expected \";\" before \"f\" (repaired by deleting \"f\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"f\""}
+error {SyntaxError :loc @1:26-1:27 :message "expected \";\" before \"f\" (repaired by deleting \"f\")" :expected ["end of input" "NUM" "\";\""] :found "\"f\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:1: unexpected WORD
 tokens 3:1:1-1:2 2:1:3-1:4 2:1:5-1:7 10:1:8-1:9 6:1:10-1:11 2:1:12-1:13 9:1:14-1:15 2:1:16-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:25 7:1:26-1:27 0:1:27-1:27
@@ -2457,7 +2457,7 @@ tokens 4:1:1-1:2 3:1:3-1:6 13:1:7-1:8 3:1:9-1:10 7:1:11-1:12 7:1:13-1:14 5:1:15-
 accepted
 value [(I 3) (L [])]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by inserting \"i\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"v\" (repaired by inserting \";\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"v\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \";\" before \"v\" (repaired by inserting \";\")" :expected ["end of input" "NUM" "\";\""] :found "\"v\""}
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:6 20:1:7-1:8 0:1:8-1:8
 # 431
@@ -2478,8 +2478,8 @@ strict error 1:3: expected end of input, found ")"
 tokens 2:1:1-1:2 9:1:3-1:4 4:1:5-1:6 7:1:7-1:8 3:1:9-1:10 13:1:11-1:12 3:1:13-1:16 2:1:17-1:18 7:1:19-1:20 0:1:20-1:20
 # 434
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:5: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:5: expected end of input, found WORD
 tokens 3:1:1-1:4 3:1:5-1:8 2:1:9-1:10 9:1:11-1:12 9:1:13-1:14 2:1:15-1:16 2:1:17-1:18 10:1:19-1:20 2:1:21-1:22 2:1:23-1:25 5:1:26-1:27 3:1:28-1:31 7:1:32-1:33 3:1:34-1:35 0:1:35-1:35
 # 435
 rejected
@@ -2488,8 +2488,8 @@ strict error 1:1: expected "f", found WORD
 tokens 3:1:1-1:4 11:1:5-1:6 11:1:7-1:8 7:1:9-1:10 12:1:11-1:12 3:1:13-1:14 11:1:15-1:16 3:1:17-1:18 2:1:19-1:21 11:1:22-1:23 0:1:23-1:23
 # 436
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found WORD" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "WORD"}
-strict error 1:3: expected end of input, ")", "," or ";", found WORD
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found WORD" :expected ["end of input"] :found "WORD"}
+strict error 1:3: expected end of input, found WORD
 tokens 3:1:1-1:2 3:1:3-1:4 10:1:5-1:6 2:1:7-1:9 20:1:10-1:11 6:1:12-1:13 2:1:14-1:15 10:1:16-1:17 3:1:18-1:21 2:1:22-1:24 8:1:25-1:26 11:1:27-1:28 0:1:28-1:28
 # 437
 rejected
@@ -2516,8 +2516,8 @@ tokens 10:1:1-1:2 10:1:3-1:4 7:1:5-1:6 7:1:7-1:8 3:1:9-1:10 11:1:11-1:12 20:1:13
 # 441
 accepted
 value (A 9)
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found \"(\" (repaired by deleting \"(\" \";\")" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
-strict error 1:3: expected end of input, ")", "," or ";", found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found \"(\" (repaired by deleting \"(\" \";\")" :expected ["end of input"] :found "\"(\""}
+strict error 1:3: expected end of input, found "("
 tokens 2:1:1-1:2 8:1:3-1:4 11:1:5-1:6 0:1:6-1:6
 # 442
 rejected
@@ -2531,8 +2531,8 @@ strict error 1:1: expected "f" before NUM
 tokens 2:1:1-1:3 3:1:4-1:5 6:1:6-1:7 7:1:8-1:9 2:1:10-1:11 10:1:12-1:13 20:1:14-1:15 0:1:15-1:15
 # 444
 rejected
-error {SyntaxError :loc @1:3-1:5 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:5 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:5 3:1:6-1:7 3:1:8-1:11 2:1:12-1:13 2:1:14-1:15 2:1:16-1:17 0:1:17-1:17
 # 445
 rejected
@@ -2576,7 +2576,7 @@ tokens 11:1:1-1:2 0:1:2-1:2
 accepted
 value [Bad (O (Some 9))]
 error {SyntaxError :loc @1:3-1:4 :message "expected NUM or \"(\" after `f`, found \"n\"" :expected ["NUM" "\"(\""] :found "\"n\""}
-error {SyntaxError :loc @1:14-1:15 :message "expected end of input, \")\", \",\" or \";\", found \"g\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"g\""}
+error {SyntaxError :loc @1:14-1:15 :message "expected \")\", found \"g\"" :expected ["\")\""] :found "\"g\""}
 report error 1:1 BadStmt bad stmt 1
 strict error 1:3: expected NUM or "(" after `f`, found "n"
 tokens 7:1:1-1:2 4:1:3-1:4 9:1:5-1:6 2:1:7-1:8 10:1:9-1:10 2:1:11-1:13 5:1:14-1:15 7:1:16-1:17 8:1:18-1:19 11:1:20-1:21 7:1:22-1:23 4:1:24-1:25 2:1:26-1:28 2:1:29-1:30 0:1:30-1:30
@@ -2609,7 +2609,7 @@ tokens 14:1:1-1:2 2:1:3-1:4 7:1:5-1:6 0:1:6-1:6
 accepted
 value [(I 2)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected NUM (repaired by deleting NUM NUM \"n\")" :expected ["end of input" "\"n\"" "\"g\"" "\"u\"" "\"f\"" "\"l\"" "\"e\"" "\"i\"" "\"o\"" "\"k\"" "\"z\"" "\"v\""] :found "NUM"}
-error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"e\" (repaired by deleting \"e\")" :expected ["end of input" "NUM" "\")\"" "\";\""] :found "\"e\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" before \"e\" (repaired by deleting \"e\")" :expected ["end of input" "NUM" "\";\""] :found "\"e\""}
 strict error 1:1: unexpected NUM
 tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 14:1:7-1:8 2:1:9-1:10 2:1:11-1:12 13:1:13-1:14 0:1:14-1:14
 # 458
@@ -2755,8 +2755,8 @@ strict error 1:1: expected "f", found "g"
 tokens 5:1:1-1:2 3:1:3-1:6 10:1:7-1:8 7:1:9-1:10 2:1:11-1:12 12:1:13-1:14 7:1:15-1:16 2:1:17-1:18 0:1:18-1:18
 # 481
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \")\", \",\" or \";\", found NUM" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "NUM"}
-strict error 1:3: expected end of input, ")", "," or ";", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input, found NUM" :expected ["end of input"] :found "NUM"}
+strict error 1:3: expected end of input, found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:7 8:1:8-1:9 2:1:10-1:12 2:1:13-1:14 2:1:15-1:17 7:1:18-1:19 3:1:20-1:23 8:1:24-1:25 8:1:26-1:27 13:1:28-1:29 0:1:29-1:29
 # 482
 rejected
@@ -2831,7 +2831,7 @@ tokens 13:1:1-1:2 13:1:3-1:4 5:1:5-1:6 3:1:7-1:8 6:1:9-1:10 3:1:11-1:12 7:1:13-1
 # 495
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "expected \"f\" before WORD (repaired by inserting \"f\" \"(\")" :expected ["\"f\""] :found "WORD"}
-error {SyntaxError :loc @1:9-1:10 :message "expected \",\" before \"(\"" :expected ["end of input" "\")\"" "\",\"" "\";\""] :found "\"(\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \",\" before \"(\"" :expected ["\",\""] :found "\"(\""}
 strict error 1:1: expected "f" before WORD
 tokens 3:1:1-1:2 10:1:3-1:4 8:1:5-1:6 3:1:7-1:8 8:1:9-1:10 2:1:11-1:12 3:1:13-1:14 20:1:15-1:16 20:1:17-1:18 7:1:19-1:20 3:1:21-1:22 2:1:23-1:24 20:1:25-1:26 7:1:27-1:28 0:1:28-1:28
 # 496

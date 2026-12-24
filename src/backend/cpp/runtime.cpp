@@ -547,11 +547,10 @@ struct TyProd {
 
 /// What a syntax error message needs to know about a state (see ty_syntax_error)
 struct TyErrInfo {
-    // what it expects ("": nothing to say) and what was just read
-    const char* desc;
+    // where the list of the categories it expects starts in cats
+    int expects;
+    // what was just read
     const char* ctx;
-    // desc is a single category
-    bool single;
     // +close / -close for bracket states
     int bracket;
 };
@@ -582,6 +581,10 @@ struct TyParseTables {
     // Syntax error messages of state s: errors[state_error[s]]
     const TyStateError* state_error;
     const TyErrInfo* errors;
+    // Categories: the number of the name in cat_names, the number of terminals, the terminals. A list
+    // of them: its length, then where each starts in cats
+    const TyCat* cats;
+    const char* const* cat_names;
     // GLR (empty unless #[glr]): actions besides the one in the action table, as triples
     // (state, terminal, code) sorted by (state, terminal); #[prefer] of each production; display
     // name of each nonterminal
@@ -696,20 +699,14 @@ size_t Env::state() const { return ty_top->state; }
 
 std::vector<SyntaxError> Env::errors() const { return ty_errs_list(ty_errors); }
 
-std::vector<std::string> Env::expected_tokens() const {
-    const TyParseTables* t = ty_tables;
-    size_t s = ty_top->state;
-    std::vector<std::string> out;
-    ty_each_action(t, s, [&](int k, int32_t) {
-        if (k != 1) out.push_back(t->term_names[k]);
-    });
-    return out;
-}
+/// The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
+/// error must not cost a walk down a stack as deep as the input is long for each terminal.
+static constexpr int TY_TRIAL_STEPS = 1000;
 
-/// Run the reductions terminal kind causes and shift it, on states only (no values).
-/// Nothing if kind is an error there. Accepting returns the frame unchanged.
+/// Run the reductions terminal kind causes, at most TY_TRIAL_STEPS, and shift it, on states only
+/// (no values). Nothing if kind is an error there. Accepting returns the frame unchanged.
 static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
-    for (;;) {
+    for (int steps = 0;; steps++) {
         int32_t code;
         if (!ty_action(t, top->state, kind, &code)) return nullptr;
         if (code == -1) return top;
@@ -717,6 +714,7 @@ static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
             Loc loc = top->loc;
             return ty_frame((size_t)code, Value(), loc, std::move(top));
         }
+        if (steps == TY_TRIAL_STEPS) return top;
         const TyProd* p = &t->prods[-code - 2];
         const TyFrame* f = top.get();
         TyFramePtr fp = top;
@@ -725,6 +723,24 @@ static TyFramePtr ty_feed(const TyParseTables* t, TyFramePtr top, int kind) {
         top = ty_frame(ty_goto(t, f->state, p->lhs), Value(), f->loc, fp);
     }
 }
+
+/// The terminals of the state's row that the parser would take with this stack, but for error: a
+/// lookahead of a reduction may be an error after it, since a state serves several contexts.
+static std::vector<int> ty_expected(const Env& env) {
+    std::vector<int> kinds;
+    ty_each_action(env.ty_tables, env.ty_top->state, [&](int k, int32_t) {
+        if (k != 1 && ty_feed(env.ty_tables, env.ty_top, k)) kinds.push_back(k);
+    });
+    return kinds;
+}
+
+static std::vector<std::string> ty_names_of(const TyParseTables* t, const std::vector<int>& kinds) {
+    std::vector<std::string> out;
+    for (int k : kinds) out.push_back(t->term_names[k]);
+    return out;
+}
+
+std::vector<std::string> Env::expected_tokens() const { return ty_names_of(ty_tables, ty_expected(*this)); }
 
 bool Env::acceptable(int kind) const { return ty_feed(ty_tables, ty_top, kind) != nullptr; }
 
@@ -798,25 +814,55 @@ static SyntaxError ty_token_error(const Token& tok) {
     return SyntaxError{tok.loc, "invalid token", {}, ty_py_repr(tok.text)};
 }
 
+/// With more alternatives than this, a message does not name what is expected
+static constexpr size_t TY_MAX_ALTERNATIVES = 8;
+
+/// What a message says that the states at expect, whose terminals are kinds ("": nothing), and whether
+/// that is a single category. A category stands for its terminals only if all of them are in kinds.
+static std::pair<std::string, bool> ty_describe(const TyParseTables* t, const std::vector<size_t>& at, const std::vector<int>& kinds) {
+    std::vector<std::string> names;
+    std::vector<int> rest = kinds;
+    auto has = [](const std::vector<int>& v, int k) { return std::find(v.begin(), v.end(), k) != v.end(); };
+    std::vector<size_t> list;
+    for (size_t s : at) {
+        const TyCat* l = t->cats + t->errors[t->state_error[s]].expects;
+        list.insert(list.end(), l + 1, l + 1 + l[0]);
+    }
+    for (size_t i : list) {
+        const TyCat* c = t->cats + i;
+        std::vector<int> terms(c + 2, c + 2 + c[1]);
+        if (!std::all_of(terms.begin(), terms.end(), [&](int k) { return has(kinds, k); }) ||
+            std::none_of(terms.begin(), terms.end(), [&](int k) { return has(rest, k); }))
+            continue;
+        rest.erase(std::remove_if(rest.begin(), rest.end(), [&](int k) { return has(terms, k); }), rest.end());
+        std::string name = t->cat_names[c[0]];
+        if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(std::move(name));
+    }
+    bool single = names.size() == 1 && rest.empty();
+    for (int k : rest) names.push_back(t->term_names[k]);
+    std::string desc;
+    if (names.size() > TY_MAX_ALTERNATIVES) return {desc, false};
+    for (size_t i = 0; i < names.size(); i++) desc += (i == 0 ? "" : i + 1 == names.size() ? " or " : ", ") + names[i];
+    return {desc, single};
+}
+
 static SyntaxError ty_syntax_error(const Env& env) {
     const Token& la = *env.ty_lookahead;
     const TyParseTables* t = env.ty_tables;
     size_t s = env.ty_top->state;
     std::string found = la.kind == 0 ? "end of input" : t->term_names[la.kind];
-    std::vector<std::string> expected = env.expected_tokens();
+    const std::vector<int> kinds = ty_expected(env);
+    const auto [desc, single] = ty_describe(t, {s}, kinds);
     const TyErrInfo& info = t->errors[t->state_error[s]];
     // Tokens whose insertion would let the parser take the lookahead
     std::vector<int> fits;
-    ty_each_action(t, s, [&](int k, int32_t) {
-        if (k <= 1) return;
-        TyFramePtr f = ty_feed(t, env.ty_top, k);
-        if (f && ty_feed(t, f, la.kind)) fits.push_back(k);
-    });
+    for (int k : kinds)
+        if (k > 1 && ty_feed(t, ty_feed(t, env.ty_top, k), la.kind)) fits.push_back(k);
     std::string msg;
-    if (!info.single && fits.size() == 1) {
+    if (!single && fits.size() == 1) {
         msg = std::string("expected ") + t->term_names[fits[0]] + (la.kind == 0 ? " at end of input" : " before " + found);
-    } else if (info.desc[0]) {
-        msg = std::string("expected ") + info.desc + info.ctx + ", found " + found;
+    } else if (!desc.empty()) {
+        msg = "expected " + desc + info.ctx + ", found " + found;
     } else {
         msg = "unexpected " + found + info.ctx;
     }
@@ -840,7 +886,7 @@ static SyntaxError ty_syntax_error(const Env& env) {
             break;
         }
     }
-    return SyntaxError{la.loc, std::move(msg), std::move(expected), std::move(found)};
+    return SyntaxError{la.loc, std::move(msg), ty_names_of(t, kinds), std::move(found)};
 }
 
 static Checkpoint ty_handling(Env env, std::optional<SyntaxError> error, SyntaxError info, size_t pop, bool consume) {
@@ -1470,7 +1516,42 @@ struct TyGWalk {
     }
 };
 
-static SyntaxError ty_glr_syntax_error(const TyParseTables* t, const TyGss& g, const std::vector<size_t>& frontier, const Token& tok) {
+/// Whether a stack that ends in one of the nodes `from` takes terminal `kind`, as ty_feed. The
+/// reductions add nodes to the graph, each with one edge, which nothing leads to.
+static bool ty_glr_takes(const TyParseTables* t, TyGss& g, const std::vector<size_t>& from, int kind) {
+    std::vector<size_t> todo = from;
+    std::vector<int32_t> acts;
+    for (size_t i = 0; i < todo.size(); i++) {
+        ty_glr_actions(t, g.nodes[todo[i]].state, kind, acts);
+        for (int32_t code : acts) {
+            if (code >= -1) return true;
+            const TyProd* p = &t->prods[-code - 2];
+            std::vector<size_t> at{todo[i]};
+            for (int j = 0; j < p->n; j++) {
+                std::vector<size_t> below;
+                for (size_t n : at)
+                    for (size_t e : g.nodes[n].edges)
+                        if (std::find(below.begin(), below.end(), g.edges[e].to) == below.end()) below.push_back(g.edges[e].to);
+                at = std::move(below);
+            }
+            for (size_t to : at) {
+                size_t state = ty_goto(t, g.nodes[to].state, p->lhs);
+                if (std::any_of(todo.begin() + (std::ptrdiff_t)from.size(), todo.end(),
+                                [&](size_t n) { return g.nodes[n].state == state && g.edges[g.nodes[n].edges[0]].to == to; }))
+                    continue;
+                if (todo.size() - from.size() == (size_t)TY_TRIAL_STEPS) return true;
+                g.edges.push_back(TyGEdge{g.nodes.size(), to, SIZE_MAX, nullptr, {}, 0, 0, 0, false, Value(), NO_LOC});
+                g.nodes.push_back(TyGNode{state, NO_LOC.end, {g.edges.size() - 1}, SIZE_MAX});
+                todo.push_back(g.nodes.size() - 1);
+            }
+        }
+    }
+    return false;
+}
+
+/// The first `live` nodes of the frontier are those before the reductions that the token caused:
+/// what they take is expected. What was just read is that of the first stack that died.
+static SyntaxError ty_glr_syntax_error(const TyParseTables* t, TyGss& g, const std::vector<size_t>& frontier, size_t live, const Token& tok) {
     int kind = tok.kind;
     std::vector<int32_t> acts;
     std::vector<size_t> dead;
@@ -1481,21 +1562,18 @@ static SyntaxError ty_glr_syntax_error(const TyParseTables* t, const TyGss& g, c
     if (dead.empty()) dead = frontier;
     size_t s = g.nodes[dead[0]].state;
     std::string found = kind == 0 ? "end of input" : t->term_names[kind];
-    std::vector<int32_t> kinds;
-    for (size_t n : dead) {
-        ty_each_action(t, g.nodes[n].state, [&](int k, int32_t) {
-            if (k != 1) kinds.push_back(k);
-        });
-    }
-    std::sort(kinds.begin(), kinds.end());
-    kinds.erase(std::unique(kinds.begin(), kinds.end()), kinds.end());
-    std::vector<std::string> expected;
-    for (int32_t k : kinds) expected.push_back(t->term_names[k]);
+    const std::vector<size_t> before(frontier.begin(), frontier.begin() + (std::ptrdiff_t)live);
+    std::vector<int> kinds;
+    for (int k = 0; k < t->num_terms; k++)
+        if (k != 1 && ty_glr_takes(t, g, before, k)) kinds.push_back(k);
+    std::vector<size_t> at{s};
+    for (size_t n : frontier) at.push_back(g.nodes[n].state);
+    const std::string desc = ty_describe(t, at, kinds).first;
     const TyErrInfo& info = t->errors[t->state_error[s]];
     std::string msg;
-    if (info.desc[0]) msg = std::string("expected ") + info.desc + info.ctx + ", found " + found;
+    if (!desc.empty()) msg = "expected " + desc + info.ctx + ", found " + found;
     else msg = "unexpected " + found + info.ctx;
-    return SyntaxError{tok.loc, std::move(msg), std::move(expected), std::move(found)};
+    return SyntaxError{tok.loc, std::move(msg), ty_names_of(t, kinds), std::move(found)};
 }
 
 static Pos ty_glr_span_end(const TyGss& g, size_t e, bool last) {
@@ -1626,6 +1704,7 @@ static Result<Value, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables
         const Token& tok = g.tokens.back();
         int kind = tok.kind;
         if (kind == 1) return Err<SyntaxError>{ty_token_error(tok)};
+        const size_t live = frontier.size();
         w.max = limit && limit <= UINT64_MAX / count ? limit * count : UINT64_MAX;
         w.empty.clear();
         queue.clear();
@@ -1708,7 +1787,7 @@ static Result<Value, SyntaxError> ty_glr_parse(Arena& arena, const TyParseTables
                 new_edge(m, n, &tok, {});
             }
         }
-        if (next.empty()) return Err<SyntaxError>{ty_glr_syntax_error(t, g, frontier, tok)};
+        if (next.empty()) return Err<SyntaxError>{ty_glr_syntax_error(t, g, frontier, live, tok)};
         frontier = std::move(next);
         end = tok.loc.end;
     }

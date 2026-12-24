@@ -27,7 +27,7 @@ assert errs == [("1:12", 'expected an expr after `+`, found "+"')], errs
 
 # Tokens are discarded until one fits; the error symbol spans the popped and discarded input
 v, errs = run("x = 1 = 2 = 3; print x;")
-assert v is not None and v.startswith('[(Bad :msg "expected \\"+\\", \\")\\" or \\";\\", found \\"=\\"') and ":at @1:7-1:8 :span @1:1-1:14" in v, v
+assert v is not None and v.startswith('[(Bad :msg "expected \\"+\\" or \\";\\", found \\"=\\"') and ":at @1:7-1:8 :span @1:1-1:14" in v, v
 assert v.endswith('(Print (Var "x"))]'), v
 assert len(errs) == 1
 

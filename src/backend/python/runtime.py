@@ -928,12 +928,15 @@ class _Shared(_t.NamedTuple):
     # The kernel items of kernel k: (production, dot) pairs kernel_ptr[k] .. kernel_ptr[k + 1] - 1
     kernel_ptr: "_array.array[int]"
     kernel_items: "_array.array[int]"
-    # Records for syntax error messages (see _syntax_error): what a state expects, what was just read, both
-    # as indexes into strs; whether it expects a single category, and +close / -close for bracket states
-    err_desc: "_array.array[int]"
+    # Records for syntax error messages (see _syntax_error): where the list of the categories that a state
+    # expects starts in cats, what was just read (an index into strs), +close / -close for bracket states
+    err_expects: "_array.array[int]"
     err_ctx: "_array.array[int]"
-    err_single: "_array.array[int]"
     err_bracket: "_array.array[int]"
+    # Categories: the number of the name in cat_names, the number of terminals, the terminals. A list of
+    # them: its length, then where each starts in cats. The names are indexes into strs
+    cats: "_array.array[int]"
+    cat_names: "_array.array[int]"
 
 
 class _ParseTables(_t.NamedTuple):
@@ -1010,10 +1013,16 @@ def _symbol(t: _ParseTables, s: int) -> str:
     return next((t.prod_syms[p][1][dot - 1] for p, dot in _items(t, s) if dot), "")
 
 
-def _message(t: _ParseTables, s: int) -> tuple[str, str]:
-    """For syntax errors in state s: what it expects and what was just read."""
-    r, sh = t.error[s], t.shared
-    return t.strs[sh.err_desc[r]], t.strs[sh.err_ctx[r]]
+def _context(t: _ParseTables, s: int) -> str:
+    """For syntax errors in state s: what was just read."""
+    return t.strs[t.shared.err_ctx[t.error[s]]]
+
+
+def _categories(t: _ParseTables, s: int) -> list[tuple[str, list[int]]]:
+    """For syntax errors in state s: the names and the terminals of the categories it expects."""
+    sh = t.shared
+    cats, i = sh.cats, sh.err_expects[t.error[s]]
+    return [(t.strs[sh.cat_names[cats[c]]], list(cats[c + 2 : c + 2 + cats[c + 1]])) for c in cats[i + 1 : i + 1 + cats[i]]]
 
 
 def _load_prod_syms(data: str, strs: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
@@ -1141,12 +1150,12 @@ class Env:
         return _errs_list(self._errors)
 
     def expected_tokens(self) -> list[str]:
-        """Names of the terminals acceptable in this state (excluding error)."""
-        t = self._tables
-        return [t.term_names[k] for k in sorted(_row(t, self._top.state)) if k != 1]
+        """Names of the terminals that are acceptable now (excluding error)."""
+        return [self._tables.term_names[k] for k in _expected(self)]
 
     def acceptable(self, kind: int) -> bool:
-        """Whether feeding terminal kind next leads to at least one shift (or accept)."""
+        """Whether feeding terminal kind next leads to at least one shift (or accept). True also if that is
+        not known after 1000 reductions."""
         return _feed(self._tables, self._top, kind) is not None
 
     def top(self) -> Element | None:
@@ -1452,9 +1461,15 @@ def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: object) -> _Fr
     return _Frame(_goto_row(t, f.state)[lhs], value, loc, f)
 
 
+# The reductions one terminal may cause when it is only tried. With more, it counts as taken: an error
+# must not cost a walk down a stack as deep as the input is long for each terminal.
+_TRIAL_STEPS = 1000
+
+
 def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
-    """Run the reductions terminal kind causes and shift it, on states only (no values).
-    None if kind is an error there. Accepting returns the frame unchanged."""
+    """Run the reductions terminal kind causes, at most _TRIAL_STEPS, and shift it, on states only (no
+    values). None if kind is an error there. Accepting returns the frame unchanged."""
+    steps = 0
     while True:
         code = _row(t, top.state).get(kind)
         if code is None:
@@ -1463,6 +1478,9 @@ def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
             return top
         if code >= 0:
             return _Frame(code, None, top.loc, top)
+        if steps == _TRIAL_STEPS:
+            return top
+        steps += 1
         lhs, n, _ = t.prods[-code - 2]
         f: _Frame | None = top
         for _ in range(n):
@@ -1472,23 +1490,52 @@ def _feed(t: _ParseTables, top: _Frame, kind: int) -> "_Frame | None":
         top = _Frame(_goto_row(t, f.state)[lhs], None, f.loc, f)
 
 
+def _expected(env: Env) -> list[int]:
+    """The terminals of the state's row that the parser would take with this stack, but for error: a
+    lookahead of a reduction may be an error after it, since a state serves several contexts."""
+    t = env._tables
+    return [k for k in sorted(_row(t, env._top.state)) if k != 1 and _feed(t, env._top, k) is not None]
+
+
+# With more alternatives than this, a message does not name what is expected
+_MAX_ALTERNATIVES = 8
+
+
+def _describe(t: _ParseTables, at: list[int], kinds: list[int]) -> tuple[str, bool]:
+    """What a message says that the states at expect, whose terminals are kinds ("": nothing), and whether that
+    is a single category. A category stands for its terminals only if all of them are in kinds."""
+    names: list[str] = []
+    rest = set(kinds)
+    for name, terms in [c for s in at for c in _categories(t, s)]:
+        if all(k in kinds for k in terms) and not rest.isdisjoint(terms):
+            rest.difference_update(terms)
+            if name not in names:
+                names.append(name)
+    single = len(names) == 1 and not rest
+    names += [t.term_names[k] for k in sorted(rest)]
+    if not names or len(names) > _MAX_ALTERNATIVES:
+        return "", False
+    return (", ".join(names[:-1]) + " or " if names[1:] else "") + names[-1], single
+
+
 def _syntax_error(env: Env) -> SyntaxErrorInfo:
     la = env._lookahead
     assert la is not None
     t = env._tables
     s = env._top.state
     found = "end of input" if la.kind == 0 else t.term_names[la.kind]
-    expected = env.expected_tokens()
+    kinds = _expected(env)
     # Tokens whose insertion would let the parser take the lookahead
     fits = []
-    for k in sorted(_row(t, s)):
+    for k in kinds:
         if k > 1:
             f = _feed(t, env._top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
-    desc, ctx = _message(t, s)
+    desc, single = _describe(t, [s], kinds)
+    ctx = _context(t, s)
     msg = ""
-    if not t.shared.err_single[t.error[s]]:
+    if not single:
         if len(fits) == 1:
             where = "at end of input" if la.kind == 0 else "before " + found
             msg = f"expected {t.term_names[fits[0]]} {where}"
@@ -1510,7 +1557,7 @@ def _syntax_error(env: Env) -> SyntaxErrorInfo:
             if pending.pop() != b:
                 break
         fr = fr.below
-    return SyntaxErrorInfo(la.loc, msg, FrozenList(expected), found)
+    return SyntaxErrorInfo(la.loc, msg, FrozenList([t.term_names[k] for k in kinds]), found)
 
 
 def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: object) -> "tuple[bool, object, Token | None]":
@@ -1944,6 +1991,7 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit:
             raise _GlrFail(_token_error(t, tok))
         work.max = (at + 1 + _GLR_TOKENS) * limit if limit > 0 else 1 << 62
         # Reductions, until no node at this position can reduce any more
+        live = list(frontier)
         queue: list[tuple[_GNode, int, _GEdge | None, int]] = []
         empty: list[_GEdge] = []
         for n in frontier:
@@ -2013,19 +2061,48 @@ def _glr_parse(t: _ParseTables, state: int, tokens: _abc.Iterable[Token], limit:
                     _GEdge(num, m, n, tok, [])
                     num += 1
         if not nxt:
-            raise _GlrFail(_glr_syntax_error(t, frontier, tok))
+            raise _GlrFail(_glr_syntax_error(t, frontier, live, tok))
         frontier = nxt
         end = tok.loc.end
     raise _Unreachable()
 
 
-def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], tok: Token) -> SyntaxErrorInfo:
+def _glr_takes(t: _ParseTables, start: list[_GNode], kind: int) -> bool:
+    """Whether a stack that ends in one of the nodes start takes terminal kind, as _feed."""
+    todo = list(start)
+    # The state and the node below of those that reductions added
+    seen: set[tuple[int, _GNode]] = set()
+    for n in todo:
+        for code in _glr_actions(t, n.state, kind):
+            if code >= -1:
+                return True
+            lhs, size, _ = t.prods[-code - 2]
+            at = [n]
+            for _ in range(size):
+                at = list(dict.fromkeys([e.to for x in at for e in x.edges]))
+            for to in at:
+                s = _goto_row(t, to.state)[lhs]
+                if (s, to) in seen:
+                    continue
+                if len(seen) == _TRIAL_STEPS:
+                    return True
+                seen.add((s, to))
+                m = _GNode(s, NO_LOC.end, 0)
+                _GEdge(0, m, to, None, [])
+                todo.append(m)
+    return False
+
+
+def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], live: list[_GNode], tok: Token) -> SyntaxErrorInfo:
+    """live: the nodes of the frontier before the reductions that the token caused. What they take is
+    expected. What was just read is that of the first stack that died."""
     kind = tok.kind
     dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
     s = dead[0].state
     found = "end of input" if kind == 0 else t.term_names[kind]
-    kinds = sorted({k for n in dead for k in _row(t, n.state) if k != 1})
-    desc, ctx = _message(t, s)
+    kinds = [k for k in range(len(t.term_names)) if k != 1 and _glr_takes(t, live, k)]
+    desc, _ = _describe(t, [s] + [n.state for n in frontier], kinds)
+    ctx = _context(t, s)
     msg = f"expected {desc}{ctx}, found {found}" if desc else f"unexpected {found}{ctx}"
     return SyntaxErrorInfo(tok.loc, msg, FrozenList([t.term_names[k] for k in kinds]), found)
 

@@ -88,7 +88,7 @@ What it does not compare: programs that polyacc rejects for their types (they ha
 known), the output of `trace`, the states after an error, floats that are not numbers, and the generated parsers, which the
 conformance tests compare with the interpreter.
 
-`Link/Read.lean` is the only file that knows the form of the IR (version 4, the typed expressions; the action IR is not read).
+`Link/Read.lean` is the only file that knows the form of the IR (version 5, the typed expressions; the action IR is not read).
 
 ## Not proved
 

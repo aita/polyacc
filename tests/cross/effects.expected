@@ -16,21 +16,21 @@ strict ok [(Var :ty "T" :name "a" :id 0)]
 tokens 2:1:1-1:2 2:1:3-1:4 4:1:4-1:5 0:1:5-1:5
 # 2
 accepted
-value [(Bad "expected IDENT or \")\", found \"+\"" 1) (Bad "expected IDENT or \")\", found \"+\"" 2)]
+value [(Bad "expected IDENT, found \"+\"" 1) (Bad "expected IDENT, found \"+\"" 2)]
 state Counter 3
 state Scopes {Names :scopes [(Map ("T" true))] :asked 0}
 state Marks []
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \"+\"" :expected ["IDENT" "\")\""] :found "\"+\""}
-strict error 1:3: expected IDENT or ")", found "+"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:3: expected IDENT, found "+"
 tokens 2:1:1-1:2 9:1:3-1:4 3:1:5-1:6 4:1:6-1:7 2:1:8-1:9 4:1:9-1:10 0:1:10-1:10
 # 3
 accepted
-value [(Bad "expected IDENT or \")\", found \"+\"" 1) (Bad "expected IDENT or \")\", found \"+\"" 2)]
+value [(Bad "expected IDENT, found \"+\"" 1) (Bad "expected IDENT, found \"+\"" 2)]
 state Counter 3
 state Scopes {Names :scopes [(Map ("T" true))] :asked 0}
 state Marks []
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \"+\"" :expected ["IDENT" "\")\""] :found "\"+\""}
-strict error 1:3: expected IDENT or ")", found "+"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \"+\"" :expected ["IDENT"] :found "\"+\""}
+strict error 1:3: expected IDENT, found "+"
 tokens 2:1:1-1:2 9:1:3-1:4 3:1:5-1:6 4:1:6-1:7 2:1:8-1:9 4:1:9-1:10 0:1:10-1:10
 # 4
 accepted
@@ -120,21 +120,21 @@ strict ok [(Var :ty "int" :name "T" :id 0) (Typedef :name "T" :id 0) (Var :ty "T
 tokens 15:1:1-1:4 2:1:5-1:6 4:1:6-1:7 13:1:8-1:15 15:1:16-1:19 2:1:20-1:21 4:1:21-1:22 2:1:23-1:24 2:1:25-1:26 4:1:26-1:27 0:1:27-1:27
 # 14
 accepted
-value [(Expr (Cast "T" (Num 1))) (Expr (Cast "T" (Cast "T" (Name "x")))) (Expr (Add (Name "x") (Num 1))) (Bad "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" 1)]
+value [(Expr (Cast "T" (Num 1))) (Expr (Cast "T" (Cast "T" (Name "x")))) (Expr (Add (Name "x") (Num 1))) (Bad "expected \";\" or \"+\" after `(...)`, found NUM" 1)]
 state Counter 2
 state Scopes {Names :scopes [(Map ("T" true))] :asked 4}
 state Marks []
-error {SyntaxError :loc @1:32-1:33 :message "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
-strict error 1:32: expected end of input, ";", ")" or "+" after `(...)`, found NUM
+error {SyntaxError :loc @1:32-1:33 :message "expected \";\" or \"+\" after `(...)`, found NUM" :expected ["\";\"" "\"+\""] :found "NUM"}
+strict error 1:32: expected ";" or "+" after `(...)`, found NUM
 tokens 7:1:1-1:2 2:1:2-1:3 8:1:3-1:4 3:1:5-1:6 4:1:6-1:7 7:1:8-1:9 2:1:9-1:10 8:1:10-1:11 7:1:12-1:13 2:1:13-1:14 8:1:14-1:15 2:1:16-1:17 4:1:17-1:18 7:1:19-1:20 2:1:20-1:21 8:1:21-1:22 9:1:23-1:24 3:1:25-1:26 4:1:26-1:27 7:1:28-1:29 2:1:29-1:30 8:1:30-1:31 3:1:32-1:33 4:1:33-1:34 0:1:34-1:34
 # 15
 accepted
-value [(Expr (Cast "T" (Num 1))) (Expr (Cast "T" (Cast "T" (Name "x")))) (Expr (Add (Name "x") (Num 1))) (Bad "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" 1)]
+value [(Expr (Cast "T" (Num 1))) (Expr (Cast "T" (Cast "T" (Name "x")))) (Expr (Add (Name "x") (Num 1))) (Bad "expected \";\" or \"+\" after `(...)`, found NUM" 1)]
 state Counter 2
 state Scopes {Names :scopes [(Map ("T" true))] :asked 4}
 state Marks []
-error {SyntaxError :loc @1:32-1:33 :message "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
-strict error 1:32: expected end of input, ";", ")" or "+" after `(...)`, found NUM
+error {SyntaxError :loc @1:32-1:33 :message "expected \";\" or \"+\" after `(...)`, found NUM" :expected ["\";\"" "\"+\""] :found "NUM"}
+strict error 1:32: expected ";" or "+" after `(...)`, found NUM
 tokens 7:1:1-1:2 2:1:2-1:3 8:1:3-1:4 3:1:5-1:6 4:1:6-1:7 7:1:8-1:9 2:1:9-1:10 8:1:10-1:11 7:1:12-1:13 2:1:13-1:14 8:1:14-1:15 2:1:16-1:17 4:1:17-1:18 7:1:19-1:20 2:1:20-1:21 8:1:21-1:22 9:1:23-1:24 3:1:25-1:26 4:1:26-1:27 7:1:28-1:29 2:1:29-1:30 8:1:30-1:31 3:1:32-1:33 4:1:33-1:34 0:1:34-1:34
 # 16
 accepted
@@ -422,22 +422,22 @@ strict error 1:28: expected a label after `goto`, found IDENT
 tokens 5:1:1-1:2 2:1:3-1:4 11:1:4-1:5 5:1:6-1:7 2:1:8-1:9 11:1:9-1:10 6:1:11-1:12 16:1:13-1:17 2:1:18-1:19 4:1:19-1:20 6:1:21-1:22 16:1:23-1:27 2:1:28-1:29 4:1:29-1:30 0:1:30-1:30
 # 50
 accepted
-value [(Block :ids #(2 3) :items [(Typedef :name "u" :id 1) (Var :ty "u" :name "u" :id 1) (Bad "expected \")\" before \";\"; \"(\" at 1:21 has no matching \")\"" 1)]) (Var :ty "T" :name "u" :id 0) (Bad "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" 4) (Expr (Cast "T" (Name "u")))]
+value [(Block :ids #(2 3) :items [(Typedef :name "u" :id 1) (Var :ty "u" :name "u" :id 1) (Bad "expected \")\" before \";\"; \"(\" at 1:21 has no matching \")\"" 1)]) (Var :ty "T" :name "u" :id 0) (Bad "expected \";\" or \"+\" after `(...)`, found NUM" 4) (Expr (Cast "T" (Name "u")))]
 state Counter 5
 state Scopes {Names :scopes [(Map ("T" true) ("u" false))] :asked 4}
 state Marks []
 error {SyntaxError :loc @1:23-1:24 :message "expected \")\" before \";\"; \"(\" at 1:21 has no matching \")\"" :expected ["\")\"" "\"+\""] :found "\";\""}
-error {SyntaxError :loc @1:36-1:37 :message "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:36-1:37 :message "expected \";\" or \"+\" after `(...)`, found NUM" :expected ["\";\"" "\"+\""] :found "NUM"}
 strict error 1:23: expected ")" before ";"; "(" at 1:21 has no matching ")"
 tokens 5:1:1-1:2 13:1:3-1:10 2:1:11-1:12 2:1:13-1:14 4:1:14-1:15 2:1:16-1:17 2:1:18-1:19 4:1:19-1:20 7:1:21-1:22 2:1:22-1:23 4:1:23-1:24 6:1:25-1:26 2:1:27-1:28 2:1:29-1:30 4:1:30-1:31 7:1:32-1:33 2:1:33-1:34 8:1:34-1:35 3:1:36-1:37 4:1:37-1:38 7:1:39-1:40 2:1:40-1:41 8:1:41-1:42 2:1:43-1:44 4:1:44-1:45 0:1:45-1:45
 # 51
 accepted
-value [(Block :ids #(2 3) :items [(Typedef :name "u" :id 1) (Var :ty "u" :name "u" :id 1) (Bad "expected \")\" before \";\"; \"(\" at 1:21 has no matching \")\"" 1)]) (Var :ty "T" :name "u" :id 0) (Bad "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" 4) (Expr (Cast "T" (Name "u")))]
+value [(Block :ids #(2 3) :items [(Typedef :name "u" :id 1) (Var :ty "u" :name "u" :id 1) (Bad "expected \")\" before \";\"; \"(\" at 1:21 has no matching \")\"" 1)]) (Var :ty "T" :name "u" :id 0) (Bad "expected \";\" or \"+\" after `(...)`, found NUM" 4) (Expr (Cast "T" (Name "u")))]
 state Counter 5
 state Scopes {Names :scopes [(Map ("T" true) ("u" false))] :asked 4}
 state Marks []
 error {SyntaxError :loc @1:23-1:24 :message "expected \")\" before \";\"; \"(\" at 1:21 has no matching \")\"" :expected ["\")\"" "\"+\""] :found "\";\""}
-error {SyntaxError :loc @1:36-1:37 :message "expected end of input, \";\", \")\" or \"+\" after `(...)`, found NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:36-1:37 :message "expected \";\" or \"+\" after `(...)`, found NUM" :expected ["\";\"" "\"+\""] :found "NUM"}
 strict error 1:23: expected ")" before ";"; "(" at 1:21 has no matching ")"
 tokens 5:1:1-1:2 13:1:3-1:10 2:1:11-1:12 2:1:13-1:14 4:1:14-1:15 2:1:16-1:17 2:1:18-1:19 4:1:19-1:20 7:1:21-1:22 2:1:22-1:23 4:1:23-1:24 6:1:25-1:26 2:1:27-1:28 2:1:29-1:30 4:1:30-1:31 7:1:32-1:33 2:1:33-1:34 8:1:34-1:35 3:1:36-1:37 4:1:37-1:38 7:1:39-1:40 2:1:40-1:41 8:1:41-1:42 2:1:43-1:44 4:1:44-1:45 0:1:45-1:45
 # 52
@@ -685,13 +685,13 @@ strict ok (Name "T")
 tokens 2:1:1-1:2 0:1:2-1:2
 # 82
 rejected
-error {SyntaxError :loc @1:3-1:3 :message "expected IDENT or \")\", found end of input" :expected ["IDENT" "\")\""] :found "end of input"}
-strict error 1:3: expected IDENT or ")", found end of input
+error {SyntaxError :loc @1:3-1:3 :message "expected \")\", found end of input" :expected ["\")\""] :found "end of input"}
+strict error 1:3: expected ")", found end of input
 tokens 7:1:1-1:2 2:1:2-1:3 0:1:3-1:3
 # 83
 rejected
-error {SyntaxError :loc @1:3-1:3 :message "expected IDENT or \")\", found end of input" :expected ["IDENT" "\")\""] :found "end of input"}
-strict error 1:3: expected IDENT or ")", found end of input
+error {SyntaxError :loc @1:3-1:3 :message "expected \")\", found end of input" :expected ["\")\""] :found "end of input"}
+strict error 1:3: expected ")", found end of input
 tokens 7:1:1-1:2 2:1:2-1:3 0:1:3-1:3
 # 84
 rejected
@@ -723,21 +723,21 @@ strict error 1:8: expected ";", "+" or ":", found IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 4:1:4-1:5 2:1:6-1:7 2:1:8-1:9 4:1:9-1:10 12:1:11-1:12 4:1:12-1:13 0:1:13-1:13
 # 88
 accepted
-value [(Expr (Cast "x" (Name "T"))) (Bad "expected end of input, \";\", \")\" or \"+\" after `(...)`, found IDENT" 100) (Expr (Fresh 101)) (Block :ids #(102 103) :items [])]
+value [(Expr (Cast "x" (Name "T"))) (Bad "expected \";\" or \"+\" after `(...)`, found IDENT" 100) (Expr (Fresh 101)) (Block :ids #(102 103) :items [])]
 state Counter 104
 state Scopes {Names :scopes [(Map) (Map ("T" false) ("x" true))] :asked 8}
 state Marks []
-error {SyntaxError :loc @1:12-1:13 :message "expected end of input, \";\", \")\" or \"+\" after `(...)`, found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:12: expected end of input, ";", ")" or "+" after `(...)`, found IDENT
+error {SyntaxError :loc @1:12-1:13 :message "expected \";\" or \"+\" after `(...)`, found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:12: expected ";" or "+" after `(...)`, found IDENT
 tokens 7:1:1-1:2 2:1:2-1:3 8:1:3-1:4 2:1:5-1:6 4:1:6-1:7 7:1:8-1:9 2:1:9-1:10 8:1:10-1:11 2:1:12-1:13 4:1:13-1:14 12:1:15-1:16 4:1:16-1:17 5:1:18-1:19 6:1:20-1:21 0:1:21-1:21
 # 89
 accepted
-value [(Expr (Cast "x" (Name "T"))) (Bad "expected end of input, \";\", \")\" or \"+\" after `(...)`, found IDENT" 100) (Expr (Fresh 101)) (Block :ids #(102 103) :items [])]
+value [(Expr (Cast "x" (Name "T"))) (Bad "expected \";\" or \"+\" after `(...)`, found IDENT" 100) (Expr (Fresh 101)) (Block :ids #(102 103) :items [])]
 state Counter 104
 state Scopes {Names :scopes [(Map) (Map ("T" false) ("x" true))] :asked 8}
 state Marks []
-error {SyntaxError :loc @1:12-1:13 :message "expected end of input, \";\", \")\" or \"+\" after `(...)`, found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:12: expected end of input, ";", ")" or "+" after `(...)`, found IDENT
+error {SyntaxError :loc @1:12-1:13 :message "expected \";\" or \"+\" after `(...)`, found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:12: expected ";" or "+" after `(...)`, found IDENT
 tokens 7:1:1-1:2 2:1:2-1:3 8:1:3-1:4 2:1:5-1:6 4:1:6-1:7 7:1:8-1:9 2:1:9-1:10 8:1:10-1:11 2:1:12-1:13 4:1:13-1:14 12:1:15-1:16 4:1:16-1:17 5:1:18-1:19 6:1:20-1:21 0:1:21-1:21
 # 90
 accepted
@@ -779,12 +779,12 @@ strict error 1:10: expected ";", "+" or ":", found IDENT
 tokens 17:1:1-1:6 4:1:6-1:7 2:1:8-1:9 2:1:10-1:11 4:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:16-1:17 17:1:18-1:23 4:1:23-1:24 2:1:25-1:26 2:1:27-1:28 4:1:28-1:29 0:1:29-1:29
 # 94
 rejected
-error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" before \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" before \"#\"" :expected ["end of input" "\"+\""] :found "\"#\""}
 strict error 1:13: expected "+" before "#"
 tokens 7:1:1-1:2 2:1:2-1:3 8:1:3-1:4 12:1:5-1:6 9:1:7-1:8 7:1:9-1:10 2:1:10-1:11 8:1:11-1:12 12:1:13-1:14 0:1:14-1:14
 # 95
 rejected
-error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" before \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" before \"#\"" :expected ["end of input" "\"+\""] :found "\"#\""}
 strict error 1:13: expected "+" before "#"
 tokens 7:1:1-1:2 2:1:2-1:3 8:1:3-1:4 12:1:5-1:6 9:1:7-1:8 7:1:9-1:10 2:1:10-1:11 8:1:11-1:12 12:1:13-1:14 0:1:14-1:14
 # 96
@@ -825,13 +825,13 @@ strict ok (Name "let")
 tokens 2:1:1-1:4 0:1:4-1:4
 # 102
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \"}\"" :expected ["end of input" "\"+\""] :found "\"}\""}
+strict error 1:3: expected end of input or "+", found "}"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:8 2:1:9-1:10 10:1:11-1:12 5:1:13-1:14 2:1:15-1:18 17:1:19-1:24 2:1:25-1:28 15:1:29-1:32 15:1:33-1:36 6:1:37-1:38 0:1:38-1:38
 # 103
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \"}\"" :expected ["end of input" "\"+\""] :found "\"}\""}
+strict error 1:3: expected end of input or "+", found "}"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:8 2:1:9-1:10 10:1:11-1:12 5:1:13-1:14 2:1:15-1:18 17:1:19-1:24 2:1:25-1:28 15:1:29-1:32 15:1:33-1:36 6:1:37-1:38 0:1:38-1:38
 # 104
 rejected
@@ -885,13 +885,13 @@ strict error 1:1: expected an expr, found "+"
 tokens 9:1:1-1:2 17:1:3-1:8 9:1:9-1:10 14:1:11-1:14 1:1:15-1:16 6:1:17-1:18 2:1:19-1:24 2:1:25-1:26 2:1:27-1:28 2:1:29-1:30 2:1:31-1:36 0:1:36-1:36
 # 114
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected IDENT or \")\", found \"goto\"" :expected ["IDENT" "\")\""] :found "\"goto\""}
-strict error 1:3: expected IDENT or ")", found "goto"
+error {SyntaxError :loc @1:3-1:7 :message "expected IDENT, found \"goto\"" :expected ["IDENT"] :found "\"goto\""}
+strict error 1:3: expected IDENT, found "goto"
 tokens 2:1:1-1:2 16:1:3-1:7 14:1:8-1:11 2:1:12-1:16 12:1:17-1:18 16:1:19-1:23 2:1:24-1:29 0:1:29-1:29
 # 115
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected IDENT or \")\", found \"goto\"" :expected ["IDENT" "\")\""] :found "\"goto\""}
-strict error 1:3: expected IDENT or ")", found "goto"
+error {SyntaxError :loc @1:3-1:7 :message "expected IDENT, found \"goto\"" :expected ["IDENT"] :found "\"goto\""}
+strict error 1:3: expected IDENT, found "goto"
 tokens 2:1:1-1:2 16:1:3-1:7 14:1:8-1:11 2:1:12-1:16 12:1:17-1:18 16:1:19-1:23 2:1:24-1:29 0:1:29-1:29
 # 116
 rejected
@@ -933,13 +933,13 @@ strict error 1:1: unexpected "="
 tokens 10:1:1-1:2 2:1:3-1:7 2:1:8-1:11 17:1:12-1:17 2:1:18-1:19 14:1:20-1:23 2:1:24-1:25 4:1:26-1:27 0:1:27-1:27
 # 122
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 4:1:19-1:20 15:1:21-1:24 4:1:25-1:26 10:1:27-1:28 16:1:29-1:33 17:1:34-1:39 2:1:40-1:43 0:1:43-1:43
 # 123
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 6:1:17-1:18 4:1:19-1:20 15:1:21-1:24 4:1:25-1:26 10:1:27-1:28 16:1:29-1:33 17:1:34-1:39 2:1:40-1:43 0:1:43-1:43
 # 124
 rejected
@@ -963,15 +963,15 @@ strict error 1:3: expected an expr or a type after `(`, found "typedef"
 tokens 7:1:1-1:2 13:1:3-1:10 0:1:10-1:10
 # 128
 rejected
-error {SyntaxError :loc @1:12-1:15 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
+error {SyntaxError :loc @1:12-1:15 :message "expected \")\" or \"+\", found \"for\"" :expected ["\")\"" "\"+\""] :found "\"for\""}
 error {SyntaxError :loc @1:43-1:44 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:12: expected end of input, ";", ")" or "+", found "for"
+strict error 1:12: expected ")" or "+", found "for"
 tokens 7:1:1-1:2 2:1:3-1:11 14:1:12-1:15 2:1:16-1:21 2:1:22-1:23 2:1:24-1:29 2:1:30-1:31 2:1:32-1:40 2:1:41-1:42 1:1:43-1:44 2:1:45-1:50 2:1:51-1:59 6:1:60-1:61 0:1:61-1:61
 # 129
 rejected
-error {SyntaxError :loc @1:12-1:15 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
+error {SyntaxError :loc @1:12-1:15 :message "expected \")\" or \"+\", found \"for\"" :expected ["\")\"" "\"+\""] :found "\"for\""}
 error {SyntaxError :loc @1:43-1:44 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:12: expected end of input, ";", ")" or "+", found "for"
+strict error 1:12: expected ")" or "+", found "for"
 tokens 7:1:1-1:2 2:1:3-1:11 14:1:12-1:15 2:1:16-1:21 2:1:22-1:23 2:1:24-1:29 2:1:30-1:31 2:1:32-1:40 2:1:41-1:42 1:1:43-1:44 2:1:45-1:50 2:1:51-1:59 6:1:60-1:61 0:1:61-1:61
 # 130
 rejected
@@ -1027,12 +1027,12 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 4:1:3-1:4 11:1:5-1:6 1:1:7-1:8 2:1:9-1:10 12:1:11-1:12 6:1:13-1:14 6:1:15-1:16 13:1:17-1:24 2:1:25-1:33 4:1:34-1:35 1:1:36-1:37 2:1:38-1:46 4:1:47-1:48 0:1:48-1:48
 # 138
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"#\"" :expected ["end of input" "\"+\""] :found "\"#\""}
 strict error 1:3: expected "+" before "#"
 tokens 2:1:1-1:2 12:1:3-1:4 11:1:5-1:6 1:1:7-1:8 15:1:9-1:12 3:1:13-1:14 4:1:15-1:16 14:1:17-1:20 15:1:21-1:24 4:1:25-1:26 12:1:27-1:28 6:1:29-1:30 2:1:31-1:32 5:1:33-1:34 2:1:35-1:38 0:1:38-1:38
 # 139
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"#\"" :expected ["end of input" "\"+\""] :found "\"#\""}
 strict error 1:3: expected "+" before "#"
 tokens 2:1:1-1:2 12:1:3-1:4 11:1:5-1:6 1:1:7-1:8 15:1:9-1:12 3:1:13-1:14 4:1:15-1:16 14:1:17-1:20 15:1:21-1:24 4:1:25-1:26 12:1:27-1:28 6:1:29-1:30 2:1:31-1:32 5:1:33-1:34 2:1:35-1:38 0:1:38-1:38
 # 140
@@ -1125,12 +1125,12 @@ strict error 1:7: expected IDENT, found "goto"
 tokens 5:1:1-1:2 2:1:3-1:6 16:1:7-1:11 2:1:12-1:16 11:1:17-1:18 4:1:19-1:20 9:1:21-1:22 4:1:23-1:24 8:1:25-1:26 2:1:27-1:35 4:1:36-1:37 13:1:38-1:45 0:1:45-1:45
 # 156
 rejected
-error {SyntaxError :loc @1:11-1:18 :message "expected \";\" before \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
+error {SyntaxError :loc @1:11-1:18 :message "expected \";\" before \"typedef\"" :expected ["\";\"" "\"+\""] :found "\"typedef\""}
 strict error 1:11: expected ";" before "typedef"
 tokens 2:1:1-1:6 4:1:7-1:8 12:1:9-1:10 13:1:11-1:18 7:1:19-1:20 0:1:20-1:20
 # 157
 rejected
-error {SyntaxError :loc @1:11-1:18 :message "expected \";\" before \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
+error {SyntaxError :loc @1:11-1:18 :message "expected \";\" before \"typedef\"" :expected ["\";\"" "\"+\""] :found "\"typedef\""}
 strict error 1:11: expected ";" before "typedef"
 tokens 2:1:1-1:6 4:1:7-1:8 12:1:9-1:10 13:1:11-1:18 7:1:19-1:20 0:1:20-1:20
 # 158
@@ -1155,39 +1155,39 @@ strict error 1:1: expected an expr, found "leave"
 tokens 17:1:1-1:6 2:1:7-1:15 4:1:16-1:17 6:1:18-1:19 12:1:20-1:21 11:1:22-1:23 12:1:24-1:25 2:1:26-1:27 4:1:28-1:29 0:1:29-1:29
 # 162
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:20 10:1:21-1:22 7:1:23-1:24 17:1:25-1:30 6:1:31-1:32 16:1:33-1:37 2:1:38-1:39 5:1:40-1:41 0:1:41-1:41
 # 163
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 6:1:13-1:14 2:1:15-1:20 10:1:21-1:22 7:1:23-1:24 17:1:25-1:30 6:1:31-1:32 16:1:33-1:37 2:1:38-1:39 5:1:40-1:41 0:1:41-1:41
 # 164
 rejected
-error {SyntaxError :loc @1:3-1:10 :message "expected IDENT or \")\", found \"typedef\"" :expected ["IDENT" "\")\""] :found "\"typedef\""}
+error {SyntaxError :loc @1:3-1:10 :message "expected IDENT, found \"typedef\"" :expected ["IDENT"] :found "\"typedef\""}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected IDENT or ")", found "typedef"
+strict error 1:3: expected IDENT, found "typedef"
 tokens 2:1:1-1:2 13:1:3-1:10 1:1:11-1:12 5:1:13-1:14 3:1:15-1:16 1:1:17-1:18 2:1:19-1:20 4:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 165
 rejected
-error {SyntaxError :loc @1:3-1:10 :message "expected IDENT or \")\", found \"typedef\"" :expected ["IDENT" "\")\""] :found "\"typedef\""}
+error {SyntaxError :loc @1:3-1:10 :message "expected IDENT, found \"typedef\"" :expected ["IDENT"] :found "\"typedef\""}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
 error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected IDENT or ")", found "typedef"
+strict error 1:3: expected IDENT, found "typedef"
 tokens 2:1:1-1:2 13:1:3-1:10 1:1:11-1:12 5:1:13-1:14 3:1:15-1:16 1:1:17-1:18 2:1:19-1:20 4:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 166
 rejected
-error {SyntaxError :loc @1:5-1:10 :message "expected IDENT or \")\" after `int`, found \"leave\"" :expected ["IDENT" "\")\""] :found "\"leave\""}
+error {SyntaxError :loc @1:5-1:10 :message "expected IDENT after `int`, found \"leave\"" :expected ["IDENT"] :found "\"leave\""}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:5: expected IDENT or ")" after `int`, found "leave"
+strict error 1:5: expected IDENT after `int`, found "leave"
 tokens 15:1:1-1:4 17:1:5-1:10 1:1:11-1:12 4:1:13-1:14 14:1:15-1:18 13:1:19-1:26 14:1:27-1:30 13:1:31-1:38 6:1:39-1:40 0:1:40-1:40
 # 167
 rejected
-error {SyntaxError :loc @1:5-1:10 :message "expected IDENT or \")\" after `int`, found \"leave\"" :expected ["IDENT" "\")\""] :found "\"leave\""}
+error {SyntaxError :loc @1:5-1:10 :message "expected IDENT after `int`, found \"leave\"" :expected ["IDENT"] :found "\"leave\""}
 error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:5: expected IDENT or ")" after `int`, found "leave"
+strict error 1:5: expected IDENT after `int`, found "leave"
 tokens 15:1:1-1:4 17:1:5-1:10 1:1:11-1:12 4:1:13-1:14 14:1:15-1:18 13:1:19-1:26 14:1:27-1:30 13:1:31-1:38 6:1:39-1:40 0:1:40-1:40
 # 168
 rejected
@@ -1231,12 +1231,12 @@ strict error 1:1: expected "{" before "}"
 tokens 6:1:1-1:2 2:1:3-1:4 3:1:5-1:6 9:1:7-1:8 14:1:9-1:12 5:1:13-1:14 8:1:15-1:16 7:1:17-1:18 6:1:19-1:20 17:1:21-1:26 14:1:27-1:30 12:1:31-1:32 4:1:33-1:34 0:1:34-1:34
 # 174
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:8 2:1:9-1:10 4:1:11-1:12 15:1:13-1:16 2:1:17-1:20 4:1:21-1:22 2:1:23-1:28 0:1:28-1:28
 # 175
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:8 2:1:9-1:10 4:1:11-1:12 15:1:13-1:16 2:1:17-1:20 4:1:21-1:22 2:1:23-1:28 0:1:28-1:28
 # 176
@@ -1281,15 +1281,15 @@ strict error 1:10: expected ";", "+" or ":", found IDENT
 tokens 2:1:1-1:9 2:1:10-1:11 12:1:12-1:13 2:1:14-1:15 2:1:16-1:19 16:1:20-1:24 2:1:25-1:28 12:1:29-1:30 14:1:31-1:34 0:1:34-1:34
 # 184
 rejected
-error {SyntaxError :loc @1:11-1:14 :message "expected IDENT or \")\", found \"for\"" :expected ["IDENT" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:11-1:14 :message "expected IDENT, found \"for\"" :expected ["IDENT"] :found "\"for\""}
 error {SyntaxError :loc @1:29-1:30 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:11: expected IDENT or ")", found "for"
+strict error 1:11: expected IDENT, found "for"
 tokens 13:1:1-1:8 2:1:9-1:10 14:1:11-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:26 11:1:27-1:28 1:1:29-1:30 3:1:31-1:32 16:1:33-1:37 12:1:38-1:39 4:1:40-1:41 15:1:42-1:45 0:1:45-1:45
 # 185
 rejected
-error {SyntaxError :loc @1:11-1:14 :message "expected IDENT or \")\", found \"for\"" :expected ["IDENT" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:11-1:14 :message "expected IDENT, found \"for\"" :expected ["IDENT"] :found "\"for\""}
 error {SyntaxError :loc @1:29-1:30 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:11: expected IDENT or ")", found "for"
+strict error 1:11: expected IDENT, found "for"
 tokens 13:1:1-1:8 2:1:9-1:10 14:1:11-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:26 11:1:27-1:28 1:1:29-1:30 3:1:31-1:32 16:1:33-1:37 12:1:38-1:39 4:1:40-1:41 15:1:42-1:45 0:1:45-1:45
 # 186
 rejected
@@ -1355,12 +1355,12 @@ strict ok (Num 1)
 tokens 3:1:1-1:2 0:1:2-1:2
 # 196
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:7: expected "+" before NUM
 tokens 2:1:1-1:6 3:1:7-1:8 4:1:9-1:10 0:1:10-1:10
 # 197
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:7: expected "+" before NUM
 tokens 2:1:1-1:6 3:1:7-1:8 4:1:9-1:10 0:1:10-1:10
 # 198
@@ -1385,12 +1385,12 @@ strict error 1:7: expected ";" before IDENT
 tokens 15:1:1-1:4 2:1:5-1:6 2:1:7-1:10 3:1:11-1:12 2:1:13-1:14 2:1:15-1:20 2:1:21-1:29 2:1:30-1:31 2:1:32-1:37 16:1:38-1:42 1:1:43-1:44 17:1:45-1:50 16:1:51-1:55 4:1:56-1:57 0:1:57-1:57
 # 200
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:6-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:6: expected "+" before IDENT
 tokens 2:1:1-1:5 2:1:6-1:7 3:1:8-1:9 2:1:10-1:14 2:1:15-1:20 2:1:21-1:22 13:1:23-1:30 0:1:30-1:30
 # 201
 rejected
-error {SyntaxError :loc @1:6-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:6-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:6: expected "+" before IDENT
 tokens 2:1:1-1:5 2:1:6-1:7 3:1:8-1:9 2:1:10-1:14 2:1:15-1:20 2:1:21-1:22 13:1:23-1:30 0:1:30-1:30
 # 202
@@ -1441,12 +1441,12 @@ strict error 1:1: expected an expr, found "typedef"
 tokens 13:1:1-1:8 7:1:9-1:10 2:1:11-1:12 13:1:13-1:20 16:1:21-1:25 4:1:26-1:27 13:1:28-1:35 9:1:36-1:37 0:1:37-1:37
 # 210
 rejected
-error {SyntaxError :loc @1:3-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:11 5:1:12-1:13 17:1:14-1:19 2:1:20-1:21 2:1:22-1:25 7:1:26-1:27 4:1:28-1:29 2:1:30-1:31 2:1:32-1:33 16:1:34-1:38 1:1:39-1:40 0:1:40-1:40
 # 211
 rejected
-error {SyntaxError :loc @1:3-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:11 5:1:12-1:13 17:1:14-1:19 2:1:20-1:21 2:1:22-1:25 7:1:26-1:27 4:1:28-1:29 2:1:30-1:31 2:1:32-1:33 16:1:34-1:38 1:1:39-1:40 0:1:40-1:40
 # 212
@@ -1479,13 +1479,13 @@ strict error 1:1: expected an expr, found "typedef"
 tokens 13:1:1-1:8 2:1:9-1:14 5:1:15-1:16 15:1:17-1:20 4:1:21-1:22 2:1:23-1:24 2:1:25-1:33 0:1:33-1:33
 # 216
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "{"
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input or \"+\", found \"{\"" :expected ["end of input" "\"+\""] :found "\"{\""}
+strict error 1:7: expected end of input or "+", found "{"
 tokens 2:1:1-1:6 5:1:7-1:8 0:1:8-1:8
 # 217
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "{"
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input or \"+\", found \"{\"" :expected ["end of input" "\"+\""] :found "\"{\""}
+strict error 1:7: expected end of input or "+", found "{"
 tokens 2:1:1-1:6 5:1:7-1:8 0:1:8-1:8
 # 218
 rejected
@@ -1499,13 +1499,13 @@ strict error 1:9: expected a type after `typedef`, found IDENT
 tokens 13:1:1-1:8 2:1:9-1:12 2:1:13-1:14 4:1:15-1:16 6:1:17-1:18 2:1:19-1:20 14:1:21-1:24 2:1:25-1:30 2:1:31-1:34 12:1:35-1:36 0:1:36-1:36
 # 220
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found IDENT
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:3: expected ";" or "+" after `#`, found IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 221
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found IDENT
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:3: expected ";" or "+" after `#`, found IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 222
 rejected
@@ -1575,12 +1575,12 @@ strict ok []
 tokens 0:1:1-1:1
 # 234
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 4:1:5-1:6 14:1:7-1:10 12:1:11-1:12 17:1:13-1:18 2:1:19-1:27 0:1:27-1:27
 # 235
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 4:1:5-1:6 14:1:7-1:10 12:1:11-1:12 17:1:13-1:18 2:1:19-1:27 0:1:27-1:27
 # 236
@@ -1621,13 +1621,13 @@ strict ok (Name "T")
 tokens 2:1:1-1:2 0:1:2-1:2
 # 242
 rejected
-error {SyntaxError :loc @1:3-1:11 :message "expected end of input, \";\", \")\" or \"+\", found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:3: expected end of input, ";", ")" or "+", found IDENT
+error {SyntaxError :loc @1:3-1:11 :message "expected \";\" or \"+\", found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:3: expected ";" or "+", found IDENT
 tokens 3:1:1-1:2 2:1:3-1:11 2:1:12-1:15 13:1:16-1:23 11:1:24-1:25 2:1:26-1:27 2:1:28-1:32 9:1:33-1:34 5:1:35-1:36 0:1:36-1:36
 # 243
 rejected
-error {SyntaxError :loc @1:3-1:11 :message "expected end of input, \";\", \")\" or \"+\", found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:3: expected end of input, ";", ")" or "+", found IDENT
+error {SyntaxError :loc @1:3-1:11 :message "expected \";\" or \"+\", found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:3: expected ";" or "+", found IDENT
 tokens 3:1:1-1:2 2:1:3-1:11 2:1:12-1:15 13:1:16-1:23 11:1:24-1:25 2:1:26-1:27 2:1:28-1:32 9:1:33-1:34 5:1:35-1:36 0:1:36-1:36
 # 244
 rejected
@@ -1641,13 +1641,13 @@ strict error 1:4: expected an expr or a type after `(`, found end of input
 tokens 7:1:1-1:2 7:1:3-1:4 0:1:4-1:4
 # 246
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \"}\"" :expected ["IDENT" "\")\""] :found "\"}\""}
-strict error 1:3: expected IDENT or ")", found "}"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \"}\"" :expected ["IDENT"] :found "\"}\""}
+strict error 1:3: expected IDENT, found "}"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 4:1:7-1:8 9:1:9-1:10 0:1:10-1:10
 # 247
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \"}\"" :expected ["IDENT" "\")\""] :found "\"}\""}
-strict error 1:3: expected IDENT or ")", found "}"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \"}\"" :expected ["IDENT"] :found "\"}\""}
+strict error 1:3: expected IDENT, found "}"
 tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 4:1:7-1:8 9:1:9-1:10 0:1:10-1:10
 # 248
 rejected
@@ -1733,12 +1733,12 @@ strict error 1:6: expected IDENT, NUM, "(" or "#", found end of input
 tokens 2:1:1-1:6 0:1:6-1:6
 # 264
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 4:1:7-1:8 2:1:9-1:17 0:1:17-1:17
 # 265
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 3:1:5-1:6 4:1:7-1:8 2:1:9-1:17 0:1:17-1:17
 # 266
@@ -1753,22 +1753,22 @@ strict error 1:1: expected an expr, found "+"
 tokens 9:1:1-1:2 14:1:3-1:6 5:1:7-1:8 9:1:9-1:10 4:1:11-1:12 2:1:13-1:21 2:1:22-1:23 9:1:24-1:25 5:1:26-1:27 7:1:28-1:29 4:1:30-1:31 2:1:32-1:37 15:1:38-1:41 2:1:42-1:50 4:1:51-1:52 0:1:52-1:52
 # 268
 rejected
-error {SyntaxError :loc @1:10-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:10-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:10: expected "+" before IDENT
 tokens 2:1:1-1:9 2:1:10-1:15 15:1:16-1:19 8:1:20-1:21 2:1:22-1:23 16:1:24-1:28 2:1:29-1:37 2:1:38-1:43 10:1:44-1:45 2:1:46-1:51 13:1:52-1:59 2:1:60-1:63 13:1:64-1:71 7:1:72-1:73 2:1:74-1:75 0:1:75-1:75
 # 269
 rejected
-error {SyntaxError :loc @1:10-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:10-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:10: expected "+" before IDENT
 tokens 2:1:1-1:9 2:1:10-1:15 15:1:16-1:19 8:1:20-1:21 2:1:22-1:23 16:1:24-1:28 2:1:29-1:37 2:1:38-1:43 10:1:44-1:45 2:1:46-1:51 13:1:52-1:59 2:1:60-1:63 13:1:64-1:71 7:1:72-1:73 2:1:74-1:75 0:1:75-1:75
 # 270
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:7 16:1:8-1:12 2:1:13-1:14 17:1:15-1:20 9:1:21-1:22 4:1:23-1:24 9:1:25-1:26 11:1:27-1:28 9:1:29-1:30 2:1:31-1:32 7:1:33-1:34 0:1:34-1:34
 # 271
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:7 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:7 16:1:8-1:12 2:1:13-1:14 17:1:15-1:20 9:1:21-1:22 4:1:23-1:24 9:1:25-1:26 11:1:27-1:28 9:1:29-1:30 2:1:31-1:32 7:1:33-1:34 0:1:34-1:34
 # 272
@@ -1783,12 +1783,12 @@ strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 9:1:3-1:4 11:1:5-1:6 15:1:7-1:10 13:1:11-1:18 2:1:19-1:20 15:1:21-1:24 2:1:25-1:26 16:1:27-1:31 3:1:32-1:33 3:1:34-1:35 2:1:36-1:41 0:1:41-1:41
 # 274
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"(\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"(\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"(\"" :expected ["end of input" "\"+\""] :found "\"(\""}
 strict error 1:3: expected "+" before "("
 tokens 3:1:1-1:2 7:1:3-1:4 13:1:5-1:12 13:1:13-1:20 10:1:21-1:22 12:1:23-1:24 16:1:25-1:29 7:1:30-1:31 8:1:32-1:33 16:1:34-1:38 12:1:39-1:40 6:1:41-1:42 2:1:43-1:47 4:1:48-1:49 17:1:50-1:55 0:1:55-1:55
 # 275
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"(\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"(\""}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before \"(\"" :expected ["end of input" "\"+\""] :found "\"(\""}
 strict error 1:3: expected "+" before "("
 tokens 3:1:1-1:2 7:1:3-1:4 13:1:5-1:12 13:1:13-1:20 10:1:21-1:22 12:1:23-1:24 16:1:25-1:29 7:1:30-1:31 8:1:32-1:33 16:1:34-1:38 12:1:39-1:40 6:1:41-1:42 2:1:43-1:47 4:1:48-1:49 17:1:50-1:55 0:1:55-1:55
 # 276
@@ -1889,13 +1889,13 @@ strict error 1:5: expected ";" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 2:1:5-1:8 12:1:9-1:10 8:1:11-1:12 2:1:13-1:16 4:1:17-1:18 1:1:19-1:20 2:1:21-1:26 0:1:26-1:26
 # 292
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:3: expected end of input, ";", ")" or "+", found IDENT
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" or \"+\", found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:3: expected ";" or "+", found IDENT
 tokens 3:1:1-1:2 2:1:3-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:20 12:1:21-1:22 11:1:23-1:24 0:1:24-1:24
 # 293
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
-strict error 1:3: expected end of input, ";", ")" or "+", found IDENT
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" or \"+\", found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
+strict error 1:3: expected ";" or "+", found IDENT
 tokens 3:1:1-1:2 2:1:3-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:20 12:1:21-1:22 11:1:23-1:24 0:1:24-1:24
 # 294
 accepted
@@ -1915,12 +1915,12 @@ strict ok []
 tokens 0:1:1-1:1
 # 296
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 4:1:5-1:6 7:1:7-1:8 2:1:9-1:10 13:1:11-1:18 2:1:19-1:22 17:1:23-1:28 13:1:29-1:36 2:1:37-1:42 13:1:43-1:50 0:1:50-1:50
 # 297
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 4:1:5-1:6 7:1:7-1:8 2:1:9-1:10 13:1:11-1:18 2:1:19-1:22 17:1:23-1:28 13:1:29-1:36 2:1:37-1:42 13:1:43-1:50 0:1:50-1:50
 # 298
@@ -1955,23 +1955,23 @@ strict error 1:1: expected an expr, found "goto"
 tokens 16:1:1-1:5 4:1:6-1:7 11:1:8-1:9 5:1:10-1:11 14:1:12-1:15 2:1:16-1:21 2:1:22-1:26 7:1:27-1:28 0:1:28-1:28
 # 304
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 2:1:7-1:8 2:1:9-1:12 4:1:13-1:14 2:1:15-1:16 7:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:26 14:1:27-1:30 11:1:31-1:32 14:1:33-1:36 17:1:37-1:42 12:1:43-1:44 0:1:44-1:44
 # 305
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 2:1:7-1:8 2:1:9-1:12 4:1:13-1:14 2:1:15-1:16 7:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:26 14:1:27-1:30 11:1:31-1:32 14:1:33-1:36 17:1:37-1:42 12:1:43-1:44 0:1:44-1:44
 # 306
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected IDENT or \")\", found \"leave\"" :expected ["IDENT" "\")\""] :found "\"leave\""}
-strict error 1:3: expected IDENT or ")", found "leave"
+error {SyntaxError :loc @1:3-1:8 :message "expected IDENT, found \"leave\"" :expected ["IDENT"] :found "\"leave\""}
+strict error 1:3: expected IDENT, found "leave"
 tokens 2:1:1-1:2 17:1:3-1:8 9:1:9-1:10 2:1:11-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:26 2:1:27-1:28 13:1:29-1:36 2:1:37-1:38 7:1:39-1:40 14:1:41-1:44 0:1:44-1:44
 # 307
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected IDENT or \")\", found \"leave\"" :expected ["IDENT" "\")\""] :found "\"leave\""}
-strict error 1:3: expected IDENT or ")", found "leave"
+error {SyntaxError :loc @1:3-1:8 :message "expected IDENT, found \"leave\"" :expected ["IDENT"] :found "\"leave\""}
+strict error 1:3: expected IDENT, found "leave"
 tokens 2:1:1-1:2 17:1:3-1:8 9:1:9-1:10 2:1:11-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 2:1:23-1:26 2:1:27-1:28 13:1:29-1:36 2:1:37-1:38 7:1:39-1:40 14:1:41-1:44 0:1:44-1:44
 # 308
 rejected
@@ -1985,22 +1985,22 @@ strict error 1:1: expected an expr, found ":"
 tokens 11:1:1-1:2 8:1:3-1:4 8:1:5-1:6 10:1:7-1:8 11:1:9-1:10 17:1:11-1:16 2:1:17-1:18 2:1:19-1:24 2:1:25-1:28 8:1:29-1:30 4:1:31-1:32 9:1:33-1:34 1:1:35-1:36 11:1:37-1:38 15:1:39-1:42 0:1:42-1:42
 # 310
 rejected
-error {SyntaxError :loc @1:5-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:5-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:5: expected "+" before IDENT
 tokens 2:1:1-1:4 2:1:5-1:9 7:1:10-1:11 3:1:12-1:13 0:1:13-1:13
 # 311
 rejected
-error {SyntaxError :loc @1:5-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:5-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:5: expected "+" before IDENT
 tokens 2:1:1-1:4 2:1:5-1:9 7:1:10-1:11 3:1:12-1:13 0:1:13-1:13
 # 312
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 7:1:7-1:8 2:1:9-1:14 11:1:15-1:16 17:1:17-1:22 0:1:22-1:22
 # 313
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 10:1:5-1:6 7:1:7-1:8 2:1:9-1:14 11:1:15-1:16 17:1:17-1:22 0:1:22-1:22
 # 314
@@ -2039,13 +2039,13 @@ strict error 1:1: expected an expr, found "goto"
 tokens 16:1:1-1:5 9:1:6-1:7 2:1:8-1:12 17:1:13-1:18 6:1:19-1:20 13:1:21-1:28 0:1:28-1:28
 # 320
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"=\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"=\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "="
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found \"=\"" :expected ["\";\"" "\"+\""] :found "\"=\""}
+strict error 1:3: expected ";" or "+" after `#`, found "="
 tokens 12:1:1-1:2 10:1:3-1:4 2:1:5-1:6 14:1:7-1:10 2:1:11-1:12 4:1:13-1:14 2:1:15-1:20 4:1:21-1:22 2:1:23-1:26 10:1:27-1:28 2:1:29-1:30 16:1:31-1:35 2:1:36-1:41 0:1:41-1:41
 # 321
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"=\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"=\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "="
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found \"=\"" :expected ["\";\"" "\"+\""] :found "\"=\""}
+strict error 1:3: expected ";" or "+" after `#`, found "="
 tokens 12:1:1-1:2 10:1:3-1:4 2:1:5-1:6 14:1:7-1:10 2:1:11-1:12 4:1:13-1:14 2:1:15-1:20 4:1:21-1:22 2:1:23-1:26 10:1:27-1:28 2:1:29-1:30 16:1:31-1:35 2:1:36-1:41 0:1:41-1:41
 # 322
 rejected
@@ -2059,13 +2059,13 @@ strict error 1:1: unexpected ")"
 tokens 8:1:1-1:2 2:1:3-1:11 2:1:12-1:15 2:1:16-1:24 4:1:25-1:26 2:1:27-1:28 5:1:29-1:30 16:1:31-1:35 11:1:36-1:37 12:1:38-1:39 0:1:39-1:39
 # 324
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "for"
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input or \"+\", found \"for\"" :expected ["end of input" "\"+\""] :found "\"for\""}
+strict error 1:5: expected end of input or "+", found "for"
 tokens 2:1:1-1:4 14:1:5-1:8 17:1:9-1:14 2:1:15-1:20 13:1:21-1:28 2:1:29-1:37 2:1:38-1:39 0:1:39-1:39
 # 325
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "for"
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input or \"+\", found \"for\"" :expected ["end of input" "\"+\""] :found "\"for\""}
+strict error 1:5: expected end of input or "+", found "for"
 tokens 2:1:1-1:4 14:1:5-1:8 17:1:9-1:14 2:1:15-1:20 13:1:21-1:28 2:1:29-1:37 2:1:38-1:39 0:1:39-1:39
 # 326
 rejected
@@ -2079,24 +2079,24 @@ strict error 1:1: expected an expr, found "{"
 tokens 5:1:1-1:2 16:1:3-1:7 1:1:8-1:9 2:1:10-1:18 2:1:19-1:20 16:1:21-1:25 2:1:26-1:29 15:1:30-1:33 0:1:33-1:33
 # 328
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 3:1:1-1:2 15:1:3-1:6 16:1:7-1:11 3:1:12-1:13 2:1:14-1:15 0:1:15-1:15
 # 329
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 3:1:1-1:2 15:1:3-1:6 16:1:7-1:11 3:1:12-1:13 2:1:14-1:15 0:1:15-1:15
 # 330
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected \";\" after `{`" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
-error {SyntaxError :loc @1:17-1:20 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
+error {SyntaxError :loc @1:17-1:20 :message "expected \")\" or \"+\" after `#`, found \"int\"" :expected ["\")\"" "\"+\""] :found "\"int\""}
 strict error 1:3: unexpected ";" after `{`
 tokens 5:1:1-1:2 4:1:3-1:4 11:1:5-1:6 5:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:14 12:1:15-1:16 15:1:17-1:20 0:1:20-1:20
 # 331
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "unexpected \";\" after `{`" :expected ["IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
-error {SyntaxError :loc @1:17-1:20 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
+error {SyntaxError :loc @1:17-1:20 :message "expected \")\" or \"+\" after `#`, found \"int\"" :expected ["\")\"" "\"+\""] :found "\"int\""}
 strict error 1:3: unexpected ";" after `{`
 tokens 5:1:1-1:2 4:1:3-1:4 11:1:5-1:6 5:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:14 12:1:15-1:16 15:1:17-1:20 0:1:20-1:20
 # 332
@@ -2111,12 +2111,12 @@ strict error 1:12: expected ";" at end of input
 tokens 2:1:1-1:2 2:1:3-1:8 4:1:9-1:10 12:1:11-1:12 0:1:12-1:12
 # 334
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 3:1:1-1:2 2:1:3-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 335
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 3:1:1-1:2 2:1:3-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
 # 336
@@ -2141,13 +2141,13 @@ strict error 1:1: expected an expr, found "{"
 tokens 5:1:1-1:2 5:1:3-1:4 9:1:5-1:6 0:1:6-1:6
 # 340
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:3: expected end of input or "+", found "goto"
 tokens 3:1:1-1:2 16:1:3-1:7 2:1:8-1:9 2:1:10-1:11 4:1:12-1:13 14:1:14-1:17 4:1:18-1:19 2:1:20-1:25 2:1:26-1:27 2:1:28-1:33 2:1:34-1:39 4:1:40-1:41 2:1:42-1:43 11:1:44-1:45 0:1:45-1:45
 # 341
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:3: expected end of input or "+", found "goto"
 tokens 3:1:1-1:2 16:1:3-1:7 2:1:8-1:9 2:1:10-1:11 4:1:12-1:13 14:1:14-1:17 4:1:18-1:19 2:1:20-1:25 2:1:26-1:27 2:1:28-1:33 2:1:34-1:39 4:1:40-1:41 2:1:42-1:43 11:1:44-1:45 0:1:45-1:45
 # 342
 rejected
@@ -2217,13 +2217,13 @@ strict error 1:7: expected ";", "+" or ":", found "typedef"
 tokens 2:1:1-1:6 13:1:7-1:14 8:1:15-1:16 1:1:17-1:18 5:1:19-1:20 17:1:21-1:26 4:1:27-1:28 15:1:29-1:32 12:1:33-1:34 4:1:35-1:36 2:1:37-1:38 2:1:39-1:42 10:1:43-1:44 2:1:45-1:46 2:1:47-1:48 0:1:48-1:48
 # 352
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "for"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"for\"" :expected ["end of input" "\"+\""] :found "\"for\""}
+strict error 1:3: expected end of input or "+", found "for"
 tokens 2:1:1-1:2 14:1:3-1:6 2:1:7-1:8 2:1:9-1:14 0:1:14-1:14
 # 353
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "for"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"for\"" :expected ["end of input" "\"+\""] :found "\"for\""}
+strict error 1:3: expected end of input or "+", found "for"
 tokens 2:1:1-1:2 14:1:3-1:6 2:1:7-1:8 2:1:9-1:14 0:1:14-1:14
 # 354
 accepted
@@ -2253,13 +2253,13 @@ strict error 1:5: expected a label after `goto`, found end of input
 tokens 16:1:1-1:5 0:1:5-1:5
 # 358
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \":\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\":\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found ":"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \":\"" :expected ["end of input" "\"+\""] :found "\":\""}
+strict error 1:3: expected end of input or "+", found ":"
 tokens 2:1:1-1:2 11:1:3-1:4 6:1:5-1:6 17:1:7-1:12 5:1:13-1:14 5:1:15-1:16 17:1:17-1:22 0:1:22-1:22
 # 359
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \":\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\":\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found ":"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \":\"" :expected ["end of input" "\"+\""] :found "\":\""}
+strict error 1:3: expected end of input or "+", found ":"
 tokens 2:1:1-1:2 11:1:3-1:4 6:1:5-1:6 17:1:7-1:12 5:1:13-1:14 5:1:15-1:16 17:1:17-1:22 0:1:22-1:22
 # 360
 rejected
@@ -2293,13 +2293,13 @@ strict error 1:1: expected an expr, found ";"
 tokens 4:1:1-1:2 2:1:3-1:7 15:1:8-1:11 7:1:12-1:13 2:1:14-1:15 17:1:16-1:21 0:1:21-1:21
 # 366
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:10: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:10-1:11 :message "expected end of input or \"+\", found \"}\"" :expected ["end of input" "\"+\""] :found "\"}\""}
+strict error 1:10: expected end of input or "+", found "}"
 tokens 2:1:1-1:9 6:1:10-1:11 2:1:12-1:13 13:1:14-1:21 2:1:22-1:25 0:1:25-1:25
 # 367
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:10: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:10-1:11 :message "expected end of input or \"+\", found \"}\"" :expected ["end of input" "\"+\""] :found "\"}\""}
+strict error 1:10: expected end of input or "+", found "}"
 tokens 2:1:1-1:9 6:1:10-1:11 2:1:12-1:13 13:1:14-1:21 2:1:22-1:25 0:1:25-1:25
 # 368
 rejected
@@ -2325,13 +2325,13 @@ strict error 1:1: expected "{" before "}"
 tokens 6:1:1-1:2 8:1:3-1:4 14:1:5-1:8 2:1:9-1:14 2:1:15-1:19 10:1:20-1:21 2:1:22-1:23 14:1:24-1:27 3:1:28-1:29 0:1:29-1:29
 # 372
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "{"
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"+\", found \"{\"" :expected ["end of input" "\"+\""] :found "\"{\""}
+strict error 1:5: expected end of input or "+", found "{"
 tokens 2:1:1-1:4 5:1:5-1:6 4:1:7-1:8 4:1:9-1:10 13:1:11-1:18 8:1:19-1:20 2:1:21-1:24 16:1:25-1:29 6:1:30-1:31 2:1:32-1:40 16:1:41-1:45 1:1:46-1:47 6:1:48-1:49 0:1:49-1:49
 # 373
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "{"
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"+\", found \"{\"" :expected ["end of input" "\"+\""] :found "\"{\""}
+strict error 1:5: expected end of input or "+", found "{"
 tokens 2:1:1-1:4 5:1:5-1:6 4:1:7-1:8 4:1:9-1:10 13:1:11-1:18 8:1:19-1:20 2:1:21-1:24 16:1:25-1:29 6:1:30-1:31 2:1:32-1:40 16:1:41-1:45 1:1:46-1:47 6:1:48-1:49 0:1:49-1:49
 # 374
 accepted
@@ -2475,24 +2475,24 @@ strict error 1:1: expected an expr, found "{"
 tokens 5:1:1-1:2 15:1:3-1:6 6:1:7-1:8 2:1:9-1:10 13:1:11-1:18 0:1:18-1:18
 # 398
 rejected
-error {SyntaxError :loc @1:3-1:11 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:11 :message "expected \";\" or \"+\" after `#`, found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
 error {SyntaxError :loc @1:38-1:39 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found IDENT
+strict error 1:3: expected ";" or "+" after `#`, found IDENT
 tokens 12:1:1-1:2 2:1:3-1:11 2:1:12-1:16 11:1:17-1:18 9:1:19-1:20 2:1:21-1:29 14:1:30-1:33 9:1:34-1:35 2:1:36-1:37 1:1:38-1:39 4:1:40-1:41 17:1:42-1:47 0:1:47-1:47
 # 399
 rejected
-error {SyntaxError :loc @1:3-1:11 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:11 :message "expected \";\" or \"+\" after `#`, found IDENT" :expected ["\";\"" "\"+\""] :found "IDENT"}
 error {SyntaxError :loc @1:38-1:39 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found IDENT
+strict error 1:3: expected ";" or "+" after `#`, found IDENT
 tokens 12:1:1-1:2 2:1:3-1:11 2:1:12-1:16 11:1:17-1:18 9:1:19-1:20 2:1:21-1:29 14:1:30-1:33 9:1:34-1:35 2:1:36-1:37 1:1:38-1:39 4:1:40-1:41 17:1:42-1:47 0:1:47-1:47
 # 400
 rejected
-error {SyntaxError :loc @1:7-1:12 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:12 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:12 10:1:13-1:14 10:1:15-1:16 9:1:17-1:18 2:1:19-1:20 2:1:21-1:26 15:1:27-1:30 11:1:31-1:32 13:1:33-1:40 13:1:41-1:48 2:1:49-1:50 14:1:51-1:54 0:1:54-1:54
 # 401
 rejected
-error {SyntaxError :loc @1:7-1:12 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:12 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:12 10:1:13-1:14 10:1:15-1:16 9:1:17-1:18 2:1:19-1:20 2:1:21-1:26 15:1:27-1:30 11:1:31-1:32 13:1:33-1:40 13:1:41-1:48 2:1:49-1:50 14:1:51-1:54 0:1:54-1:54
 # 402
@@ -2507,12 +2507,12 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 8:1:3-1:4 10:1:5-1:6 9:1:7-1:8 9:1:9-1:10 15:1:11-1:14 13:1:15-1:22 8:1:23-1:24 9:1:25-1:26 8:1:27-1:28 17:1:29-1:34 2:1:35-1:39 11:1:40-1:41 2:1:42-1:43 0:1:43-1:43
 # 404
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 10:1:5-1:6 4:1:7-1:8 11:1:9-1:10 15:1:11-1:14 2:1:15-1:16 16:1:17-1:21 13:1:22-1:29 2:1:30-1:31 5:1:32-1:33 2:1:34-1:35 9:1:36-1:37 2:1:38-1:39 0:1:39-1:39
 # 405
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:4 10:1:5-1:6 4:1:7-1:8 11:1:9-1:10 15:1:11-1:14 2:1:15-1:16 16:1:17-1:21 13:1:22-1:29 2:1:30-1:31 5:1:32-1:33 2:1:34-1:35 9:1:36-1:37 2:1:38-1:39 0:1:39-1:39
 # 406
@@ -2561,13 +2561,13 @@ strict error 1:1: expected an expr, found "leave"
 tokens 17:1:1-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:14 2:1:15-1:20 15:1:21-1:24 0:1:24-1:24
 # 414
 rejected
-error {SyntaxError :loc @1:10-1:14 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:10: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:10-1:14 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:10: expected end of input or "+", found "goto"
 tokens 2:1:1-1:9 16:1:10-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:23 16:1:24-1:28 2:1:29-1:33 2:1:34-1:35 2:1:36-1:40 0:1:40-1:40
 # 415
 rejected
-error {SyntaxError :loc @1:10-1:14 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:10: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:10-1:14 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:10: expected end of input or "+", found "goto"
 tokens 2:1:1-1:9 16:1:10-1:14 5:1:15-1:16 2:1:17-1:18 2:1:19-1:23 16:1:24-1:28 2:1:29-1:33 2:1:34-1:35 2:1:36-1:40 0:1:40-1:40
 # 416
 rejected
@@ -2653,13 +2653,13 @@ strict error 1:2: expected an expr or a type after `(`, found end of input
 tokens 7:1:1-1:2 0:1:2-1:2
 # 432
 rejected
-error {SyntaxError :loc @1:6-1:13 :message "expected end of input, \";\", \")\" or \"+\", found \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
-strict error 1:6: expected end of input, ";", ")" or "+", found "typedef"
+error {SyntaxError :loc @1:6-1:13 :message "expected end of input or \"+\", found \"typedef\"" :expected ["end of input" "\"+\""] :found "\"typedef\""}
+strict error 1:6: expected end of input or "+", found "typedef"
 tokens 2:1:1-1:5 13:1:6-1:13 17:1:14-1:19 15:1:20-1:23 2:1:24-1:29 2:1:30-1:35 1:1:36-1:37 5:1:38-1:39 4:1:40-1:41 3:1:42-1:43 2:1:44-1:47 2:1:48-1:52 2:1:53-1:54 0:1:54-1:54
 # 433
 rejected
-error {SyntaxError :loc @1:6-1:13 :message "expected end of input, \";\", \")\" or \"+\", found \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
-strict error 1:6: expected end of input, ";", ")" or "+", found "typedef"
+error {SyntaxError :loc @1:6-1:13 :message "expected end of input or \"+\", found \"typedef\"" :expected ["end of input" "\"+\""] :found "\"typedef\""}
+strict error 1:6: expected end of input or "+", found "typedef"
 tokens 2:1:1-1:5 13:1:6-1:13 17:1:14-1:19 15:1:20-1:23 2:1:24-1:29 2:1:30-1:35 1:1:36-1:37 5:1:38-1:39 4:1:40-1:41 3:1:42-1:43 2:1:44-1:47 2:1:48-1:52 2:1:53-1:54 0:1:54-1:54
 # 434
 rejected
@@ -2673,12 +2673,12 @@ strict error 1:3: expected ";", "+" or ":", found IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 17:1:5-1:10 13:1:11-1:18 2:1:19-1:23 2:1:24-1:29 8:1:30-1:31 2:1:32-1:35 0:1:35-1:35
 # 436
 rejected
-error {SyntaxError :loc @1:6-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:6-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:6: expected "+" before IDENT
 tokens 2:1:1-1:5 2:1:6-1:9 2:1:10-1:15 0:1:15-1:15
 # 437
 rejected
-error {SyntaxError :loc @1:6-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:6-1:9 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:6: expected "+" before IDENT
 tokens 2:1:1-1:5 2:1:6-1:9 2:1:10-1:15 0:1:15-1:15
 # 438
@@ -2703,35 +2703,35 @@ strict error 1:1: expected an expr, found "int"
 tokens 15:1:1-1:4 2:1:5-1:13 5:1:14-1:15 12:1:16-1:17 10:1:18-1:19 2:1:20-1:28 2:1:29-1:30 11:1:31-1:32 0:1:32-1:32
 # 442
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected IDENT or \")\", found \"int\"" :expected ["IDENT" "\")\""] :found "\"int\""}
+error {SyntaxError :loc @1:3-1:6 :message "expected IDENT, found \"int\"" :expected ["IDENT"] :found "\"int\""}
 error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected IDENT or ")", found "int"
+strict error 1:3: expected IDENT, found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 3:1:7-1:8 2:1:9-1:10 15:1:11-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 2:1:23-1:24 1:1:25-1:26 8:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 443
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected IDENT or \")\", found \"int\"" :expected ["IDENT" "\")\""] :found "\"int\""}
+error {SyntaxError :loc @1:3-1:6 :message "expected IDENT, found \"int\"" :expected ["IDENT"] :found "\"int\""}
 error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:3: expected IDENT or ")", found "int"
+strict error 1:3: expected IDENT, found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 3:1:7-1:8 2:1:9-1:10 15:1:11-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 9:1:21-1:22 2:1:23-1:24 1:1:25-1:26 8:1:27-1:28 3:1:29-1:30 0:1:30-1:30
 # 444
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:3: expected end of input or "+", found "goto"
 tokens 2:1:1-1:2 16:1:3-1:7 16:1:8-1:12 10:1:13-1:14 7:1:15-1:16 16:1:17-1:21 0:1:21-1:21
 # 445
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:3-1:7 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:3: expected end of input or "+", found "goto"
 tokens 2:1:1-1:2 16:1:3-1:7 16:1:8-1:12 10:1:13-1:14 7:1:15-1:16 16:1:17-1:21 0:1:21-1:21
 # 446
 rejected
-error {SyntaxError :loc @1:3-1:10 :message "expected end of input, \";\", \")\" or \"+\", found \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "typedef"
+error {SyntaxError :loc @1:3-1:10 :message "expected end of input or \"+\", found \"typedef\"" :expected ["end of input" "\"+\""] :found "\"typedef\""}
+strict error 1:3: expected end of input or "+", found "typedef"
 tokens 2:1:1-1:2 13:1:3-1:10 12:1:11-1:12 7:1:13-1:14 17:1:15-1:20 17:1:21-1:26 2:1:27-1:35 2:1:36-1:37 2:1:38-1:39 2:1:40-1:41 4:1:42-1:43 14:1:44-1:47 13:1:48-1:55 0:1:55-1:55
 # 447
 rejected
-error {SyntaxError :loc @1:3-1:10 :message "expected end of input, \";\", \")\" or \"+\", found \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "typedef"
+error {SyntaxError :loc @1:3-1:10 :message "expected end of input or \"+\", found \"typedef\"" :expected ["end of input" "\"+\""] :found "\"typedef\""}
+strict error 1:3: expected end of input or "+", found "typedef"
 tokens 2:1:1-1:2 13:1:3-1:10 12:1:11-1:12 7:1:13-1:14 17:1:15-1:20 17:1:21-1:26 2:1:27-1:35 2:1:36-1:37 2:1:38-1:39 2:1:40-1:41 4:1:42-1:43 14:1:44-1:47 13:1:48-1:55 0:1:55-1:55
 # 448
 rejected
@@ -2792,13 +2792,13 @@ tokens 14:1:1-1:4 2:1:5-1:6 14:1:7-1:10 2:1:11-1:19 11:1:20-1:21 2:1:22-1:27 10:
 # 458
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
-error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
+error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["\";\"" "\"+\""] :found "\"int\""}
 strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 2:1:3-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:14 15:1:15-1:18 5:1:19-1:20 13:1:21-1:28 2:1:29-1:34 14:1:35-1:38 15:1:39-1:42 2:1:43-1:48 0:1:48-1:48
 # 459
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
-error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
+error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["\";\"" "\"+\""] :found "\"int\""}
 strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 2:1:3-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:14 15:1:15-1:18 5:1:19-1:20 13:1:21-1:28 2:1:29-1:34 14:1:35-1:38 15:1:39-1:42 2:1:43-1:48 0:1:48-1:48
 # 460
@@ -2902,13 +2902,13 @@ tokens 0:1:1-1:1
 # 474
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
-error {SyntaxError :loc @1:8-1:8 :message "expected IDENT or \")\", found end of input" :expected ["IDENT" "\")\""] :found "end of input"}
+error {SyntaxError :loc @1:8-1:8 :message "expected \")\", found end of input" :expected ["\")\""] :found "end of input"}
 strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 5:1:3-1:4 7:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 475
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
-error {SyntaxError :loc @1:8-1:8 :message "expected IDENT or \")\", found end of input" :expected ["IDENT" "\")\""] :found "end of input"}
+error {SyntaxError :loc @1:8-1:8 :message "expected \")\", found end of input" :expected ["\")\""] :found "end of input"}
 strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 5:1:3-1:4 7:1:5-1:6 2:1:7-1:8 0:1:8-1:8
 # 476
@@ -2945,12 +2945,12 @@ strict error 1:5: expected "(" after `for`, found ";"
 tokens 14:1:1-1:4 4:1:5-1:6 15:1:7-1:10 2:1:11-1:16 2:1:17-1:21 0:1:21-1:21
 # 482
 rejected
-error {SyntaxError :loc @1:5-1:13 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:5-1:13 :message "expected \"+\" before IDENT" :expected ["\")\"" "\"+\""] :found "IDENT"}
 strict error 1:5: expected "+" before IDENT
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:13 14:1:14-1:17 7:1:18-1:19 8:1:20-1:21 4:1:22-1:23 4:1:24-1:25 15:1:26-1:29 3:1:30-1:31 16:1:32-1:36 4:1:37-1:38 15:1:39-1:42 7:1:43-1:44 0:1:44-1:44
 # 483
 rejected
-error {SyntaxError :loc @1:5-1:13 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:5-1:13 :message "expected \"+\" before IDENT" :expected ["\")\"" "\"+\""] :found "IDENT"}
 strict error 1:5: expected "+" before IDENT
 tokens 7:1:1-1:2 2:1:3-1:4 2:1:5-1:13 14:1:14-1:17 7:1:18-1:19 8:1:20-1:21 4:1:22-1:23 4:1:24-1:25 15:1:26-1:29 3:1:30-1:31 16:1:32-1:36 4:1:37-1:38 15:1:39-1:42 7:1:43-1:44 0:1:44-1:44
 # 484
@@ -2987,12 +2987,12 @@ strict error 1:1: expected an expr, found end of input
 tokens 0:1:1-1:1
 # 490
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected \";\" before \"leave\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"leave\""}
+error {SyntaxError :loc @1:3-1:8 :message "expected \";\" before \"leave\"" :expected ["\";\"" "\"+\""] :found "\"leave\""}
 strict error 1:3: expected ";" before "leave"
 tokens 12:1:1-1:2 17:1:3-1:8 5:1:9-1:10 2:1:11-1:12 7:1:13-1:14 2:1:15-1:18 7:1:19-1:20 2:1:21-1:22 14:1:23-1:26 15:1:27-1:30 2:1:31-1:35 2:1:36-1:37 2:1:38-1:41 0:1:41-1:41
 # 491
 rejected
-error {SyntaxError :loc @1:3-1:8 :message "expected \";\" before \"leave\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"leave\""}
+error {SyntaxError :loc @1:3-1:8 :message "expected \";\" before \"leave\"" :expected ["\";\"" "\"+\""] :found "\"leave\""}
 strict error 1:3: expected ";" before "leave"
 tokens 12:1:1-1:2 17:1:3-1:8 5:1:9-1:10 2:1:11-1:12 7:1:13-1:14 2:1:15-1:18 7:1:19-1:20 2:1:21-1:22 14:1:23-1:26 15:1:27-1:30 2:1:31-1:35 2:1:36-1:37 2:1:38-1:41 0:1:41-1:41
 # 492
@@ -3037,13 +3037,13 @@ strict error 1:1: expected an expr, found end of input
 tokens 0:1:1-1:1
 # 500
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found NUM" :expected ["IDENT" "\")\""] :found "NUM"}
-strict error 1:3: expected IDENT or ")", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:3: expected IDENT, found NUM
 tokens 2:1:1-1:2 3:1:3-1:4 4:1:5-1:6 14:1:7-1:10 2:1:11-1:12 3:1:13-1:14 12:1:15-1:16 17:1:17-1:22 2:1:23-1:24 13:1:25-1:32 17:1:33-1:38 5:1:39-1:40 0:1:40-1:40
 # 501
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found NUM" :expected ["IDENT" "\")\""] :found "NUM"}
-strict error 1:3: expected IDENT or ")", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found NUM" :expected ["IDENT"] :found "NUM"}
+strict error 1:3: expected IDENT, found NUM
 tokens 2:1:1-1:2 3:1:3-1:4 4:1:5-1:6 14:1:7-1:10 2:1:11-1:12 3:1:13-1:14 12:1:15-1:16 17:1:17-1:22 2:1:23-1:24 13:1:25-1:32 17:1:33-1:38 5:1:39-1:40 0:1:40-1:40
 # 502
 rejected
@@ -3087,23 +3087,23 @@ strict error 1:1: expected an expr, found "+"
 tokens 9:1:1-1:2 2:1:3-1:7 8:1:8-1:9 2:1:10-1:11 13:1:12-1:19 4:1:20-1:21 4:1:22-1:23 11:1:24-1:25 0:1:25-1:25
 # 510
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:3: expected "+" before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:6 2:1:7-1:8 15:1:9-1:12 14:1:13-1:16 2:1:17-1:20 0:1:20-1:20
 # 511
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:3: expected "+" before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 7:1:5-1:6 2:1:7-1:8 15:1:9-1:12 14:1:13-1:16 2:1:17-1:20 0:1:20-1:20
 # 512
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected IDENT or \")\" after `int`, found \"{\"" :expected ["IDENT" "\")\""] :found "\"{\""}
-strict error 1:5: expected IDENT or ")" after `int`, found "{"
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `int`, found \"{\"" :expected ["IDENT"] :found "\"{\""}
+strict error 1:5: expected IDENT after `int`, found "{"
 tokens 15:1:1-1:4 5:1:5-1:6 2:1:7-1:11 2:1:12-1:13 2:1:14-1:22 2:1:23-1:28 11:1:29-1:30 2:1:31-1:32 0:1:32-1:32
 # 513
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected IDENT or \")\" after `int`, found \"{\"" :expected ["IDENT" "\")\""] :found "\"{\""}
-strict error 1:5: expected IDENT or ")" after `int`, found "{"
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `int`, found \"{\"" :expected ["IDENT"] :found "\"{\""}
+strict error 1:5: expected IDENT after `int`, found "{"
 tokens 15:1:1-1:4 5:1:5-1:6 2:1:7-1:11 2:1:12-1:13 2:1:14-1:22 2:1:23-1:28 11:1:29-1:30 2:1:31-1:32 0:1:32-1:32
 # 514
 rejected
@@ -3127,49 +3127,49 @@ strict error 1:2: expected ";", "+" or ":", found end of input
 tokens 2:1:1-1:2 0:1:2-1:2
 # 518
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:6 2:1:7-1:12 10:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 519
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:6 2:1:7-1:12 10:1:13-1:14 2:1:15-1:16 3:1:17-1:18 0:1:18-1:18
 # 520
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected IDENT or \")\" after `int`, found \"+\"" :expected ["IDENT" "\")\""] :found "\"+\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `int`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
 error {SyntaxError :loc @1:49-1:50 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:5: expected IDENT or ")" after `int`, found "+"
+strict error 1:5: expected IDENT after `int`, found "+"
 tokens 15:1:1-1:4 9:1:5-1:6 3:1:7-1:8 15:1:9-1:12 15:1:13-1:16 2:1:17-1:18 2:1:19-1:24 6:1:25-1:26 16:1:27-1:31 5:1:32-1:33 8:1:34-1:35 4:1:36-1:37 2:1:38-1:46 8:1:47-1:48 1:1:49-1:50 0:1:50-1:50
 # 521
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected IDENT or \")\" after `int`, found \"+\"" :expected ["IDENT" "\")\""] :found "\"+\""}
+error {SyntaxError :loc @1:5-1:6 :message "expected IDENT after `int`, found \"+\"" :expected ["IDENT"] :found "\"+\""}
 error {SyntaxError :loc @1:49-1:50 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:5: expected IDENT or ")" after `int`, found "+"
+strict error 1:5: expected IDENT after `int`, found "+"
 tokens 15:1:1-1:4 9:1:5-1:6 3:1:7-1:8 15:1:9-1:12 15:1:13-1:16 2:1:17-1:18 2:1:19-1:24 6:1:25-1:26 16:1:27-1:31 5:1:32-1:33 8:1:34-1:35 4:1:36-1:37 2:1:38-1:46 8:1:47-1:48 1:1:49-1:50 0:1:50-1:50
 # 522
 rejected
-error {SyntaxError :loc @1:7-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:15 17:1:16-1:21 15:1:22-1:25 2:1:26-1:30 8:1:31-1:32 10:1:33-1:34 2:1:35-1:39 1:1:40-1:41 16:1:42-1:46 2:1:47-1:51 2:1:52-1:53 0:1:53-1:53
 # 523
 rejected
-error {SyntaxError :loc @1:7-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:15 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:15 17:1:16-1:21 15:1:22-1:25 2:1:26-1:30 8:1:31-1:32 10:1:33-1:34 2:1:35-1:39 1:1:40-1:41 16:1:42-1:46 2:1:47-1:51 2:1:52-1:53 0:1:53-1:53
 # 524
 rejected
-error {SyntaxError :loc @1:18-1:19 :message "expected \";\" before \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
+error {SyntaxError :loc @1:18-1:19 :message "expected \";\" before \"{\"" :expected ["\";\"" "\"+\""] :found "\"{\""}
 error {SyntaxError :loc @1:26-1:27 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @1:42-1:43 :message "unexpected \";\" after `leave;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
+error {SyntaxError :loc @1:42-1:43 :message "unexpected \";\" after `leave;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 error {SyntaxError :loc @1:34-1:41 :message "no scope to leave" :expected [] :found ""}
 strict error 1:18: expected ";" before "{"
 tokens 2:1:1-1:4 2:1:5-1:13 10:1:14-1:15 12:1:16-1:17 5:1:18-1:19 17:1:20-1:25 1:1:26-1:27 15:1:28-1:31 4:1:32-1:33 17:1:34-1:39 4:1:40-1:41 4:1:42-1:43 11:1:44-1:45 0:1:45-1:45
 # 525
 rejected
-error {SyntaxError :loc @1:18-1:19 :message "expected \";\" before \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
+error {SyntaxError :loc @1:18-1:19 :message "expected \";\" before \"{\"" :expected ["\";\"" "\"+\""] :found "\"{\""}
 error {SyntaxError :loc @1:26-1:27 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @1:42-1:43 :message "unexpected \";\" after `leave;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
+error {SyntaxError :loc @1:42-1:43 :message "unexpected \";\" after `leave;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 error {SyntaxError :loc @1:34-1:41 :message "no scope to leave" :expected [] :found ""}
 strict error 1:18: expected ";" before "{"
 tokens 2:1:1-1:4 2:1:5-1:13 10:1:14-1:15 12:1:16-1:17 5:1:18-1:19 17:1:20-1:25 1:1:26-1:27 15:1:28-1:31 4:1:32-1:33 17:1:34-1:39 4:1:40-1:41 4:1:42-1:43 11:1:44-1:45 0:1:45-1:45
@@ -3185,13 +3185,13 @@ strict error 1:1: expected an expr, found "leave"
 tokens 17:1:1-1:6 2:1:7-1:8 5:1:9-1:10 6:1:11-1:12 15:1:13-1:16 15:1:17-1:20 11:1:21-1:22 2:1:23-1:24 6:1:25-1:26 0:1:26-1:26
 # 528
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected IDENT or \")\", found \"for\"" :expected ["IDENT" "\")\""] :found "\"for\""}
-strict error 1:3: expected IDENT or ")", found "for"
+error {SyntaxError :loc @1:3-1:6 :message "expected IDENT, found \"for\"" :expected ["IDENT"] :found "\"for\""}
+strict error 1:3: expected IDENT, found "for"
 tokens 2:1:1-1:2 14:1:3-1:6 7:1:7-1:8 2:1:9-1:17 8:1:18-1:19 2:1:20-1:21 5:1:22-1:23 8:1:24-1:25 2:1:26-1:34 0:1:34-1:34
 # 529
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected IDENT or \")\", found \"for\"" :expected ["IDENT" "\")\""] :found "\"for\""}
-strict error 1:3: expected IDENT or ")", found "for"
+error {SyntaxError :loc @1:3-1:6 :message "expected IDENT, found \"for\"" :expected ["IDENT"] :found "\"for\""}
+strict error 1:3: expected IDENT, found "for"
 tokens 2:1:1-1:2 14:1:3-1:6 7:1:7-1:8 2:1:9-1:17 8:1:18-1:19 2:1:20-1:21 5:1:22-1:23 8:1:24-1:25 2:1:26-1:34 0:1:34-1:34
 # 530
 accepted
@@ -3243,14 +3243,14 @@ tokens 16:1:1-1:5 2:1:6-1:7 6:1:8-1:9 3:1:10-1:11 8:1:12-1:13 14:1:14-1:17 4:1:1
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @1:13-1:14 :message "unexpected \";\" after `{ ... }`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected \";\" after `{ ... }`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 4:1:3-1:4 1:1:5-1:6 4:1:7-1:8 5:1:9-1:10 6:1:11-1:12 4:1:13-1:14 2:1:15-1:20 17:1:21-1:26 0:1:26-1:26
 # 539
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
-error {SyntaxError :loc @1:13-1:14 :message "unexpected \";\" after `{ ... }`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected \";\" after `{ ... }`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 error {SyntaxError :loc @1:26-1:26 :message "expected \";\" at end of input" :expected ["\";\""] :found "end of input"}
 strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 4:1:3-1:4 1:1:5-1:6 4:1:7-1:8 5:1:9-1:10 6:1:11-1:12 4:1:13-1:14 2:1:15-1:20 17:1:21-1:26 0:1:26-1:26
@@ -3287,23 +3287,23 @@ strict error 1:1: expected an expr, found "typedef"
 tokens 13:1:1-1:8 11:1:9-1:10 4:1:11-1:12 12:1:13-1:14 10:1:15-1:16 2:1:17-1:18 1:1:19-1:20 2:1:21-1:26 16:1:27-1:31 2:1:32-1:33 2:1:34-1:37 17:1:38-1:43 7:1:44-1:45 0:1:45-1:45
 # 546
 rejected
-error {SyntaxError :loc @1:12-1:13 :message "unexpected \";\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected \";\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 strict error 1:12: unexpected ";" after `;`
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:9 4:1:10-1:11 4:1:12-1:13 14:1:14-1:17 6:1:18-1:19 14:1:20-1:23 11:1:24-1:25 12:1:26-1:27 2:1:28-1:29 8:1:30-1:31 2:1:32-1:37 2:1:38-1:39 2:1:40-1:48 0:1:48-1:48
 # 547
 rejected
-error {SyntaxError :loc @1:12-1:13 :message "unexpected \";\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected \";\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\";\""}
 strict error 1:12: unexpected ";" after `;`
 tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:9 4:1:10-1:11 4:1:12-1:13 14:1:14-1:17 6:1:18-1:19 14:1:20-1:23 11:1:24-1:25 12:1:26-1:27 2:1:28-1:29 8:1:30-1:31 2:1:32-1:37 2:1:38-1:39 2:1:40-1:48 0:1:48-1:48
 # 548
 rejected
-error {SyntaxError :loc @1:3-1:10 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "typedef"
+error {SyntaxError :loc @1:3-1:10 :message "expected end of input or \"+\" after `#`, found \"typedef\"" :expected ["end of input" "\"+\""] :found "\"typedef\""}
+strict error 1:3: expected end of input or "+" after `#`, found "typedef"
 tokens 12:1:1-1:2 13:1:3-1:10 2:1:11-1:14 2:1:15-1:16 4:1:17-1:18 4:1:19-1:20 1:1:21-1:22 4:1:23-1:24 2:1:25-1:30 15:1:31-1:34 17:1:35-1:40 12:1:41-1:42 4:1:43-1:44 12:1:45-1:46 0:1:46-1:46
 # 549
 rejected
-error {SyntaxError :loc @1:3-1:10 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"typedef\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"typedef\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "typedef"
+error {SyntaxError :loc @1:3-1:10 :message "expected end of input or \"+\" after `#`, found \"typedef\"" :expected ["end of input" "\"+\""] :found "\"typedef\""}
+strict error 1:3: expected end of input or "+" after `#`, found "typedef"
 tokens 12:1:1-1:2 13:1:3-1:10 2:1:11-1:14 2:1:15-1:16 4:1:17-1:18 4:1:19-1:20 1:1:21-1:22 4:1:23-1:24 2:1:25-1:30 15:1:31-1:34 17:1:35-1:40 12:1:41-1:42 4:1:43-1:44 12:1:45-1:46 0:1:46-1:46
 # 550
 rejected
@@ -3347,12 +3347,12 @@ strict error 1:1: expected an expr, found "goto"
 tokens 16:1:1-1:5 17:1:6-1:11 4:1:12-1:13 2:1:14-1:19 13:1:20-1:27 4:1:28-1:29 14:1:30-1:33 9:1:34-1:35 2:1:36-1:37 17:1:38-1:43 7:1:44-1:45 4:1:46-1:47 8:1:48-1:49 2:1:50-1:53 0:1:53-1:53
 # 556
 rejected
-error {SyntaxError :loc @1:12-1:13 :message "unexpected \"+\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\"+\""}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected \"+\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\"+\""}
 strict error 1:12: unexpected "+" after `;`
 tokens 2:1:1-1:9 4:1:10-1:11 9:1:12-1:13 13:1:14-1:21 3:1:22-1:23 5:1:24-1:25 8:1:26-1:27 15:1:28-1:31 2:1:32-1:33 5:1:34-1:35 7:1:36-1:37 11:1:38-1:39 3:1:40-1:41 2:1:42-1:47 2:1:48-1:49 0:1:49-1:49
 # 557
 rejected
-error {SyntaxError :loc @1:12-1:13 :message "unexpected \"+\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"}\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\"+\""}
+error {SyntaxError :loc @1:12-1:13 :message "unexpected \"+\" after `;`" :expected ["end of input" "IDENT" "NUM" "\"{\"" "\"(\"" "\"#\"" "\"typedef\"" "\"for\"" "\"int\"" "\"goto\"" "\"leave\""] :found "\"+\""}
 strict error 1:12: unexpected "+" after `;`
 tokens 2:1:1-1:9 4:1:10-1:11 9:1:12-1:13 13:1:14-1:21 3:1:22-1:23 5:1:24-1:25 8:1:26-1:27 15:1:28-1:31 2:1:32-1:33 5:1:34-1:35 7:1:36-1:37 11:1:38-1:39 3:1:40-1:41 2:1:42-1:47 2:1:48-1:49 0:1:49-1:49
 # 558
@@ -3397,13 +3397,13 @@ strict error 1:7: expected IDENT, NUM, "(" or "#", found "}"
 tokens 2:1:1-1:6 6:1:7-1:8 6:1:9-1:10 2:1:11-1:16 2:1:17-1:18 2:1:19-1:20 7:1:21-1:22 2:1:23-1:24 2:1:25-1:29 4:1:30-1:31 11:1:32-1:33 0:1:33-1:33
 # 566
 rejected
-error {SyntaxError :loc @1:7-1:10 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:7-1:10 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:7: expected end of input or "+", found "int"
 tokens 2:1:1-1:6 15:1:7-1:10 7:1:11-1:12 7:1:13-1:14 3:1:15-1:16 8:1:17-1:18 6:1:19-1:20 15:1:21-1:24 5:1:25-1:26 17:1:27-1:32 11:1:33-1:34 13:1:35-1:42 13:1:43-1:50 0:1:50-1:50
 # 567
 rejected
-error {SyntaxError :loc @1:7-1:10 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:7-1:10 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:7: expected end of input or "+", found "int"
 tokens 2:1:1-1:6 15:1:7-1:10 7:1:11-1:12 7:1:13-1:14 3:1:15-1:16 8:1:17-1:18 6:1:19-1:20 15:1:21-1:24 5:1:25-1:26 17:1:27-1:32 11:1:33-1:34 13:1:35-1:42 13:1:43-1:50 0:1:50-1:50
 # 568
 rejected
@@ -3417,12 +3417,12 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 3:1:3-1:4 10:1:5-1:6 6:1:7-1:8 4:1:9-1:10 15:1:11-1:14 4:1:15-1:16 2:1:17-1:25 2:1:26-1:31 2:1:32-1:33 17:1:34-1:39 0:1:39-1:39
 # 570
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:3: expected "+" before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 571
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:3: expected "+" before NUM
 tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 5:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 572
@@ -3547,23 +3547,23 @@ strict ok []
 tokens 0:1:1-1:1
 # 592
 rejected
-error {SyntaxError :loc @1:13-1:14 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:13: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" or \"+\", found \"}\"" :expected ["\";\"" "\"+\""] :found "\"}\""}
+strict error 1:13: expected ";" or "+", found "}"
 tokens 2:1:1-1:6 2:1:7-1:12 6:1:13-1:14 10:1:15-1:16 10:1:17-1:18 0:1:18-1:18
 # 593
 rejected
-error {SyntaxError :loc @1:13-1:14 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:13: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:13-1:14 :message "expected \";\" or \"+\", found \"}\"" :expected ["\";\"" "\"+\""] :found "\"}\""}
+strict error 1:13: expected ";" or "+", found "}"
 tokens 2:1:1-1:6 2:1:7-1:12 6:1:13-1:14 10:1:15-1:16 10:1:17-1:18 0:1:18-1:18
 # 594
 rejected
-error {SyntaxError :loc @1:6-1:11 :message "expected end of input, \";\", \")\" or \"+\", found \"leave\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"leave\""}
-strict error 1:6: expected end of input, ";", ")" or "+", found "leave"
+error {SyntaxError :loc @1:6-1:11 :message "expected end of input or \"+\", found \"leave\"" :expected ["end of input" "\"+\""] :found "\"leave\""}
+strict error 1:6: expected end of input or "+", found "leave"
 tokens 2:1:1-1:5 17:1:6-1:11 4:1:12-1:13 8:1:14-1:15 8:1:16-1:17 0:1:17-1:17
 # 595
 rejected
-error {SyntaxError :loc @1:6-1:11 :message "expected end of input, \";\", \")\" or \"+\", found \"leave\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"leave\""}
-strict error 1:6: expected end of input, ";", ")" or "+", found "leave"
+error {SyntaxError :loc @1:6-1:11 :message "expected end of input or \"+\", found \"leave\"" :expected ["end of input" "\"+\""] :found "\"leave\""}
+strict error 1:6: expected end of input or "+", found "leave"
 tokens 2:1:1-1:5 17:1:6-1:11 4:1:12-1:13 8:1:14-1:15 8:1:16-1:17 0:1:17-1:17
 # 596
 rejected
@@ -3609,12 +3609,12 @@ strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 6:1:3-1:4 17:1:5-1:10 13:1:11-1:18 0:1:18-1:18
 # 604
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:10: expected "+" before IDENT
 tokens 2:1:1-1:9 2:1:10-1:11 2:1:12-1:13 9:1:14-1:15 7:1:16-1:17 3:1:18-1:19 11:1:20-1:21 10:1:22-1:23 2:1:24-1:28 12:1:29-1:30 2:1:31-1:32 4:1:33-1:34 2:1:35-1:36 2:1:37-1:45 0:1:45-1:45
 # 605
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:10: expected "+" before IDENT
 tokens 2:1:1-1:9 2:1:10-1:11 2:1:12-1:13 9:1:14-1:15 7:1:16-1:17 3:1:18-1:19 11:1:20-1:21 10:1:22-1:23 2:1:24-1:28 12:1:29-1:30 2:1:31-1:32 4:1:33-1:34 2:1:35-1:36 2:1:37-1:45 0:1:45-1:45
 # 606
@@ -3631,12 +3631,12 @@ strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 3:1:3-1:4 1:1:5-1:6 0:1:6-1:6
 # 608
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
+error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"goto\"" :expected ["\";\"" "\"+\""] :found "\"goto\""}
 strict error 1:3: expected ";" before "goto"
 tokens 12:1:1-1:2 16:1:3-1:7 2:1:8-1:13 17:1:14-1:19 0:1:19-1:19
 # 609
 rejected
-error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
+error {SyntaxError :loc @1:3-1:7 :message "expected \";\" before \"goto\"" :expected ["\";\"" "\"+\""] :found "\"goto\""}
 strict error 1:3: expected ";" before "goto"
 tokens 12:1:1-1:2 16:1:3-1:7 2:1:8-1:13 17:1:14-1:19 0:1:19-1:19
 # 610
@@ -3711,13 +3711,13 @@ strict error 1:1: expected an expr, found "leave"
 tokens 17:1:1-1:6 3:1:7-1:8 17:1:9-1:14 15:1:15-1:18 8:1:19-1:20 6:1:21-1:22 16:1:23-1:27 4:1:28-1:29 0:1:29-1:29
 # 622
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
-strict error 1:3: expected end of input, ";", ")" or "+", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\", found NUM" :expected ["\";\"" "\"+\""] :found "NUM"}
+strict error 1:3: expected ";" or "+", found NUM
 tokens 3:1:1-1:2 3:1:3-1:4 9:1:5-1:6 12:1:7-1:8 2:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 623
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
-strict error 1:3: expected end of input, ";", ")" or "+", found NUM
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\", found NUM" :expected ["\";\"" "\"+\""] :found "NUM"}
+strict error 1:3: expected ";" or "+", found NUM
 tokens 3:1:1-1:2 3:1:3-1:4 9:1:5-1:6 12:1:7-1:8 2:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
 # 624
 rejected
@@ -3763,13 +3763,13 @@ strict error 1:1: expected an expr, found ";"
 tokens 4:1:1-1:2 0:1:2-1:2
 # 632
 rejected
-error {SyntaxError :loc @1:11-1:14 :message "expected IDENT or \")\", found \"int\"" :expected ["IDENT" "\")\""] :found "\"int\""}
-strict error 1:11: expected IDENT or ")", found "int"
+error {SyntaxError :loc @1:11-1:14 :message "expected IDENT, found \"int\"" :expected ["IDENT"] :found "\"int\""}
+strict error 1:11: expected IDENT, found "int"
 tokens 2:1:1-1:6 4:1:7-1:8 2:1:9-1:10 15:1:11-1:14 4:1:15-1:16 9:1:17-1:18 15:1:19-1:22 15:1:23-1:26 0:1:26-1:26
 # 633
 rejected
-error {SyntaxError :loc @1:11-1:14 :message "expected IDENT or \")\", found \"int\"" :expected ["IDENT" "\")\""] :found "\"int\""}
-strict error 1:11: expected IDENT or ")", found "int"
+error {SyntaxError :loc @1:11-1:14 :message "expected IDENT, found \"int\"" :expected ["IDENT"] :found "\"int\""}
+strict error 1:11: expected IDENT, found "int"
 tokens 2:1:1-1:6 4:1:7-1:8 2:1:9-1:10 15:1:11-1:14 4:1:15-1:16 9:1:17-1:18 15:1:19-1:22 15:1:23-1:26 0:1:26-1:26
 # 634
 rejected
@@ -3793,12 +3793,12 @@ strict error 1:1: expected an expr, found end of input
 tokens 0:1:1-1:1
 # 638
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:3: expected "+" before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:23 4:1:24-1:25 6:1:26-1:27 0:1:27-1:27
 # 639
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "NUM"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before NUM" :expected ["end of input" "\"+\""] :found "NUM"}
 strict error 1:3: expected "+" before NUM
 tokens 3:1:1-1:2 3:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:23 4:1:24-1:25 6:1:26-1:27 0:1:27-1:27
 # 640
@@ -3813,13 +3813,13 @@ strict error 1:3: unexpected character '$'
 tokens 2:1:1-1:2 1:1:3-1:4 4:1:5-1:6 2:1:7-1:8 16:1:9-1:13 14:1:14-1:17 2:1:18-1:26 14:1:27-1:30 3:1:31-1:32 16:1:33-1:37 2:1:38-1:41 16:1:42-1:46 2:1:47-1:50 14:1:51-1:54 0:1:54-1:54
 # 642
 rejected
-error {SyntaxError :loc @1:10-1:10 :message "expected IDENT or \")\", found end of input" :expected ["IDENT" "\")\""] :found "end of input"}
-strict error 1:10: expected IDENT or ")", found end of input
+error {SyntaxError :loc @1:10-1:10 :message "expected IDENT, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:10: expected IDENT, found end of input
 tokens 2:1:1-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 643
 rejected
-error {SyntaxError :loc @1:10-1:10 :message "expected IDENT or \")\", found end of input" :expected ["IDENT" "\")\""] :found "end of input"}
-strict error 1:10: expected IDENT or ")", found end of input
+error {SyntaxError :loc @1:10-1:10 :message "expected IDENT, found end of input" :expected ["IDENT"] :found "end of input"}
+strict error 1:10: expected IDENT, found end of input
 tokens 2:1:1-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
 # 644
 accepted
@@ -3849,13 +3849,13 @@ strict error 1:1: expected an expr, found "}"
 tokens 6:1:1-1:2 13:1:3-1:10 14:1:11-1:14 9:1:15-1:16 0:1:16-1:16
 # 648
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \"#\"" :expected ["IDENT" "\")\""] :found "\"#\""}
-strict error 1:3: expected IDENT or ")", found "#"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \"#\"" :expected ["IDENT"] :found "\"#\""}
+strict error 1:3: expected IDENT, found "#"
 tokens 2:1:1-1:2 12:1:3-1:4 2:1:5-1:10 2:1:11-1:15 14:1:16-1:19 12:1:20-1:21 2:1:22-1:26 10:1:27-1:28 3:1:29-1:30 2:1:31-1:34 5:1:35-1:36 2:1:37-1:38 15:1:39-1:42 12:1:43-1:44 13:1:45-1:52 0:1:52-1:52
 # 649
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \"#\"" :expected ["IDENT" "\")\""] :found "\"#\""}
-strict error 1:3: expected IDENT or ")", found "#"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \"#\"" :expected ["IDENT"] :found "\"#\""}
+strict error 1:3: expected IDENT, found "#"
 tokens 2:1:1-1:2 12:1:3-1:4 2:1:5-1:10 2:1:11-1:15 14:1:16-1:19 12:1:20-1:21 2:1:22-1:26 10:1:27-1:28 3:1:29-1:30 2:1:31-1:34 5:1:35-1:36 2:1:37-1:38 15:1:39-1:42 12:1:43-1:44 13:1:45-1:52 0:1:52-1:52
 # 650
 rejected
@@ -3869,13 +3869,13 @@ strict error 1:6: expected ";" at end of input
 tokens 17:1:1-1:6 0:1:6-1:6
 # 652
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"=\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"=\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "="
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input or \"+\", found \"=\"" :expected ["end of input" "\"+\""] :found "\"=\""}
+strict error 1:7: expected end of input or "+", found "="
 tokens 2:1:1-1:6 10:1:7-1:8 16:1:9-1:13 10:1:14-1:15 12:1:16-1:17 15:1:18-1:21 10:1:22-1:23 7:1:24-1:25 4:1:26-1:27 0:1:27-1:27
 # 653
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"=\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"=\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "="
+error {SyntaxError :loc @1:7-1:8 :message "expected end of input or \"+\", found \"=\"" :expected ["end of input" "\"+\""] :found "\"=\""}
+strict error 1:7: expected end of input or "+", found "="
 tokens 2:1:1-1:6 10:1:7-1:8 16:1:9-1:13 10:1:14-1:15 12:1:16-1:17 15:1:18-1:21 10:1:22-1:23 7:1:24-1:25 4:1:26-1:27 0:1:27-1:27
 # 654
 rejected
@@ -3909,12 +3909,12 @@ strict error 1:1: unexpected ")"
 tokens 8:1:1-1:2 10:1:3-1:4 0:1:4-1:4
 # 660
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:6 7:1:7-1:8 2:1:9-1:10 15:1:11-1:14 2:1:15-1:19 10:1:20-1:21 2:1:22-1:23 2:1:24-1:25 4:1:26-1:27 16:1:28-1:32 9:1:33-1:34 0:1:34-1:34
 # 661
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:6 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 12:1:1-1:2 2:1:3-1:6 7:1:7-1:8 2:1:9-1:10 15:1:11-1:14 2:1:15-1:19 10:1:20-1:21 2:1:22-1:23 2:1:24-1:25 4:1:26-1:27 16:1:28-1:32 9:1:33-1:34 0:1:34-1:34
 # 662
@@ -3929,13 +3929,13 @@ strict error 1:1: expected an expr, found "for"
 tokens 14:1:1-1:4 2:1:5-1:6 11:1:7-1:8 5:1:9-1:10 2:1:11-1:12 4:1:13-1:14 4:1:15-1:16 10:1:17-1:18 2:1:19-1:24 6:1:25-1:26 3:1:27-1:28 0:1:28-1:28
 # 664
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \"}\"" :expected ["end of input" "\"+\""] :found "\"}\""}
+strict error 1:3: expected end of input or "+", found "}"
 tokens 2:1:1-1:2 6:1:3-1:4 1:1:5-1:6 6:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 665
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \"}\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"}\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "}"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \"}\"" :expected ["end of input" "\"+\""] :found "\"}\""}
+strict error 1:3: expected end of input or "+", found "}"
 tokens 2:1:1-1:2 6:1:3-1:4 1:1:5-1:6 6:1:7-1:8 3:1:9-1:10 0:1:10-1:10
 # 666
 rejected
@@ -3959,24 +3959,24 @@ strict error 1:1: unexpected ";"
 tokens 4:1:1-1:2 12:1:3-1:4 2:1:5-1:6 15:1:7-1:10 9:1:11-1:12 9:1:13-1:14 4:1:15-1:16 17:1:17-1:22 9:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 670
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \":\"" :expected ["IDENT" "\")\""] :found "\":\""}
-error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected IDENT or ")", found ":"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \":\"" :expected ["IDENT"] :found "\":\""}
+error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["\";\"" "\"+\""] :found "\"int\""}
+strict error 1:3: expected IDENT, found ":"
 tokens 2:1:1-1:2 11:1:3-1:4 4:1:5-1:6 2:1:7-1:12 12:1:13-1:14 15:1:15-1:18 10:1:19-1:20 0:1:20-1:20
 # 671
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected IDENT or \")\", found \":\"" :expected ["IDENT" "\")\""] :found "\":\""}
-error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected IDENT or ")", found ":"
+error {SyntaxError :loc @1:3-1:4 :message "expected IDENT, found \":\"" :expected ["IDENT"] :found "\":\""}
+error {SyntaxError :loc @1:15-1:18 :message "expected \";\" before \"int\"" :expected ["\";\"" "\"+\""] :found "\"int\""}
+strict error 1:3: expected IDENT, found ":"
 tokens 2:1:1-1:2 11:1:3-1:4 4:1:5-1:6 2:1:7-1:12 12:1:13-1:14 15:1:15-1:18 10:1:19-1:20 0:1:20-1:20
 # 672
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 673
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:3: expected "+" before IDENT
 tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
 # 674
@@ -4013,12 +4013,12 @@ strict error 1:3: expected an expr or a type after `(`, found "leave"
 tokens 7:1:1-1:2 17:1:3-1:8 1:1:9-1:10 2:1:11-1:15 2:1:16-1:24 2:1:25-1:26 2:1:27-1:30 7:1:31-1:32 4:1:33-1:34 2:1:35-1:36 1:1:37-1:38 2:1:39-1:44 14:1:45-1:48 5:1:49-1:50 17:1:51-1:56 0:1:56-1:56
 # 680
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:8 2:1:9-1:14 7:1:15-1:16 16:1:17-1:21 0:1:21-1:21
 # 681
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:7: expected "+" before IDENT
 tokens 2:1:1-1:6 2:1:7-1:8 2:1:9-1:14 7:1:15-1:16 16:1:17-1:21 0:1:21-1:21
 # 682
@@ -4073,13 +4073,13 @@ strict error 1:1: expected an expr, found "="
 tokens 10:1:1-1:2 1:1:3-1:4 10:1:5-1:6 3:1:7-1:8 11:1:9-1:10 6:1:11-1:12 2:1:13-1:14 16:1:15-1:19 8:1:20-1:21 2:1:22-1:23 13:1:24-1:31 2:1:32-1:33 8:1:34-1:35 2:1:36-1:37 16:1:38-1:42 0:1:42-1:42
 # 692
 rejected
-error {SyntaxError :loc @1:10-1:14 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:10: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:10-1:14 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:10: expected end of input or "+", found "goto"
 tokens 2:1:1-1:9 16:1:10-1:14 14:1:15-1:18 8:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:33 13:1:34-1:41 2:1:42-1:50 7:1:51-1:52 2:1:53-1:54 3:1:55-1:56 10:1:57-1:58 7:1:59-1:60 15:1:61-1:64 0:1:64-1:64
 # 693
 rejected
-error {SyntaxError :loc @1:10-1:14 :message "expected end of input, \";\", \")\" or \"+\", found \"goto\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"goto\""}
-strict error 1:10: expected end of input, ";", ")" or "+", found "goto"
+error {SyntaxError :loc @1:10-1:14 :message "expected end of input or \"+\", found \"goto\"" :expected ["end of input" "\"+\""] :found "\"goto\""}
+strict error 1:10: expected end of input or "+", found "goto"
 tokens 2:1:1-1:9 16:1:10-1:14 14:1:15-1:18 8:1:19-1:20 2:1:21-1:22 3:1:23-1:24 2:1:25-1:33 13:1:34-1:41 2:1:42-1:50 7:1:51-1:52 2:1:53-1:54 3:1:55-1:56 10:1:57-1:58 7:1:59-1:60 15:1:61-1:64 0:1:64-1:64
 # 694
 rejected
@@ -4119,15 +4119,15 @@ strict error 1:9: expected a type after `typedef`, found ")"
 tokens 13:1:1-1:8 8:1:9-1:10 2:1:11-1:19 2:1:20-1:21 6:1:22-1:23 0:1:23-1:23
 # 700
 rejected
-error {SyntaxError :loc @1:5-1:10 :message "expected IDENT or \")\", found \"leave\"" :expected ["IDENT" "\")\""] :found "\"leave\""}
+error {SyntaxError :loc @1:5-1:10 :message "expected \")\", found \"leave\"" :expected ["\")\""] :found "\"leave\""}
 error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:5: expected IDENT or ")", found "leave"
+strict error 1:5: expected ")", found "leave"
 tokens 7:1:1-1:2 2:1:3-1:4 17:1:5-1:10 2:1:11-1:16 13:1:17-1:24 1:1:25-1:26 8:1:27-1:28 8:1:29-1:30 2:1:31-1:32 8:1:33-1:34 13:1:35-1:42 6:1:43-1:44 0:1:44-1:44
 # 701
 rejected
-error {SyntaxError :loc @1:5-1:10 :message "expected IDENT or \")\", found \"leave\"" :expected ["IDENT" "\")\""] :found "\"leave\""}
+error {SyntaxError :loc @1:5-1:10 :message "expected \")\", found \"leave\"" :expected ["\")\""] :found "\"leave\""}
 error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
-strict error 1:5: expected IDENT or ")", found "leave"
+strict error 1:5: expected ")", found "leave"
 tokens 7:1:1-1:2 2:1:3-1:4 17:1:5-1:10 2:1:11-1:16 13:1:17-1:24 1:1:25-1:26 8:1:27-1:28 8:1:29-1:30 2:1:31-1:32 8:1:33-1:34 13:1:35-1:42 6:1:43-1:44 0:1:44-1:44
 # 702
 rejected
@@ -4151,13 +4151,13 @@ strict error 1:1: expected an expr, found "typedef"
 tokens 13:1:1-1:8 0:1:8-1:8
 # 706
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"=\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"=\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "="
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"+\", found \"=\"" :expected ["end of input" "\"+\""] :found "\"=\""}
+strict error 1:5: expected end of input or "+", found "="
 tokens 2:1:1-1:4 10:1:5-1:6 0:1:6-1:6
 # 707
 rejected
-error {SyntaxError :loc @1:5-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"=\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"=\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "="
+error {SyntaxError :loc @1:5-1:6 :message "expected end of input or \"+\", found \"=\"" :expected ["end of input" "\"+\""] :found "\"=\""}
+strict error 1:5: expected end of input or "+", found "="
 tokens 2:1:1-1:4 10:1:5-1:6 0:1:6-1:6
 # 708
 rejected
@@ -4319,13 +4319,13 @@ strict error 1:1: unexpected "="
 tokens 10:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:10 4:1:11-1:12 7:1:13-1:14 17:1:15-1:20 2:1:21-1:22 2:1:23-1:24 4:1:25-1:26 2:1:27-1:31 1:1:32-1:33 0:1:33-1:33
 # 738
 rejected
-error {SyntaxError :loc @1:5-1:12 :message "expected IDENT or \")\", found \"typedef\"" :expected ["IDENT" "\")\""] :found "\"typedef\""}
-strict error 1:5: expected IDENT or ")", found "typedef"
+error {SyntaxError :loc @1:5-1:12 :message "expected \")\", found \"typedef\"" :expected ["\")\""] :found "\"typedef\""}
+strict error 1:5: expected ")", found "typedef"
 tokens 7:1:1-1:2 2:1:3-1:4 13:1:5-1:12 2:1:13-1:17 11:1:18-1:19 5:1:20-1:21 0:1:21-1:21
 # 739
 rejected
-error {SyntaxError :loc @1:5-1:12 :message "expected IDENT or \")\", found \"typedef\"" :expected ["IDENT" "\")\""] :found "\"typedef\""}
-strict error 1:5: expected IDENT or ")", found "typedef"
+error {SyntaxError :loc @1:5-1:12 :message "expected \")\", found \"typedef\"" :expected ["\")\""] :found "\"typedef\""}
+strict error 1:5: expected ")", found "typedef"
 tokens 7:1:1-1:2 2:1:3-1:4 13:1:5-1:12 2:1:13-1:17 11:1:18-1:19 5:1:20-1:21 0:1:21-1:21
 # 740
 rejected
@@ -4455,23 +4455,23 @@ strict error 1:1: expected an expr, found "goto"
 tokens 16:1:1-1:5 6:1:6-1:7 2:1:8-1:12 4:1:13-1:14 16:1:15-1:19 3:1:20-1:21 3:1:22-1:23 17:1:24-1:29 2:1:30-1:33 0:1:33-1:33
 # 762
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:5: expected end of input or "+", found "int"
 tokens 2:1:1-1:4 15:1:5-1:8 11:1:9-1:10 7:1:11-1:12 7:1:13-1:14 6:1:15-1:16 15:1:17-1:20 7:1:21-1:22 11:1:23-1:24 4:1:25-1:26 2:1:27-1:28 15:1:29-1:32 13:1:33-1:40 8:1:41-1:42 0:1:42-1:42
 # 763
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:5: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:5-1:8 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:5: expected end of input or "+", found "int"
 tokens 2:1:1-1:4 15:1:5-1:8 11:1:9-1:10 7:1:11-1:12 7:1:13-1:14 6:1:15-1:16 15:1:17-1:20 7:1:21-1:22 11:1:23-1:24 4:1:25-1:26 2:1:27-1:28 15:1:29-1:32 13:1:33-1:40 8:1:41-1:42 0:1:42-1:42
 # 764
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected IDENT or \")\" after `int`, found \"int\"" :expected ["IDENT" "\")\""] :found "\"int\""}
-strict error 1:5: expected IDENT or ")" after `int`, found "int"
+error {SyntaxError :loc @1:5-1:8 :message "expected IDENT after `int`, found \"int\"" :expected ["IDENT"] :found "\"int\""}
+strict error 1:5: expected IDENT after `int`, found "int"
 tokens 15:1:1-1:4 15:1:5-1:8 2:1:9-1:10 15:1:11-1:14 15:1:15-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 2:1:25-1:26 11:1:27-1:28 0:1:28-1:28
 # 765
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected IDENT or \")\" after `int`, found \"int\"" :expected ["IDENT" "\")\""] :found "\"int\""}
-strict error 1:5: expected IDENT or ")" after `int`, found "int"
+error {SyntaxError :loc @1:5-1:8 :message "expected IDENT after `int`, found \"int\"" :expected ["IDENT"] :found "\"int\""}
+strict error 1:5: expected IDENT after `int`, found "int"
 tokens 15:1:1-1:4 15:1:5-1:8 2:1:9-1:10 15:1:11-1:14 15:1:15-1:18 2:1:19-1:20 2:1:21-1:22 4:1:23-1:24 2:1:25-1:26 11:1:27-1:28 0:1:28-1:28
 # 766
 rejected
@@ -4495,13 +4495,13 @@ strict error 1:3: expected end of input or "+", found ";"
 tokens 3:1:1-1:2 4:1:3-1:4 17:1:5-1:10 5:1:11-1:12 2:1:13-1:14 12:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:29 2:1:30-1:33 4:1:34-1:35 2:1:36-1:44 17:1:45-1:50 0:1:50-1:50
 # 770
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 2:1:7-1:8 3:1:9-1:10 8:1:11-1:12 2:1:13-1:18 4:1:19-1:20 4:1:21-1:22 7:1:23-1:24 15:1:25-1:28 0:1:28-1:28
 # 771
 rejected
-error {SyntaxError :loc @1:3-1:6 :message "expected end of input, \";\", \")\" or \"+\", found \"int\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"int\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "int"
+error {SyntaxError :loc @1:3-1:6 :message "expected end of input or \"+\", found \"int\"" :expected ["end of input" "\"+\""] :found "\"int\""}
+strict error 1:3: expected end of input or "+", found "int"
 tokens 2:1:1-1:2 15:1:3-1:6 2:1:7-1:8 3:1:9-1:10 8:1:11-1:12 2:1:13-1:18 4:1:19-1:20 4:1:21-1:22 7:1:23-1:24 15:1:25-1:28 0:1:28-1:28
 # 772
 rejected
@@ -4545,33 +4545,33 @@ strict error 1:9: expected a type after `typedef`, found NUM
 tokens 13:1:1-1:8 3:1:9-1:10 2:1:11-1:16 12:1:17-1:18 9:1:19-1:20 5:1:21-1:22 2:1:23-1:28 2:1:29-1:30 4:1:31-1:32 11:1:33-1:34 5:1:35-1:36 2:1:37-1:42 2:1:43-1:44 2:1:45-1:50 0:1:50-1:50
 # 780
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:5-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:5: expected "+" before IDENT
 tokens 2:1:1-1:4 2:1:5-1:8 17:1:9-1:14 2:1:15-1:16 2:1:17-1:20 12:1:21-1:22 17:1:23-1:28 0:1:28-1:28
 # 781
 rejected
-error {SyntaxError :loc @1:5-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:5-1:8 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:5: expected "+" before IDENT
 tokens 2:1:1-1:4 2:1:5-1:8 17:1:9-1:14 2:1:15-1:16 2:1:17-1:20 12:1:21-1:22 17:1:23-1:28 0:1:28-1:28
 # 782
 rejected
-error {SyntaxError :loc @1:7-1:12 :message "expected end of input, \";\", \")\" or \"+\", found \"leave\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"leave\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "leave"
+error {SyntaxError :loc @1:7-1:12 :message "expected end of input or \"+\", found \"leave\"" :expected ["end of input" "\"+\""] :found "\"leave\""}
+strict error 1:7: expected end of input or "+", found "leave"
 tokens 2:1:1-1:6 17:1:7-1:12 2:1:13-1:14 12:1:15-1:16 4:1:17-1:18 3:1:19-1:20 8:1:21-1:22 0:1:22-1:22
 # 783
 rejected
-error {SyntaxError :loc @1:7-1:12 :message "expected end of input, \";\", \")\" or \"+\", found \"leave\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"leave\""}
-strict error 1:7: expected end of input, ";", ")" or "+", found "leave"
+error {SyntaxError :loc @1:7-1:12 :message "expected end of input or \"+\", found \"leave\"" :expected ["end of input" "\"+\""] :found "\"leave\""}
+strict error 1:7: expected end of input or "+", found "leave"
 tokens 2:1:1-1:6 17:1:7-1:12 2:1:13-1:14 12:1:15-1:16 4:1:17-1:18 3:1:19-1:20 8:1:21-1:22 0:1:22-1:22
 # 784
 rejected
-error {SyntaxError :loc @1:6-1:9 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
-strict error 1:6: expected end of input, ";", ")" or "+", found "for"
+error {SyntaxError :loc @1:6-1:9 :message "expected end of input or \"+\", found \"for\"" :expected ["end of input" "\"+\""] :found "\"for\""}
+strict error 1:6: expected end of input or "+", found "for"
 tokens 2:1:1-1:5 14:1:6-1:9 2:1:10-1:11 0:1:11-1:11
 # 785
 rejected
-error {SyntaxError :loc @1:6-1:9 :message "expected end of input, \";\", \")\" or \"+\", found \"for\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"for\""}
-strict error 1:6: expected end of input, ";", ")" or "+", found "for"
+error {SyntaxError :loc @1:6-1:9 :message "expected end of input or \"+\", found \"for\"" :expected ["end of input" "\"+\""] :found "\"for\""}
+strict error 1:6: expected end of input or "+", found "for"
 tokens 2:1:1-1:5 14:1:6-1:9 2:1:10-1:11 0:1:11-1:11
 # 786
 rejected
@@ -4831,13 +4831,13 @@ strict error 1:1: expected an expr, found "for"
 tokens 14:1:1-1:4 0:1:4-1:4
 # 830
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "#"
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found \"#\"" :expected ["\";\"" "\"+\""] :found "\"#\""}
+strict error 1:3: expected ";" or "+" after `#`, found "#"
 tokens 12:1:1-1:2 12:1:3-1:4 0:1:4-1:4
 # 831
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "#"
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found \"#\"" :expected ["\";\"" "\"+\""] :found "\"#\""}
+strict error 1:3: expected ";" or "+" after `#`, found "#"
 tokens 12:1:1-1:2 12:1:3-1:4 0:1:4-1:4
 # 832
 rejected
@@ -4883,25 +4883,25 @@ strict error 1:6: expected a label after `goto`, found "("
 tokens 16:1:1-1:5 7:1:6-1:7 3:1:8-1:9 4:1:10-1:11 2:1:12-1:13 1:1:14-1:15 12:1:16-1:17 0:1:17-1:17
 # 840
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before \"#\"" :expected ["\")\"" "\"+\""] :found "\"#\""}
 error {SyntaxError :loc @1:18-1:19 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:7: expected "+" before "#"
 tokens 7:1:1-1:2 2:1:3-1:6 12:1:7-1:8 2:1:9-1:10 2:1:11-1:15 4:1:16-1:17 1:1:18-1:19 11:1:20-1:21 8:1:22-1:23 13:1:24-1:31 4:1:32-1:33 2:1:34-1:37 0:1:37-1:37
 # 841
 rejected
-error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before \"#\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"#\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" before \"#\"" :expected ["\")\"" "\"+\""] :found "\"#\""}
 error {SyntaxError :loc @1:18-1:19 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:7: expected "+" before "#"
 tokens 7:1:1-1:2 2:1:3-1:6 12:1:7-1:8 2:1:9-1:10 2:1:11-1:15 4:1:16-1:17 1:1:18-1:19 11:1:20-1:21 8:1:22-1:23 13:1:24-1:31 4:1:32-1:33 2:1:34-1:37 0:1:37-1:37
 # 842
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"(\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"(\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found \"(\"" :expected ["\";\"" "\"+\""] :found "\"(\""}
+strict error 1:3: expected ";" or "+" after `#`, found "("
 tokens 12:1:1-1:2 7:1:3-1:4 10:1:5-1:6 5:1:7-1:8 3:1:9-1:10 8:1:11-1:12 4:1:13-1:14 2:1:15-1:20 2:1:21-1:22 16:1:23-1:27 0:1:27-1:27
 # 843
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\" after `#`, found \"(\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"(\""}
-strict error 1:3: expected end of input, ";", ")" or "+" after `#`, found "("
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" or \"+\" after `#`, found \"(\"" :expected ["\";\"" "\"+\""] :found "\"(\""}
+strict error 1:3: expected ";" or "+" after `#`, found "("
 tokens 12:1:1-1:2 7:1:3-1:4 10:1:5-1:6 5:1:7-1:8 3:1:9-1:10 8:1:11-1:12 4:1:13-1:14 2:1:15-1:20 2:1:21-1:22 16:1:23-1:27 0:1:27-1:27
 # 844
 rejected
@@ -4955,13 +4955,13 @@ strict error 1:5: expected "(" after `for`, found "{"
 tokens 14:1:1-1:4 5:1:5-1:6 0:1:6-1:6
 # 854
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "{"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \"{\"" :expected ["end of input" "\"+\""] :found "\"{\""}
+strict error 1:3: expected end of input or "+", found "{"
 tokens 2:1:1-1:2 5:1:3-1:4 7:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:16 17:1:17-1:22 12:1:23-1:24 0:1:24-1:24
 # 855
 rejected
-error {SyntaxError :loc @1:3-1:4 :message "expected end of input, \";\", \")\" or \"+\", found \"{\"" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "\"{\""}
-strict error 1:3: expected end of input, ";", ")" or "+", found "{"
+error {SyntaxError :loc @1:3-1:4 :message "expected end of input or \"+\", found \"{\"" :expected ["end of input" "\"+\""] :found "\"{\""}
+strict error 1:3: expected end of input or "+", found "{"
 tokens 2:1:1-1:2 5:1:3-1:4 7:1:5-1:6 6:1:7-1:8 2:1:9-1:10 2:1:11-1:16 17:1:17-1:22 12:1:23-1:24 0:1:24-1:24
 # 856
 rejected
@@ -5131,12 +5131,12 @@ strict error 1:1: unexpected "+"
 tokens 9:1:1-1:2 2:1:3-1:8 0:1:8-1:8
 # 888
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:10: expected "+" before IDENT
 tokens 2:1:1-1:9 2:1:10-1:11 2:1:12-1:13 16:1:14-1:18 15:1:19-1:22 2:1:23-1:31 2:1:32-1:35 10:1:36-1:37 14:1:38-1:41 0:1:41-1:41
 # 889
 rejected
-error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\";\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:10-1:11 :message "expected \"+\" before IDENT" :expected ["end of input" "\"+\""] :found "IDENT"}
 strict error 1:10: expected "+" before IDENT
 tokens 2:1:1-1:9 2:1:10-1:11 2:1:12-1:13 16:1:14-1:18 15:1:19-1:22 2:1:23-1:31 2:1:32-1:35 10:1:36-1:37 14:1:38-1:41 0:1:41-1:41
 # 890

@@ -642,9 +642,8 @@ type tyProd struct {
 
 // tyErrInfo is what a syntax error message needs to know about a state (see tySyntaxError).
 type tyErrInfo struct {
-	desc    string // what it expects ("": nothing to say)
+	expects int    // where the list of the categories it expects starts in cats
 	ctx     string // what was just read
-	single  bool   // desc is a single category
 	bracket int    // +close / -close for bracket states
 }
 
@@ -670,6 +669,10 @@ type tyParseTables struct {
 	// Syntax error messages of state s: errors[stateError[s]]
 	stateError []tyStateError
 	errors     []tyErrInfo
+	// Categories: the number of the name in catNames, the number of terminals, the terminals.
+	// A list of them: its length, then where each starts in cats
+	cats     []tyCat
+	catNames []string
 	// GLR (empty unless #[glr]): actions besides the one in the table, by (state, terminal);
 	// #[prefer] of each production; display name of each nonterminal
 	extra   map[[2]int][]int
@@ -792,26 +795,23 @@ func (e *Env) Lookahead() *Token { return e.lookahead }
 // Errors are the errors reported so far, in input order.
 func (e *Env) Errors() []*SyntaxError { return e.errors.list() }
 
-// ExpectedTokens are the names of the terminals acceptable in this state (excluding error).
-func (e *Env) ExpectedTokens() []string {
-	out := []string{}
-	for k, name := range e.tables.termNames {
-		if _, ok := e.tables.act(e.top.state, k); ok && k != 1 {
-			out = append(out, name)
-		}
-	}
-	return out
-}
+// ExpectedTokens are the names of the terminals that are Acceptable now (excluding error).
+func (e *Env) ExpectedTokens() []string { return tyNamesOf(e.tables, tyExpected(e)) }
 
-// Acceptable reports whether feeding terminal kind next leads to at least one shift (or accept).
+// Acceptable reports whether feeding terminal kind next leads to at least one shift (or accept). It
+// is true also if that is not known after 1000 reductions.
 func (e *Env) Acceptable(kind int) bool {
 	return tyFeed(e.tables, e.top, kind) != nil
 }
 
-// tyFeed runs the reductions terminal kind causes and shifts it, on states only (no values).
+// The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
+// error must not cost a walk down a stack as deep as the input is long for each terminal.
+const tyTrialSteps = 1000
+
+// tyFeed runs the reductions terminal kind causes, at most tyTrialSteps, and shifts it, on states only (no values).
 // It returns nil if kind is an error there. Accepting returns the frame unchanged.
 func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
-	for {
+	for steps := 0; ; steps++ {
 		code, ok := t.act(top.state, kind)
 		if !ok {
 			return nil
@@ -821,6 +821,9 @@ func tyFeed(t *tyParseTables, top *tyFrame, kind int) *tyFrame {
 		}
 		if code >= 0 {
 			return &tyFrame{code, nil, top.loc, top}
+		}
+		if steps == tyTrialSteps {
+			return top
 		}
 		p := t.prods[-code-2]
 		f := top
@@ -1174,6 +1177,88 @@ func tyReduce(env *Env, prod int) *Env {
 	return c
 }
 
+// tyExpected lists the terminals of the state's row that the parser would take with this stack, but
+// for error: a lookahead of a reduction may be an error after it, since a state serves several
+// contexts.
+func tyExpected(env *Env) []int {
+	var kinds []int
+	for k := range env.tables.termNames {
+		if k != 1 && tyFeed(env.tables, env.top, k) != nil {
+			kinds = append(kinds, k)
+		}
+	}
+	return kinds
+}
+
+func tyNamesOf(t *tyParseTables, kinds []int) []string {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = t.termNames[k]
+	}
+	return names
+}
+
+func tyHas(kinds []int, k int) bool {
+	for _, x := range kinds {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+// With more alternatives than this, a message does not name what is expected
+const tyMaxAlternatives = 8
+
+// tyDescribe is what a message says that the states at expect, whose terminals are kinds ("": nothing),
+// and whether that is a single category. A category stands for its terminals only if all of them are in
+// kinds.
+func tyDescribe(t *tyParseTables, at []int, kinds []int) (string, bool) {
+	var names []string
+	covered := map[int]bool{}
+	var list []tyCat
+	for _, s := range at {
+		i := t.errInfo(s).expects
+		list = append(list, t.cats[i+1:i+1+int(t.cats[i])]...)
+	}
+	for _, i := range list {
+		c := int(i)
+		terms := t.cats[c+2 : c+2+int(t.cats[c+1])]
+		all, more := true, false
+		for _, k := range terms {
+			all = all && tyHas(kinds, int(k))
+			more = more || !covered[int(k)]
+		}
+		if !all || !more {
+			continue
+		}
+		for _, k := range terms {
+			covered[int(k)] = true
+		}
+		name, dup := t.catNames[t.cats[c]], false
+		for _, x := range names {
+			dup = dup || x == name
+		}
+		if !dup {
+			names = append(names, name)
+		}
+	}
+	cats := len(names)
+	for _, k := range kinds {
+		if !covered[k] {
+			names = append(names, t.termNames[k])
+		}
+	}
+	n := len(names)
+	switch {
+	case n == 0 || n > tyMaxAlternatives:
+		return "", false
+	case n == 1:
+		return names[0], cats == 1
+	}
+	return strings.Join(names[:n-1], ", ") + " or " + names[n-1], false
+}
+
 func tySyntaxError(env *Env) *SyntaxError {
 	la := env.lookahead
 	t := env.tables
@@ -1182,19 +1267,18 @@ func tySyntaxError(env *Env) *SyntaxError {
 	if la.Kind != 0 {
 		found = t.termNames[la.Kind]
 	}
-	expected := env.ExpectedTokens()
+	kinds := tyExpected(env)
 	info := t.errInfo(s)
+	desc, single := tyDescribe(t, []int{s}, kinds)
 	// Tokens whose insertion would let the parser take the lookahead
 	var fits []int
-	for k := 2; k < len(t.termNames); k++ {
-		if _, ok := t.act(s, k); ok {
-			if f := tyFeed(t, env.top, k); f != nil && tyFeed(t, f, la.Kind) != nil {
-				fits = append(fits, k)
-			}
+	for _, k := range kinds {
+		if k > 1 && tyFeed(t, tyFeed(t, env.top, k), la.Kind) != nil {
+			fits = append(fits, k)
 		}
 	}
 	msg := ""
-	if !info.single && len(fits) == 1 {
+	if !single && len(fits) == 1 {
 		place := "before " + found
 		if la.Kind == 0 {
 			place = "at end of input"
@@ -1202,8 +1286,8 @@ func tySyntaxError(env *Env) *SyntaxError {
 		msg = "expected " + t.termNames[fits[0]] + " " + place
 	}
 	if msg == "" {
-		if info.desc != "" {
-			msg = "expected " + info.desc + info.ctx + ", found " + found
+		if desc != "" {
+			msg = "expected " + desc + info.ctx + ", found " + found
 		} else {
 			msg = "unexpected " + found + info.ctx
 		}
@@ -1231,7 +1315,7 @@ func tySyntaxError(env *Env) *SyntaxError {
 			break
 		}
 	}
-	return &SyntaxError{la.Loc, msg, expected, found}
+	return &SyntaxError{la.Loc, msg, tyNamesOf(t, kinds), found}
 }
 
 // tyFast is the parsing loop without checkpoints: the stack is held in slices and no
@@ -1743,6 +1827,7 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x Extern
 		if kind == 1 {
 			return nil, tyTokenError(&tok)
 		}
+		live := len(frontier)
 		w.max = math.MaxInt
 		if count := i + 1 + tyGlrTokens; limit > 0 && limit <= math.MaxInt/count {
 			w.max = limit * count
@@ -1851,14 +1936,59 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, limit int, x Extern
 			}
 		}
 		if len(next) == 0 {
-			return nil, tyGlrSyntaxError(t, frontier, &tok)
+			return nil, tyGlrSyntaxError(t, frontier, live, &tok)
 		}
 		frontier = next
 		end = tok.Loc.End
 	}
 }
 
-func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, tok *Token) *SyntaxError {
+// tyGlrTakes tells whether a stack that ends in one of the nodes from takes terminal kind, as tyFeed.
+func tyGlrTakes(t *tyParseTables, from []*tyGNode, kind int) bool {
+	todo := append([]*tyGNode{}, from...)
+	for i := 0; i < len(todo); i++ {
+		for _, code := range tyGlrActions(t, todo[i].state, kind) {
+			if code >= -1 {
+				return true
+			}
+			p := t.prods[-code-2]
+			at := []*tyGNode{todo[i]}
+			for j := 0; j < p.n; j++ {
+				var below []*tyGNode
+				for _, n := range at {
+				edges:
+					for _, e := range n.edges {
+						for _, x := range below {
+							if x == e.to {
+								continue edges
+							}
+						}
+						below = append(below, e.to)
+					}
+				}
+				at = below
+			}
+		to:
+			for _, n := range at {
+				state := t.gotoOf(n.state, p.lhs)
+				for _, x := range todo[len(from):] {
+					if x.state == state && x.edges[0].to == n {
+						continue to
+					}
+				}
+				if len(todo)-len(from) == tyTrialSteps {
+					return true
+				}
+				todo = append(todo, &tyGNode{state: state, edges: []*tyGEdge{{to: n}}})
+			}
+		}
+	}
+	return false
+}
+
+// tyGlrSyntaxError: the first live nodes of the frontier are those before the reductions that the
+// token caused: what they take is expected. What was just read is that of the first stack that died.
+func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, live int, tok *Token) *SyntaxError {
 	kind := tok.Kind
 	var dead []*tyGNode
 	for _, n := range frontier {
@@ -1874,28 +2004,24 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, tok *Token) *Syntax
 	if kind != 0 {
 		found = t.termNames[kind]
 	}
-	seen := map[int]bool{}
-	for _, n := range dead {
-		for k := range t.termNames {
-			if _, ok := t.act(n.state, k); ok && k != 1 {
-				seen[k] = true
-			}
-		}
-	}
-	expected := []string{}
+	var kinds []int
 	for k := range t.termNames {
-		if seen[k] {
-			expected = append(expected, t.termNames[k])
+		if k != 1 && tyGlrTakes(t, frontier[:live], k) {
+			kinds = append(kinds, k)
 		}
 	}
 	var msg string
 	info := t.errInfo(s)
-	if info.desc != "" {
-		msg = "expected " + info.desc + info.ctx + ", found " + found
+	at := []int{s}
+	for _, n := range frontier {
+		at = append(at, n.state)
+	}
+	if desc, _ := tyDescribe(t, at, kinds); desc != "" {
+		msg = "expected " + desc + info.ctx + ", found " + found
 	} else {
 		msg = "unexpected " + found + info.ctx
 	}
-	return &SyntaxError{tok.Loc, msg, expected, found}
+	return &SyntaxError{tok.Loc, msg, tyNamesOf(t, kinds), found}
 }
 
 func tyGlrSpanEnd(e *tyGEdge, last bool) Pos {

@@ -850,7 +850,7 @@ class Tables:
         self.state_symbols = ["" if s is None else _sym_name(s) for s in t["state_symbol"]]
         self.state_items = [[tuple(it) for it in items] for items in t["state_items"]]
         e = t["errors"]
-        self.err_desc, self.err_single, self.err_ctx, self.err_bracket = e["desc"], e["single"], e["ctx"], e["bracket"]
+        self.categories, self.err_expects, self.err_ctx, self.err_bracket = e["categories"], e["expects"], e["ctx"], e["bracket"]
         self.start_states = t["start_states"]
         self.x = x
 
@@ -907,7 +907,7 @@ class Env:
         self.errors = errors
 
     def expected_tokens(self):
-        return [TERM_NAMES[k] for k in sorted(self.t.action[self.top.state]) if k != 1]
+        return [TERM_NAMES[k] for k in _expected(self)]
 
 
 class InputNeeded:
@@ -1095,8 +1095,13 @@ def _only_reduction(row):
     return prod
 
 
+# The reductions a terminal may cause when it is only tried; with more, it counts as taken
+_TRIAL_STEPS = 1000
+
+
 def _feed(t, top, kind):
     """Feed a terminal on states only: the frame after shifting it, the same frame on accept, None on an error."""
+    steps = 0
     while True:
         code = t.action[top.state].get(kind)
         if code is None:
@@ -1105,6 +1110,9 @@ def _feed(t, top, kind):
             return top
         if code >= 0:
             return _Frame(code, None, top.loc, top)
+        if steps == _TRIAL_STEPS:
+            return top
+        steps += 1
         lhs, n = t.prod(-code - 2)
         f = top
         for _ in range(n):
@@ -1112,25 +1120,50 @@ def _feed(t, top, kind):
         top = _Frame(t.goto[f.state][lhs], None, f.loc, f)
 
 
+def _expected(env):
+    """The terminals the parser would take with this stack: a lookahead of a reduction may fail after it."""
+    t = env.t
+    return [k for k in sorted(t.action[env.top.state]) if k != 1 and _feed(t, env.top, k) is not None]
+
+
+def _describe(t, at, kinds):
+    """What the states at expect, whose terminals are kinds ("": say nothing), and whether that is a single category.
+    A category stands for its terminals only if all of them are in kinds."""
+    names = []
+    rest = set(kinds)
+    for c in [c for s in at for c in t.err_expects[s]]:
+        c = t.categories[c]
+        if all(k in kinds for k in c["terminals"]) and not rest.isdisjoint(c["terminals"]):
+            rest.difference_update(c["terminals"])
+            if c["name"] not in names:
+                names.append(c["name"])
+    single = len(names) == 1 and not rest
+    names += [TERM_NAMES[k] for k in sorted(rest)]
+    if not names or len(names) > 8:
+        return "", False
+    return (", ".join(names[:-1]) + " or " if names[1:] else "") + names[-1], single
+
+
 def _syntax_error(env):
     la = env.la
     t = env.t
     s = env.top.state
     found = TERM_NAMES[la.kind]
-    expected = env.expected_tokens()
+    kinds = _expected(env)
+    desc, single = _describe(t, [s], kinds)
     fits = []
-    for k in sorted(t.action[s]):
+    for k in kinds:
         if k > 1:
             f = _feed(t, env.top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
     msg = ""
-    if not t.err_single[s] and len(fits) == 1:
+    if not single and len(fits) == 1:
         where = "at end of input" if la.kind == 0 else "before " + found
         msg = f"expected {TERM_NAMES[fits[0]]} {where}"
     if not msg:
-        if t.err_desc[s]:
-            msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
+        if desc:
+            msg = f"expected {desc}{t.err_ctx[s]}, found {found}"
         else:
             msg = f"unexpected {found}{t.err_ctx[s]}"
     pending = []
@@ -1148,7 +1181,7 @@ def _syntax_error(env):
             if pending.pop() != b:
                 break
         fr = fr.below
-    return SyntaxErrorInfo(la.loc, msg, expected, found)
+    return SyntaxErrorInfo(la.loc, msg, [TERM_NAMES[k] for k in kinds], found)
 
 
 def run(t, state, tokens):
@@ -1397,6 +1430,7 @@ def _glr_parse(t, state, tokens):
         limit = _GLR_LIMIT * (at + 1 + _GLR_TOKENS)
         if kind == 1:
             raise _GlrFail(_token_error(tok))
+        live = list(frontier)
         queue = []
         for n in frontier:
             for code in _glr_actions(t, n.state, kind):
@@ -1449,20 +1483,47 @@ def _glr_parse(t, state, tokens):
                         nxt.append(m)
                     m.edges.append(_GEdge(n, tok, []))
         if not nxt:
-            raise _GlrFail(_glr_syntax_error(t, frontier, tok))
+            raise _GlrFail(_glr_syntax_error(t, frontier, live, tok))
         frontier = nxt
         end = tok.loc.end
     raise RuntimeError("the input ended without an end of input token")
 
 
-def _glr_syntax_error(t, frontier, tok):
+def _glr_takes(t, start, kind):
+    """Whether a stack that ends in one of the nodes start takes a terminal, as _feed."""
+    todo = list(start)
+    seen = set()
+    for n in todo:
+        for code in _glr_actions(t, n.state, kind):
+            if code >= -1:
+                return True
+            lhs, size = t.prod(-code - 2)
+            at = [n]
+            for _ in range(size):
+                at = list(dict.fromkeys(e.to for x in at for e in x.edges))
+            for to in at:
+                s = t.goto[to.state][lhs]
+                if (s, to) in seen:
+                    continue
+                if len(seen) == _TRIAL_STEPS:
+                    return True
+                seen.add((s, to))
+                m = _GNode(s, NO_LOC.end)
+                m.edges.append(_GEdge(to, None, []))
+                todo.append(m)
+    return False
+
+
+def _glr_syntax_error(t, frontier, live, tok):
+    """live: the frontier before the reductions the token caused. What it takes is expected."""
     kind = tok.kind
     dead = [n for n in frontier if not _glr_actions(t, n.state, kind)] or frontier
     s = dead[0].state
     found = TERM_NAMES[kind]
-    kinds = sorted({k for n in dead for k in t.action[n.state] if k != 1})
-    if t.err_desc[s]:
-        msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
+    kinds = [k for k in range(len(TERM_NAMES)) if k != 1 and _glr_takes(t, live, k)]
+    desc, _ = _describe(t, [s] + [n.state for n in frontier], kinds)
+    if desc:
+        msg = f"expected {desc}{t.err_ctx[s]}, found {found}"
     else:
         msg = f"unexpected {found}{t.err_ctx[s]}"
     return SyntaxErrorInfo(tok.loc, msg, [TERM_NAMES[k] for k in kinds], found)

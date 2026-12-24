@@ -617,13 +617,19 @@ $ polyacc run messages.polyacc -e 'x = (1 + 2;'
 
 An action can make its own error with [`fail`](pact.md#errors).
 
-The list of expected tokens is not always exact. It can have a token too many, such as the `)` here,
-or one too few:
+A token in the list of expected tokens is one that the parser would have taken there. So this list
+has no `)`, which can follow a `sum` elsewhere:
 
 ```console exit=1
 $ polyacc run messages.polyacc -e 'x = 1 }'
-<-e>:1:7: error: expected ")", ";" or "+", found "}"
+<-e>:1:7: error: expected ";" or "+", found "}"
 ```
+
+- An LR parser may leave a token out: before it finds an error it may have put things together that
+  another token could have continued. The list of a [GLR](#glr-parsers) parser is complete.
+- With [guards](effects.md), a token is in the list if some reading of it fits. No guard is asked.
+- If trying a token takes more than 1000 steps, because something very deep ends there, it counts as
+  expected.
 
 <!-- soon: messages in other languages -->
 

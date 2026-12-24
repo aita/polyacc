@@ -219,8 +219,8 @@ fn table(t: &Table) -> Tree {
                 rec(
                     "ErrorTable",
                     vec![
-                        ("desc", strs(&t.errors.desc)),
-                        ("single", list(&t.errors.single, |&b| Tree::Bool(b))),
+                        ("categories", list(&t.errors.categories, |x| rec("Category", vec![("name", s(&x.name)), ("terminals", ints(&x.terminals))]))),
+                        ("expects", list(&t.errors.expects, |x| ints(x))),
                         ("ctx", strs(&t.errors.ctx)),
                         ("bracket", ints(&t.errors.bracket)),
                     ],

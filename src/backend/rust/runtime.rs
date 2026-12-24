@@ -487,11 +487,10 @@ impl<'a> Iterator for TyLexer<'a> {
 
 /// What a syntax error message needs to know about a state (see ty_syntax_error)
 struct TyErrInfo {
-    // what it expects ("": nothing to say) and what was just read
-    desc: &'static str,
+    // where the list of the categories it expects starts in cats
+    expects: usize,
+    // what was just read
     ctx: &'static str,
-    // desc is a single category
-    single: bool,
     // +close / -close for bracket states
     bracket: i32,
 }
@@ -517,6 +516,10 @@ struct TyParseTables {
     // Syntax error messages of state s: errors[state_error[s]]
     state_error: TyStateError,
     errors: &'static [TyErrInfo],
+    // Categories: the number of the name in cat_names, the number of terminals, the terminals.
+    // A list of them: its length, then where each starts in cats
+    cats: TyCat,
+    cat_names: &'static [&'static str],
     // GLR (empty unless #[glr]): actions besides the one in the table, by (state, terminal), sorted;
     // #[prefer] of each production; display name of each nonterminal
     extra: &'static [((usize, usize), &'static [i32])],
@@ -662,14 +665,15 @@ impl<'a> Env<'a> {
         ty_errs(&self.errors)
     }
 
-    /// Names of the terminals acceptable in this state (excluding error).
+    /// Names of the terminals that are `acceptable` now (excluding error).
     pub fn expected_tokens(&self) -> Vec<String> {
-        self.tables.actions(self.top.state).filter(|&(k, _)| k != 1).map(|(k, _)| self.tables.term_names[k].to_string()).collect()
+        ty_expected(self).iter().map(|&k| self.tables.term_names[k].to_string()).collect()
     }
 
-    /// Whether feeding terminal `kind` next leads to at least one shift (or accept).
+    /// Whether feeding terminal `kind` next leads to at least one shift (or accept). True also if
+    /// that is not known after 1000 reductions.
     pub fn acceptable(&self, kind: usize) -> bool {
-        ty_feed(self.tables, self.top.clone(), kind).is_some()
+        ty_feed(self.tables, self.top.clone(), kind, TY_TRIAL_STEPS).is_some()
     }
 
     /// Top of the stack, or None if the stack holds only the start state.
@@ -943,9 +947,13 @@ fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
     Ok(e)
 }
 
-/// Run the reductions terminal `kind` causes and shift it, on states only (no values).
-/// None if `kind` is an error there. Accepting returns the frame unchanged.
-fn ty_feed<'a>(t: &TyParseTables, mut top: Rc<TyFrame<'a>>, kind: usize) -> Option<Rc<TyFrame<'a>>> {
+/// The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
+/// error must not cost a walk down a stack as deep as the input is long for each terminal.
+const TY_TRIAL_STEPS: usize = 1000;
+
+/// Run the reductions terminal `kind` causes, at most `steps`, and shift it, on states only (no
+/// values). None if `kind` is an error there. Accepting returns the frame unchanged.
+fn ty_feed<'a>(t: &TyParseTables, mut top: Rc<TyFrame<'a>>, kind: usize, mut steps: usize) -> Option<Rc<TyFrame<'a>>> {
     loop {
         let code = t.action(top.state, kind)?;
         if code == -1 {
@@ -955,6 +963,10 @@ fn ty_feed<'a>(t: &TyParseTables, mut top: Rc<TyFrame<'a>>, kind: usize) -> Opti
             let loc = top.loc;
             return Some(Rc::new(TyFrame { state: code as usize, value: ty_unit(), loc, below: Some(top) }));
         }
+        if steps == 0 {
+            return Some(top);
+        }
+        steps -= 1;
         let (lhs, n, _) = t.prods[(-code - 2) as usize];
         let mut f = top.clone();
         for _ in 0..n {
@@ -964,27 +976,74 @@ fn ty_feed<'a>(t: &TyParseTables, mut top: Rc<TyFrame<'a>>, kind: usize) -> Opti
     }
 }
 
+/// The terminals of the state's row that the parser would take with this stack, but for error: a
+/// lookahead of a reduction may be an error after it, since a state serves several contexts.
+fn ty_expected(env: &Env<'_>) -> Vec<usize> {
+    let t = env.tables;
+    t.actions(env.top.state).map(|(k, _)| k).filter(|&k| k != 1 && ty_feed(t, env.top.clone(), k, TY_TRIAL_STEPS).is_some()).collect()
+}
+
+/// With more alternatives than this, a message does not name what is expected
+const TY_MAX_ALTERNATIVES: usize = 8;
+
+/// What a message says that the states `at` expect, whose terminals are `kinds` ("": nothing), and
+/// whether that is a single category. A category stands for its terminals only if all of them are in `kinds`;
+/// the others are named if they are in `named`.
+fn ty_describe(t: &TyParseTables, at: &[usize], kinds: &[usize], named: &[usize]) -> (String, bool) {
+    let mut names: Vec<&str> = Vec::new();
+    let mut rest = named.to_vec();
+    let mut covered: Vec<usize> = Vec::new();
+    let lists = at.iter().map(|&s| t.error(s).expects);
+    for c in lists.flat_map(|list| (1..=t.cats.at(list)).map(move |i| t.cats.at(list + i))) {
+        let terms: Vec<usize> = (0..t.cats.at(c + 1)).map(|j| t.cats.at(c + 2 + j)).collect();
+        if terms.iter().all(|k| kinds.contains(k)) && !terms.iter().all(|k| covered.contains(k)) {
+            rest.retain(|k| !terms.contains(k));
+            covered.extend(terms);
+            let name = t.cat_names[t.cats.at(c)];
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    let single = names.len() == 1 && rest.is_empty();
+    names.extend(rest.iter().map(|&k| t.term_names[k]));
+    let desc = match names.split_last() {
+        Some((last, init)) if !init.is_empty() && names.len() <= TY_MAX_ALTERNATIVES => format!("{} or {}", init.join(", "), last),
+        Some((last, [])) => last.to_string(),
+        _ => String::new(),
+    };
+    (desc, single)
+}
+
 fn ty_syntax_error(env: &Env<'_>) -> SyntaxError {
+    let kinds = ty_expected(env);
+    ty_syntax_error_of(env, &kinds, &kinds)
+}
+
+/// The error of the lookahead where the terminals `kinds` are expected, of which `named` are listed
+/// (all, unless some are hidden terminals)
+fn ty_syntax_error_of(env: &Env<'_>, kinds: &[usize], named: &[usize]) -> SyntaxError {
     let la = env.lookahead.as_ref().unwrap();
     let t = env.tables;
     let s = env.top.state;
     let found = if la.kind == 0 { "end of input".to_string() } else { t.term_names[la.kind].to_string() };
-    let expected = env.expected_tokens();
+    let expected: Vec<String> = named.iter().map(|&k| t.term_names[k].to_string()).collect();
     let info = t.error(s);
+    let (desc, single) = ty_describe(t, &[s], kinds, named);
     // Tokens whose insertion would let the parser take the lookahead
-    let fits: Vec<usize> = t
-        .actions(s)
-        .map(|(k, _)| k)
-        .filter(|&k| k > 1 && ty_feed(t, env.top.clone(), k).and_then(|f| ty_feed(t, f, la.kind)).is_some())
+    let fits: Vec<usize> = kinds
+        .iter()
+        .copied()
+        .filter(|&k| k > 1 && ty_feed(t, env.top.clone(), k, TY_TRIAL_STEPS).and_then(|f| ty_feed(t, f, la.kind, TY_TRIAL_STEPS)).is_some())
         .collect();
     let mut msg = String::new();
-    if !info.single && fits.len() == 1 {
+    if !single && fits.len() == 1 {
         let place = if la.kind == 0 { "at end of input".to_string() } else { format!("before {}", found) };
         msg = format!("expected {} {}", t.term_names[fits[0]], place);
     }
     if msg.is_empty() {
-        msg = if !info.desc.is_empty() {
-            format!("expected {}{}, found {}", info.desc, info.ctx, found)
+        msg = if !desc.is_empty() {
+            format!("expected {}{}, found {}", desc, info.ctx, found)
         } else {
             format!("unexpected {}{}", found, info.ctx)
         };
@@ -1474,6 +1533,7 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
         if kind == 1 {
             return Err(ty_token_error(&tok));
         }
+        let live = frontier.len();
         count += 1;
         let max = if limit == 0 { u64::MAX } else { count.saturating_mul(limit as u64) };
         // What is older than this token
@@ -1571,14 +1631,56 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
             }
         }
         if next.is_empty() {
-            return Err(ty_glr_syntax_error(t, &g, &frontier, &tok));
+            return Err(ty_glr_syntax_error(t, &mut g, &frontier, live, &tok));
         }
         frontier = next;
         end = tok.loc.end;
     }
 }
 
-fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok: &Token<'_>) -> SyntaxError {
+/// Whether a stack that ends in one of the nodes `from` takes terminal `kind`, as `ty_feed`. The
+/// reductions add nodes to the graph, each with one edge, which nothing leads to.
+fn ty_glr_takes(t: &TyParseTables, g: &mut TyGss<'_>, from: &[usize], kind: usize) -> bool {
+    let mut todo = from.to_vec();
+    let mut i = 0;
+    while i < todo.len() {
+        let n = todo[i];
+        i += 1;
+        for code in ty_glr_actions(t, g.nodes[n].state, kind) {
+            if code >= -1 {
+                return true;
+            }
+            let (lhs, size, _) = t.prods[(-code - 2) as usize];
+            let mut at = vec![n];
+            for _ in 0..size {
+                let mut below = Vec::new();
+                for &e in at.iter().flat_map(|&x| &g.nodes[x].edges) {
+                    if !below.contains(&g.edges[e].to) {
+                        below.push(g.edges[e].to);
+                    }
+                }
+                at = below;
+            }
+            for to in at {
+                let state = t.goto(g.nodes[to].state, lhs);
+                if todo[from.len()..].iter().any(|&x| g.nodes[x].state == state && g.edges[g.nodes[x].edges[0]].to == to) {
+                    continue;
+                }
+                if todo.len() - from.len() == TY_TRIAL_STEPS {
+                    return true;
+                }
+                let m = g.node(state, NO_LOC.end);
+                g.edge(m, to, None, vec![]);
+                todo.push(m);
+            }
+        }
+    }
+    false
+}
+
+/// The first `live` nodes of the frontier are those before the reductions that the token caused:
+/// what they take is expected. What was just read is that of the first stack that died.
+fn ty_glr_syntax_error(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &[usize], live: usize, tok: &Token<'_>) -> SyntaxError {
     let kind = tok.kind;
     let mut dead: Vec<usize> = frontier.iter().copied().filter(|&n| ty_glr_actions(t, g.nodes[n].state, kind).next().is_none()).collect();
     if dead.is_empty() {
@@ -1586,13 +1688,13 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok
     }
     let s = g.nodes[dead[0]].state;
     let found = if kind == 0 { "end of input".to_string() } else { t.term_names[kind].to_string() };
-    let mut kinds: Vec<usize> = dead.iter().flat_map(|&n| t.actions(g.nodes[n].state).map(|(k, _)| k)).filter(|&k| k != 1).collect();
-    kinds.sort();
-    kinds.dedup();
+    let kinds: Vec<usize> = (0..t.term_names.len()).filter(|&k| k != 1 && ty_glr_takes(t, g, &frontier[..live], k)).collect();
     let expected: Vec<String> = kinds.iter().map(|&k| t.term_names[k].to_string()).collect();
+    let at: Vec<usize> = dead[..1].iter().chain(frontier).map(|&n| g.nodes[n].state).collect();
+    let (desc, _) = ty_describe(t, &at, &kinds, &kinds);
     let info = t.error(s);
-    let msg = if !info.desc.is_empty() {
-        format!("expected {}{}, found {}", info.desc, info.ctx, found)
+    let msg = if !desc.is_empty() {
+        format!("expected {}{}, found {}", desc, info.ctx, found)
     } else {
         format!("unexpected {}{}", found, info.ctx)
     };

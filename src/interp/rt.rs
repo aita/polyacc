@@ -71,6 +71,7 @@ type TyActDefault = TyNums<4>;
 type TyGotoBase = TyNums<4>;
 type TyStateKernel = TyNums<4>;
 type TyStateError = TyNums<4>;
+type TyCat = TyNums<4>;
 type TyLexClass = TyNums<4>;
 type TyLexTrans = TyNums<4>;
 type TyLexAccept = TyNums<4>;
@@ -78,6 +79,8 @@ type TyLexAccept = TyNums<4>;
 include!("../backend/rust/runtime.rs");
 
 pub mod fx;
+#[cfg(test)]
+mod expected_tests;
 
 /// A production's action
 pub type ActionImpl = Box<dyn Fn(&[Value], &[Loc], Loc) -> Result<Value, ActionError>>;
@@ -117,6 +120,8 @@ pub struct Shared {
     goto_cells: &'static [u8],
     kernels: &'static [&'static [(usize, usize)]],
     errors: &'static [TyErrInfo],
+    cats: &'static [u8],
+    cat_names: &'static [&'static str],
     prods: &'static [(usize, usize, TyActionFn)],
     term_names: &'static [&'static str],
     prod_lhs: &'static [&'static str],
@@ -148,12 +153,14 @@ pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, 
     layout.widen();
     let kernels = leak(layout.kernels().into_iter().map(leak).collect());
     let errors = layout.errors.iter();
-    let errors = errors.map(|e| TyErrInfo { desc: lstr(&e.desc), ctx: lstr(&e.ctx), single: e.single, bracket: e.bracket as i32 }).collect();
+    let errors = errors.map(|e| TyErrInfo { expects: e.expects, ctx: lstr(&e.ctx), bracket: e.bracket as i32 }).collect();
     Shared {
         act_cells: leak(layout.act.bytes()),
         goto_cells: leak(layout.goto.bytes()),
         kernels,
         errors: leak(errors),
+        cats: leak(layout.cats.bytes()),
+        cat_names: leak(layout.cat_names.iter().map(|x| lstr(x)).collect()),
         layout,
         prods: leak(prods),
         term_names: leak(term_names),
@@ -184,6 +191,8 @@ pub fn parse_tables(c: &Checked, i: usize, t: &Tables, sh: &Shared) -> ParseTabl
         prod_rhs: sh.prod_rhs,
         state_error: TyNums::new(leak(st.error.bytes())),
         errors: sh.errors,
+        cats: TyNums::new(sh.cats),
+        cat_names: sh.cat_names,
         extra: leak(extra),
         prefer: sh.prefer,
         nt_names: sh.nt_names,

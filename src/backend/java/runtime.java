@@ -618,10 +618,15 @@
         // The items of kernel k, (production, dot) pairs: kernelItems[2 * kernelOff[k]] .. kernelItems[2 * kernelOff[k + 1] - 1]
         final TyKernelOff[] kernelOff;
         final TyKernelItem[] kernelItems;
-        // Records for syntax error messages (see tySyntaxError)
-        final String[] errDesc, errCtx;
-        final boolean[] errSingle;
+        // Records for syntax error messages (see tySyntaxError): where the list of the categories that a
+        // state expects starts in cats, what was just read, +close / -close for bracket states
+        final int[] errExpects;
+        final String[] errCtx;
         final int[] errBracket;
+        // Categories: the number of the name in catNames, the number of terminals, the terminals. A list
+        // of them: its length, then where each starts in cats
+        final int[] cats;
+        final String[] catNames;
         // #[repair]: per terminal -1 (never inserted), -2 (inserted without a value) or the production
         // of its value; nonterminals a repair may insert, with the production of their value
         final int[] repairTerms;
@@ -646,10 +651,11 @@
             gotoCodes = (TyGotoCode[]) r.next();
             kernelOff = (TyKernelOff[]) r.next();
             kernelItems = (TyKernelItem[]) r.next();
-            errDesc = r.strs();
+            errExpects = r.ints();
             errCtx = r.strs();
-            errSingle = r.bools();
             errBracket = r.ints();
+            cats = r.ints();
+            catNames = r.strs();
             repairTerms = r.ints();
             int[] nts = r.ints();
             repairNts = new int[nts.length / 2][];
@@ -1079,18 +1085,15 @@
             return TyErrList.list(errors);
         }
 
-        /** The names of the terminals acceptable in this state (excluding error). */
+        /** The names of the terminals that are acceptable now (excluding error). */
         public List<String> expectedTokens() {
-            ArrayList<String> out = new ArrayList<>();
-            for (int k : tables.row(top.state)) {
-                if (k != 1) {
-                    out.add(tables.sh.termNames[k]);
-                }
-            }
-            return Collections.unmodifiableList(out);
+            return tyNames(tables, tyExpected(this));
         }
 
-        /** Whether feeding terminal kind leads to a shift (or accept). */
+        /**
+         * Whether feeding terminal kind leads to a shift (or accept). True also if that is not known
+         * after 1000 reductions.
+         */
         public boolean acceptable(int kind) {
             return tyFeed(tables, top, kind) != null;
         }
@@ -1237,9 +1240,15 @@
         return new SyntaxError(tok.loc(), "invalid token", List.of(), tyPyRepr(tok.text()));
     }
 
+    /**
+     * The reductions one terminal may cause when it is only tried. With more, it counts as taken: an
+     * error must not cost a walk down a stack as deep as the input is long for each terminal.
+     */
+    static final int TY_TRIAL_STEPS = 1000;
+
     /** Runs the reductions terminal kind causes and shifts it, on states only; null if kind is an error there. */
     static TyFrame tyFeed(TyParseTables t, TyFrame top, int kind) {
-        while (true) {
+        for (int steps = 0;; steps++) {
             int code = t.act(top.state, kind);
             if (code == TyParseTables.NONE) {
                 return null;
@@ -1249,6 +1258,9 @@
             }
             if (code >= 0) {
                 return new TyFrame(code, null, top.loc, top);
+            }
+            if (steps == TY_TRIAL_STEPS) {
+                return top;
             }
             int p = -code - 2;
             TyFrame f = top;
@@ -1422,15 +1434,83 @@
         return env.withTop(new TyFrame(t.gotoOf(f.state, t.prodLhs(prod)), value, loc, f));
     }
 
+    /**
+     * The terminals of the state's row that the parser would take with this stack, but for error: a
+     * lookahead of a reduction may be an error after it, since a state serves several contexts.
+     */
+    static ArrayList<Integer> tyExpected(Env env) {
+        ArrayList<Integer> kinds = new ArrayList<>();
+        for (int k : env.tables.row(env.top.state)) {
+            if (k != 1 && tyFeed(env.tables, env.top, k) != null) {
+                kinds.add(k);
+            }
+        }
+        return kinds;
+    }
+
+    static List<String> tyNames(TyParseTables t, List<Integer> kinds) {
+        ArrayList<String> names = new ArrayList<>();
+        for (int k : kinds) {
+            names.add(t.sh.termNames[k]);
+        }
+        return Collections.unmodifiableList(names);
+    }
+
+    /** With more alternatives than this, a message does not name what is expected. */
+    static final int TY_MAX_ALTERNATIVES = 8;
+
+    /** What a state expects as a message says it ("": nothing), and whether that is a single category. */
+    record TyExpects(String desc, boolean single) {}
+
+    /**
+     * What the states {@code at} expect, whose terminals are {@code kinds}. A category stands for its terminals
+     * only if all of them are in {@code kinds}.
+     */
+    static TyExpects tyDescribe(TyParseTables t, List<Integer> at, List<Integer> kinds) {
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Integer> rest = new ArrayList<>(kinds);
+        int[] cats = t.sh.cats;
+        ArrayList<Integer> list = new ArrayList<>();
+        for (int s : at) {
+            int i = t.sh.errExpects[t.error[s]];
+            for (int j = 1; j <= cats[i]; j++) {
+                list.add(cats[i + j]);
+            }
+        }
+        for (int c : list) {
+            ArrayList<Integer> terms = new ArrayList<>();
+            for (int j = 0; j < cats[c + 1]; j++) {
+                terms.add(cats[c + 2 + j]);
+            }
+            if (!kinds.containsAll(terms) || Collections.disjoint(terms, rest)) {
+                continue;
+            }
+            rest.removeAll(terms);
+            String name = t.sh.catNames[cats[c]];
+            if (!names.contains(name)) {
+                names.add(name);
+            }
+        }
+        boolean single = names.size() == 1 && rest.isEmpty();
+        names.addAll(tyNames(t, rest));
+        int n = names.size();
+        if (n == 0 || n > TY_MAX_ALTERNATIVES) {
+            return new TyExpects("", false);
+        }
+        String last = names.get(n - 1);
+        return new TyExpects(n == 1 ? last : String.join(", ", names.subList(0, n - 1)) + " or " + last, single);
+    }
+
     static SyntaxError tySyntaxError(Env env) {
         Token la = env.lookahead;
         TyParseTables t = env.tables;
         int s = env.top.state, r = t.error[s];
         String found = la.kind() == 0 ? "end of input" : t.sh.termNames[la.kind()];
-        List<String> expected = env.expectedTokens();
+        ArrayList<Integer> kinds = tyExpected(env);
+        TyExpects expects = tyDescribe(t, List.of(s), kinds);
         // Tokens whose insertion would let the parser take the lookahead
         ArrayList<Integer> fits = new ArrayList<>();
-        for (int k : t.row(s)) {
+        for (int k : kinds) {
             if (k > 1) {
                 TyFrame f = tyFeed(t, env.top, k);
                 if (f != null && tyFeed(t, f, la.kind()) != null) {
@@ -1439,13 +1519,13 @@
             }
         }
         String msg = "";
-        if (!t.sh.errSingle[r] && fits.size() == 1) {
+        if (!expects.single() && fits.size() == 1) {
             String place = la.kind() == 0 ? "at end of input" : "before " + found;
             msg = "expected " + t.sh.termNames[fits.get(0)] + " " + place;
         }
         if (msg.isEmpty()) {
-            if (!t.sh.errDesc[r].isEmpty()) {
-                msg = "expected " + t.sh.errDesc[r] + t.sh.errCtx[r] + ", found " + found;
+            if (!expects.desc().isEmpty()) {
+                msg = "expected " + expects.desc() + t.sh.errCtx[r] + ", found " + found;
             } else {
                 msg = "unexpected " + found + t.sh.errCtx[r];
             }
@@ -1472,7 +1552,7 @@
                 break;
             }
         }
-        return new SyntaxError(la.loc(), msg, expected, found);
+        return new SyntaxError(la.loc(), msg, tyNames(t, kinds), found);
     }
 
     /** The token cursor and the result of the fast loop. */
@@ -2019,6 +2099,7 @@
             if (kind == 1) {
                 throw new ParseError(tyTokenError(tok));
             }
+            List<TyGNode> live = List.copyOf(frontier);
             w.max = limit > 0 ? (long) limit * ((long) i + 1 + TY_GLR_TOKENS) : Long.MAX_VALUE;
             w.empty.clear();
             int first = num; // the first edge of this token
@@ -2106,14 +2187,60 @@
                 }
             }
             if (next.isEmpty()) {
-                throw new ParseError(tyGlrSyntaxError(t, frontier, tok));
+                throw new ParseError(tyGlrSyntaxError(t, frontier, live, tok));
             }
             frontier = next;
             end = tok.loc().end();
         }
     }
 
-    static SyntaxError tyGlrSyntaxError(TyParseTables t, List<TyGNode> frontier, Token tok) {
+    /** Whether a stack that ends in one of the nodes {@code from} takes a terminal, as tyFeed. */
+    static boolean tyGlrTakes(TyParseTables t, List<TyGNode> from, int kind) {
+        ArrayList<TyGNode> todo = new ArrayList<>(from);
+        int first = todo.size();
+        for (int i = 0; i < todo.size(); i++) {
+            for (int code : tyGlrActions(t, todo.get(i).state, kind)) {
+                if (code >= -1) {
+                    return true;
+                }
+                List<TyGNode> at = List.of(todo.get(i));
+                for (int j = t.prodLen(-code - 2); j > 0; j--) {
+                    ArrayList<TyGNode> below = new ArrayList<>();
+                    for (TyGNode n : at) {
+                        for (TyGEdge e : n.edges) {
+                            if (!below.contains(e.to)) {
+                                below.add(e.to);
+                            }
+                        }
+                    }
+                    at = below;
+                }
+                for (TyGNode to : at) {
+                    int state = t.gotoOf(to.state, t.prodLhs(-code - 2));
+                    boolean known = false;
+                    for (TyGNode n : todo.subList(first, todo.size())) {
+                        known |= n.state == state && n.edges.get(0).to == to;
+                    }
+                    if (known) {
+                        continue;
+                    }
+                    if (todo.size() - first == TY_TRIAL_STEPS) {
+                        return true;
+                    }
+                    TyGNode n = new TyGNode(state, NO_LOC.end(), 0);
+                    new TyGEdge(0, n, to, null, null);
+                    todo.add(n);
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code live}: the nodes of the frontier before the reductions that the token caused. What they
+     * take is expected. What was just read is that of the first stack that died.
+     */
+    static SyntaxError tyGlrSyntaxError(TyParseTables t, List<TyGNode> frontier, List<TyGNode> live, Token tok) {
         int kind = tok.kind();
         ArrayList<TyGNode> dead = new ArrayList<>();
         for (TyGNode n : frontier) {
@@ -2126,22 +2253,19 @@
         }
         int r = t.error[dead.get(0).state];
         String found = kind == 0 ? "end of input" : t.sh.termNames[kind];
-        boolean[] seen = new boolean[t.nterms];
-        for (TyGNode n : dead) {
-            for (int k : t.row(n.state)) {
-                if (k != 1) {
-                    seen[k] = true;
-                }
-            }
-        }
-        ArrayList<String> expected = new ArrayList<>();
+        ArrayList<Integer> kinds = new ArrayList<>();
         for (int k = 0; k < t.nterms; k++) {
-            if (seen[k]) {
-                expected.add(t.sh.termNames[k]);
+            if (k != 1 && tyGlrTakes(t, live, k)) {
+                kinds.add(k);
             }
         }
-        String msg = !t.sh.errDesc[r].isEmpty() ? "expected " + t.sh.errDesc[r] + t.sh.errCtx[r] + ", found " + found : "unexpected " + found + t.sh.errCtx[r];
-        return new SyntaxError(tok.loc(), msg, Collections.unmodifiableList(expected), found);
+        ArrayList<Integer> at = new ArrayList<>(List.of(dead.get(0).state));
+        for (TyGNode n : frontier) {
+            at.add(n.state);
+        }
+        String desc = tyDescribe(t, at, kinds).desc();
+        String msg = !desc.isEmpty() ? "expected " + desc + t.sh.errCtx[r] + ", found " + found : "unexpected " + found + t.sh.errCtx[r];
+        return new SyntaxError(tok.loc(), msg, tyNames(t, kinds), found);
     }
 
     static Pos tyGlrSpanEnd(TyGEdge e, boolean last) {

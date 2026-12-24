@@ -23,6 +23,7 @@
 use super::python::deflate::{base64, zlib};
 use super::{action_code, error_info};
 use crate::elab::{Checked, LexTarget};
+use crate::grammar::errors::Category;
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
 use crate::lexgen::{merge, Dfa};
 use std::collections::{BTreeMap, HashMap};
@@ -206,9 +207,9 @@ pub struct Rows {
 /// What a syntax error message needs to know about a state (see `grammar::errors::ErrorInfo`)
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ErrorRecord {
-    pub desc: String,
+    /// Where its list of categories starts in `ParseLayout::cats`
+    pub expects: usize,
     pub ctx: String,
-    pub single: bool,
     pub bracket: i64,
 }
 
@@ -224,6 +225,11 @@ pub struct ParseLayout {
     /// The pairs, flat: production, dot, production, dot, ...
     pub kernel_items: Nums,
     pub errors: Vec<ErrorRecord>,
+    /// The categories of the error messages. First each distinct category: the number of its name,
+    /// the number of its terminals, and those. Then each distinct list of categories: its length,
+    /// and where each of them starts.
+    pub cats: Nums,
+    pub cat_names: Vec<String>,
     /// In the order of `Variants::tables`
     pub configs: Vec<StateLayout>,
 }
@@ -278,6 +284,7 @@ fn split_default(mut row: Row) -> (Row, usize) {
 pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
     let (mut act_rows, mut goto_rows) = (Interner::<Row>::new(), Interner::<Row>::new());
     let (mut kernels, mut errors) = (Interner::<&[(usize, usize)]>::new(), Interner::<ErrorRecord>::new());
+    let (mut categories, mut lists) = (Interner::<Category>::new(), Interner::<Vec<usize>>::new());
     let (mut act, mut default, mut goto, mut kernel, mut error) = (vec![], vec![], vec![], vec![], vec![]);
     for (rg, t) in &v.tables {
         let (a, d): (Vec<usize>, Vec<usize>) = t
@@ -293,10 +300,11 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
         goto.push(t.goto.iter().map(|row| goto_rows.get(row.iter().map(|(&n, &s)| (n, s as i64)).collect())).collect::<Vec<_>>());
         kernel.push(t.states.iter().map(|st| kernels.get(&st.kernel)).collect());
         let ei = error_info(c, rg, t);
+        let numbers: Vec<usize> = ei.categories.iter().map(|x| categories.get(x.clone())).collect();
+        // (`expects` is the number of the list, until all lists have a place)
         let records = (0..t.states.len()).map(|s| ErrorRecord {
-            desc: ei.desc[s].clone(),
+            expects: lists.get(ei.expects[s].iter().map(|&x| numbers[x]).collect()),
             ctx: ei.ctx[s].clone(),
-            single: ei.single[s],
             bracket: ei.bracket[s],
         });
         error.push(records.map(|r| errors.get(r)).collect());
@@ -314,12 +322,28 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
     for ((((act_base, act_default), goto_base), kernel), error) in act.into_iter().zip(Nums::all(default)).zip(goto).zip(Nums::all(kernel)).zip(Nums::all(error)) {
         states.push(StateLayout { act_base, act_default, goto_base, kernel, error });
     }
+    let mut cat_names = Interner::<&str>::new();
+    let mut cats: Vec<usize> = Vec::new();
+    let mut starts: Vec<usize> = Vec::new();
+    for x in categories.values() {
+        starts.push(cats.len());
+        cats.extend([cat_names.get(&x.name), x.terminals.len()]);
+        cats.extend(&x.terminals);
+    }
+    let mut list_starts: Vec<usize> = Vec::new();
+    for x in lists.values() {
+        list_starts.push(cats.len());
+        cats.push(x.len());
+        cats.extend(x.iter().map(|&i| starts[i]));
+    }
     ParseLayout {
         act: act_cells,
         goto: goto_cells,
         kernel_off: Nums::new(off),
         kernel_items: Nums::new(kernels.iter().flat_map(|k| k.iter().flat_map(|&(p, d)| [p, d])).collect()),
-        errors: errors.values().into_iter().cloned().collect(),
+        errors: errors.values().into_iter().map(|e| ErrorRecord { expects: list_starts[e.expects], ..e.clone() }).collect(),
+        cats: Nums::new(cats),
+        cat_names: cat_names.values().into_iter().map(|x| x.to_string()).collect(),
         configs: states,
     }
 }
@@ -342,17 +366,16 @@ impl ParseLayout {
     }
 
     /// The kernels and the error records, which all configurations share: the tables `kernel_off` and
-    /// `kernel_items`, then an array for each field of the records: `desc` and `ctx` (as numbers
-    /// that `intern` gives the strings), `single`, `bracket`
+    /// `kernel_items`, then an array for each field of the records, `expects`, `ctx` (as numbers that
+    /// `intern` gives the strings) and `bracket`, and then `cats` and `cat_names` (as such numbers)
     pub fn record_sections(&self, out: &mut Sections, mut intern: impl FnMut(&str) -> usize) {
         out.nums(&self.kernel_off);
         out.nums(&self.kernel_items);
-        let fields: [fn(&ErrorRecord) -> &str; 2] = [|e| &e.desc, |e| &e.ctx];
-        for field in fields {
-            out.nums(&Nums::of(self.errors.iter().map(|e| intern(field(e)))));
-        }
-        out.nums(&Nums::of(self.errors.iter().map(|e| e.single as usize)));
+        out.nums(&Nums::of(self.errors.iter().map(|e| e.expects)));
+        out.nums(&Nums::of(self.errors.iter().map(|e| intern(&e.ctx))));
         out.signed(self.errors.iter().map(|e| e.bracket));
+        out.nums(&self.cats);
+        out.nums(&Nums::of(self.cat_names.iter().map(|x| intern(x))));
     }
 
     /// Every number in 32 bits, every cell in 2 x 32: the format of tables that do not fit in less
@@ -363,6 +386,7 @@ impl ParseLayout {
         }
         self.kernel_off.bits = 32;
         self.kernel_items.bits = 32;
+        self.cats.bits = 32;
         for s in &mut self.configs {
             for x in [&mut s.act_base, &mut s.act_default, &mut s.goto_base, &mut s.kernel, &mut s.error] {
                 x.bits = 32;
@@ -493,6 +517,7 @@ pub fn number_types(p: &ParseLayout, l: Option<&LexLayout>) -> Vec<(&'static str
         ("TyStateError", s.error.bits),
         ("TyKernelOff", p.kernel_off.bits),
         ("TyKernelItem", p.kernel_items.bits),
+        ("TyCat", p.cats.bits),
         ("TyLexClass", lex(|l| &l.class)),
         ("TyLexTrans", lex(|l| &l.trans)),
         ("TyLexAccept", lex(|l| &l.accept)),
@@ -523,13 +548,15 @@ impl CTables {
     /// The arrays all configurations share
     pub fn shared_arrays(&self, str_lit: &dyn Fn(&str) -> String) -> Vec<CArray> {
         let p = &self.parse;
-        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}, {}}}", str_lit(&e.desc), str_lit(&e.ctx), e.single, e.bracket));
+        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}}}", e.expects, str_lit(&e.ctx), e.bracket));
         vec![
             ("TyActCell".into(), "ty_act_cells".into(), p.act.literals()),
             ("TyGotoCell".into(), "ty_goto_cells".into(), p.goto.literals()),
             ("TyKernelOff".into(), "ty_kernel_off".into(), p.kernel_off.literals()),
             ("TyKernelItem".into(), "ty_kernel_items".into(), p.kernel_items.literals()),
             ("TyErrInfo".into(), "ty_errors".into(), errors.collect()),
+            ("TyCat".into(), "ty_cats".into(), p.cats.literals()),
+            ("char *const".into(), "ty_cat_names".into(), p.cat_names.iter().map(|x| str_lit(x)).collect()),
         ]
     }
 
