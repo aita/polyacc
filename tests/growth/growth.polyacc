@@ -24,20 +24,20 @@ start ints
 start turned
 start letters
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | x=NAME ";"            { Name(x) }
-  | x=TEXT ";"            { Text(x) }
-  | n=NUM ";"             { Num(n) }
-  | "fail" ";"            { fail("no") }
-  | "/"                   { Name("/") }
-  | "*"                   { Name("*") }
-  | "(" xs=list(item) ")" { Group(xs) }
-  | e=error ";"           { Bad(e.message) }
+  | x=NAME ";"            -> Name(x)
+  | x=TEXT ";"            -> Text(x)
+  | n=NUM ";"             -> Num(n)
+  | "fail" ";"            -> fail("no")
+  | "/"                   -> Name("/")
+  | "*"                   -> Name("*")
+  | "(" xs=list(item) ")" -> Group(xs)
+  | e=error ";"           -> Bad(e.message)
 
 // Maps by string and by integer, only the newest of whose versions is used
-rule names = | xs=list(NAME) { count(xs, map_empty()) }
+rule names = | xs=list(NAME) -> count(xs, map_empty())
 
 fn count(xs: List<string>, m: Map<string, int>) -> Map<string, int> =
   match xs with
@@ -49,7 +49,7 @@ fn next(n: Option<int>) -> int =
   | None -> 1
   | Some(n) -> n + 1
 
-rule ints = | xs=list(NUM) { count_ints(xs, map_empty()) }
+rule ints = | xs=list(NUM) -> count_ints(xs, map_empty())
 
 fn count_ints(xs: List<int>, m: Map<int, int>) -> Map<int, int> =
   match xs with
@@ -57,7 +57,7 @@ fn count_ints(xs: List<int>, m: Map<int, int>) -> Map<int, int> =
   | [x, ..r] -> count_ints(r, map_set(m, x, next(map_get(m, x))))
 
 // A list prepended to
-rule turned = | xs=list(NAME) { turn(xs, []) }
+rule turned = | xs=list(NAME) -> turn(xs, [])
 
 fn turn(xs: List<string>, done: List<string>) -> List<string> =
   match xs with
@@ -67,12 +67,12 @@ fn turn(xs: List<string>, done: List<string>) -> List<string> =
 // A string as a list of its characters, or actions that fail where the next token decides: after a
 // repair that inserts `"?"` too
 rule letters =
-  | x=TEXT                    { concat(reverse(chars(x))) }
-  | xs=nonempty_list(failing) { concat(xs) }
+  | x=TEXT                    -> concat(reverse(chars(x)))
+  | xs=nonempty_list(failing) -> concat(xs)
 
 rule failing =
-  | "?" no "!" ";"          { "?" }
-  | "?" "/" "/" "/" "/" ";" { "/" }
-  | error                   { "e" }
+  | "?" no "!" ";"          -> "?"
+  | "?" "/" "/" "/" "/" ";" -> "/"
+  | error                   -> "e"
 
-rule no = | { if true then fail("no") else () }
+rule no = | -> if true then fail("no") else ()

@@ -7,7 +7,7 @@ type Item =
   | Pair { key: string, value: string }
   | Bad(string)
 
-token STR(string)   = /"([^"\\\n]|\\.)*"/ { unescape($text) }
+token STR(string)   = /"([^"\\\n]|\\.)*"/ -> unescape($text)
 token IDENT(string) = /[a-z]+/
 token ":" ";"
 skip /[ \t\n]+/
@@ -16,9 +16,9 @@ extern unescape(string) -> string
 
 start items
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | s=STR ";"             { Str(s) }
-  | k=IDENT ":" v=STR ";" { Pair { key: k, value: v } }
-  | e=error ";"           { Bad(e.message) }
+  | s=STR ";"             -> Str(s)
+  | k=IDENT ":" v=STR ";" -> Pair { key: k, value: v }
+  | e=error ";"           -> Bad(e.message)

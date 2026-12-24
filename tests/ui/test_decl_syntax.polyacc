@@ -2,14 +2,14 @@ grammar T
 
 type E = | N(int)
 
-token NUM(int) = /[0-9]+/ { parse_int($text) }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 
 start e
 
-rule e = | n=NUM { N(n) }
+rule e = | n=NUM -> N(n)
 
 test e "1" = N(1)
-#[features(gnu)] rule unused = | NUM { N(0) }
+#[features(gnu)] rule unused = | NUM -> N(0)
 #[name = "x"] test e "1" fails
 test e "1" passes
 test e 1 = N(1)

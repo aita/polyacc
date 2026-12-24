@@ -5,8 +5,8 @@ type T = | A | B(T)
 token "x" ";"
 start s
 rule s =
-  | a=t { a }
-  | "x" { A }
-  | "x" ";" xs=list(option(";")) { A }
+  | a=t -> a
+  | "x" -> A
+  | "x" ";" xs=list(option(";")) -> A
 rule t =
-  | a=s { B(a) }
+  | a=s -> B(a)

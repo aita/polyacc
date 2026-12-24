@@ -223,7 +223,7 @@ fn inner(xs: List<Option<float>>) -> List<Option<float>> = xs
 token NUM(int) = /[0-9]+/
 skip / /
 start main
-rule main = | n=NUM { let _ = make(n) in let _ = inner([]) in let ys: List<bool> = [] in let k = make_int(len(ys)) in N(k, []) }
+rule main = | n=NUM -> let _ = make(n) in let _ = inner([]) in let ys: List<bool> = [] in let k = make_int(len(ys)) in N(k, [])
 "#;
         let (c, g) = crate::lower::tests::load(src).unwrap();
         let mut code = crate::lower::lower(&c, &g, false);

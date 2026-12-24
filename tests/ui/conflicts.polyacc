@@ -2,20 +2,19 @@ grammar G
 type E = N(int) | Add(E, E) | Mul(E, E) | If(E, E, Option<E>) | Eq(E, E)
 token NUM(int) = /[0-9]+/
 token "+" "*" "if" "then" "else" "==" "x"
-precedence {
+precedence =
   nonassoc "=="
   left "+"
-}
 start s
-rule s = | x=e { x }
+rule s = | x=e -> x
 rule e =
-  | n=NUM                                  { N(n) }
-  | a=e "+" b=e                            { Add(a, b) }
-  | a=e "*" b=e                            { Mul(a, b) }
-  | a=e "==" b=e                           { Eq(a, b) }
-  | "if" c=e "then" t=e                    { If(c, t, None) }
-  | "if" c=e "then" t=e "else" f=e         { If(c, t, Some(f)) }
-  | "x" a=one                              { a }
-  | "x" b=two                              { b }
-rule one = | n=NUM { N(n) }
-rule two = | n=NUM { N(n) }
+  | n=NUM                                  -> N(n)
+  | a=e "+" b=e                            -> Add(a, b)
+  | a=e "*" b=e                            -> Mul(a, b)
+  | a=e "==" b=e                           -> Eq(a, b)
+  | "if" c=e "then" t=e                    -> If(c, t, None)
+  | "if" c=e "then" t=e "else" f=e         -> If(c, t, Some(f))
+  | "x" a=one                              -> a
+  | "x" b=two                              -> b
+rule one = | n=NUM -> N(n)
+rule two = | n=NUM -> N(n)

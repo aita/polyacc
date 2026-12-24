@@ -4,4 +4,4 @@ grammar ImportSyntax
 import "parts/syntax.polyacc"
 
 start main
-rule main = | n=NUM { n }
+rule main = | n=NUM -> n

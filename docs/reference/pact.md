@@ -20,13 +20,15 @@ start shape
 start size
 
 rule shape =
-  | "circle" r=NUM  { Circle(r) }
-  | w=NUM "x" h=NUM { if w == 0 || h == 0 then
-                        fail("a side is 0")
-                      else
-                        let (a, b) = sorted(w, h) in Rect { width: a, height: b } }
+  | "circle" r=NUM -> Circle(r)
+  | w=NUM "x" h=NUM ->
+      if w == 0 || h == 0 then
+        fail("a side is 0")
+      else
+        let (a, b) = sorted(w, h)
+        Rect { width: a, height: b }
 
-rule size = | s=shape { area(s) }
+rule size = | s=shape -> area(s)
 
 fn sorted(a: int, b: int) -> (int, int) = if a <= b then (a, b) else (b, a)
 
@@ -68,12 +70,12 @@ $ polyacc run shapes.polyacc --start size -e 'circle 10'
 | `[a, b, c]` | A list |
 | `[a, b, ..rest]` | A list: `a`, `b` and then the elements of the list `rest` |
 | `f(a, b)` | A call of a [built-in](#built-in-functions), your own [function](#functions), an [extern](spec.md#extern) or an [effect operation](effects.md) |
-| `let p = a in b` | [`let`](#let-and-if) |
+| `let p = a`, and `b` on the next line; `let p = a in b` | [`let`](#let-and-if) |
 | `if a then b else c` | [`if`](#let-and-if) |
 | `match a with ...` | [`match`](#match-and-patterns) |
 | `$loc`, `$loc(x)` | The [location](rules.md#locations) of the alternative, or of a symbol; in actions only |
 | `a + b`, `!a`, ... | [Operators](#operators) |
-| `a; b` | `b`, after `a`, which has the type `()`. For [reports](#checks) and [effects](effects.md) |
+| `a`, and `b` on the next line; `a; b` | `b`, after `a`, which has the type `()`. For [reports](#checks) and [effects](effects.md) |
 | `fail("message")`, `fail("message", loc: l)` | [An error](#errors) |
 
 Arguments are evaluated from left to right. Types are inferred inside an expression, and nothing is
@@ -119,18 +121,19 @@ start s
 -->
 ```pact
 rule s =
-  | a=NUM b=NUM
-      { let sum = a + b in
-        let (low, high) = if a < b then (a, b) else (b, a) in
-        let empty: List<int> = [] in
-        (sum, high - low, empty) }
+  | a=NUM b=NUM ->
+      let sum = a + b
+      let (low, high) = if a < b then (a, b) else (b, a)
+      let empty: List<int> = []
+      (sum, high - low, empty)
 ```
 
 `let` takes a [pattern](#match-and-patterns) that always matches, such as a name, `_`, or a tuple of
-names. A type is needed only where nothing else determines it. `if` always has an `else`, and both
+names. It holds for the lines below it in the same [block](spec.md#layout). On one line, write
+`let p = a in b`. A type is needed only where nothing else determines it. `if` always has an `else`, and both
 sides have the same type.
 
-`let`, `if` and `match` reach as far to the right as possible. The exception is `;` after `else`:
+On one line, `let`, `if` and `match` reach as far to the right as possible. The exception is `;` after `else`:
 `if a then b else c; d` is `(if a then b else c); d`.
 
 ## `match` and patterns
@@ -142,7 +145,7 @@ first that matches.
 grammar T
 token "x"
 start s
-rule s = | "x" { simplify(Num(1)) }
+rule s = | "x" -> simplify(Num(1))
 type Op = Add | Mul
 type Expr =
   | Num(int)
@@ -184,7 +187,7 @@ fn simplify(e: Expr) -> Expr =
 grammar T
 token "x"
 start s
-rule s = | "x" { both(None, None) }
+rule s = | "x" -> both(None, None)
 -->
 ```pact
 fn both(a: Option<int>, b: Option<int>) -> int =
@@ -207,7 +210,7 @@ token "x"
 
 start s
 
-rule s = | "x" { name(Red) }
+rule s = | "x" -> name(Red)
 
 fn name(c: Color) -> string =
   match c with
@@ -233,7 +236,7 @@ missing.polyacc: 1 error(s), 0 warning(s)
 grammar T
 token "x"
 start s
-rule s = | "x" { (total([1, 2]), depth(Leaf)) }
+rule s = | "x" -> (total([1, 2]), depth(Leaf))
 type Tree = Leaf | Node(Tree, Tree)
 -->
 ```pact
@@ -266,7 +269,7 @@ token NUM(int) = /[0-9]+/
 
 start s
 
-rule s = | n=NUM { count(n) }
+rule s = | n=NUM -> count(n)
 
 fn count(n: int) -> int = if n == 0 then 0 else 1 + count(n - 1)
 ```
@@ -319,7 +322,7 @@ token STRING(string) = /"([^"\\]|\\.)*"/
 
 start s
 
-rule s = | s=STRING { unescape(chars(s), []) }
+rule s = | s=STRING -> unescape(chars(s), [])
 
 fn unescape(cs: List<string>, done: List<string>) -> string =
   match cs with
@@ -344,13 +347,13 @@ skip / /
 start s
 -->
 ```pact
-rule s = | xs=NAME* { count(xs, map_empty()) }
+rule s = | xs=NAME* -> count(xs, map_empty())
 
 fn count(xs: List<string>, seen: Map<string, int>) -> Map<string, int> =
   match xs with
   | [] -> seen
   | [x, ..rest] ->
-      let n = (match map_get(seen, x) with Some(n) -> n | None -> 0) in
+      let n = match map_get(seen, x) with Some(n) -> n | None -> 0
       count(rest, map_set(seen, x, n + 1))
 ```
 
@@ -381,12 +384,13 @@ token "/"
 start date
 
 rule date =
-  | m=NUM "/" d=NUM { if m < 1 || m > 12 then
-                        fail("there is no month " ++ int_to_string(m))
-                      else if d < 1 || d > 31 then
-                        fail("there is no day " ++ int_to_string(d), loc: $loc(d))
-                      else
-                        Date { month: m, day: d } }
+  | m=NUM "/" d=NUM ->
+      if m < 1 || m > 12 then
+        fail("there is no month " ++ int_to_string(m))
+      else if d < 1 || d > 31 then
+        fail("there is no day " ++ int_to_string(d), loc: $loc(d))
+      else
+        Date { month: m, day: d }
 ```
 
 ```console exit=1
@@ -422,11 +426,11 @@ skip /[ \n]+/
 start items
 
 #[check(check_items)]
-rule items = | xs=item* { xs }
+rule items = | xs=item* -> xs
 
 rule item =
-  | x=NAME "=" n=NUM ";" { Def(x, n) }
-  | x=NAME ";"           { Use(x) }
+  | x=NAME "=" n=NUM ";" -> Def(x, n)
+  | x=NAME ";"           -> Use(x)
 
 fn check_items(xs: List<Item>) -> () = check_rest(xs, map_empty())
 
@@ -434,15 +438,15 @@ fn check_rest(xs: List<Item>, known: Map<string, bool>) -> () =
   match xs with
   | [] -> ()
   | [d @ Def(x, n), ..rest] ->
-      (if n < 10 then
-         warning(SmallNumber { name: x, value: n }, "a small number", loc: loc_of(d))
-       else
-         ());
+      if n < 10 then
+        warning(SmallNumber { name: x, value: n }, "a small number", loc: loc_of(d))
+      else
+        ()
       check_rest(rest, map_set(known, x, true))
   | [u @ Use(x), ..rest] ->
-      (match map_get(known, x) with
-       | Some(_) -> ()
-       | None -> error(UnknownName(x), "unknown name " ++ x, loc: loc_of(u)));
+      match map_get(known, x) with
+      | Some(_) -> ()
+      | None -> error(UnknownName(x), "unknown name " ++ x, loc: loc_of(u))
       check_rest(rest, known)
 ```
 
@@ -467,7 +471,7 @@ functions run it on their result.
 - `d` is a value of the type `Diagnostic`. It can be left out, `error("message", loc: l)`. Then the
   user cannot change its level.
 - `loc: l` can be left out too, but then the report is at the start of the input.
-- The value of a report is `()`, so `;` puts one after the other. A report does not end the check,
+- The value of a report is `()`, so several can be [steps](spec.md#layout) of a block. A report does not end the check,
   but `fail` does.
 - Reports cannot be made in actions, only in checks.
 

@@ -81,7 +81,7 @@ fn check(decls: &str, alts: &str, want: &str) {
     assert!(got.starts_with(want), "{}\ninstead of\n{}", got, want);
 }
 
-const NUM: &str = "  | n=NUM { n }";
+const NUM: &str = "  | n=NUM -> n";
 
 #[test]
 fn alternatives_share_an_arm() {
@@ -219,14 +219,14 @@ fn self_tail_calls_jump() {
 /// The productions that compute the same run one function; the unused symbols are no parameters
 #[test]
 fn actions_are_shared() {
-    let text = show("", "  | n=NUM \"a\" { n + 1 }\n  | n=NUM \"b\" { n + 1 }\n  | n=NUM s=ID { n }");
+    let text = show("", "  | n=NUM \"a\" -> n + 1\n  | n=NUM \"b\" -> n + 1\n  | n=NUM s=ID -> n");
     assert_eq!(text.matches("action").count(), 1, "{}", text);
 }
 
 /// `verify` finds what is wrong: code changed by `change` is refused with this message
 #[test]
 fn wrong_code_is_refused() {
-    let src = "grammar T\ntype V = A(int) | C(V, int)\ntoken NUM(int) = /[0-9]+/\nstart main\nfn f(v: V, k: int) -> int =\n  match v with\n  | C(w, n) if n == 1 -> f(w, n)\n  | A(n) | C(_, n) -> n + k\nrule main = | n=NUM m=NUM { f(A(n), m) }\n";
+    let src = "grammar T\ntype V = A(int) | C(V, int)\ntoken NUM(int) = /[0-9]+/\nstart main\nfn f(v: V, k: int) -> int =\n  match v with\n  | C(w, n) if n == 1 -> f(w, n)\n  | A(n) | C(_, n) -> n + k\nrule main = | n=NUM m=NUM -> f(A(n), m)\n";
     let (c, g) = load(src).unwrap_or_else(|e| panic!("{}", e));
     let good = lower(&c, &g, false);
     fn arms(c: &mut Code) -> &mut Vec<Arm> {

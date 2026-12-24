@@ -6,10 +6,10 @@ feature gnu
 feature std = | c11 | c17 | c23
 start s
 rule s =
-  | "y" { B }
-  | #[when(gnu)] a=s "x" b=s { A(a, b) }
-  | #[when(gnu && std == c23)] "z" t { C }
-  | "z" u { C }
-rule t = | "y" { B }
+  | "y" -> B
+  | #[when(gnu)] a=s "x" b=s -> A(a, b)
+  | #[when(gnu && std == c23)] "z" t -> C
+  | "z" u -> C
+rule t = | "y" -> B
 #[when(std != c11)]
-rule u = | "y" { C }
+rule u = | "y" -> C

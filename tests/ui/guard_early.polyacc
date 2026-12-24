@@ -15,6 +15,6 @@ token ";" "let"
 skip / +/
 start s
 
-rule s = | "let" n=decl k=key ";" { n ++ k } | "let" n=IDENT m=IDENT ";" { n ++ m }
-rule decl = | n=IDENT { see(n); n }
-rule key = | n=IDENT if seen(n) { n }
+rule s = | "let" n=decl k=key ";" -> n ++ k | "let" n=IDENT m=IDENT ";" -> n ++ m
+rule decl = | n=IDENT -> see(n); n
+rule key = | n=IDENT if seen(n) -> n

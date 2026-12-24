@@ -5,9 +5,9 @@ type Stmt =
 token N(int) = /[0-9]+/
 token ";"
 start stmts
-rule stmts = | ss=list(stmt) { ss }
+rule stmts = | ss=list(stmt) -> ss
 rule stmt =
-  | n=N ";"        { Expr(n) }
-  | e=error ";"    { Bad { loc: e.loc, msg: e.message, expected: e.expected } }
-  | e=error        { Bad { loc: $loc(e), msg: e.found, expected: [] } }
-  | e=error N      { Bad { loc: $loc(x), msg: e.nope, expected: [] } }
+  | n=N ";"        -> Expr(n)
+  | e=error ";"    -> Bad { loc: e.loc, msg: e.message, expected: e.expected }
+  | e=error        -> Bad { loc: $loc(e), msg: e.found, expected: [] }
+  | e=error N      -> Bad { loc: $loc(x), msg: e.nope, expected: [] }

@@ -14,55 +14,54 @@ token NAME(string) = /[a-z]+/
 token "(" ")" "[" "]" "<" ">" "-" "!" "." ";" ":" "~"
 skip /[ \t\n]+/
 
-precedence {
+precedence =
   left "!"
-}
 
 start main
 start other
 
-rule main = | xs=list(stmt) { Seq(xs) }
+rule main = | xs=list(stmt) -> Seq(xs)
 
 rule stmt =
   // Whether `1`, `x`, `- 1` or `.` is a type or a value depends on the opening and the closing
   // token together, so the states from the opening token to there are split.
-  | "(" t=typ ")" ";"   { Stmt("type in ()", t) }
-  | "[" v=value ")" ";" { Stmt("value in [)", v) }
-  | "(" v=value "]" ";" { Stmt("value in (]", v) }
-  | "[" t=typ "]" ";"   { Stmt("type in []", t) }
+  | "(" t=typ ")" ";"   -> Stmt("type in ()", t)
+  | "[" v=value ")" ";" -> Stmt("value in [)", v)
+  | "(" v=value "]" ";" -> Stmt("value in (]", v)
+  | "[" t=typ "]" ";"   -> Stmt("type in []", t)
   // `!` is left-associative where both `mark` and a longer one are possible: after "<". After ":"
   // only the longer one can go on, and an LALR(1) table would not let it.
-  | "<" m=mark "!" ";"  { Stmt("angle", m) }
-  | ":" m=mark ">" ";"  { Stmt("colon", m) }
-  | error ";"           { Bad }
+  | "<" m=mark "!" ";"  -> Stmt("angle", m)
+  | ":" m=mark ">" ";"  -> Stmt("colon", m)
+  | error ";"           -> Bad
 
 rule typ =
-  | t=typ_atom    { t }
-  | "-" t=typ     { Neg(t) }
-  | "." t=no_type { t }
+  | t=typ_atom    -> t
+  | "-" t=typ     -> Neg(t)
+  | "." t=no_type -> t
 
 rule value =
-  | v=value_atom   { v }
-  | "-" v=value    { Neg(v) }
-  | "." v=no_value { v }
+  | v=value_atom   -> v
+  | "-" v=value    -> Neg(v)
+  | "." v=no_value -> v
 
 rule typ_atom =
-  | n=NUM  { Num(n) }
-  | s=NAME { Name("type " ++ s) }
+  | n=NUM  -> Num(n)
+  | s=NAME -> Name("type " ++ s)
 
 rule value_atom =
-  | n=NUM  { Num(n + 1000) }
-  | s=NAME { Name("value " ++ s) }
+  | n=NUM  -> Num(n + 1000)
+  | s=NAME -> Name("value " ++ s)
 
 // Reductions of nothing
-rule no_type = | { Name("no type") }
-rule no_value = | { Name("no value") }
+rule no_type = | -> Name("no type")
+rule no_value = | -> Name("no value")
 
 rule mark =
-  | "!"     { Num(1) }
-  | "!" "!" { Num(2) }
+  | "!"     -> Num(1)
+  | "!" "!" -> Num(2)
 
 // The other start symbol closes the brackets the other way round
 rule other =
-  | "~" t=typ "]"   { Stmt("type", t) }
-  | "~" v=value ")" { Stmt("value", v) }
+  | "~" t=typ "]"   -> Stmt("type", t)
+  | "~" v=value ")" -> Stmt("value", v)

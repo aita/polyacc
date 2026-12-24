@@ -54,12 +54,12 @@ fn pos_tokens(x: int) -> int = ctx(x)
 fn check(x: Expr) -> () = match x with Num(_, _) -> error(Get(1), "x") | _ -> ()
 
 #[check(check)]
-rule pos = | "+" x=expr { x }
-rule expr = | n=NUM { Num(pos_tokens(n), switch("")) }
-rule to_sexp = | INT n=NUM { get_class(n) }
-rule tokenize = | "int" "int_" { 1 }
-rule function = | "INT" "class" "end" { print_all(1); 2 }
-rule expr_tokens = | "+" { 3 }
+rule pos = | "+" x=expr -> x
+rule expr = | n=NUM -> Num(pos_tokens(n), switch(""))
+rule to_sexp = | INT n=NUM -> get_class(n)
+rule tokenize = | "int" "int_" -> 1
+rule function = | "INT" "class" "end" -> print_all(1); 2
+rule expr_tokens = | "+" -> 3
 "#;
 
 /// For the specs of the repository, and one with names that are taken

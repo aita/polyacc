@@ -15,22 +15,22 @@ skip /[ \n]+/
 
 start main
 
-rule main = | xs=list(item) { xs }
+rule main = | xs=list(item) -> xs
 
 rule item =
-  | a=e ";"        { a }
-  | "!" no a=e ";" { a }
-  | error ";"      { Missing($loc) }
+  | a=e ";"        -> a
+  | "!" no a=e ";" -> a
+  | error ";"      -> Missing($loc)
 
-rule no = | { if true then fail("no") else () }
+rule no = | -> if true then fail("no") else ()
 
 #[missing = Missing($loc)]
 rule e =
-  | n=NUM               { if n == 13 then fail("unlucky") else Num(n) }
-  | "-" a=e             { Neg(a) }
-  | "(" a=e "," b=e ")" { Two(a, b) }
+  | n=NUM               -> if n == 13 then fail("unlucky") else Num(n)
+  | "-" a=e             -> Neg(a)
+  | "(" a=e "," b=e ")" -> Two(a, b)
   // The state after `x` only reduces
-  | "[" a=e b=x         { Two(a, b) }
-  | "(" e "?"           { fail("why") }
+  | "[" a=e b=x         -> Two(a, b)
+  | "(" e "?"           -> fail("why")
 
-rule x = | "]" { Num(0) } | a=e "]" { a }
+rule x = | "]" -> Num(0) | a=e "]" -> a

@@ -1,3 +1,4 @@
 test_decl_syntax.polyacc:12:1: error: `#[features(...)]` applies only to tests
 test_decl_syntax.polyacc:13:1: error: this attribute applies only to rules
 test_decl_syntax.polyacc:14:12: error: expected `= value` or `fails` after the input of a test, found identifier `passes`
+test_decl_syntax.polyacc:15:8: error: expected the input as a string literal, found integer `1`

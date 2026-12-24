@@ -1,10 +1,10 @@
 grammar_errors.polyacc:6:28: error: `NOPE` has no precedence
-  note: declare it in `precedence { left ...  right ... }`
+  note: declare it on a line of a `precedence` declaration, e.g. `left UMINUS`
 grammar_errors.polyacc:7:23: error: unknown parameterized rule `sepby`
 grammar_errors.polyacc:8:23: error: `list` takes 1 argument(s), but 2 were given
 grammar_errors.polyacc:9:22: error: unknown token `Q`
   note: declare it with `token Q`
-grammar_errors.polyacc:9:32: error: unknown token `A`
-  note: `A` is a constructor; constructors belong in actions `{ ... }`
-grammar_errors.polyacc:9:42: error: unknown rule `list`
+grammar_errors.polyacc:9:31: error: unknown token `A`
+  note: `A` is a constructor; constructors belong in actions, after `->`
+grammar_errors.polyacc:9:40: error: unknown rule `list`
   note: `list` is a parameterized rule; apply it like `list(x)`

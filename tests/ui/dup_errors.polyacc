@@ -12,7 +12,7 @@ token PLUS = "+"
 extern reverse(int) -> int
 extern f(int) -> int
 extern f(int) -> int
-rule s = | x=T x=T { A }
-rule s = | T { B }
-rule list = | T { A }
+rule s = | x=T x=T -> A
+rule s = | T -> B
+rule list = | T -> A
 start s nope

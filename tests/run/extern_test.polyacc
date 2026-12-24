@@ -2,11 +2,11 @@
 // implementation of it, and that is not the error the test expects
 grammar Ext
 type E = N(int)
-token NUM(int) = /[0-9]+/ { parse_int($text) }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 skip /[ ]+/
 extern twice(int) -> int
 start e
 rule e =
-  | n=NUM { N(twice(n)) }
+  | n=NUM -> N(twice(n))
 test e "1" fails
 test e "1" fails "not available"

@@ -105,6 +105,8 @@ pub enum Tok {
     Hash,
     Arrow,
     FatArrow,
+    /// Not in the token list: the parser sees it where the layout ends what it reads
+    Outdent,
     Eof,
 }
 
@@ -120,6 +122,7 @@ impl Tok {
             Tok::Directive(d) => format!("`%{}`", d),
             Tok::Dollar(d) => format!("`${}`", d),
             Tok::Eof => "end of file".to_string(),
+            Tok::Outdent => "the next line".to_string(),
             other => format!("`{}`", punct_str(other)),
         }
     }

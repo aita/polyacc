@@ -1,6 +1,6 @@
 // `error(msg)` in an action is a report; stopping with an error is `fail(msg)`
 grammar FailRename
-token NUM(int) = /[0-9]+/ { parse_int($text) }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 start e
-rule e = | n=NUM { if n == 0 then error("zero") else n }
+rule e = | n=NUM -> if n == 0 then error("zero") else n
 fn fail(x: int) -> int = x

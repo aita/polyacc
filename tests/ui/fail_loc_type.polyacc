@@ -4,6 +4,6 @@ type E = Name(string)
 token NAME(string) = /[a-z]+/
 token "x"
 start s
-rule s = | n=NAME { fail("m", loc: 1) } | "x" x=NAME { fail("m", loc: x) }
-rule t = | s { f("x", $loc) }
+rule s = | n=NAME -> fail("m", loc: 1) | "x" x=NAME -> fail("m", loc: x)
+rule t = | s -> f("x", $loc)
 fn f(n: string, l: loc) -> E = if n == "x" then fail(n, loc: $loc) else fail(n, loc: l)

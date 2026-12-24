@@ -1,5 +1,16 @@
+// What the levels are and where they stand
 grammar G
-token "+" "*"
-precedence { left "+" | left "*" }
+token "+" "*" "-" "/"
+precedence = left "+" | left "*"
+precedence =
+  left "+" "-"
+    right "*"
+precedence =
+  left "+"
+  "-"
+precedence =
+  left "+"
+    "-"
+  middle "*"
 start s
-rule s = | "+" { () } | "*" { () }
+rule s = | "+" -> () | "*" -> () | "-" -> () | "/" -> ()

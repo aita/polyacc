@@ -133,7 +133,7 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
         if l.chars().count() <= width || in_comment || l.contains("//") || l.contains("/*") || l.contains('"') {
             continue;
         }
-        let t = l.trim().trim_start_matches("| ").trim_end_matches(',');
+        let t = l.trim().trim_start_matches("| ").trim_end_matches(" ->").trim_end_matches(',');
         // Types do not break: the result type of a broken `fn` or `extern` head, and the
         // arguments of a generic type
         let without_type_args = strip_type_args(l);
@@ -154,6 +154,14 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
         if t.split_once(" if ").is_some_and(|(sym, _)| sym.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '=')) {
             continue;
         }
+        // Nor does the one symbol of a line before its arrow, `xs=pair(A, B) ->`
+        if l.ends_with(" ->") && t.ends_with(')') && !t.split('(').next().unwrap().contains(' ') {
+            continue;
+        }
+        // Nor does an attribute
+        if t.starts_with("#[") && t.ends_with(']') {
+            continue;
+        }
         // A regex: after `=` or `skip`, or on a line of its own
         let regex = t.starts_with('/') || t.contains("= /") || t.contains("skip /");
         if t.contains(' ') && !regex {
@@ -163,8 +171,18 @@ fn overlong(out: &str, width: usize) -> Vec<String> {
     v
 }
 
+/// Nested specs take more than a thread's 2 MB to parse in a build without optimizations
+fn on_big_stack(work: fn()) {
+    let t = std::thread::Builder::new().stack_size(64 << 20).spawn(work).unwrap();
+    t.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+}
+
 #[test]
 fn formatting_keeps_comments_and_meaning_and_is_idempotent() {
+    on_big_stack(every_spec);
+}
+
+fn every_spec() {
     let mut checked = 0;
     for p in specs() {
         let name = p.display().to_string();
@@ -219,8 +237,36 @@ impl Rng {
 
 /// `src` with comments inserted between tokens (with probability `comment` %) and the
 /// whitespace between tokens changed (with probability `space` %; to a single space if `flat`).
-/// Gaps that hold comments are kept.
-fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) -> String {
+/// The layout has a meaning, so each declaration is changed on its own, and one that does not
+/// parse then is tried with less, down to its original text. Gaps that hold comments are kept.
+/// Also the number of changed declarations, and of all.
+fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) -> (String, usize, usize) {
+    let mut diags = polyacc::diag::Diagnostics::new();
+    let starts: Vec<(usize, bool)> = polyacc::lexer::lex(src, &mut diags)
+        .iter()
+        .map(|t| (t.span.lo as usize, matches!(t.tok, Tok::Hash)))
+        .filter(|(lo, _)| (*lo == 0 || src.as_bytes()[lo - 1] == b'\n') && !src[*lo..].starts_with(['}', ')', ']']))
+        .collect();
+    let (mut out, mut changed, mut all) = (String::new(), 0, 0);
+    let mut lo = 0;
+    for (k, (start, hash)) in starts.iter().enumerate() {
+        // The end of the declaration that starts here; attributes are part of what they precede
+        let attributes = *hash && src[*start..].lines().next().unwrap().trim_end().ends_with(']');
+        let hi = starts.get(k + 1).map_or(src.len(), |s| s.0);
+        if attributes && hi < src.len() {
+            continue;
+        }
+        let decl = &src[lo..hi];
+        lo = hi;
+        all += 1;
+        let tried = [(comment, space), (comment / 4, space / 4), (comment / 10, space / 10)].into_iter().map(|(c, s)| mutate_decl(decl, rng, c, s, flat)).find(|m| ast(m).is_some());
+        changed += tried.is_some() as usize;
+        out.push_str(tried.as_deref().unwrap_or(decl));
+    }
+    (out, changed, all)
+}
+
+fn mutate_decl(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) -> String {
     let mut diags = polyacc::diag::Diagnostics::new();
     let toks = polyacc::lexer::lex(src, &mut diags);
     let mut out = String::new();
@@ -235,22 +281,31 @@ fn mutate(src: &str, rng: &mut Rng, comment: usize, space: usize, flat: bool) ->
             lo = t.span.hi as usize;
             continue;
         }
+        // The next token stays in its column if it starts a line, and is far to the right on a
+        // line that is new
+        let last = gap.rsplit_once('\n').map(|(_, l)| l);
+        let far = " ".repeat(20 + rng.below(40));
+        let indent = if last.is_some() || lo == 0 { last.unwrap_or("") } else { &far };
         let has_comment = gap.contains("//") || gap.contains("/*");
         if !has_comment && !gap.is_empty() && rng.chance(space) {
-            out.push_str(if flat { " " } else { ["\n", " ", "\n\n", "   ", "\n    ", " \n  "][rng.below(6)] });
+            match (flat, last) {
+                (true, _) => out.push(' '),
+                (false, Some(l)) => out.push_str(&format!("{}{}", ["\n", "\n\n", " \n  \n\n"][rng.below(3)], l)),
+                (false, None) => out.push_str(&[" ".to_string(), "   ".to_string(), format!("\n{}", far)][rng.below(3)]),
+            }
         } else {
             out.push_str(gap);
         }
         if rng.chance(comment) {
             n += 1;
             let c = match rng.below(7) {
-                0 => format!(" // c{}\n", n),
-                1 => format!("\n// c{} line\n", n),
+                0 => format!(" // c{}\n{}", n, indent),
+                1 => format!("\n// c{} line\n{}", n, indent),
                 2 => format!(" /* b{} */ ", n),
                 3 => format!("/* b{} */", n),
-                4 => format!("\n/* m{}\n   second line */\n", n),
-                5 => format!(" // ü日本語 c{} \"str\" /* x */\n", n),
-                _ => format!("\n\n// c{} after a blank line\n\n", n),
+                4 => format!("\n/* m{}\n   second line */\n{}", n, indent),
+                5 => format!(" // ü日本語 c{} \"str\" /* x */\n{}", n, indent),
+                _ => format!("\n\n// c{} after a blank line\n\n{}", n, indent),
             };
             out.push_str(&c);
         }
@@ -321,6 +376,10 @@ fn check_invariants(src: &str, width: usize) -> Result<(), String> {
 /// `POLYACC_FMT_FUZZ=<n>` runs n rounds (default 1) with seeds from `POLYACC_FMT_FUZZ_SEED`.
 #[test]
 fn fuzz_formatting_mutated_specs() {
+    on_big_stack(fuzz);
+}
+
+fn fuzz() {
     let rounds: u64 = std::env::var("POLYACC_FMT_FUZZ").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     let seed0: u64 = std::env::var("POLYACC_FMT_FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     let mut corpus: Vec<(String, String)> = Vec::new();
@@ -332,12 +391,14 @@ fn fuzz_formatting_mutated_specs() {
         }
     }
     let mut failures = Vec::new();
+    let mut total = (0, 0);
     for round in 0..rounds {
         for (k, (name, src)) in corpus.iter().enumerate() {
             let seed = (seed0 + round) * 1_000_003 + k as u64 + 1;
             let mut rng = Rng(seed);
             let (comment, space, flat) = [(0, 0, false), (5, 20, false), (30, 50, false), (100, 100, false), (15, 0, false), (3, 100, true)][rng.below(6)];
-            let m = mutate(src, &mut rng, comment, space, flat);
+            let (m, changed, all) = mutate(src, &mut rng, comment, space, flat);
+            (total.0, total.1) = (total.0 + changed, total.1 + all);
             let width = 20 + rng.below(181);
             if let Err(e) = check_invariants(&m, width) {
                 let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fmt-fuzz-{}.polyacc", seed));
@@ -348,6 +409,7 @@ fn fuzz_formatting_mutated_specs() {
         }
     }
     assert!(failures.is_empty(), "{} failure(s):\n\n{}", failures.len(), failures.join("\n\n"));
+    assert!(total.0 * 4 > total.1 * 3, "only {} of {} declarations were changed", total.0, total.1);
 }
 
 /// `polyacc fmt` on files and standard input: exit codes, `--check`, files left untouched

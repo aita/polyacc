@@ -12,5 +12,5 @@ feature three = a | b
 token A = "a"
 start s
 rule s =
-  | A { () }
-  | #[when(std < c17 && !gnu || two >= c99 && (three != b))] A A { () }
+  | A -> ()
+  | #[when(std < c17 && !gnu || two >= c99 && (three != b))] A A -> ()

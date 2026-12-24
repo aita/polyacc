@@ -16,6 +16,10 @@ pub const DEFAULT_WIDTH: usize = 100;
 
 /// Format a spec. A spec with syntax errors is not formatted: its diagnostics are returned.
 pub fn format(src: &str, width: usize) -> Result<String, Diagnostics> {
+    crate::on_own_stack(|| format_here(src, width))
+}
+
+fn format_here(src: &str, width: usize) -> Result<String, Diagnostics> {
     let mut diags = Diagnostics::new();
     let toks = crate::lexer::lex(src, &mut diags);
     let spec = crate::parser::parse_part(toks.clone(), &mut diags);
@@ -44,19 +48,19 @@ mod tests {
 
     #[test]
     fn actions_align_one_past_the_longest_right_hand_side() {
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | a=e \"+\" b=e { Add(a, b) }\n  | \"(\" e=e \")\"   { e }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | a=e \"+\" b=e -> Add(a, b)\n  | \"(\" e=e \")\"   -> e\n";
         assert_eq!(
             fmt(src),
-            "grammar G\nrule e =\n  | n=NUM       { Num(n) }\n  | a=e \"+\" b=e { Add(a, b) }\n  | \"(\" e=e \")\" { e }\n"
+            "grammar G\nrule e =\n  | n=NUM       -> Num(n)\n  | a=e \"+\" b=e -> Add(a, b)\n  | \"(\" e=e \")\" -> e\n"
         );
     }
 
     #[test]
     fn a_long_right_hand_side_puts_its_action_under_the_column() {
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) { Let(x, v, b, ds) }\n  | x=IDENT { Var(x) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) -> Let(x, v, b, ds)\n  | x=IDENT -> Var(x)\n";
         assert_eq!(
             fmt(src),
-            "grammar G\nrule e =\n  | n=NUM   { Num(n) }\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def)\n            { Let(x, v, b, ds) }\n  | x=IDENT { Var(x) }\n"
+            "grammar G\nrule e =\n  | n=NUM   -> Num(n)\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) -> Let(x, v, b, ds)\n  | x=IDENT -> Var(x)\n"
         );
     }
 
@@ -64,67 +68,67 @@ mod tests {
     fn an_action_too_long_for_its_line_goes_under_the_column() {
         // The long alternative's action would break at its own column: it does not set the
         // column, and goes on the next line, under the others'
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | a=expression \"+\" b=expression { Call(f, [a, b], Some(Rec { name: \"a long name\", value: a, other: b })) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | a=expression \"+\" b=expression -> Call(f, [a, b], Some(Rec { name: \"a long name\", value: a, other: b }))\n";
         assert_eq!(
             fmt(src),
-            "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | a=expression \"+\" b=expression\n          { Call(f, [a, b], Some(Rec { name: \"a long name\", value: a, other: b })) }\n"
+            "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | a=expression \"+\" b=expression ->\n      Call(f, [a, b], Some(Rec { name: \"a long name\", value: a, other: b }))\n"
         );
     }
 
     #[test]
     fn an_action_on_the_next_line_breaks_at_the_column_if_it_must() {
         // As many lines at the column as at column 6: at the column
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"a\" \"long\" \"right\" \"hand\" \"side\" \"here\" { Call(aaaaaaaa, bbbbbbbbbb, cccccccccccc) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"a\" \"long\" \"right\" \"hand\" \"side\" \"here\" -> Call(aaaaaaaa, bbbbbbbbbb, cccccccccccc)\n";
         assert_eq!(
             fmt_w(src, 40),
-            "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"a\" \"long\" \"right\" \"hand\" \"side\"\n    \"here\"\n          { Call(\n              aaaaaaaa,\n              bbbbbbbbbb,\n              cccccccccccc\n            ) }\n"
+            "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"a\" \"long\" \"right\" \"hand\" \"side\"\n    \"here\" ->\n      Call(\n        aaaaaaaa,\n        bbbbbbbbbb,\n        cccccccccccc\n      )\n"
         );
         // A `match` written over several lines too
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"a\" \"long\" \"right\" \"hand\" \"side\" \"here\" { match n with\n  | 1 -> One | _ -> Other }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"a\" \"long\" \"right\" \"hand\" \"side\" \"here\" -> match n with\n         | 1 -> One\n         | _ -> Other\n";
         assert_eq!(
             fmt_w(src, 40),
-            "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"a\" \"long\" \"right\" \"hand\" \"side\"\n    \"here\"\n          { match n with\n            | 1 -> One\n            | _ -> Other }\n"
+            "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"a\" \"long\" \"right\" \"hand\" \"side\"\n    \"here\" ->\n      match n with\n      | 1 -> One\n      | _ -> Other\n"
         );
         // One line at column 6, several at the column: at column 6
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"a\" \"long\" \"right\" \"hand\" \"side\" \"here\" { Call(aaaaaaa, bbbbbbb, ccccc) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"a\" \"long\" \"right\" \"hand\" \"side\" \"here\" -> Call(aaaaaaa, bbbbbbb, ccccc)\n";
         assert_eq!(
             fmt_w(src, 40),
-            "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"a\" \"long\" \"right\" \"hand\" \"side\"\n    \"here\"\n      { Call(aaaaaaa, bbbbbbb, ccccc) }\n"
+            "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"a\" \"long\" \"right\" \"hand\" \"side\"\n    \"here\" ->\n      Call(aaaaaaa, bbbbbbb, ccccc)\n"
         );
     }
 
     #[test]
     fn a_wrapped_right_hand_side_continues_under_its_first_symbol() {
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) \"end\" { Let(x, v, b, ds) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) \"end\" -> Let(x, v, b, ds)\n";
         assert_eq!(
             fmt_w(src, 60),
-            "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\"\n    ds=separated_list(\",\", def) \"end\"\n          { Let(x, v, b, ds) }\n"
+            "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\"\n    ds=separated_list(\",\", def) \"end\" -> Let(x, v, b, ds)\n"
         );
         // After attributes on a line of their own, likewise
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | #[when(f)]\n    \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) { Let(x, v, b, ds) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | #[when(f)]\n    \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\" ds=separated_list(\",\", def) -> Let(x, v, b, ds)\n";
         assert_eq!(
             fmt_w(src, 60),
-            "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | #[when(f)]\n    \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\"\n    ds=separated_list(\",\", def)\n          { Let(x, v, b, ds) }\n"
+            "grammar G\nrule e =\n  | n=NUM                       -> Num(n)\n  | #[when(f)]\n    \"let\" x=IDENT \"=\" v=expr \"in\" b=expr \"where\"\n    ds=separated_list(\",\", def) -> Let(x, v, b, ds)\n"
         );
     }
 
     #[test]
     fn suffixes_and_groups() {
-        let src = "grammar G\nimport   \"a.polyacc\"\nrule e =\n  | xs=( \",\"   x=NUM? { x } |\"-\"{1})*  ys = list( IDENT ) { f(xs,ys) }\n  | (( \"a\" ) |  )+ { 1 }\n";
+        let src = "grammar G\nimport   \"a.polyacc\"\nrule e =\n  | xs=( \",\"   x=NUM? -> x |\"-\"-> 1)*  ys = list( IDENT ) -> f(xs,ys)\n  | (( \"a\" ) |  )+ -> 1\n";
         let src = src.replace(" |  )+", " | \"b\" )+");
         assert_eq!(
             fmt(&src),
-            "grammar G\nimport \"a.polyacc\"\nrule e =\n  | xs=(\",\" x=NUM? { x } | \"-\" { 1 })* ys=list(IDENT) { f(xs, ys) }\n  | ((\"a\") | \"b\")+                                    { 1 }\n"
+            "grammar G\nimport \"a.polyacc\"\nrule e =\n  | xs=(\",\" x=NUM? -> x | \"-\" -> 1)* ys=list(IDENT) -> f(xs, ys)\n  | ((\"a\") | \"b\")+                                  -> 1\n"
         );
         // Between the symbols of a group too, a line may end
-        let src = "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT { x } | \"other\" y=IDENT { y })* { xs }\n";
+        let src = "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT -> x | \"other\" y=IDENT -> y)* -> xs\n";
         assert_eq!(
             fmt_w(src, 40),
-            "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT { x }\n    | \"other\" y=IDENT { y })*\n      { xs }\n"
+            "grammar G\nrule e =\n  | \"start\" xs=(\"a\" x=IDENT -> x\n    | \"other\" y=IDENT -> y)* -> xs\n"
         );
         // A comment in a group goes where others in the right-hand side do
-        let src = "grammar G\nrule e =\n  | xs=(\"a\"  // one\n    | \"b\" /* two */)* { xs }\n";
-        assert_eq!(fmt(src), "grammar G\nrule e =\n  // one\n  /* two */\n  | xs=(\"a\" | \"b\")* { xs }\n");
+        let src = "grammar G\nrule e =\n  | xs=(\"a\"  // one\n    | \"b\" /* two */)* -> xs\n";
+        assert_eq!(fmt(src), "grammar G\nrule e =\n  // one\n  /* two */\n  | xs=(\"a\" | \"b\")* -> xs\n");
     }
 
     #[test]
@@ -133,49 +137,39 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_without_a_column_takes_its_neighbours() {
-        // Like `def` in examples/calc/calc.polyacc: its only alternative is too long to set a column
-        let rule_b = "rule b =\n  | \"def\" f=IDENT \"(\" ps=separated_list(\",\", IDENT) \")\" \"=\" body=expression \";\" { Def { name: f, params: ps } }\n";
-        let src = "grammar G\nrule a =\n  | x=IDENT { Var(x) }\n  | \"(\" x=a \")\" { x }\n".to_string() + rule_b;
+    fn an_alternative_too_long_for_a_line_breaks_after_its_arrow() {
+        // Like `def` in examples/calc/calc.polyacc
+        let rule_b = "rule b =\n  | \"def\" f=IDENT \"(\" ps=separated_list(\",\", IDENT) \")\" \"=\" body=expression \";\" -> Def { name: f, params: ps }\n";
+        let src = "grammar G\nrule a =\n  | x=IDENT -> Var(x)\n  | \"(\" x=a \")\" -> x\n".to_string() + rule_b;
         assert_eq!(
             fmt(&src),
-            "grammar G\nrule a =\n  | x=IDENT     { Var(x) }\n  | \"(\" x=a \")\" { x }\nrule b =\n  | \"def\" f=IDENT \"(\" ps=separated_list(\",\", IDENT) \")\" \"=\" body=expression \";\"\n                { Def { name: f, params: ps } }\n"
+            "grammar G\nrule a =\n  | x=IDENT     -> Var(x)\n  | \"(\" x=a \")\" -> x\nrule b =\n  | \"def\" f=IDENT \"(\" ps=separated_list(\",\", IDENT) \")\" \"=\" body=expression \";\" ->\n      Def { name: f, params: ps }\n"
         );
-        // The nearest rule after it if none comes before
-        let src = format!("grammar G\n{}", rule_b) + "rule a =\n  | x=IDENT     { Var(x) }\n";
-        assert!(fmt(&src).contains("\";\"\n            { Def"), "{}", fmt(&src));
-        // Column 6 if no rule has a column
-        let src = format!("grammar G\n{}", rule_b);
-        assert!(fmt(&src).contains("\";\"\n      { Def"), "{}", fmt(&src));
-        // A rule on one line has none, comments before it or not (they counted as the first
-        // alternative's, which made it a rule of several lines)
-        let src = format!("grammar G\n// a comment\nrule a = | x=IDENT {{ Var(x) }}\n{}", rule_b);
-        assert!(fmt(&src).contains("\";\"\n      { Def"), "{}", fmt(&src));
     }
 
     #[test]
     fn rules_and_rows_written_on_one_line_stay_so() {
-        let src = "grammar G\nrule op = | \"+\" { Add } | \"-\" { Sub }\nrule e =\n  | \"*\" { Mul } | \"/\" { Div }\n  | \"%\" { Mod } | \"^\" { Pow }\n";
+        let src = "grammar G\nrule op = | \"+\" -> Add | \"-\" -> Sub\nrule e =\n  | \"*\" -> Mul | \"/\" -> Div\n  | \"%\" -> Mod | \"^\" -> Pow\n";
         assert_eq!(fmt(src), src);
         // Too long: one alternative per line
-        assert_eq!(fmt_w("grammar G\nrule e = | s=STR { s } | x=Y { 1 }\n", 20), "grammar G\nrule e =\n  | s=STR { s }\n  | x=Y   { 1 }\n");
+        assert_eq!(fmt_w("grammar G\nrule e = | s=STR -> s | x=Y -> 1\n", 20), "grammar G\nrule e =\n  | s=STR -> s\n  | x=Y   -> 1\n");
     }
 
     #[test]
     fn multi_line_actions_start_at_the_column() {
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | w=WORD { match w with\n    | \"zero\" -> Num(0)\n    | _ -> Word(w) }\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | w=WORD -> match w with\n    | \"zero\" -> Num(0)\n    | _ -> Word(w)\n";
         assert_eq!(
             fmt(src),
-            "grammar G\nrule e =\n  | n=NUM  { Num(n) }\n  | w=WORD { match w with\n             | \"zero\" -> Num(0)\n             | _ -> Word(w) }\n"
+            "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | w=WORD ->\n      match w with\n      | \"zero\" -> Num(0)\n      | _ -> Word(w)\n"
         );
     }
 
     #[test]
     fn comments_are_kept_in_place() {
-        let src = "// head\ngrammar G // g\n\ntype R = { a: int,   // field a\n  b: string }\ntype E =\n  | A // a\n  | Bee(int) // b\n\n// before\nrule e =\n  | #[when(f)]  // the attribute\n    n=NUM { Num(n) } // num\n  // leading\n  | /* inside */ x=X { x }\n";
+        let src = "// head\ngrammar G // g\n\ntype R = { a: int,   // field a\n  b: string }\ntype E =\n  | A // a\n  | Bee(int) // b\n\n// before\nrule e =\n  | #[when(f)]  // the attribute\n    n=NUM -> Num(n) // num\n  // leading\n  | /* inside */ x=X -> x\n";
         assert_eq!(
             fmt(src),
-            "// head\ngrammar G  // g\n\ntype R = {\n  a: int,  // field a\n  b: string,\n}\ntype E =\n  | A         // a\n  | Bee(int)  // b\n\n// before\nrule e =\n  | #[when(f)]        // the attribute\n    n=NUM { Num(n) }  // num\n  // leading\n  /* inside */\n  | x=X   { x }\n"
+            "// head\ngrammar G  // g\n\ntype R = {\n  a: int,  // field a\n  b: string,\n}\ntype E =\n  | A         // a\n  | Bee(int)  // b\n\n// before\nrule e =\n  | #[when(f)]       // the attribute\n    n=NUM -> Num(n)  // num\n  // leading\n  /* inside */\n  | x=X   -> x\n"
         );
     }
 
@@ -184,7 +178,7 @@ mod tests {
         let src = "grammar G\nfn f(x: List<int>) -> string = match x with [] -> \"a\\tb // c\" | [y, ..ys] -> (match ys with [] -> \"\\\"\" | _ -> \"1\") | _ -> \"2\"\n";
         assert_eq!(
             fmt(src),
-            "grammar G\nfn f(x: List<int>) -> string =\n  match x with [] -> \"a\\tb // c\" | [y, ..ys] -> (match ys with [] -> \"\\\"\" | _ -> \"1\") | _ -> \"2\"\n"
+            "grammar G\nfn f(x: List<int>) -> string =\n  match x with\n  | [] -> \"a\\tb // c\"\n  | [y, ..ys] -> match ys with [] -> \"\\\"\" | _ -> \"1\"\n  | _ -> \"2\"\n"
         );
     }
 
@@ -217,13 +211,13 @@ mod tests {
     #[test]
     fn comments_before_a_closing_bracket_stay_inside() {
         // They went to the end of the file, or before the next alternative
-        let src = "grammar G\nfn f(x: int) -> int = g(x, [1, 2 // two\n], P { a: 1 // one\n}, h(\n// nothing\n), error(D, \"m\", // why\n loc: l // where\n))\n";
+        let src = "grammar G\nfn f(x: int) -> int = g(x, [1, 2 // two\n], P { a: 1 // one\n}, h(\n// nothing\n ), error(D, \"m\", // why\n loc: l // where\n ))\n";
         assert_eq!(
             fmt(src),
             "grammar G\nfn f(x: int) -> int =\n  g(\n    x,\n    [\n      1,\n      2  // two\n    ],\n    P {\n      a: 1,  // one\n    },\n    h(\n      // nothing\n    ),\n    error(\n      D,\n      \"m\",    // why\n      loc: l  // where\n    )\n  )\n"
         );
-        let src = "grammar G\nrule e =\n  | x=X { Bad(x.message\n// c\n) }\n  | y=Y { y }\n";
-        assert_eq!(fmt(src), "grammar G\nrule e =\n  | x=X { Bad(\n            x.message\n            // c\n          ) }\n  | y=Y { y }\n");
+        let src = "grammar G\nrule e =\n  | x=X -> Bad(x.message\n  // c\n  )\n  | y=Y -> y\n";
+        assert_eq!(fmt(src), "grammar G\nrule e =\n  | x=X ->\n      Bad(\n        x.message\n        // c\n      )\n  | y=Y -> y\n");
     }
 
     #[test]
@@ -242,10 +236,10 @@ mod tests {
     #[test]
     fn rows_of_alternatives_refilled_keep_their_comments() {
         // Refilling rows that did not fit dropped the comments between them
-        let src = "grammar G\nrule s =\n  | A { 1 } | B { 2 }\n  // c\n  | C { 3 } | D { 4 } | E { 5 } // e\n  | F { 6 } | G { 7 }\n";
+        let src = "grammar G\nrule s =\n  | A -> 1 | B -> 2\n  // c\n  | C -> 3 | D -> 4 | E -> 5 // e\n  | F -> 6 | G -> 7\n";
         assert_eq!(
             fmt_w(src, 30),
-            "grammar G\nrule s =\n  | A { 1 } | B { 2 }\n  // c\n  | C { 3 } | D { 4 }\n  | E { 5 }  // e\n  | F { 6 } | G { 7 }\n"
+            "grammar G\nrule s =\n  | A -> 1 | B -> 2\n  // c\n  | C -> 3 | D -> 4 | E -> 5  // e\n  | F -> 6 | G -> 7\n"
         );
     }
 
@@ -273,14 +267,14 @@ mod tests {
     #[test]
     fn comments_between_attributes_and_their_declaration_stay_there() {
         // They went after `grammar G`, or into the rule before its first alternative
-        let src = "#[glr]\n// before grammar\ngrammar G\n#[inline]\n// c\nrule x = | A { 1 }\n";
+        let src = "#[glr]\n// before grammar\ngrammar G\n#[inline]\n// c\nrule x = | A -> 1\n";
         assert_eq!(fmt(src), src);
     }
 
     #[test]
     fn huge_widths_do_not_overflow() {
         // The alignment cap, 3/5 of the width, overflowed
-        let src = "grammar G\nrule e =\n  | n=NUM { Num(n) }\n  | \"(\" e=e \")\" { e }  // paren\n";
+        let src = "grammar G\nrule e =\n  | n=NUM -> Num(n)\n  | \"(\" e=e \")\" -> e  // paren\n";
         assert_eq!(fmt_w(src, usize::MAX), fmt_w(src, 1000));
     }
 
@@ -290,15 +284,15 @@ mod tests {
         let src = "grammar G\nfn f(t: T) -> int = match t with | L -> unit(t); unit(t); 4 | N -> (unit(t); 1); 2\n";
         assert_eq!(
             fmt_w(src, 24),
-            "grammar G\nfn f(t: T) -> int =\n  match t with\n  | L ->\n      unit(t);\n      unit(t);\n      4\n  | N -> (unit(t); 1); 2\n"
+            "grammar G\nfn f(t: T) -> int =\n  match t with\n  | L ->\n      unit(t)\n      unit(t)\n      4\n  | N ->\n      (unit(t); 1)\n      2\n"
         );
     }
 
     #[test]
     fn a_trailing_block_comment_over_several_lines_adds_no_blank_line() {
         // It was followed by a line break of its own, and then the item's
-        let src = "grammar G\ntoken A = /a/ /* x\n y */\ntoken B = /b/\nrule s =\n  | A { 1 } /* m\n  n */\n  | B { 2 }\n";
-        assert_eq!(fmt(src), "grammar G\ntoken A = /a/  /* x\n y */\ntoken B = /b/\nrule s =\n  | A { 1 }  /* m\n  n */\n  | B { 2 }\n");
+        let src = "grammar G\ntoken A = /a/ /* x\n y */\ntoken B = /b/\nrule s =\n  | A -> 1 /* m\n  n */\n  | B -> 2\n";
+        assert_eq!(fmt(src), "grammar G\ntoken A = /a/  /* x\n y */\ntoken B = /b/\nrule s =\n  | A -> 1  /* m\n  n */\n  | B -> 2\n");
     }
 
     #[test]
@@ -316,15 +310,15 @@ mod tests {
 
     #[test]
     fn effects_handlers_and_guards() {
-        let src = "grammar G\neffect E = | a(int)->() | b()->int\neffect F =\n | c(int)->() // c\n | d()->int\nhandler H(s:int=0):E= // zero\n | a(n)->s:=n\n | b()->s:=s+1;s\nrule r = | n=X if f(n)&&n>1 /* why */ \"x\" { n } | Y { 0 }\n";
+        let src = "grammar G\neffect E = | a(int)->() | b()->int\neffect F =\n | c(int)->() // c\n | d()->int\nhandler H(s:int=0):E= // zero\n | a(n)->s:=n\n | b()->s:=s+1;s\nrule r = | n=X if f(n)&&n>1 /* why */ \"x\" -> n | Y -> 0\n";
         assert_eq!(
             fmt(src),
-            "grammar G\neffect E = | a(int) -> () | b() -> int\neffect F =\n  | c(int) -> ()  // c\n  | d() -> int\nhandler H(s: int = 0) : E =  // zero\n  | a(n) -> s := n\n  | b()  -> s := s + 1; s\nrule r =\n  /* why */\n  | n=X if f(n) && n > 1 \"x\" { n } | Y { 0 }\n"
+            "grammar G\neffect E = | a(int) -> () | b() -> int\neffect F =\n  | c(int) -> ()  // c\n  | d() -> int\nhandler H(s: int = 0) : E =  // zero\n  | a(n) -> s := n\n  | b()  -> s := s + 1; s\nrule r =\n  /* why */\n  | n=X if f(n) && n > 1 \"x\" -> n | Y -> 0\n"
         );
     }
 
     #[test]
     fn syntax_errors_are_reported() {
-        assert!(format("grammar G\nrule e = | { 1\n", DEFAULT_WIDTH).is_err());
+        assert!(format("grammar G\nrule e = | -> (1\n", DEFAULT_WIDTH).is_err());
     }
 }

@@ -16,7 +16,7 @@ start effect
 fn handler(state: int) -> bool = state > 1
 
 rule effect =
-  | state=handler_ ";"                     { state }
-  | n=NUM if (match n with | 0 -> true | _ -> handler(n)) ";"  { n }
+  | state=handler_ ";"                     -> state
+  | n=NUM if (match n with | 0 -> true | _ -> handler(n)) ";"  -> n
 
-rule handler_ = | effect=NUM { P { state: effect, effect: next() }.state }
+rule handler_ = | effect=NUM -> P { state: effect, effect: next() }.state

@@ -1246,976 +1246,1010 @@ start constructor
 start delete
 start import
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | __proto__=__proto__ ";"             { Pair("__proto__", __proto__) }
-  | "_a" n=NUM ";"                      { Pair("_a", _a(n)) }
-  | "_asdict" n=NUM ";"                 { Pair("_asdict", _asdict(n)) }
-  | "_fields" n=NUM ";"                 { Pair("_fields", _fields(n)) }
-  | "_replace" n=NUM ";"                { Pair("_replace", _replace(n)) }
-  | "a1" n=NUM ";"                      { Pair("a1", a1(n)) }
-  | "a__b" n=NUM ";"                    { Pair("a__b", a__b(n)) }
-  | "abort" n=NUM ";"                   { Pair("abort", abort(n)) }
-  | "abs" n=NUM ";"                     { Pair("abs", abs(n)) }
-  | abstract=abstract ";"               { Pair("abstract", abstract) }
-  | "accept" n=NUM ";"                  { Pair("accept", accept(n)) }
-  | "alignas" n=NUM ";"                 { Pair("alignas", alignas(n)) }
-  | "alignof" n=NUM ";"                 { Pair("alignof", alignof(n)) }
-  | "all" n=NUM ";"                     { Pair("all", all(n)) }
-  | "and" n=NUM ";"                     { Pair("and", and(n)) }
-  | "and_eq" n=NUM ";"                  { Pair("and_eq", and_eq(n)) }
-  | "any" n=NUM ";"                     { Pair("any", any(n)) }
-  | "append" n=NUM ";"                  { Pair("append", append(n)) }
-  | arena=arena ";"                     { Pair("arena", arena) }
-  | "arguments" n=NUM ";"               { Pair("arguments", arguments(n)) }
-  | "array" n=NUM ";"                   { Pair("array", array(n)) }
-  | "as" n=NUM ";"                      { Pair("as", as(n)) }
-  | "asm" n=NUM ";"                     { Pair("asm", asm(n)) }
-  | "asr" n=NUM ";"                     { Pair("asr", asr(n)) }
-  | "assert" n=NUM ";"                  { Pair("assert", assert(n)) }
-  | "async" n=NUM ";"                   { Pair("async", async(n)) }
-  | "auto" n=NUM ";"                    { Pair("auto", auto(n)) }
-  | await=await ";"                     { Pair("await", await) }
-  | "b" n=NUM ";"                       { Pair("b", b(n)) }
-  | "become" n=NUM ";"                  { Pair("become", become(n)) }
-  | "begin" n=NUM ";"                   { Pair("begin", begin(n)) }
-  | "bitand" n=NUM ";"                  { Pair("bitand", bitand(n)) }
-  | "bitor" n=NUM ";"                   { Pair("bitor", bitor(n)) }
-  | "bool" n=NUM ";"                    { Pair("bool", bool(n)) }
-  | "boolean" n=NUM ";"                 { Pair("boolean", boolean(n)) }
-  | "box" n=NUM ";"                     { Pair("box", box(n)) }
-  | break=break ";"                     { Pair("break", break) }
-  | "byte" n=NUM ";"                    { Pair("byte", byte(n)) }
-  | "bytes" n=NUM ";"                   { Pair("bytes", bytes(n)) }
-  | "c" n=NUM ";"                       { Pair("c", c(n)) }
-  | "cap" n=NUM ";"                     { Pair("cap", cap(n)) }
-  | "case" n=NUM ";"                    { Pair("case", case(n)) }
-  | "catch" n=NUM ";"                   { Pair("catch", catch(n)) }
-  | "cdef" n=NUM ";"                    { Pair("cdef", cdef(n)) }
-  | "chan" n=NUM ";"                    { Pair("chan", chan(n)) }
-  | char=char ";"                       { Pair("char", char) }
-  | "char16_t" n=NUM ";"                { Pair("char16_t", char16_t(n)) }
-  | "char32_t" n=NUM ";"                { Pair("char32_t", char32_t(n)) }
-  | "char8_t" n=NUM ";"                 { Pair("char8_t", char8_t(n)) }
-  | "checkpoint" n=NUM ";"              { Pair("checkpoint", checkpoint(n)) }
-  | "cimport" n=NUM ";"                 { Pair("cimport", cimport(n)) }
-  | class=class ";"                     { Pair("class", class) }
-  | "clear" n=NUM ";"                   { Pair("clear", clear(n)) }
-  | "clippy" n=NUM ";"                  { Pair("clippy", clippy(n)) }
-  | clone=clone ";"                     { Pair("clone", clone) }
-  | "close" n=NUM ";"                   { Pair("close", close(n)) }
-  | "cls" n=NUM ";"                     { Pair("cls", cls(n)) }
-  | "co_await" n=NUM ";"                { Pair("co_await", co_await(n)) }
-  | "co_return" n=NUM ";"               { Pair("co_return", co_return(n)) }
-  | "co_yield" n=NUM ";"                { Pair("co_yield", co_yield(n)) }
-  | "comparable" n=NUM ";"              { Pair("comparable", comparable(n)) }
-  | "compare" n=NUM ";"                 { Pair("compare", compare(n)) }
-  | "compl" n=NUM ";"                   { Pair("compl", compl(n)) }
-  | complex=complex ";"                 { Pair("complex", complex) }
-  | "complex128" n=NUM ";"              { Pair("complex128", complex128(n)) }
-  | "complex64" n=NUM ";"               { Pair("complex64", complex64(n)) }
-  | "concept" n=NUM ";"                 { Pair("concept", concept(n)) }
-  | "console" n=NUM ";"                 { Pair("console", console(n)) }
-  | "const" n=NUM ";"                   { Pair("const", const(n)) }
-  | "const_cast" n=NUM ";"              { Pair("const_cast", const_cast(n)) }
-  | "consteval" n=NUM ";"               { Pair("consteval", consteval(n)) }
-  | "constexpr" n=NUM ";"               { Pair("constexpr", constexpr(n)) }
-  | constinit=constinit ";"             { Pair("constinit", constinit) }
-  | "constraint" n=NUM ";"              { Pair("constraint", constraint(n)) }
-  | constructor=constructor ";"         { Pair("constructor", constructor) }
-  | "continue" n=NUM ";"                { Pair("continue", continue(n)) }
-  | "copy" n=NUM ";"                    { Pair("copy", copy(n)) }
-  | "count" n=NUM ";"                   { Pair("count", count(n)) }
-  | "cpdef" n=NUM ";"                   { Pair("cpdef", cpdef(n)) }
-  | "crate" n=NUM ";"                   { Pair("crate", crate(n)) }
-  | "ctypedef" n=NUM ";"                { Pair("ctypedef", ctypedef(n)) }
-  | cx=cx ";"                           { Pair("cx", cx) }
-  | "d_" n=NUM ";"                      { Pair("d_", d_(n)) }
-  | "debugger" n=NUM ";"                { Pair("debugger", debugger(n)) }
-  | "decltype" n=NUM ";"                { Pair("decltype", decltype(n)) }
-  | "def" n=NUM ";"                     { Pair("def", def(n)) }
-  | "default" n=NUM ";"                 { Pair("default", default(n)) }
-  | "defer" n=NUM ";"                   { Pair("defer", defer(n)) }
-  | "del" n=NUM ";"                     { Pair("del", del(n)) }
-  | delete=delete ";"                   { Pair("delete", delete) }
-  | diagnostic_info=diagnostic_info ";" { Pair("diagnostic_info", diagnostic_info) }
-  | "dict" n=NUM ";"                    { Pair("dict", dict(n)) }
-  | "do" n=NUM ";"                      { Pair("do", do(n)) }
-  | "done" n=NUM ";"                    { Pair("done", done(n)) }
-  | "double" n=NUM ";"                  { Pair("double", double(n)) }
-  | "downto" n=NUM ";"                  { Pair("downto", downto(n)) }
-  | "drop" n=NUM ";"                    { Pair("drop", drop(n)) }
-  | "dyn" n=NUM ";"                     { Pair("dyn", dyn(n)) }
-  | "dynamic_cast" n=NUM ";"            { Pair("dynamic_cast", dynamic_cast(n)) }
-  | e=e ";"                             { Pair("e", e) }
-  | "effect" n=NUM ";"                  { Pair("effect", effect(n)) }
-  | "element" n=NUM ";"                 { Pair("element", element(n)) }
-  | "elif" n=NUM ";"                    { Pair("elif", elif(n)) }
-  | "end" n=NUM ";"                     { Pair("end", end(n)) }
-  | "enum" n=NUM ";"                    { Pair("enum", enum(n)) }
-  | "env" n=NUM ";"                     { Pair("env", env(n)) }
-  | "equals" n=NUM ";"                  { Pair("equals", equals(n)) }
-  | "errno" n=NUM ";"                   { Pair("errno", errno(n)) }
-  | eval=eval ";"                       { Pair("eval", eval) }
-  | "except" n=NUM ";"                  { Pair("except", except(n)) }
-  | "exception" n=NUM ";"               { Pair("exception", exception(n)) }
-  | "exit" n=NUM ";"                    { Pair("exit", exit(n)) }
-  | "exn" n=NUM ";"                     { Pair("exn", exn(n)) }
-  | "explicit" n=NUM ";"                { Pair("explicit", explicit(n)) }
-  | "export" n=NUM ";"                  { Pair("export", export(n)) }
-  | "exports" n=NUM ";"                 { Pair("exports", exports(n)) }
-  | "extends" n=NUM ";"                 { Pair("extends", extends(n)) }
-  | extension_constructor=extension_constructor ";"
-                                        { Pair("extension_constructor", extension_constructor) }
-  | "external" n=NUM ";"                { Pair("external", external(n)) }
-  | "externs" n=NUM ";"                 { Pair("externs", externs(n)) }
-  | "f" n=NUM ";"                       { Pair("f", f(n)) }
-  | "failwith" n=NUM ";"                { Pair("failwith", failwith(n)) }
-  | "fallthrough" n=NUM ";"             { Pair("fallthrough", fallthrough(n)) }
-  | "features" n=NUM ";"                { Pair("features", features(n)) }
-  | "filter" n=NUM ";"                  { Pair("filter", filter(n)) }
-  | "final" n=NUM ";"                   { Pair("final", final(n)) }
-  | finalize=finalize ";"               { Pair("finalize", finalize) }
-  | "finally" n=NUM ";"                 { Pair("finally", finally(n)) }
-  | "float" n=NUM ";"                   { Pair("float", float(n)) }
-  | "float32" n=NUM ";"                 { Pair("float32", float32(n)) }
-  | "float64" n=NUM ";"                 { Pair("float64", float64(n)) }
-  | "floatarray" n=NUM ";"              { Pair("floatarray", floatarray(n)) }
-  | "fmt" n=NUM ";"                     { Pair("fmt", fmt(n)) }
-  | "fn" n=NUM ";"                      { Pair("fn", fn(n)) }
-  | "for" n=NUM ";"                     { Pair("for", for(n)) }
-  | format=format ";"                   { Pair("format", format) }
-  | "format4" n=NUM ";"                 { Pair("format4", format4(n)) }
-  | "format6" n=NUM ";"                 { Pair("format6", format6(n)) }
-  | "free" n=NUM ";"                    { Pair("free", free(n)) }
-  | "friend" n=NUM ";"                  { Pair("friend", friend(n)) }
-  | "from" n=NUM ";"                    { Pair("from", from(n)) }
-  | "fst" n=NUM ";"                     { Pair("fst", fst(n)) }
-  | "fun" n=NUM ";"                     { Pair("fun", fun(n)) }
-  | "func" n=NUM ";"                    { Pair("func", func(n)) }
-  | function=function ";"               { Pair("function", function) }
-  | "functor" n=NUM ";"                 { Pair("functor", functor(n)) }
-  | "g" n=NUM ";"                       { Pair("g", g(n)) }
-  | "gen" n=NUM ";"                     { Pair("gen", gen(n)) }
-  | "get" n=NUM ";"                     { Pair("get", get(n)) }
-  | "getClass" n=NUM ";"                { Pair("getClass", getClass(n)) }
-  | "getattr" n=NUM ";"                 { Pair("getattr", getattr(n)) }
-  | "gil" n=NUM ";"                     { Pair("gil", gil(n)) }
-  | "global" n=NUM ";"                  { Pair("global", global(n)) }
-  | globalThis=globalThis ";"           { Pair("globalThis", globalThis) }
-  | "go" n=NUM ";"                      { Pair("go", go(n)) }
-  | "goto" n=NUM ";"                    { Pair("goto", goto(n)) }
-  | "handling_error" n=NUM ";"          { Pair("handling_error", handling_error(n)) }
-  | "hasOwnProperty" n=NUM ";"          { Pair("hasOwnProperty", hasOwnProperty(n)) }
-  | "hash" n=NUM ";"                    { Pair("hash", hash(n)) }
-  | "hashCode" n=NUM ";"                { Pair("hashCode", hashCode(n)) }
-  | "i" n=NUM ";"                       { Pair("i", i(n)) }
-  | "id" n=NUM ";"                      { Pair("id", id(n)) }
-  | ignore=ignore ";"                   { Pair("ignore", ignore) }
-  | "imag" n=NUM ";"                    { Pair("imag", imag(n)) }
-  | "imaginary" n=NUM ";"               { Pair("imaginary", imaginary(n)) }
-  | "impl" n=NUM ";"                    { Pair("impl", impl(n)) }
-  | "implements" n=NUM ";"              { Pair("implements", implements(n)) }
-  | import=import ";"                   { Pair("import", import) }
-  | "include" n=NUM ";"                 { Pair("include", include(n)) }
-  | "index" n=NUM ";"                   { Pair("index", index(n)) }
-  | "inherit" n=NUM ";"                 { Pair("inherit", inherit(n)) }
-  | init=init ";"                       { Pair("init", init) }
-  | "initializer" n=NUM ";"             { Pair("initializer", initializer(n)) }
-  | "inline" n=NUM ";"                  { Pair("inline", inline(n)) }
-  | "instanceof" n=NUM ";"              { Pair("instanceof", instanceof(n)) }
-  | "int16" n=NUM ";"                   { Pair("int16", int16(n)) }
-  | "int32" n=NUM ";"                   { Pair("int32", int32(n)) }
-  | "int32_t" n=NUM ";"                 { Pair("int32_t", int32_t(n)) }
-  | "int64" n=NUM ";"                   { Pair("int64", int64(n)) }
-  | "int64_t" n=NUM ";"                 { Pair("int64_t", int64_t(n)) }
-  | int8=int8 ";"                       { Pair("int8", int8) }
-  | "interface" n=NUM ";"               { Pair("interface", interface(n)) }
-  | "iota" n=NUM ";"                    { Pair("iota", iota(n)) }
-  | "is" n=NUM ";"                      { Pair("is", is(n)) }
-  | "isinf" n=NUM ";"                   { Pair("isinf", isinf(n)) }
-  | "isinstance" n=NUM ";"              { Pair("isinstance", isinstance(n)) }
-  | "isnan" n=NUM ";"                   { Pair("isnan", isnan(n)) }
-  | "iter" n=NUM ";"                    { Pair("iter", iter(n)) }
-  | "k" n=NUM ";"                       { Pair("k", k(n)) }
-  | kind=kind ";"                       { Pair("kind", kind) }
-  | "l1" n=NUM ";"                      { Pair("l1", l1(n)) }
-  | "l_" n=NUM ";"                      { Pair("l_", l_(n)) }
-  | "lambda" n=NUM ";"                  { Pair("lambda", lambda(n)) }
-  | "land" n=NUM ";"                    { Pair("land", land(n)) }
-  | "lazy" n=NUM ";"                    { Pair("lazy", lazy(n)) }
-  | "lazy_t" n=NUM ";"                  { Pair("lazy_t", lazy_t(n)) }
-  | "length" n=NUM ";"                  { Pair("length", length(n)) }
-  | "less" n=NUM ";"                    { Pair("less", less(n)) }
-  | levels=levels ";"                   { Pair("levels", levels) }
-  | "lexer" n=NUM ";"                   { Pair("lexer", lexer(n)) }
-  | "linux" n=NUM ";"                   { Pair("linux", linux(n)) }
-  | "loc" n=NUM ";"                     { Pair("loc", loc(n)) }
-  | "long" n=NUM ";"                    { Pair("long", long(n)) }
-  | "loop" n=NUM ";"                    { Pair("loop", loop(n)) }
-  | "lor" n=NUM ";"                     { Pair("lor", lor(n)) }
-  | "lsl" n=NUM ";"                     { Pair("lsl", lsl(n)) }
-  | "lsr" n=NUM ";"                     { Pair("lsr", lsr(n)) }
-  | lxor=lxor ";"                       { Pair("lxor", lxor) }
-  | "m" n=NUM ";"                       { Pair("m", m(n)) }
-  | "macro" n=NUM ";"                   { Pair("macro", macro(n)) }
-  | "macro_rules" n=NUM ";"             { Pair("macro_rules", macro_rules(n)) }
-  | main=main ";"                       { Pair("main", main) }
-  | "major" n=NUM ";"                   { Pair("major", major(n)) }
-  | "make" n=NUM ";"                    { Pair("make", make(n)) }
-  | "makedev" n=NUM ";"                 { Pair("makedev", makedev(n)) }
-  | "malloc" n=NUM ";"                  { Pair("malloc", malloc(n)) }
-  | map=map ";"                         { Pair("map", map) }
-  | "math" n=NUM ";"                    { Pair("math", math(n)) }
-  | "max" n=NUM ";"                     { Pair("max", max(n)) }
-  | "max_align_t" n=NUM ";"             { Pair("max_align_t", max_align_t(n)) }
-  | "message" n=NUM ";"                 { Pair("message", message(n)) }
-  | "method" n=NUM ";"                  { Pair("method", method(n)) }
-  | "min" n=NUM ";"                     { Pair("min", min(n)) }
-  | "minor" n=NUM ";"                   { Pair("minor", minor(n)) }
-  | "mod" n=NUM ";"                     { Pair("mod", mod(n)) }
-  | module=module ";"                   { Pair("module", module) }
-  | "move" n=NUM ";"                    { Pair("move", move(n)) }
-  | "mut" n=NUM ";"                     { Pair("mut", mut(n)) }
-  | "mutable" n=NUM ";"                 { Pair("mutable", mutable(n)) }
-  | "n" n=NUM ";"                       { Pair("n", n(n)) }
-  | "name" n=NUM ";"                    { Pair("name", name(n)) }
-  | "namespace" n=NUM ";"               { Pair("namespace", namespace(n)) }
-  | "native" n=NUM ";"                  { Pair("native", native(n)) }
-  | "nativeint" n=NUM ";"               { Pair("nativeint", nativeint(n)) }
-  | new=new ";"                         { Pair("new", new) }
-  | "next" n=NUM ";"                    { Pair("next", next(n)) }
-  | "nil" n=NUM ";"                     { Pair("nil", nil(n)) }
-  | "node" n=NUM ";"                    { Pair("node", node(n)) }
-  | "noexcept" n=NUM ";"                { Pair("noexcept", noexcept(n)) }
-  | "nogil" n=NUM ";"                   { Pair("nogil", nogil(n)) }
-  | "nonlocal" n=NUM ";"                { Pair("nonlocal", nonlocal(n)) }
-  | "nonrec" n=NUM ";"                  { Pair("nonrec", nonrec(n)) }
-  | "noreturn" n=NUM ";"                { Pair("noreturn", noreturn(n)) }
-  | not=not ";"                         { Pair("not", not) }
-  | "not_eq" n=NUM ";"                  { Pair("not_eq", not_eq(n)) }
-  | "notify" n=NUM ";"                  { Pair("notify", notify(n)) }
-  | "notifyAll" n=NUM ";"               { Pair("notifyAll", notifyAll(n)) }
-  | "null" n=NUM ";"                    { Pair("null", null(n)) }
-  | "nullptr" n=NUM ";"                 { Pair("nullptr", nullptr(n)) }
-  | "object" n=NUM ";"                  { Pair("object", object(n)) }
-  | "of" n=NUM ";"                      { Pair("of", of(n)) }
-  | "offsetof" n=NUM ";"                { Pair("offsetof", offsetof(n)) }
-  | open=open ";"                       { Pair("open", open) }
-  | "opens" n=NUM ";"                   { Pair("opens", opens(n)) }
-  | "operator" n=NUM ";"                { Pair("operator", operator(n)) }
-  | "or" n=NUM ";"                      { Pair("or", or(n)) }
-  | "or_eq" n=NUM ";"                   { Pair("or_eq", or_eq(n)) }
-  | "out" n=NUM ";"                     { Pair("out", out(n)) }
-  | "override" n=NUM ";"                { Pair("override", override(n)) }
-  | "owned" n=NUM ";"                   { Pair("owned", owned(n)) }
-  | "p" n=NUM ";"                       { Pair("p", p(n)) }
-  | package=package ";"                 { Pair("package", package) }
-  | "panic" n=NUM ";"                   { Pair("panic", panic(n)) }
-  | "parse" n=NUM ";"                   { Pair("parse", parse(n)) }
-  | "parse_result" n=NUM ";"            { Pair("parse_result", parse_result(n)) }
-  | "parser" n=NUM ";"                  { Pair("parser", parser(n)) }
-  | "pass" n=NUM ";"                    { Pair("pass", pass(n)) }
-  | "permits" n=NUM ";"                 { Pair("permits", permits(n)) }
-  | "pos" n=NUM ";"                     { Pair("pos", pos(n)) }
-  | "print" n=NUM ";"                   { Pair("print", print(n)) }
-  | printf=printf ";"                   { Pair("printf", printf) }
-  | "println" n=NUM ";"                 { Pair("println", println(n)) }
-  | "priv" n=NUM ";"                    { Pair("priv", priv(n)) }
-  | "private" n=NUM ";"                 { Pair("private", private(n)) }
-  | "process" n=NUM ";"                 { Pair("process", process(n)) }
-  | "protected" n=NUM ";"               { Pair("protected", protected(n)) }
-  | "prototype" n=NUM ";"               { Pair("prototype", prototype(n)) }
-  | "provides" n=NUM ";"                { Pair("provides", provides(n)) }
-  | "pub" n=NUM ";"                     { Pair("pub", pub(n)) }
-  | public=public ";"                   { Pair("public", public) }
-  | "r" n=NUM ";"                       { Pair("r", r(n)) }
-  | "raise" n=NUM ";"                   { Pair("raise", raise(n)) }
-  | "range" n=NUM ";"                   { Pair("range", range(n)) }
-  | "real" n=NUM ";"                    { Pair("real", real(n)) }
-  | "rec" n=NUM ";"                     { Pair("rec", rec(n)) }
-  | "record" n=NUM ";"                  { Pair("record", record(n)) }
-  | "recover" n=NUM ";"                 { Pair("recover", recover(n)) }
-  | "ref" n=NUM ";"                     { Pair("ref", ref(n)) }
-  | register=register ";"               { Pair("register", register) }
-  | "reinterpret_cast" n=NUM ";"        { Pair("reinterpret_cast", reinterpret_cast(n)) }
-  | "report" n=NUM ";"                  { Pair("report", report(n)) }
-  | "repr" n=NUM ";"                    { Pair("repr", repr(n)) }
-  | "require" n=NUM ";"                 { Pair("require", require(n)) }
-  | "requires" n=NUM ";"                { Pair("requires", requires(n)) }
-  | "restrict" n=NUM ";"                { Pair("restrict", restrict(n)) }
-  | "result" n=NUM ";"                  { Pair("result", result(n)) }
-  | "return" n=NUM ";"                  { Pair("return", return(n)) }
-  | reversed=reversed ";"               { Pair("reversed", reversed) }
-  | "rune" n=NUM ";"                    { Pair("rune", rune(n)) }
-  | "s" n=NUM ";"                       { Pair("s", s(n)) }
-  | "sealed" n=NUM ";"                  { Pair("sealed", sealed(n)) }
-  | "select" n=NUM ";"                  { Pair("select", select(n)) }
-  | "self" n=NUM ";"                    { Pair("self", self(n)) }
-  | "seq" n=NUM ";"                     { Pair("seq", seq(n)) }
-  | "set" n=NUM ";"                     { Pair("set", set(n)) }
-  | "sexp" n=NUM ";"                    { Pair("sexp", sexp(n)) }
-  | short=short ";"                     { Pair("short", short) }
-  | "sig" n=NUM ";"                     { Pair("sig", sig(n)) }
-  | "signed" n=NUM ";"                  { Pair("signed", signed(n)) }
-  | "size_t" n=NUM ";"                  { Pair("size_t", size_t(n)) }
-  | "sizeof" n=NUM ";"                  { Pair("sizeof", sizeof(n)) }
-  | "snd" n=NUM ";"                     { Pair("snd", snd(n)) }
-  | "sort" n=NUM ";"                    { Pair("sort", sort(n)) }
-  | "sorted" n=NUM ";"                  { Pair("sorted", sorted(n)) }
-  | "static" n=NUM ";"                  { Pair("static", static(n)) }
-  | static_assert=static_assert ";"     { Pair("static_assert", static_assert) }
-  | "static_cast" n=NUM ";"             { Pair("static_cast", static_cast(n)) }
-  | "std" n=NUM ";"                     { Pair("std", std(n)) }
-  | "stderr" n=NUM ";"                  { Pair("stderr", stderr(n)) }
-  | "stdin" n=NUM ";"                   { Pair("stdin", stdin(n)) }
-  | "stdout" n=NUM ";"                  { Pair("stdout", stdout(n)) }
-  | "str" n=NUM ";"                     { Pair("str", str(n)) }
-  | "strconv" n=NUM ";"                 { Pair("strconv", strconv(n)) }
-  | "strictfp" n=NUM ";"                { Pair("strictfp", strictfp(n)) }
-  | string=string ";"                   { Pair("string", string) }
-  | "strings" n=NUM ";"                 { Pair("strings", strings(n)) }
-  | "struct" n=NUM ";"                  { Pair("struct", struct(n)) }
-  | "sum" n=NUM ";"                     { Pair("sum", sum(n)) }
-  | "super" n=NUM ";"                   { Pair("super", super(n)) }
-  | "switch" n=NUM ";"                  { Pair("switch", switch(n)) }
-  | "sync" n=NUM ";"                    { Pair("sync", sync(n)) }
-  | "synchronized" n=NUM ";"            { Pair("synchronized", synchronized(n)) }
-  | "syntax_error" n=NUM ";"            { Pair("syntax_error", syntax_error(n)) }
-  | t=t ";"                             { Pair("t", t) }
-  | "tag" n=NUM ";"                     { Pair("tag", tag(n)) }
-  | "template" n=NUM ";"                { Pair("template", template(n)) }
-  | "text" n=NUM ";"                    { Pair("text", text(n)) }
-  | "this" n=NUM ";"                    { Pair("this", this(n)) }
-  | "thread_local" n=NUM ";"            { Pair("thread_local", thread_local(n)) }
-  | "throw" n=NUM ";"                   { Pair("throw", throw(n)) }
-  | "throws" n=NUM ";"                  { Pair("throws", throws(n)) }
-  | "to" n=NUM ";"                      { Pair("to", to(n)) }
-  | toString=toString ";"               { Pair("toString", toString) }
-  | "to_owned" n=NUM ";"                { Pair("to_owned", to_owned(n)) }
-  | "to_sexp" n=NUM ";"                 { Pair("to_sexp", to_sexp(n)) }
-  | "tokenize" n=NUM ";"                { Pair("tokenize", tokenize(n)) }
-  | "tokens" n=NUM ";"                  { Pair("tokens", tokens(n)) }
-  | "trait" n=NUM ";"                   { Pair("trait", trait(n)) }
-  | "transient" n=NUM ";"               { Pair("transient", transient(n)) }
-  | "transitive" n=NUM ";"              { Pair("transitive", transitive(n)) }
-  | "try" n=NUM ";"                     { Pair("try", try(n)) }
-  | tuple=tuple ";"                     { Pair("tuple", tuple) }
-  | "ty" n=NUM ";"                      { Pair("ty", ty(n)) }
-  | "tyX" n=NUM ";"                     { Pair("tyX", tyX(n)) }
-  | "typedef" n=NUM ";"                 { Pair("typedef", typedef(n)) }
-  | "typeid" n=NUM ";"                  { Pair("typeid", typeid(n)) }
-  | "typename" n=NUM ";"                { Pair("typename", typename(n)) }
-  | "typeof" n=NUM ";"                  { Pair("typeof", typeof(n)) }
-  | "uint" n=NUM ";"                    { Pair("uint", uint(n)) }
-  | "uint16" n=NUM ";"                  { Pair("uint16", uint16(n)) }
-  | uint16_t=uint16_t ";"               { Pair("uint16_t", uint16_t) }
-  | "uint32" n=NUM ";"                  { Pair("uint32", uint32(n)) }
-  | "uint32_t" n=NUM ";"                { Pair("uint32_t", uint32_t(n)) }
-  | "uint64" n=NUM ";"                  { Pair("uint64", uint64(n)) }
-  | "uint64_t" n=NUM ";"                { Pair("uint64_t", uint64_t(n)) }
-  | "uint8" n=NUM ";"                   { Pair("uint8", uint8(n)) }
-  | "uint8_t" n=NUM ";"                 { Pair("uint8_t", uint8_t(n)) }
-  | "uintptr" n=NUM ";"                 { Pair("uintptr", uintptr(n)) }
-  | "undefined" n=NUM ";"               { Pair("undefined", undefined(n)) }
-  | union=union ";"                     { Pair("union", union) }
-  | "unit" n=NUM ";"                    { Pair("unit", unit(n)) }
-  | "unix" n=NUM ";"                    { Pair("unix", unix(n)) }
-  | "unsafe" n=NUM ";"                  { Pair("unsafe", unsafe(n)) }
-  | "unsigned" n=NUM ";"                { Pair("unsigned", unsigned(n)) }
-  | "unsized" n=NUM ";"                 { Pair("unsized", unsized(n)) }
-  | "use" n=NUM ";"                     { Pair("use", use(n)) }
-  | "uses" n=NUM ";"                    { Pair("uses", uses(n)) }
-  | "using" n=NUM ";"                   { Pair("using", using(n)) }
-  | utf8=utf8 ";"                       { Pair("utf8", utf8) }
-  | "v" n=NUM ";"                       { Pair("v", v(n)) }
-  | "val" n=NUM ";"                     { Pair("val", val(n)) }
-  | "value" n=NUM ";"                   { Pair("value", value(n)) }
-  | "valueOf" n=NUM ";"                 { Pair("valueOf", valueOf(n)) }
-  | "var" n=NUM ";"                     { Pair("var", var(n)) }
-  | "vector" n=NUM ";"                  { Pair("vector", vector(n)) }
-  | "virtual" n=NUM ";"                 { Pair("virtual", virtual(n)) }
-  | "void" n=NUM ";"                    { Pair("void", void(n)) }
-  | volatile=volatile ";"               { Pair("volatile", volatile) }
-  | "wait" n=NUM ";"                    { Pair("wait", wait(n)) }
-  | "wchar_t" n=NUM ";"                 { Pair("wchar_t", wchar_t(n)) }
-  | "when" n=NUM ";"                    { Pair("when", when(n)) }
-  | "where" n=NUM ";"                   { Pair("where", where(n)) }
-  | "while" n=NUM ";"                   { Pair("while", while(n)) }
-  | "window" n=NUM ";"                  { Pair("window", window(n)) }
-  | "withLoc" n=NUM ";"                 { Pair("withLoc", withLoc(n)) }
-  | "x" n=NUM ";"                       { Pair("x", x(n)) }
-  | xor=xor ";"                         { Pair("xor", xor) }
-  | "xor_eq" n=NUM ";"                  { Pair("xor_eq", xor_eq(n)) }
-  | "xs" n=NUM ";"                      { Pair("xs", xs(n)) }
-  | "yield" n=NUM ";"                   { Pair("yield", yield(n)) }
-  | "zip" n=NUM ";"                     { Pair("zip", zip(n)) }
-  | "@f" "_a" n=NUM ";"                 { F0 {
-                                            _a: n + 0,
-                                            _asdict: n + 1,
-                                            _fields: n + 2,
-                                            _replace: n + 3,
-                                            a1: n + 4,
-                                            a__b: n + 5,
-                                            abort: n + 6,
-                                            abs: n + 7,
-                                            abstract: n + 8,
-                                            accept: n + 9,
-                                            alignas: n + 10,
-                                            alignof: n + 11,
-                                          } }
-  | "@f" "all" n=NUM ";"                { F1 {
-                                            all: n + 0,
-                                            and: n + 1,
-                                            and_eq: n + 2,
-                                            any: n + 3,
-                                            append: n + 4,
-                                            arena: n + 5,
-                                            arguments: n + 6,
-                                            array: n + 7,
-                                            as: n + 8,
-                                            asm: n + 9,
-                                            asr: n + 10,
-                                            assert: n + 11,
-                                          } }
-  | "@f" "async" n=NUM ";"              { F2 {
-                                            async: n + 0,
-                                            auto: n + 1,
-                                            await: n + 2,
-                                            b: n + 3,
-                                            become: n + 4,
-                                            begin: n + 5,
-                                            bitand: n + 6,
-                                            bitor: n + 7,
-                                            bool: n + 8,
-                                            boolean: n + 9,
-                                            box: n + 10,
-                                            break: n + 11,
-                                          } }
-  | "@f" "byte" n=NUM ";"               { F3 {
-                                            byte: n + 0,
-                                            bytes: n + 1,
-                                            c: n + 2,
-                                            cap: n + 3,
-                                            case: n + 4,
-                                            catch: n + 5,
-                                            cdef: n + 6,
-                                            chan: n + 7,
-                                            char: n + 8,
-                                            char16_t: n + 9,
-                                            char32_t: n + 10,
-                                            char8_t: n + 11,
-                                          } }
-  | "@f" "checkpoint" n=NUM ";"         { F4 {
-                                            checkpoint: n + 0,
-                                            cimport: n + 1,
-                                            class: n + 2,
-                                            clear: n + 3,
-                                            clippy: n + 4,
-                                            clone: n + 5,
-                                            close: n + 6,
-                                            cls: n + 7,
-                                            co_await: n + 8,
-                                            co_return: n + 9,
-                                            co_yield: n + 10,
-                                            comparable: n + 11,
-                                          } }
-  | "@f" "compare" n=NUM ";"            { F5 {
-                                            compare: n + 0,
-                                            compl: n + 1,
-                                            complex: n + 2,
-                                            complex128: n + 3,
-                                            complex64: n + 4,
-                                            concept: n + 5,
-                                            console: n + 6,
-                                            const: n + 7,
-                                            const_cast: n + 8,
-                                            consteval: n + 9,
-                                            constexpr: n + 10,
-                                            constinit: n + 11,
-                                          } }
-  | "@f" "constraint" n=NUM ";"         { F6 {
-                                            constraint: n + 0,
-                                            constructor: n + 1,
-                                            continue: n + 2,
-                                            copy: n + 3,
-                                            count: n + 4,
-                                            cpdef: n + 5,
-                                            crate: n + 6,
-                                            ctypedef: n + 7,
-                                            cx: n + 8,
-                                            d_: n + 9,
-                                            debugger: n + 10,
-                                            decltype: n + 11,
-                                          } }
-  | "@f" "def" n=NUM ";"                { F7 {
-                                            def: n + 0,
-                                            default: n + 1,
-                                            defer: n + 2,
-                                            del: n + 3,
-                                            delete: n + 4,
-                                            diagnostic_info: n + 5,
-                                            dict: n + 6,
-                                            do: n + 7,
-                                            done: n + 8,
-                                            double: n + 9,
-                                            downto: n + 10,
-                                            drop: n + 11,
-                                          } }
-  | "@f" "dyn" n=NUM ";"                { F8 {
-                                            dyn: n + 0,
-                                            dynamic_cast: n + 1,
-                                            e: n + 2,
-                                            effect: n + 3,
-                                            element: n + 4,
-                                            elif: n + 5,
-                                            end: n + 6,
-                                            enum: n + 7,
-                                            env: n + 8,
-                                            equals: n + 9,
-                                            errno: n + 10,
-                                            eval: n + 11,
-                                          } }
-  | "@f" "except" n=NUM ";"             { F9 {
-                                            except: n + 0,
-                                            exception: n + 1,
-                                            exit: n + 2,
-                                            exn: n + 3,
-                                            explicit: n + 4,
-                                            export: n + 5,
-                                            exports: n + 6,
-                                            extends: n + 7,
-                                            extension_constructor: n + 8,
-                                            external: n + 9,
-                                            externs: n + 10,
-                                            f: n + 11,
-                                          } }
-  | "@f" "failwith" n=NUM ";"           { F10 {
-                                            failwith: n + 0,
-                                            fallthrough: n + 1,
-                                            features: n + 2,
-                                            filter: n + 3,
-                                            final: n + 4,
-                                            finalize: n + 5,
-                                            finally: n + 6,
-                                            float: n + 7,
-                                            float32: n + 8,
-                                            float64: n + 9,
-                                            floatarray: n + 10,
-                                            fmt: n + 11,
-                                          } }
-  | "@f" "fn" n=NUM ";"                 { F11 {
-                                            fn: n + 0,
-                                            for: n + 1,
-                                            format: n + 2,
-                                            format4: n + 3,
-                                            format6: n + 4,
-                                            free: n + 5,
-                                            friend: n + 6,
-                                            from: n + 7,
-                                            fst: n + 8,
-                                            fun: n + 9,
-                                            func: n + 10,
-                                            function: n + 11,
-                                          } }
-  | "@f" "functor" n=NUM ";"            { F12 {
-                                            functor: n + 0,
-                                            g: n + 1,
-                                            gen: n + 2,
-                                            get: n + 3,
-                                            getClass: n + 4,
-                                            getattr: n + 5,
-                                            gil: n + 6,
-                                            global: n + 7,
-                                            globalThis: n + 8,
-                                            go: n + 9,
-                                            goto: n + 10,
-                                            handling_error: n + 11,
-                                          } }
-  | "@f" "hasOwnProperty" n=NUM ";"     { F13 {
-                                            hasOwnProperty: n + 0,
-                                            hash: n + 1,
-                                            hashCode: n + 2,
-                                            i: n + 3,
-                                            id: n + 4,
-                                            ignore: n + 5,
-                                            imag: n + 6,
-                                            imaginary: n + 7,
-                                            impl: n + 8,
-                                            implements: n + 9,
-                                            import: n + 10,
-                                            include: n + 11,
-                                          } }
-  | "@f" "index" n=NUM ";"              { F14 {
-                                            index: n + 0,
-                                            inherit: n + 1,
-                                            init: n + 2,
-                                            initializer: n + 3,
-                                            inline: n + 4,
-                                            instanceof: n + 5,
-                                            int16: n + 6,
-                                            int32: n + 7,
-                                            int32_t: n + 8,
-                                            int64: n + 9,
-                                            int64_t: n + 10,
-                                            int8: n + 11,
-                                          } }
-  | "@f" "interface" n=NUM ";"          { F15 {
-                                            interface: n + 0,
-                                            iota: n + 1,
-                                            is: n + 2,
-                                            isinf: n + 3,
-                                            isinstance: n + 4,
-                                            isnan: n + 5,
-                                            iter: n + 6,
-                                            k: n + 7,
-                                            kind: n + 8,
-                                            l1: n + 9,
-                                            l_: n + 10,
-                                            lambda: n + 11,
-                                          } }
-  | "@f" "land" n=NUM ";"               { F16 {
-                                            land: n + 0,
-                                            lazy: n + 1,
-                                            lazy_t: n + 2,
-                                            length: n + 3,
-                                            less: n + 4,
-                                            levels: n + 5,
-                                            lexer: n + 6,
-                                            linux: n + 7,
-                                            loc: n + 8,
-                                            long: n + 9,
-                                            loop: n + 10,
-                                            lor: n + 11,
-                                          } }
-  | "@f" "lsl" n=NUM ";"                { F17 {
-                                            lsl: n + 0,
-                                            lsr: n + 1,
-                                            lxor: n + 2,
-                                            m: n + 3,
-                                            macro: n + 4,
-                                            macro_rules: n + 5,
-                                            main: n + 6,
-                                            major: n + 7,
-                                            make: n + 8,
-                                            makedev: n + 9,
-                                            malloc: n + 10,
-                                            map: n + 11,
-                                          } }
-  | "@f" "math" n=NUM ";"               { F18 {
-                                            math: n + 0,
-                                            max: n + 1,
-                                            max_align_t: n + 2,
-                                            message: n + 3,
-                                            method: n + 4,
-                                            min: n + 5,
-                                            minor: n + 6,
-                                            mod: n + 7,
-                                            module: n + 8,
-                                            move: n + 9,
-                                            mut: n + 10,
-                                            mutable: n + 11,
-                                          } }
-  | "@f" "n" n=NUM ";"                  { F19 {
-                                            n: n + 0,
-                                            name: n + 1,
-                                            namespace: n + 2,
-                                            native: n + 3,
-                                            nativeint: n + 4,
-                                            new: n + 5,
-                                            next: n + 6,
-                                            nil: n + 7,
-                                            node: n + 8,
-                                            noexcept: n + 9,
-                                            nogil: n + 10,
-                                            nonlocal: n + 11,
-                                          } }
-  | "@f" "nonrec" n=NUM ";"             { F20 {
-                                            nonrec: n + 0,
-                                            noreturn: n + 1,
-                                            not: n + 2,
-                                            not_eq: n + 3,
-                                            notify: n + 4,
-                                            notifyAll: n + 5,
-                                            null: n + 6,
-                                            nullptr: n + 7,
-                                            object: n + 8,
-                                            of: n + 9,
-                                            offsetof: n + 10,
-                                            open: n + 11,
-                                          } }
-  | "@f" "opens" n=NUM ";"              { F21 {
-                                            opens: n + 0,
-                                            operator: n + 1,
-                                            or: n + 2,
-                                            or_eq: n + 3,
-                                            out: n + 4,
-                                            override: n + 5,
-                                            owned: n + 6,
-                                            p: n + 7,
-                                            package: n + 8,
-                                            panic: n + 9,
-                                            parse: n + 10,
-                                            parse_result: n + 11,
-                                          } }
-  | "@f" "parser" n=NUM ";"             { F22 {
-                                            parser: n + 0,
-                                            pass: n + 1,
-                                            permits: n + 2,
-                                            pos: n + 3,
-                                            print: n + 4,
-                                            printf: n + 5,
-                                            println: n + 6,
-                                            priv: n + 7,
-                                            private: n + 8,
-                                            process: n + 9,
-                                            protected: n + 10,
-                                            prototype: n + 11,
-                                          } }
-  | "@f" "provides" n=NUM ";"           { F23 {
-                                            provides: n + 0,
-                                            pub: n + 1,
-                                            public: n + 2,
-                                            r: n + 3,
-                                            raise: n + 4,
-                                            range: n + 5,
-                                            real: n + 6,
-                                            rec: n + 7,
-                                            record: n + 8,
-                                            recover: n + 9,
-                                            ref: n + 10,
-                                            register: n + 11,
-                                          } }
-  | "@f" "reinterpret_cast" n=NUM ";"   { F24 {
-                                            reinterpret_cast: n + 0,
-                                            report: n + 1,
-                                            repr: n + 2,
-                                            require: n + 3,
-                                            requires: n + 4,
-                                            restrict: n + 5,
-                                            result: n + 6,
-                                            return: n + 7,
-                                            reversed: n + 8,
-                                            rune: n + 9,
-                                            s: n + 10,
-                                            sealed: n + 11,
-                                          } }
-  | "@f" "select" n=NUM ";"             { F25 {
-                                            select: n + 0,
-                                            self: n + 1,
-                                            seq: n + 2,
-                                            set: n + 3,
-                                            sexp: n + 4,
-                                            short: n + 5,
-                                            sig: n + 6,
-                                            signed: n + 7,
-                                            size_t: n + 8,
-                                            sizeof: n + 9,
-                                            snd: n + 10,
-                                            sort: n + 11,
-                                          } }
-  | "@f" "sorted" n=NUM ";"             { F26 {
-                                            sorted: n + 0,
-                                            static: n + 1,
-                                            static_assert: n + 2,
-                                            static_cast: n + 3,
-                                            std: n + 4,
-                                            stderr: n + 5,
-                                            stdin: n + 6,
-                                            stdout: n + 7,
-                                            str: n + 8,
-                                            strconv: n + 9,
-                                            strictfp: n + 10,
-                                            string: n + 11,
-                                          } }
-  | "@f" "strings" n=NUM ";"            { F27 {
-                                            strings: n + 0,
-                                            struct: n + 1,
-                                            sum: n + 2,
-                                            super: n + 3,
-                                            switch: n + 4,
-                                            sync: n + 5,
-                                            synchronized: n + 6,
-                                            syntax_error: n + 7,
-                                            t: n + 8,
-                                            tag: n + 9,
-                                            template: n + 10,
-                                            text: n + 11,
-                                          } }
-  | "@f" "this" n=NUM ";"               { F28 {
-                                            this: n + 0,
-                                            thread_local: n + 1,
-                                            throw: n + 2,
-                                            throws: n + 3,
-                                            to: n + 4,
-                                            toString: n + 5,
-                                            to_owned: n + 6,
-                                            to_sexp: n + 7,
-                                            tokenize: n + 8,
-                                            tokens: n + 9,
-                                            trait: n + 10,
-                                            transient: n + 11,
-                                          } }
-  | "@f" "transitive" n=NUM ";"         { F29 {
-                                            transitive: n + 0,
-                                            try: n + 1,
-                                            tuple: n + 2,
-                                            ty: n + 3,
-                                            tyX: n + 4,
-                                            typedef: n + 5,
-                                            typeid: n + 6,
-                                            typename: n + 7,
-                                            typeof: n + 8,
-                                            uint: n + 9,
-                                            uint16: n + 10,
-                                            uint16_t: n + 11,
-                                          } }
-  | "@f" "uint32" n=NUM ";"             { F30 {
-                                            uint32: n + 0,
-                                            uint32_t: n + 1,
-                                            uint64: n + 2,
-                                            uint64_t: n + 3,
-                                            uint8: n + 4,
-                                            uint8_t: n + 5,
-                                            uintptr: n + 6,
-                                            undefined: n + 7,
-                                            union: n + 8,
-                                            unit: n + 9,
-                                            unix: n + 10,
-                                            unsafe: n + 11,
-                                          } }
-  | "@f" "unsigned" n=NUM ";"           { F31 {
-                                            unsigned: n + 0,
-                                            unsized: n + 1,
-                                            use: n + 2,
-                                            uses: n + 3,
-                                            using: n + 4,
-                                            utf8: n + 5,
-                                            v: n + 6,
-                                            val: n + 7,
-                                            value: n + 8,
-                                            valueOf: n + 9,
-                                            var: n + 10,
-                                            vector: n + 11,
-                                          } }
-  | "@f" "virtual" n=NUM ";"            { F32 {
-                                            virtual: n + 0,
-                                            void: n + 1,
-                                            volatile: n + 2,
-                                            wait: n + 3,
-                                            wchar_t: n + 4,
-                                            when: n + 5,
-                                            where: n + 6,
-                                            while: n + 7,
-                                            window: n + 8,
-                                            withLoc: n + 9,
-                                            x: n + 10,
-                                            xor: n + 11,
-                                          } }
-  | "@f" "xor_eq" n=NUM ";"
-      { F33 { xor_eq: n + 0, xs: n + 1, yield: n + 2, zip: n + 3 } }
-  | "@f" "int" n=NUM ";"                { F34 {
-                                            int: n + 0,
-                                            __proto__: n + 1,
-                                            __class__: n + 2,
-                                            __slots__: n + 3,
-                                            __dict__: n + 4,
-                                            __hash__: n + 5,
-                                            __init__: n + 6,
-                                            __eq__: n + 7,
-                                            __doc__: n + 8,
-                                            __module__: n + 9,
-                                            __weakref__: n + 10,
-                                            __match_args__: n + 11,
-                                          } }
-  | "@f" "_ctor_" n=NUM ";"             { F35 {
-                                            __annotations__: n + 0,
-                                            __new__: n + 1,
-                                            __repr__: n + 2,
-                                            __str__: n + 3,
-                                            __setattr__: n + 4,
-                                            __dataclass_fields__: n + 5,
-                                            __post_init__: n + 6,
-                                            __x: n + 7,
-                                            _ctor_: n + 8,
-                                            _builtins: n + 9,
-                                            _dc: n + 10,
-                                            _0: n + 11,
-                                          } }
-  | "@c" n=NUM m=NUM ";"                { OfCtor(ctor(n, m)) }
-  | "@y" n=NUM ";"                      { OfType(types(n)) }
-  | EOF                                 { Pair("EOF", 0) }
-  | ERROR                               { Pair("ERROR", 0) }
-  | NULL                                { Pair("NULL", 0) }
-  | INT_MAX                             { Pair("INT_MAX", 0) }
-  | EPERM                               { Pair("EPERM", 0) }
-  | NAN                                 { Pair("NAN", 0) }
-  | INFINITY                            { Pair("INFINITY", 0) }
-  | TRUE                                { Pair("TRUE", 0) }
-  | FALSE                               { Pair("FALSE", 0) }
-  | BUFSIZ                              { Pair("BUFSIZ", 0) }
-  | EDOM                                { Pair("EDOM", 0) }
-  | I                                   { Pair("I", 0) }
-  | DOMAIN                              { Pair("DOMAIN", 0) }
-  | OVERFLOW                            { Pair("OVERFLOW", 0) }
-  | None_                               { Pair("None_", 0) }
-  | CLASS                               { Pair("CLASS", 0) }
-  | MIN_VALUE                           { Pair("MIN_VALUE", 0) }
-  | MAX_VALUE                           { Pair("MAX_VALUE", 0) }
-  | TOK_NUM                             { Pair("TOK_NUM", 0) }
-  | e=error ";"                         { Bad(e.message) }
+  | __proto__=__proto__ ";"             -> Pair("__proto__", __proto__)
+  | "_a" n=NUM ";"                      -> Pair("_a", _a(n))
+  | "_asdict" n=NUM ";"                 -> Pair("_asdict", _asdict(n))
+  | "_fields" n=NUM ";"                 -> Pair("_fields", _fields(n))
+  | "_replace" n=NUM ";"                -> Pair("_replace", _replace(n))
+  | "a1" n=NUM ";"                      -> Pair("a1", a1(n))
+  | "a__b" n=NUM ";"                    -> Pair("a__b", a__b(n))
+  | "abort" n=NUM ";"                   -> Pair("abort", abort(n))
+  | "abs" n=NUM ";"                     -> Pair("abs", abs(n))
+  | abstract=abstract ";"               -> Pair("abstract", abstract)
+  | "accept" n=NUM ";"                  -> Pair("accept", accept(n))
+  | "alignas" n=NUM ";"                 -> Pair("alignas", alignas(n))
+  | "alignof" n=NUM ";"                 -> Pair("alignof", alignof(n))
+  | "all" n=NUM ";"                     -> Pair("all", all(n))
+  | "and" n=NUM ";"                     -> Pair("and", and(n))
+  | "and_eq" n=NUM ";"                  -> Pair("and_eq", and_eq(n))
+  | "any" n=NUM ";"                     -> Pair("any", any(n))
+  | "append" n=NUM ";"                  -> Pair("append", append(n))
+  | arena=arena ";"                     -> Pair("arena", arena)
+  | "arguments" n=NUM ";"               -> Pair("arguments", arguments(n))
+  | "array" n=NUM ";"                   -> Pair("array", array(n))
+  | "as" n=NUM ";"                      -> Pair("as", as(n))
+  | "asm" n=NUM ";"                     -> Pair("asm", asm(n))
+  | "asr" n=NUM ";"                     -> Pair("asr", asr(n))
+  | "assert" n=NUM ";"                  -> Pair("assert", assert(n))
+  | "async" n=NUM ";"                   -> Pair("async", async(n))
+  | "auto" n=NUM ";"                    -> Pair("auto", auto(n))
+  | await=await ";"                     -> Pair("await", await)
+  | "b" n=NUM ";"                       -> Pair("b", b(n))
+  | "become" n=NUM ";"                  -> Pair("become", become(n))
+  | "begin" n=NUM ";"                   -> Pair("begin", begin(n))
+  | "bitand" n=NUM ";"                  -> Pair("bitand", bitand(n))
+  | "bitor" n=NUM ";"                   -> Pair("bitor", bitor(n))
+  | "bool" n=NUM ";"                    -> Pair("bool", bool(n))
+  | "boolean" n=NUM ";"                 -> Pair("boolean", boolean(n))
+  | "box" n=NUM ";"                     -> Pair("box", box(n))
+  | break=break ";"                     -> Pair("break", break)
+  | "byte" n=NUM ";"                    -> Pair("byte", byte(n))
+  | "bytes" n=NUM ";"                   -> Pair("bytes", bytes(n))
+  | "c" n=NUM ";"                       -> Pair("c", c(n))
+  | "cap" n=NUM ";"                     -> Pair("cap", cap(n))
+  | "case" n=NUM ";"                    -> Pair("case", case(n))
+  | "catch" n=NUM ";"                   -> Pair("catch", catch(n))
+  | "cdef" n=NUM ";"                    -> Pair("cdef", cdef(n))
+  | "chan" n=NUM ";"                    -> Pair("chan", chan(n))
+  | char=char ";"                       -> Pair("char", char)
+  | "char16_t" n=NUM ";"                -> Pair("char16_t", char16_t(n))
+  | "char32_t" n=NUM ";"                -> Pair("char32_t", char32_t(n))
+  | "char8_t" n=NUM ";"                 -> Pair("char8_t", char8_t(n))
+  | "checkpoint" n=NUM ";"              -> Pair("checkpoint", checkpoint(n))
+  | "cimport" n=NUM ";"                 -> Pair("cimport", cimport(n))
+  | class=class ";"                     -> Pair("class", class)
+  | "clear" n=NUM ";"                   -> Pair("clear", clear(n))
+  | "clippy" n=NUM ";"                  -> Pair("clippy", clippy(n))
+  | clone=clone ";"                     -> Pair("clone", clone)
+  | "close" n=NUM ";"                   -> Pair("close", close(n))
+  | "cls" n=NUM ";"                     -> Pair("cls", cls(n))
+  | "co_await" n=NUM ";"                -> Pair("co_await", co_await(n))
+  | "co_return" n=NUM ";"               -> Pair("co_return", co_return(n))
+  | "co_yield" n=NUM ";"                -> Pair("co_yield", co_yield(n))
+  | "comparable" n=NUM ";"              -> Pair("comparable", comparable(n))
+  | "compare" n=NUM ";"                 -> Pair("compare", compare(n))
+  | "compl" n=NUM ";"                   -> Pair("compl", compl(n))
+  | complex=complex ";"                 -> Pair("complex", complex)
+  | "complex128" n=NUM ";"              -> Pair("complex128", complex128(n))
+  | "complex64" n=NUM ";"               -> Pair("complex64", complex64(n))
+  | "concept" n=NUM ";"                 -> Pair("concept", concept(n))
+  | "console" n=NUM ";"                 -> Pair("console", console(n))
+  | "const" n=NUM ";"                   -> Pair("const", const(n))
+  | "const_cast" n=NUM ";"              -> Pair("const_cast", const_cast(n))
+  | "consteval" n=NUM ";"               -> Pair("consteval", consteval(n))
+  | "constexpr" n=NUM ";"               -> Pair("constexpr", constexpr(n))
+  | constinit=constinit ";"             -> Pair("constinit", constinit)
+  | "constraint" n=NUM ";"              -> Pair("constraint", constraint(n))
+  | constructor=constructor ";"         -> Pair("constructor", constructor)
+  | "continue" n=NUM ";"                -> Pair("continue", continue(n))
+  | "copy" n=NUM ";"                    -> Pair("copy", copy(n))
+  | "count" n=NUM ";"                   -> Pair("count", count(n))
+  | "cpdef" n=NUM ";"                   -> Pair("cpdef", cpdef(n))
+  | "crate" n=NUM ";"                   -> Pair("crate", crate(n))
+  | "ctypedef" n=NUM ";"                -> Pair("ctypedef", ctypedef(n))
+  | cx=cx ";"                           -> Pair("cx", cx)
+  | "d_" n=NUM ";"                      -> Pair("d_", d_(n))
+  | "debugger" n=NUM ";"                -> Pair("debugger", debugger(n))
+  | "decltype" n=NUM ";"                -> Pair("decltype", decltype(n))
+  | "def" n=NUM ";"                     -> Pair("def", def(n))
+  | "default" n=NUM ";"                 -> Pair("default", default(n))
+  | "defer" n=NUM ";"                   -> Pair("defer", defer(n))
+  | "del" n=NUM ";"                     -> Pair("del", del(n))
+  | delete=delete ";"                   -> Pair("delete", delete)
+  | diagnostic_info=diagnostic_info ";" -> Pair("diagnostic_info", diagnostic_info)
+  | "dict" n=NUM ";"                    -> Pair("dict", dict(n))
+  | "do" n=NUM ";"                      -> Pair("do", do(n))
+  | "done" n=NUM ";"                    -> Pair("done", done(n))
+  | "double" n=NUM ";"                  -> Pair("double", double(n))
+  | "downto" n=NUM ";"                  -> Pair("downto", downto(n))
+  | "drop" n=NUM ";"                    -> Pair("drop", drop(n))
+  | "dyn" n=NUM ";"                     -> Pair("dyn", dyn(n))
+  | "dynamic_cast" n=NUM ";"            -> Pair("dynamic_cast", dynamic_cast(n))
+  | e=e ";"                             -> Pair("e", e)
+  | "effect" n=NUM ";"                  -> Pair("effect", effect(n))
+  | "element" n=NUM ";"                 -> Pair("element", element(n))
+  | "elif" n=NUM ";"                    -> Pair("elif", elif(n))
+  | "end" n=NUM ";"                     -> Pair("end", end(n))
+  | "enum" n=NUM ";"                    -> Pair("enum", enum(n))
+  | "env" n=NUM ";"                     -> Pair("env", env(n))
+  | "equals" n=NUM ";"                  -> Pair("equals", equals(n))
+  | "errno" n=NUM ";"                   -> Pair("errno", errno(n))
+  | eval=eval ";"                       -> Pair("eval", eval)
+  | "except" n=NUM ";"                  -> Pair("except", except(n))
+  | "exception" n=NUM ";"               -> Pair("exception", exception(n))
+  | "exit" n=NUM ";"                    -> Pair("exit", exit(n))
+  | "exn" n=NUM ";"                     -> Pair("exn", exn(n))
+  | "explicit" n=NUM ";"                -> Pair("explicit", explicit(n))
+  | "export" n=NUM ";"                  -> Pair("export", export(n))
+  | "exports" n=NUM ";"                 -> Pair("exports", exports(n))
+  | "extends" n=NUM ";"                 -> Pair("extends", extends(n))
+  | extension_constructor=extension_constructor ";" ->
+      Pair("extension_constructor", extension_constructor)
+  | "external" n=NUM ";"                -> Pair("external", external(n))
+  | "externs" n=NUM ";"                 -> Pair("externs", externs(n))
+  | "f" n=NUM ";"                       -> Pair("f", f(n))
+  | "failwith" n=NUM ";"                -> Pair("failwith", failwith(n))
+  | "fallthrough" n=NUM ";"             -> Pair("fallthrough", fallthrough(n))
+  | "features" n=NUM ";"                -> Pair("features", features(n))
+  | "filter" n=NUM ";"                  -> Pair("filter", filter(n))
+  | "final" n=NUM ";"                   -> Pair("final", final(n))
+  | finalize=finalize ";"               -> Pair("finalize", finalize)
+  | "finally" n=NUM ";"                 -> Pair("finally", finally(n))
+  | "float" n=NUM ";"                   -> Pair("float", float(n))
+  | "float32" n=NUM ";"                 -> Pair("float32", float32(n))
+  | "float64" n=NUM ";"                 -> Pair("float64", float64(n))
+  | "floatarray" n=NUM ";"              -> Pair("floatarray", floatarray(n))
+  | "fmt" n=NUM ";"                     -> Pair("fmt", fmt(n))
+  | "fn" n=NUM ";"                      -> Pair("fn", fn(n))
+  | "for" n=NUM ";"                     -> Pair("for", for(n))
+  | format=format ";"                   -> Pair("format", format)
+  | "format4" n=NUM ";"                 -> Pair("format4", format4(n))
+  | "format6" n=NUM ";"                 -> Pair("format6", format6(n))
+  | "free" n=NUM ";"                    -> Pair("free", free(n))
+  | "friend" n=NUM ";"                  -> Pair("friend", friend(n))
+  | "from" n=NUM ";"                    -> Pair("from", from(n))
+  | "fst" n=NUM ";"                     -> Pair("fst", fst(n))
+  | "fun" n=NUM ";"                     -> Pair("fun", fun(n))
+  | "func" n=NUM ";"                    -> Pair("func", func(n))
+  | function=function ";"               -> Pair("function", function)
+  | "functor" n=NUM ";"                 -> Pair("functor", functor(n))
+  | "g" n=NUM ";"                       -> Pair("g", g(n))
+  | "gen" n=NUM ";"                     -> Pair("gen", gen(n))
+  | "get" n=NUM ";"                     -> Pair("get", get(n))
+  | "getClass" n=NUM ";"                -> Pair("getClass", getClass(n))
+  | "getattr" n=NUM ";"                 -> Pair("getattr", getattr(n))
+  | "gil" n=NUM ";"                     -> Pair("gil", gil(n))
+  | "global" n=NUM ";"                  -> Pair("global", global(n))
+  | globalThis=globalThis ";"           -> Pair("globalThis", globalThis)
+  | "go" n=NUM ";"                      -> Pair("go", go(n))
+  | "goto" n=NUM ";"                    -> Pair("goto", goto(n))
+  | "handling_error" n=NUM ";"          -> Pair("handling_error", handling_error(n))
+  | "hasOwnProperty" n=NUM ";"          -> Pair("hasOwnProperty", hasOwnProperty(n))
+  | "hash" n=NUM ";"                    -> Pair("hash", hash(n))
+  | "hashCode" n=NUM ";"                -> Pair("hashCode", hashCode(n))
+  | "i" n=NUM ";"                       -> Pair("i", i(n))
+  | "id" n=NUM ";"                      -> Pair("id", id(n))
+  | ignore=ignore ";"                   -> Pair("ignore", ignore)
+  | "imag" n=NUM ";"                    -> Pair("imag", imag(n))
+  | "imaginary" n=NUM ";"               -> Pair("imaginary", imaginary(n))
+  | "impl" n=NUM ";"                    -> Pair("impl", impl(n))
+  | "implements" n=NUM ";"              -> Pair("implements", implements(n))
+  | import=import ";"                   -> Pair("import", import)
+  | "include" n=NUM ";"                 -> Pair("include", include(n))
+  | "index" n=NUM ";"                   -> Pair("index", index(n))
+  | "inherit" n=NUM ";"                 -> Pair("inherit", inherit(n))
+  | init=init ";"                       -> Pair("init", init)
+  | "initializer" n=NUM ";"             -> Pair("initializer", initializer(n))
+  | "inline" n=NUM ";"                  -> Pair("inline", inline(n))
+  | "instanceof" n=NUM ";"              -> Pair("instanceof", instanceof(n))
+  | "int16" n=NUM ";"                   -> Pair("int16", int16(n))
+  | "int32" n=NUM ";"                   -> Pair("int32", int32(n))
+  | "int32_t" n=NUM ";"                 -> Pair("int32_t", int32_t(n))
+  | "int64" n=NUM ";"                   -> Pair("int64", int64(n))
+  | "int64_t" n=NUM ";"                 -> Pair("int64_t", int64_t(n))
+  | int8=int8 ";"                       -> Pair("int8", int8)
+  | "interface" n=NUM ";"               -> Pair("interface", interface(n))
+  | "iota" n=NUM ";"                    -> Pair("iota", iota(n))
+  | "is" n=NUM ";"                      -> Pair("is", is(n))
+  | "isinf" n=NUM ";"                   -> Pair("isinf", isinf(n))
+  | "isinstance" n=NUM ";"              -> Pair("isinstance", isinstance(n))
+  | "isnan" n=NUM ";"                   -> Pair("isnan", isnan(n))
+  | "iter" n=NUM ";"                    -> Pair("iter", iter(n))
+  | "k" n=NUM ";"                       -> Pair("k", k(n))
+  | kind=kind ";"                       -> Pair("kind", kind)
+  | "l1" n=NUM ";"                      -> Pair("l1", l1(n))
+  | "l_" n=NUM ";"                      -> Pair("l_", l_(n))
+  | "lambda" n=NUM ";"                  -> Pair("lambda", lambda(n))
+  | "land" n=NUM ";"                    -> Pair("land", land(n))
+  | "lazy" n=NUM ";"                    -> Pair("lazy", lazy(n))
+  | "lazy_t" n=NUM ";"                  -> Pair("lazy_t", lazy_t(n))
+  | "length" n=NUM ";"                  -> Pair("length", length(n))
+  | "less" n=NUM ";"                    -> Pair("less", less(n))
+  | levels=levels ";"                   -> Pair("levels", levels)
+  | "lexer" n=NUM ";"                   -> Pair("lexer", lexer(n))
+  | "linux" n=NUM ";"                   -> Pair("linux", linux(n))
+  | "loc" n=NUM ";"                     -> Pair("loc", loc(n))
+  | "long" n=NUM ";"                    -> Pair("long", long(n))
+  | "loop" n=NUM ";"                    -> Pair("loop", loop(n))
+  | "lor" n=NUM ";"                     -> Pair("lor", lor(n))
+  | "lsl" n=NUM ";"                     -> Pair("lsl", lsl(n))
+  | "lsr" n=NUM ";"                     -> Pair("lsr", lsr(n))
+  | lxor=lxor ";"                       -> Pair("lxor", lxor)
+  | "m" n=NUM ";"                       -> Pair("m", m(n))
+  | "macro" n=NUM ";"                   -> Pair("macro", macro(n))
+  | "macro_rules" n=NUM ";"             -> Pair("macro_rules", macro_rules(n))
+  | main=main ";"                       -> Pair("main", main)
+  | "major" n=NUM ";"                   -> Pair("major", major(n))
+  | "make" n=NUM ";"                    -> Pair("make", make(n))
+  | "makedev" n=NUM ";"                 -> Pair("makedev", makedev(n))
+  | "malloc" n=NUM ";"                  -> Pair("malloc", malloc(n))
+  | map=map ";"                         -> Pair("map", map)
+  | "math" n=NUM ";"                    -> Pair("math", math(n))
+  | "max" n=NUM ";"                     -> Pair("max", max(n))
+  | "max_align_t" n=NUM ";"             -> Pair("max_align_t", max_align_t(n))
+  | "message" n=NUM ";"                 -> Pair("message", message(n))
+  | "method" n=NUM ";"                  -> Pair("method", method(n))
+  | "min" n=NUM ";"                     -> Pair("min", min(n))
+  | "minor" n=NUM ";"                   -> Pair("minor", minor(n))
+  | "mod" n=NUM ";"                     -> Pair("mod", mod(n))
+  | module=module ";"                   -> Pair("module", module)
+  | "move" n=NUM ";"                    -> Pair("move", move(n))
+  | "mut" n=NUM ";"                     -> Pair("mut", mut(n))
+  | "mutable" n=NUM ";"                 -> Pair("mutable", mutable(n))
+  | "n" n=NUM ";"                       -> Pair("n", n(n))
+  | "name" n=NUM ";"                    -> Pair("name", name(n))
+  | "namespace" n=NUM ";"               -> Pair("namespace", namespace(n))
+  | "native" n=NUM ";"                  -> Pair("native", native(n))
+  | "nativeint" n=NUM ";"               -> Pair("nativeint", nativeint(n))
+  | new=new ";"                         -> Pair("new", new)
+  | "next" n=NUM ";"                    -> Pair("next", next(n))
+  | "nil" n=NUM ";"                     -> Pair("nil", nil(n))
+  | "node" n=NUM ";"                    -> Pair("node", node(n))
+  | "noexcept" n=NUM ";"                -> Pair("noexcept", noexcept(n))
+  | "nogil" n=NUM ";"                   -> Pair("nogil", nogil(n))
+  | "nonlocal" n=NUM ";"                -> Pair("nonlocal", nonlocal(n))
+  | "nonrec" n=NUM ";"                  -> Pair("nonrec", nonrec(n))
+  | "noreturn" n=NUM ";"                -> Pair("noreturn", noreturn(n))
+  | not=not ";"                         -> Pair("not", not)
+  | "not_eq" n=NUM ";"                  -> Pair("not_eq", not_eq(n))
+  | "notify" n=NUM ";"                  -> Pair("notify", notify(n))
+  | "notifyAll" n=NUM ";"               -> Pair("notifyAll", notifyAll(n))
+  | "null" n=NUM ";"                    -> Pair("null", null(n))
+  | "nullptr" n=NUM ";"                 -> Pair("nullptr", nullptr(n))
+  | "object" n=NUM ";"                  -> Pair("object", object(n))
+  | "of" n=NUM ";"                      -> Pair("of", of(n))
+  | "offsetof" n=NUM ";"                -> Pair("offsetof", offsetof(n))
+  | open=open ";"                       -> Pair("open", open)
+  | "opens" n=NUM ";"                   -> Pair("opens", opens(n))
+  | "operator" n=NUM ";"                -> Pair("operator", operator(n))
+  | "or" n=NUM ";"                      -> Pair("or", or(n))
+  | "or_eq" n=NUM ";"                   -> Pair("or_eq", or_eq(n))
+  | "out" n=NUM ";"                     -> Pair("out", out(n))
+  | "override" n=NUM ";"                -> Pair("override", override(n))
+  | "owned" n=NUM ";"                   -> Pair("owned", owned(n))
+  | "p" n=NUM ";"                       -> Pair("p", p(n))
+  | package=package ";"                 -> Pair("package", package)
+  | "panic" n=NUM ";"                   -> Pair("panic", panic(n))
+  | "parse" n=NUM ";"                   -> Pair("parse", parse(n))
+  | "parse_result" n=NUM ";"            -> Pair("parse_result", parse_result(n))
+  | "parser" n=NUM ";"                  -> Pair("parser", parser(n))
+  | "pass" n=NUM ";"                    -> Pair("pass", pass(n))
+  | "permits" n=NUM ";"                 -> Pair("permits", permits(n))
+  | "pos" n=NUM ";"                     -> Pair("pos", pos(n))
+  | "print" n=NUM ";"                   -> Pair("print", print(n))
+  | printf=printf ";"                   -> Pair("printf", printf)
+  | "println" n=NUM ";"                 -> Pair("println", println(n))
+  | "priv" n=NUM ";"                    -> Pair("priv", priv(n))
+  | "private" n=NUM ";"                 -> Pair("private", private(n))
+  | "process" n=NUM ";"                 -> Pair("process", process(n))
+  | "protected" n=NUM ";"               -> Pair("protected", protected(n))
+  | "prototype" n=NUM ";"               -> Pair("prototype", prototype(n))
+  | "provides" n=NUM ";"                -> Pair("provides", provides(n))
+  | "pub" n=NUM ";"                     -> Pair("pub", pub(n))
+  | public=public ";"                   -> Pair("public", public)
+  | "r" n=NUM ";"                       -> Pair("r", r(n))
+  | "raise" n=NUM ";"                   -> Pair("raise", raise(n))
+  | "range" n=NUM ";"                   -> Pair("range", range(n))
+  | "real" n=NUM ";"                    -> Pair("real", real(n))
+  | "rec" n=NUM ";"                     -> Pair("rec", rec(n))
+  | "record" n=NUM ";"                  -> Pair("record", record(n))
+  | "recover" n=NUM ";"                 -> Pair("recover", recover(n))
+  | "ref" n=NUM ";"                     -> Pair("ref", ref(n))
+  | register=register ";"               -> Pair("register", register)
+  | "reinterpret_cast" n=NUM ";"        -> Pair("reinterpret_cast", reinterpret_cast(n))
+  | "report" n=NUM ";"                  -> Pair("report", report(n))
+  | "repr" n=NUM ";"                    -> Pair("repr", repr(n))
+  | "require" n=NUM ";"                 -> Pair("require", require(n))
+  | "requires" n=NUM ";"                -> Pair("requires", requires(n))
+  | "restrict" n=NUM ";"                -> Pair("restrict", restrict(n))
+  | "result" n=NUM ";"                  -> Pair("result", result(n))
+  | "return" n=NUM ";"                  -> Pair("return", return(n))
+  | reversed=reversed ";"               -> Pair("reversed", reversed)
+  | "rune" n=NUM ";"                    -> Pair("rune", rune(n))
+  | "s" n=NUM ";"                       -> Pair("s", s(n))
+  | "sealed" n=NUM ";"                  -> Pair("sealed", sealed(n))
+  | "select" n=NUM ";"                  -> Pair("select", select(n))
+  | "self" n=NUM ";"                    -> Pair("self", self(n))
+  | "seq" n=NUM ";"                     -> Pair("seq", seq(n))
+  | "set" n=NUM ";"                     -> Pair("set", set(n))
+  | "sexp" n=NUM ";"                    -> Pair("sexp", sexp(n))
+  | short=short ";"                     -> Pair("short", short)
+  | "sig" n=NUM ";"                     -> Pair("sig", sig(n))
+  | "signed" n=NUM ";"                  -> Pair("signed", signed(n))
+  | "size_t" n=NUM ";"                  -> Pair("size_t", size_t(n))
+  | "sizeof" n=NUM ";"                  -> Pair("sizeof", sizeof(n))
+  | "snd" n=NUM ";"                     -> Pair("snd", snd(n))
+  | "sort" n=NUM ";"                    -> Pair("sort", sort(n))
+  | "sorted" n=NUM ";"                  -> Pair("sorted", sorted(n))
+  | "static" n=NUM ";"                  -> Pair("static", static(n))
+  | static_assert=static_assert ";"     -> Pair("static_assert", static_assert)
+  | "static_cast" n=NUM ";"             -> Pair("static_cast", static_cast(n))
+  | "std" n=NUM ";"                     -> Pair("std", std(n))
+  | "stderr" n=NUM ";"                  -> Pair("stderr", stderr(n))
+  | "stdin" n=NUM ";"                   -> Pair("stdin", stdin(n))
+  | "stdout" n=NUM ";"                  -> Pair("stdout", stdout(n))
+  | "str" n=NUM ";"                     -> Pair("str", str(n))
+  | "strconv" n=NUM ";"                 -> Pair("strconv", strconv(n))
+  | "strictfp" n=NUM ";"                -> Pair("strictfp", strictfp(n))
+  | string=string ";"                   -> Pair("string", string)
+  | "strings" n=NUM ";"                 -> Pair("strings", strings(n))
+  | "struct" n=NUM ";"                  -> Pair("struct", struct(n))
+  | "sum" n=NUM ";"                     -> Pair("sum", sum(n))
+  | "super" n=NUM ";"                   -> Pair("super", super(n))
+  | "switch" n=NUM ";"                  -> Pair("switch", switch(n))
+  | "sync" n=NUM ";"                    -> Pair("sync", sync(n))
+  | "synchronized" n=NUM ";"            -> Pair("synchronized", synchronized(n))
+  | "syntax_error" n=NUM ";"            -> Pair("syntax_error", syntax_error(n))
+  | t=t ";"                             -> Pair("t", t)
+  | "tag" n=NUM ";"                     -> Pair("tag", tag(n))
+  | "template" n=NUM ";"                -> Pair("template", template(n))
+  | "text" n=NUM ";"                    -> Pair("text", text(n))
+  | "this" n=NUM ";"                    -> Pair("this", this(n))
+  | "thread_local" n=NUM ";"            -> Pair("thread_local", thread_local(n))
+  | "throw" n=NUM ";"                   -> Pair("throw", throw(n))
+  | "throws" n=NUM ";"                  -> Pair("throws", throws(n))
+  | "to" n=NUM ";"                      -> Pair("to", to(n))
+  | toString=toString ";"               -> Pair("toString", toString)
+  | "to_owned" n=NUM ";"                -> Pair("to_owned", to_owned(n))
+  | "to_sexp" n=NUM ";"                 -> Pair("to_sexp", to_sexp(n))
+  | "tokenize" n=NUM ";"                -> Pair("tokenize", tokenize(n))
+  | "tokens" n=NUM ";"                  -> Pair("tokens", tokens(n))
+  | "trait" n=NUM ";"                   -> Pair("trait", trait(n))
+  | "transient" n=NUM ";"               -> Pair("transient", transient(n))
+  | "transitive" n=NUM ";"              -> Pair("transitive", transitive(n))
+  | "try" n=NUM ";"                     -> Pair("try", try(n))
+  | tuple=tuple ";"                     -> Pair("tuple", tuple)
+  | "ty" n=NUM ";"                      -> Pair("ty", ty(n))
+  | "tyX" n=NUM ";"                     -> Pair("tyX", tyX(n))
+  | "typedef" n=NUM ";"                 -> Pair("typedef", typedef(n))
+  | "typeid" n=NUM ";"                  -> Pair("typeid", typeid(n))
+  | "typename" n=NUM ";"                -> Pair("typename", typename(n))
+  | "typeof" n=NUM ";"                  -> Pair("typeof", typeof(n))
+  | "uint" n=NUM ";"                    -> Pair("uint", uint(n))
+  | "uint16" n=NUM ";"                  -> Pair("uint16", uint16(n))
+  | uint16_t=uint16_t ";"               -> Pair("uint16_t", uint16_t)
+  | "uint32" n=NUM ";"                  -> Pair("uint32", uint32(n))
+  | "uint32_t" n=NUM ";"                -> Pair("uint32_t", uint32_t(n))
+  | "uint64" n=NUM ";"                  -> Pair("uint64", uint64(n))
+  | "uint64_t" n=NUM ";"                -> Pair("uint64_t", uint64_t(n))
+  | "uint8" n=NUM ";"                   -> Pair("uint8", uint8(n))
+  | "uint8_t" n=NUM ";"                 -> Pair("uint8_t", uint8_t(n))
+  | "uintptr" n=NUM ";"                 -> Pair("uintptr", uintptr(n))
+  | "undefined" n=NUM ";"               -> Pair("undefined", undefined(n))
+  | union=union ";"                     -> Pair("union", union)
+  | "unit" n=NUM ";"                    -> Pair("unit", unit(n))
+  | "unix" n=NUM ";"                    -> Pair("unix", unix(n))
+  | "unsafe" n=NUM ";"                  -> Pair("unsafe", unsafe(n))
+  | "unsigned" n=NUM ";"                -> Pair("unsigned", unsigned(n))
+  | "unsized" n=NUM ";"                 -> Pair("unsized", unsized(n))
+  | "use" n=NUM ";"                     -> Pair("use", use(n))
+  | "uses" n=NUM ";"                    -> Pair("uses", uses(n))
+  | "using" n=NUM ";"                   -> Pair("using", using(n))
+  | utf8=utf8 ";"                       -> Pair("utf8", utf8)
+  | "v" n=NUM ";"                       -> Pair("v", v(n))
+  | "val" n=NUM ";"                     -> Pair("val", val(n))
+  | "value" n=NUM ";"                   -> Pair("value", value(n))
+  | "valueOf" n=NUM ";"                 -> Pair("valueOf", valueOf(n))
+  | "var" n=NUM ";"                     -> Pair("var", var(n))
+  | "vector" n=NUM ";"                  -> Pair("vector", vector(n))
+  | "virtual" n=NUM ";"                 -> Pair("virtual", virtual(n))
+  | "void" n=NUM ";"                    -> Pair("void", void(n))
+  | volatile=volatile ";"               -> Pair("volatile", volatile)
+  | "wait" n=NUM ";"                    -> Pair("wait", wait(n))
+  | "wchar_t" n=NUM ";"                 -> Pair("wchar_t", wchar_t(n))
+  | "when" n=NUM ";"                    -> Pair("when", when(n))
+  | "where" n=NUM ";"                   -> Pair("where", where(n))
+  | "while" n=NUM ";"                   -> Pair("while", while(n))
+  | "window" n=NUM ";"                  -> Pair("window", window(n))
+  | "withLoc" n=NUM ";"                 -> Pair("withLoc", withLoc(n))
+  | "x" n=NUM ";"                       -> Pair("x", x(n))
+  | xor=xor ";"                         -> Pair("xor", xor)
+  | "xor_eq" n=NUM ";"                  -> Pair("xor_eq", xor_eq(n))
+  | "xs" n=NUM ";"                      -> Pair("xs", xs(n))
+  | "yield" n=NUM ";"                   -> Pair("yield", yield(n))
+  | "zip" n=NUM ";"                     -> Pair("zip", zip(n))
+  | "@f" "_a" n=NUM ";" ->
+      F0 {
+        _a: n + 0,
+        _asdict: n + 1,
+        _fields: n + 2,
+        _replace: n + 3,
+        a1: n + 4,
+        a__b: n + 5,
+        abort: n + 6,
+        abs: n + 7,
+        abstract: n + 8,
+        accept: n + 9,
+        alignas: n + 10,
+        alignof: n + 11,
+      }
+  | "@f" "all" n=NUM ";" ->
+      F1 {
+        all: n + 0,
+        and: n + 1,
+        and_eq: n + 2,
+        any: n + 3,
+        append: n + 4,
+        arena: n + 5,
+        arguments: n + 6,
+        array: n + 7,
+        as: n + 8,
+        asm: n + 9,
+        asr: n + 10,
+        assert: n + 11,
+      }
+  | "@f" "async" n=NUM ";" ->
+      F2 {
+        async: n + 0,
+        auto: n + 1,
+        await: n + 2,
+        b: n + 3,
+        become: n + 4,
+        begin: n + 5,
+        bitand: n + 6,
+        bitor: n + 7,
+        bool: n + 8,
+        boolean: n + 9,
+        box: n + 10,
+        break: n + 11,
+      }
+  | "@f" "byte" n=NUM ";" ->
+      F3 {
+        byte: n + 0,
+        bytes: n + 1,
+        c: n + 2,
+        cap: n + 3,
+        case: n + 4,
+        catch: n + 5,
+        cdef: n + 6,
+        chan: n + 7,
+        char: n + 8,
+        char16_t: n + 9,
+        char32_t: n + 10,
+        char8_t: n + 11,
+      }
+  | "@f" "checkpoint" n=NUM ";" ->
+      F4 {
+        checkpoint: n + 0,
+        cimport: n + 1,
+        class: n + 2,
+        clear: n + 3,
+        clippy: n + 4,
+        clone: n + 5,
+        close: n + 6,
+        cls: n + 7,
+        co_await: n + 8,
+        co_return: n + 9,
+        co_yield: n + 10,
+        comparable: n + 11,
+      }
+  | "@f" "compare" n=NUM ";" ->
+      F5 {
+        compare: n + 0,
+        compl: n + 1,
+        complex: n + 2,
+        complex128: n + 3,
+        complex64: n + 4,
+        concept: n + 5,
+        console: n + 6,
+        const: n + 7,
+        const_cast: n + 8,
+        consteval: n + 9,
+        constexpr: n + 10,
+        constinit: n + 11,
+      }
+  | "@f" "constraint" n=NUM ";" ->
+      F6 {
+        constraint: n + 0,
+        constructor: n + 1,
+        continue: n + 2,
+        copy: n + 3,
+        count: n + 4,
+        cpdef: n + 5,
+        crate: n + 6,
+        ctypedef: n + 7,
+        cx: n + 8,
+        d_: n + 9,
+        debugger: n + 10,
+        decltype: n + 11,
+      }
+  | "@f" "def" n=NUM ";" ->
+      F7 {
+        def: n + 0,
+        default: n + 1,
+        defer: n + 2,
+        del: n + 3,
+        delete: n + 4,
+        diagnostic_info: n + 5,
+        dict: n + 6,
+        do: n + 7,
+        done: n + 8,
+        double: n + 9,
+        downto: n + 10,
+        drop: n + 11,
+      }
+  | "@f" "dyn" n=NUM ";" ->
+      F8 {
+        dyn: n + 0,
+        dynamic_cast: n + 1,
+        e: n + 2,
+        effect: n + 3,
+        element: n + 4,
+        elif: n + 5,
+        end: n + 6,
+        enum: n + 7,
+        env: n + 8,
+        equals: n + 9,
+        errno: n + 10,
+        eval: n + 11,
+      }
+  | "@f" "except" n=NUM ";" ->
+      F9 {
+        except: n + 0,
+        exception: n + 1,
+        exit: n + 2,
+        exn: n + 3,
+        explicit: n + 4,
+        export: n + 5,
+        exports: n + 6,
+        extends: n + 7,
+        extension_constructor: n + 8,
+        external: n + 9,
+        externs: n + 10,
+        f: n + 11,
+      }
+  | "@f" "failwith" n=NUM ";" ->
+      F10 {
+        failwith: n + 0,
+        fallthrough: n + 1,
+        features: n + 2,
+        filter: n + 3,
+        final: n + 4,
+        finalize: n + 5,
+        finally: n + 6,
+        float: n + 7,
+        float32: n + 8,
+        float64: n + 9,
+        floatarray: n + 10,
+        fmt: n + 11,
+      }
+  | "@f" "fn" n=NUM ";" ->
+      F11 {
+        fn: n + 0,
+        for: n + 1,
+        format: n + 2,
+        format4: n + 3,
+        format6: n + 4,
+        free: n + 5,
+        friend: n + 6,
+        from: n + 7,
+        fst: n + 8,
+        fun: n + 9,
+        func: n + 10,
+        function: n + 11,
+      }
+  | "@f" "functor" n=NUM ";" ->
+      F12 {
+        functor: n + 0,
+        g: n + 1,
+        gen: n + 2,
+        get: n + 3,
+        getClass: n + 4,
+        getattr: n + 5,
+        gil: n + 6,
+        global: n + 7,
+        globalThis: n + 8,
+        go: n + 9,
+        goto: n + 10,
+        handling_error: n + 11,
+      }
+  | "@f" "hasOwnProperty" n=NUM ";" ->
+      F13 {
+        hasOwnProperty: n + 0,
+        hash: n + 1,
+        hashCode: n + 2,
+        i: n + 3,
+        id: n + 4,
+        ignore: n + 5,
+        imag: n + 6,
+        imaginary: n + 7,
+        impl: n + 8,
+        implements: n + 9,
+        import: n + 10,
+        include: n + 11,
+      }
+  | "@f" "index" n=NUM ";" ->
+      F14 {
+        index: n + 0,
+        inherit: n + 1,
+        init: n + 2,
+        initializer: n + 3,
+        inline: n + 4,
+        instanceof: n + 5,
+        int16: n + 6,
+        int32: n + 7,
+        int32_t: n + 8,
+        int64: n + 9,
+        int64_t: n + 10,
+        int8: n + 11,
+      }
+  | "@f" "interface" n=NUM ";" ->
+      F15 {
+        interface: n + 0,
+        iota: n + 1,
+        is: n + 2,
+        isinf: n + 3,
+        isinstance: n + 4,
+        isnan: n + 5,
+        iter: n + 6,
+        k: n + 7,
+        kind: n + 8,
+        l1: n + 9,
+        l_: n + 10,
+        lambda: n + 11,
+      }
+  | "@f" "land" n=NUM ";" ->
+      F16 {
+        land: n + 0,
+        lazy: n + 1,
+        lazy_t: n + 2,
+        length: n + 3,
+        less: n + 4,
+        levels: n + 5,
+        lexer: n + 6,
+        linux: n + 7,
+        loc: n + 8,
+        long: n + 9,
+        loop: n + 10,
+        lor: n + 11,
+      }
+  | "@f" "lsl" n=NUM ";" ->
+      F17 {
+        lsl: n + 0,
+        lsr: n + 1,
+        lxor: n + 2,
+        m: n + 3,
+        macro: n + 4,
+        macro_rules: n + 5,
+        main: n + 6,
+        major: n + 7,
+        make: n + 8,
+        makedev: n + 9,
+        malloc: n + 10,
+        map: n + 11,
+      }
+  | "@f" "math" n=NUM ";" ->
+      F18 {
+        math: n + 0,
+        max: n + 1,
+        max_align_t: n + 2,
+        message: n + 3,
+        method: n + 4,
+        min: n + 5,
+        minor: n + 6,
+        mod: n + 7,
+        module: n + 8,
+        move: n + 9,
+        mut: n + 10,
+        mutable: n + 11,
+      }
+  | "@f" "n" n=NUM ";" ->
+      F19 {
+        n: n + 0,
+        name: n + 1,
+        namespace: n + 2,
+        native: n + 3,
+        nativeint: n + 4,
+        new: n + 5,
+        next: n + 6,
+        nil: n + 7,
+        node: n + 8,
+        noexcept: n + 9,
+        nogil: n + 10,
+        nonlocal: n + 11,
+      }
+  | "@f" "nonrec" n=NUM ";" ->
+      F20 {
+        nonrec: n + 0,
+        noreturn: n + 1,
+        not: n + 2,
+        not_eq: n + 3,
+        notify: n + 4,
+        notifyAll: n + 5,
+        null: n + 6,
+        nullptr: n + 7,
+        object: n + 8,
+        of: n + 9,
+        offsetof: n + 10,
+        open: n + 11,
+      }
+  | "@f" "opens" n=NUM ";" ->
+      F21 {
+        opens: n + 0,
+        operator: n + 1,
+        or: n + 2,
+        or_eq: n + 3,
+        out: n + 4,
+        override: n + 5,
+        owned: n + 6,
+        p: n + 7,
+        package: n + 8,
+        panic: n + 9,
+        parse: n + 10,
+        parse_result: n + 11,
+      }
+  | "@f" "parser" n=NUM ";" ->
+      F22 {
+        parser: n + 0,
+        pass: n + 1,
+        permits: n + 2,
+        pos: n + 3,
+        print: n + 4,
+        printf: n + 5,
+        println: n + 6,
+        priv: n + 7,
+        private: n + 8,
+        process: n + 9,
+        protected: n + 10,
+        prototype: n + 11,
+      }
+  | "@f" "provides" n=NUM ";" ->
+      F23 {
+        provides: n + 0,
+        pub: n + 1,
+        public: n + 2,
+        r: n + 3,
+        raise: n + 4,
+        range: n + 5,
+        real: n + 6,
+        rec: n + 7,
+        record: n + 8,
+        recover: n + 9,
+        ref: n + 10,
+        register: n + 11,
+      }
+  | "@f" "reinterpret_cast" n=NUM ";" ->
+      F24 {
+        reinterpret_cast: n + 0,
+        report: n + 1,
+        repr: n + 2,
+        require: n + 3,
+        requires: n + 4,
+        restrict: n + 5,
+        result: n + 6,
+        return: n + 7,
+        reversed: n + 8,
+        rune: n + 9,
+        s: n + 10,
+        sealed: n + 11,
+      }
+  | "@f" "select" n=NUM ";" ->
+      F25 {
+        select: n + 0,
+        self: n + 1,
+        seq: n + 2,
+        set: n + 3,
+        sexp: n + 4,
+        short: n + 5,
+        sig: n + 6,
+        signed: n + 7,
+        size_t: n + 8,
+        sizeof: n + 9,
+        snd: n + 10,
+        sort: n + 11,
+      }
+  | "@f" "sorted" n=NUM ";" ->
+      F26 {
+        sorted: n + 0,
+        static: n + 1,
+        static_assert: n + 2,
+        static_cast: n + 3,
+        std: n + 4,
+        stderr: n + 5,
+        stdin: n + 6,
+        stdout: n + 7,
+        str: n + 8,
+        strconv: n + 9,
+        strictfp: n + 10,
+        string: n + 11,
+      }
+  | "@f" "strings" n=NUM ";" ->
+      F27 {
+        strings: n + 0,
+        struct: n + 1,
+        sum: n + 2,
+        super: n + 3,
+        switch: n + 4,
+        sync: n + 5,
+        synchronized: n + 6,
+        syntax_error: n + 7,
+        t: n + 8,
+        tag: n + 9,
+        template: n + 10,
+        text: n + 11,
+      }
+  | "@f" "this" n=NUM ";" ->
+      F28 {
+        this: n + 0,
+        thread_local: n + 1,
+        throw: n + 2,
+        throws: n + 3,
+        to: n + 4,
+        toString: n + 5,
+        to_owned: n + 6,
+        to_sexp: n + 7,
+        tokenize: n + 8,
+        tokens: n + 9,
+        trait: n + 10,
+        transient: n + 11,
+      }
+  | "@f" "transitive" n=NUM ";" ->
+      F29 {
+        transitive: n + 0,
+        try: n + 1,
+        tuple: n + 2,
+        ty: n + 3,
+        tyX: n + 4,
+        typedef: n + 5,
+        typeid: n + 6,
+        typename: n + 7,
+        typeof: n + 8,
+        uint: n + 9,
+        uint16: n + 10,
+        uint16_t: n + 11,
+      }
+  | "@f" "uint32" n=NUM ";" ->
+      F30 {
+        uint32: n + 0,
+        uint32_t: n + 1,
+        uint64: n + 2,
+        uint64_t: n + 3,
+        uint8: n + 4,
+        uint8_t: n + 5,
+        uintptr: n + 6,
+        undefined: n + 7,
+        union: n + 8,
+        unit: n + 9,
+        unix: n + 10,
+        unsafe: n + 11,
+      }
+  | "@f" "unsigned" n=NUM ";" ->
+      F31 {
+        unsigned: n + 0,
+        unsized: n + 1,
+        use: n + 2,
+        uses: n + 3,
+        using: n + 4,
+        utf8: n + 5,
+        v: n + 6,
+        val: n + 7,
+        value: n + 8,
+        valueOf: n + 9,
+        var: n + 10,
+        vector: n + 11,
+      }
+  | "@f" "virtual" n=NUM ";" ->
+      F32 {
+        virtual: n + 0,
+        void: n + 1,
+        volatile: n + 2,
+        wait: n + 3,
+        wchar_t: n + 4,
+        when: n + 5,
+        where: n + 6,
+        while: n + 7,
+        window: n + 8,
+        withLoc: n + 9,
+        x: n + 10,
+        xor: n + 11,
+      }
+  | "@f" "xor_eq" n=NUM ";" -> F33 { xor_eq: n + 0, xs: n + 1, yield: n + 2, zip: n + 3 }
+  | "@f" "int" n=NUM ";" ->
+      F34 {
+        int: n + 0,
+        __proto__: n + 1,
+        __class__: n + 2,
+        __slots__: n + 3,
+        __dict__: n + 4,
+        __hash__: n + 5,
+        __init__: n + 6,
+        __eq__: n + 7,
+        __doc__: n + 8,
+        __module__: n + 9,
+        __weakref__: n + 10,
+        __match_args__: n + 11,
+      }
+  | "@f" "_ctor_" n=NUM ";" ->
+      F35 {
+        __annotations__: n + 0,
+        __new__: n + 1,
+        __repr__: n + 2,
+        __str__: n + 3,
+        __setattr__: n + 4,
+        __dataclass_fields__: n + 5,
+        __post_init__: n + 6,
+        __x: n + 7,
+        _ctor_: n + 8,
+        _builtins: n + 9,
+        _dc: n + 10,
+        _0: n + 11,
+      }
+  | "@c" n=NUM m=NUM ";"                -> OfCtor(ctor(n, m))
+  | "@y" n=NUM ";"                      -> OfType(types(n))
+  | EOF                                 -> Pair("EOF", 0)
+  | ERROR                               -> Pair("ERROR", 0)
+  | NULL                                -> Pair("NULL", 0)
+  | INT_MAX                             -> Pair("INT_MAX", 0)
+  | EPERM                               -> Pair("EPERM", 0)
+  | NAN                                 -> Pair("NAN", 0)
+  | INFINITY                            -> Pair("INFINITY", 0)
+  | TRUE                                -> Pair("TRUE", 0)
+  | FALSE                               -> Pair("FALSE", 0)
+  | BUFSIZ                              -> Pair("BUFSIZ", 0)
+  | EDOM                                -> Pair("EDOM", 0)
+  | I                                   -> Pair("I", 0)
+  | DOMAIN                              -> Pair("DOMAIN", 0)
+  | OVERFLOW                            -> Pair("OVERFLOW", 0)
+  | None_                               -> Pair("None_", 0)
+  | CLASS                               -> Pair("CLASS", 0)
+  | MIN_VALUE                           -> Pair("MIN_VALUE", 0)
+  | MAX_VALUE                           -> Pair("MAX_VALUE", 0)
+  | TOK_NUM                             -> Pair("TOK_NUM", 0)
+  | e=error ";"                         -> Bad(e.message)
 
-rule __proto__ = | "__proto__" n=NUM { __proto__(n) }
-rule abstract = | "abstract" n=NUM { abstract(n) }
-rule arena = | "arena" n=NUM { arena(n) }
-rule await = | "await" n=NUM { await(n) }
-rule break = | "break" n=NUM { break(n) }
-rule char = | "char" n=NUM { char(n) }
-rule class = | "class" n=NUM { class(n) }
-rule clone = | "clone" n=NUM { clone(n) }
-rule complex = | "complex" n=NUM { complex(n) }
-rule constinit = | "constinit" n=NUM { constinit(n) }
-rule constructor = | "constructor" n=NUM { constructor(n) }
-rule cx = | "cx" n=NUM { cx(n) }
-rule delete = | "delete" n=NUM { delete(n) }
-rule diagnostic_info = | "diagnostic_info" n=NUM { diagnostic_info(n) }
-rule e = | "e" n=NUM { e(n) }
-rule eval = | "eval" n=NUM { eval(n) }
-rule extension_constructor = | "extension_constructor" n=NUM { extension_constructor(n) }
-rule finalize = | "finalize" n=NUM { finalize(n) }
-rule format = | "format" n=NUM { format(n) }
-rule function = | "function" n=NUM { function(n) }
-rule globalThis = | "globalThis" n=NUM { globalThis(n) }
-rule ignore = | "ignore" n=NUM { ignore(n) }
-rule import = | "import" n=NUM { import(n) }
-rule init = | "init" n=NUM { init(n) }
-rule int8 = | "int8" n=NUM { int8(n) }
-rule kind = | "kind" n=NUM { kind(n) }
-rule levels = | "levels" n=NUM { levels(n) }
-rule lxor = | "lxor" n=NUM { lxor(n) }
-rule main = | "main" n=NUM { main(n) }
-rule map = | "map" n=NUM { map(n) }
-rule module = | "module" n=NUM { module(n) }
-rule new = | "new" n=NUM { new(n) }
-rule not = | "not" n=NUM { not(n) }
-rule open = | "open" n=NUM { open(n) }
-rule package = | "package" n=NUM { package(n) }
-rule printf = | "printf" n=NUM { printf(n) }
-rule public = | "public" n=NUM { public(n) }
-rule register = | "register" n=NUM { register(n) }
-rule reversed = | "reversed" n=NUM { reversed(n) }
-rule short = | "short" n=NUM { short(n) }
-rule static_assert = | "static_assert" n=NUM { static_assert(n) }
-rule string = | "string" n=NUM { string(n) }
-rule t = | "t" n=NUM { t(n) }
-rule toString = | "toString" n=NUM { toString(n) }
-rule tuple = | "tuple" n=NUM { tuple(n) }
-rule uint16_t = | "uint16_t" n=NUM { uint16_t(n) }
-rule union = | "union" n=NUM { union(n) }
-rule utf8 = | "utf8" n=NUM { utf8(n) }
-rule volatile = | "volatile" n=NUM { volatile(n) }
-rule xor = | "xor" n=NUM { xor(n) }
+rule __proto__ = | "__proto__" n=NUM -> __proto__(n)
+rule abstract = | "abstract" n=NUM -> abstract(n)
+rule arena = | "arena" n=NUM -> arena(n)
+rule await = | "await" n=NUM -> await(n)
+rule break = | "break" n=NUM -> break(n)
+rule char = | "char" n=NUM -> char(n)
+rule class = | "class" n=NUM -> class(n)
+rule clone = | "clone" n=NUM -> clone(n)
+rule complex = | "complex" n=NUM -> complex(n)
+rule constinit = | "constinit" n=NUM -> constinit(n)
+rule constructor = | "constructor" n=NUM -> constructor(n)
+rule cx = | "cx" n=NUM -> cx(n)
+rule delete = | "delete" n=NUM -> delete(n)
+rule diagnostic_info = | "diagnostic_info" n=NUM -> diagnostic_info(n)
+rule e = | "e" n=NUM -> e(n)
+rule eval = | "eval" n=NUM -> eval(n)
+rule extension_constructor = | "extension_constructor" n=NUM -> extension_constructor(n)
+rule finalize = | "finalize" n=NUM -> finalize(n)
+rule format = | "format" n=NUM -> format(n)
+rule function = | "function" n=NUM -> function(n)
+rule globalThis = | "globalThis" n=NUM -> globalThis(n)
+rule ignore = | "ignore" n=NUM -> ignore(n)
+rule import = | "import" n=NUM -> import(n)
+rule init = | "init" n=NUM -> init(n)
+rule int8 = | "int8" n=NUM -> int8(n)
+rule kind = | "kind" n=NUM -> kind(n)
+rule levels = | "levels" n=NUM -> levels(n)
+rule lxor = | "lxor" n=NUM -> lxor(n)
+rule main = | "main" n=NUM -> main(n)
+rule map = | "map" n=NUM -> map(n)
+rule module = | "module" n=NUM -> module(n)
+rule new = | "new" n=NUM -> new(n)
+rule not = | "not" n=NUM -> not(n)
+rule open = | "open" n=NUM -> open(n)
+rule package = | "package" n=NUM -> package(n)
+rule printf = | "printf" n=NUM -> printf(n)
+rule public = | "public" n=NUM -> public(n)
+rule register = | "register" n=NUM -> register(n)
+rule reversed = | "reversed" n=NUM -> reversed(n)
+rule short = | "short" n=NUM -> short(n)
+rule static_assert = | "static_assert" n=NUM -> static_assert(n)
+rule string = | "string" n=NUM -> string(n)
+rule t = | "t" n=NUM -> t(n)
+rule toString = | "toString" n=NUM -> toString(n)
+rule tuple = | "tuple" n=NUM -> tuple(n)
+rule uint16_t = | "uint16_t" n=NUM -> uint16_t(n)
+rule union = | "union" n=NUM -> union(n)
+rule utf8 = | "utf8" n=NUM -> utf8(n)
+rule volatile = | "volatile" n=NUM -> volatile(n)
+rule xor = | "xor" n=NUM -> xor(n)
 
 fn __proto__(_fields: int) -> int = let a1 = _fields + 1 in a1 * 2 - _fields
 fn _a(accept: int) -> int = let any = accept + 1 in any * 2 - accept
@@ -2265,7 +2299,8 @@ fn chan(snd: int) -> int = let del = snd + 1 in del * 2 - snd
 fn char(stderr: int) -> int = let e = stderr + 1 in e * 2 - stderr
 fn char16_t(strings: int) -> int = let exception = strings + 1 in exception * 2 - strings
 fn char32_t(syntax_error: int) -> int =
-  let failwith = syntax_error + 1 in failwith * 2 - syntax_error
+  let failwith = syntax_error + 1
+  failwith * 2 - syntax_error
 fn char8_t(throw: int) -> int = let fmt = throw + 1 in fmt * 2 - throw
 fn checkpoint(tokens: int) -> int = let func = tokens + 1 in func * 2 - tokens
 fn cimport(tyX: int) -> int = let go = tyX + 1 in go * 2 - tyX
@@ -2346,7 +2381,8 @@ fn filter(const_cast: int) -> int = let implements = const_cast + 1 in implement
 fn final(copy: int) -> int = let int32_t = copy + 1 in int32_t * 2 - copy
 fn finalize(debugger: int) -> int = let k = debugger + 1 in k * 2 - debugger
 fn finally(diagnostic_info: int) -> int =
-  let lexer = diagnostic_info + 1 in lexer * 2 - diagnostic_info
+  let lexer = diagnostic_info + 1
+  lexer * 2 - diagnostic_info
 fn float(dyn: int) -> int = let macro_rules = dyn + 1 in macro_rules * 2 - dyn
 fn float32(enum: int) -> int = let method = enum + 1 in method * 2 - enum
 fn float64(exit: int) -> int = let native = exit + 1 in native * 2 - exit
@@ -2359,7 +2395,8 @@ fn format4(globalThis: int) -> int = let rune = globalThis + 1 in rune * 2 - glo
 fn format6(i: int) -> int = let size_t = i + 1 in size_t * 2 - i
 fn free(import: int) -> int = let stdout = import + 1 in stdout * 2 - import
 fn friend(instanceof: int) -> int =
-  let synchronized = instanceof + 1 in synchronized * 2 - instanceof
+  let synchronized = instanceof + 1
+  synchronized * 2 - instanceof
 fn from(interface: int) -> int = let toString = interface + 1 in toString * 2 - interface
 fn fst(k: int) -> int = let tyX = k + 1 in tyX * 2 - k
 fn fun(lazy_t: int) -> int = let uint64_t = lazy_t + 1 in uint64_t * 2 - lazy_t
@@ -2377,7 +2414,8 @@ fn globalThis(priv: int) -> int = let decltype = priv + 1 in decltype * 2 - priv
 fn go(public: int) -> int = let downto = public + 1 in downto * 2 - public
 fn goto(recover: int) -> int = let equals = recover + 1 in equals * 2 - recover
 fn handling_error(requires: int) -> int =
-  let extension_constructor = requires + 1 in extension_constructor * 2 - requires
+  let extension_constructor = requires + 1
+  extension_constructor * 2 - requires
 fn hasOwnProperty(sealed: int) -> int = let float = sealed + 1 in float * 2 - sealed
 fn hash(sig: int) -> int = let friend = sig + 1 in friend * 2 - sig
 fn hashCode(static: int) -> int = let getattr = static + 1 in getattr * 2 - static
@@ -2418,7 +2456,8 @@ fn land(gil: int) -> int = let features = gil + 1 in features * 2 - gil
 fn lazy(hash: int) -> int = let for = hash + 1 in for * 2 - hash
 fn lazy_t(impl: int) -> int = let functor = impl + 1 in functor * 2 - impl
 fn length(initializer: int) -> int =
-  let handling_error = initializer + 1 in handling_error * 2 - initializer
+  let handling_error = initializer + 1
+  handling_error * 2 - initializer
 fn less(int64_t: int) -> int = let import = int64_t + 1 in import * 2 - int64_t
 fn levels(isnan: int) -> int = let int64 = isnan + 1 in int64 * 2 - isnan
 fn lexer(land: int) -> int = let kind = land + 1 in kind * 2 - land
@@ -2474,7 +2513,8 @@ fn nullptr(format: int) -> int = let sum = format + 1 in sum * 2 - format
 fn object(fun: int) -> int = let thread_local = fun + 1 in thread_local * 2 - fun
 fn of(getClass: int) -> int = let transitive = getClass + 1 in transitive * 2 - getClass
 fn offsetof(handling_error: int) -> int =
-  let uint16_t = handling_error + 1 in uint16_t * 2 - handling_error
+  let uint16_t = handling_error + 1
+  uint16_t * 2 - handling_error
 fn open(imag: int) -> int = let unix = imag + 1 in unix * 2 - imag
 fn opens(inherit: int) -> int = let valueOf = inherit + 1 in valueOf * 2 - inherit
 fn operator(int32_t: int) -> int = let window = int32_t + 1 in window * 2 - int32_t
@@ -2494,7 +2534,8 @@ fn permits(pos: int) -> int = let format = pos + 1 in format * 2 - pos
 fn pos(protected: int) -> int = let g = protected + 1 in g * 2 - protected
 fn print(range: int) -> int = let hasOwnProperty = range + 1 in hasOwnProperty * 2 - range
 fn printf(reinterpret_cast: int) -> int =
-  let include = reinterpret_cast + 1 in include * 2 - reinterpret_cast
+  let include = reinterpret_cast + 1
+  include * 2 - reinterpret_cast
 fn println(return: int) -> int = let int64_t = return + 1 in int64_t * 2 - return
 fn priv(seq: int) -> int = let l1 = seq + 1 in l1 * 2 - seq
 fn private(sizeof: int) -> int = let loc = sizeof + 1 in loc * 2 - sizeof
@@ -2556,7 +2597,8 @@ fn super(restrict: int) -> int = let _replace = restrict + 1 in _replace * 2 - r
 fn switch(select: int) -> int = let and_eq = select + 1 in and_eq * 2 - select
 fn sync(signed: int) -> int = let auto = signed + 1 in auto * 2 - signed
 fn synchronized(static_assert: int) -> int =
-  let byte = static_assert + 1 in byte * 2 - static_assert
+  let byte = static_assert + 1
+  byte * 2 - static_assert
 fn syntax_error(strconv: int) -> int = let char8_t = strconv + 1 in char8_t * 2 - strconv
 fn t(switch: int) -> int = let co_yield = switch + 1 in co_yield * 2 - switch
 fn tag(text: int) -> int = let consteval = text + 1 in consteval * 2 - text
@@ -2586,7 +2628,8 @@ fn typeof(drop: int) -> int = let strictfp = drop + 1 in strictfp * 2 - drop
 fn uint(end: int) -> int = let tag = end + 1 in tag * 2 - end
 fn uint16(exception: int) -> int = let tokenize = exception + 1 in tokenize * 2 - exception
 fn uint16_t(extension_constructor: int) -> int =
-  let typename = extension_constructor + 1 in typename * 2 - extension_constructor
+  let typename = extension_constructor + 1
+  typename * 2 - extension_constructor
 fn uint32(filter: int) -> int = let uintptr = filter + 1 in uintptr * 2 - filter
 fn uint32_t(floatarray: int) -> int = let utf8 = floatarray + 1 in utf8 * 2 - floatarray
 fn uint64(free: int) -> int = let wchar_t = free + 1 in wchar_t * 2 - free

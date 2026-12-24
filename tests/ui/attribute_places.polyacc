@@ -13,10 +13,10 @@ start s
 
 #[glr]
 rule s =
-  | #[inline] "x" { A }
-  | a=s "+" b=s %prec "+" { B(a) }
+  | #[inline] "x" -> A
+  | a=s "+" b=s %prec "+" -> B(a)
 
 #[prec("+")]
-rule t = | "x" { A }
+rule t = | "x" -> A
 
-%inline rule u = | "x" { A }
+%inline rule u = | "x" -> A

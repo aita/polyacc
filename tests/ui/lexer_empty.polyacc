@@ -4,4 +4,4 @@ token EMPTY = /a*/
 token OK = /b/
 skip /\s*/
 start s
-rule s = | EMPTY OK { T }
+rule s = | EMPTY OK -> T

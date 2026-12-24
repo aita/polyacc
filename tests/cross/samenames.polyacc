@@ -51,54 +51,56 @@ skip /[ \n]+/
 start items
 
 #[check(check_items)]
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | "rec" n=NUM ";"     { OfRec(
-                            Rec {
-                              new: n,
-                              new_: n + 1,
-                              newX: n + 2,
-                              new_x: n + 3,
-                              new__x: n + 4,
-                              _new: n + 5,
-                              loc: n + 6,
-                              loc_: n + 7,
-                              _loc: n + 8,
-                              tag: n + 9,
-                              tag_: n + 10,
-                              kind: n + 11,
-                              kind_: n + 12,
-                            }
-                          ) }
-  | "rec" "x" n=NUM ";" { OfRecX(RecX { new_: n, new: n + 1 }) }
-  | "rec" "_x" n=NUM ";"
-      { OfRec_x(Rec_x { __proto__: n, __proto___: n + 1, __x: n + 2, __x__: n + 3 }) }
-  | x=node ";"          { OfNode(x, loc_of(x)) }
-  | c=color ";"         { OfColor(c) }
-  | "f" n=NUM ";"       { OfFuns(f_a(n), fA(n), f_a_(n), f__a(n)) }
+  | "rec" n=NUM ";" ->
+      OfRec(
+        Rec {
+          new: n,
+          new_: n + 1,
+          newX: n + 2,
+          new_x: n + 3,
+          new__x: n + 4,
+          _new: n + 5,
+          loc: n + 6,
+          loc_: n + 7,
+          _loc: n + 8,
+          tag: n + 9,
+          tag_: n + 10,
+          kind: n + 11,
+          kind_: n + 12,
+        }
+      )
+  | "rec" "x" n=NUM ";" -> OfRecX(RecX { new_: n, new: n + 1 })
+  | "rec" "_x" n=NUM ";" ->
+      OfRec_x(Rec_x { __proto__: n, __proto___: n + 1, __x: n + 2, __x__: n + 3 })
+  | x=node ";"          -> OfNode(x, loc_of(x))
+  | c=color ";"         -> OfColor(c)
+  | "f" n=NUM ";"       -> OfFuns(f_a(n), fA(n), f_a_(n), f__a(n))
 
 rule node =
-  | "auto" n=NUM       { Auto {
-                           class: n,
-                           class_: n + 1,
-                           loc: n + 2,
-                           loc_: n + 3,
-                           tag_: n + 4,
-                           tag: n + 5,
-                           end: n + 6,
-                           end_: n + 7,
-                         } }
-  | "auto_" n=NUM      { Auto_ { loc_: n, loc__: n + 1 } }
-  | "own" n=NUM        { Own { _loc: n, loc: $loc, loc_: $loc(n) } }
-  | "x" n=NUM x=node   { AutoX(n, x) }
-  | "_x" n=NUM         { Auto_x { _0: n, f0: n + 1, f: n + 2 } }
-  | "_X" x=node y=node { Auto_X { new: x, new_: y } }
+  | "auto" n=NUM ->
+      Auto {
+        class: n,
+        class_: n + 1,
+        loc: n + 2,
+        loc_: n + 3,
+        tag_: n + 4,
+        tag: n + 5,
+        end: n + 6,
+        end_: n + 7,
+      }
+  | "auto_" n=NUM      -> Auto_ { loc_: n, loc__: n + 1 }
+  | "own" n=NUM        -> Own { _loc: n, loc: $loc, loc_: $loc(n) }
+  | "x" n=NUM x=node   -> AutoX(n, x)
+  | "_x" n=NUM         -> Auto_x { _0: n, f0: n + 1, f: n + 2 }
+  | "_X" x=node y=node -> Auto_X { new: x, new_: y }
   // The location of the parentheses
-  | "(" x=node ")"     { at($loc, x) }
+  | "(" x=node ")"     -> at($loc, x)
 
 rule color =
-  | "red" { Red } | "RED" { RED } | "red_" { Red_ } | "redX" { RedX } | "red_x" { Red_x }
+  | "red" -> Red | "RED" -> RED | "red_" -> Red_ | "redX" -> RedX | "red_x" -> Red_x
 
 fn f_a(new: int) -> int = let new_ = new * 2 in let new__ = new_ + new in new__ * 10 + new_
 fn fA(new_: int) -> int = let new = new_ + 1 in f_a(new) - new_

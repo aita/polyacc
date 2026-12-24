@@ -5,4 +5,4 @@ skip /[ \t\r\n]+/
 
 start program
 
-rule program = | n=NUM { n }
+rule program = | n=NUM -> n

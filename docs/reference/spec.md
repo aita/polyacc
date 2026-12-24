@@ -20,12 +20,12 @@ skip /[ \n]+/
 
 start items
 
-rule items = | "[" xs=separated_list(",", item) "]" { xs }
+rule items = | "[" xs=separated_list(",", item) "]" -> xs
 
 rule item =
-  | n=NUM    { Num(n) }
-  | x=NAME   { Name(x) }
-  | xs=items { Sub(xs) }
+  | n=NUM    -> Num(n)
+  | x=NAME   -> Name(x)
+  | xs=items -> Sub(xs)
 
 test items "[1, two]" = [Num(1), Name("two")]
 ```
@@ -40,6 +40,7 @@ list.polyacc:23:1: test items "[1, two]" ... ok
 
 - [Overview](#overview)
 - [Lexical structure](#lexical-structure)
+- [Layout](#layout)
 - [`grammar`](#grammar)
 - [`import`](#import)
 - [`type`](#type)
@@ -60,9 +61,9 @@ list.polyacc:23:1: test items "[1, two]" ... ok
 | `type` | `type Expr = Num(int) \| Neg(Expr)` | [A type](#type) of the tree |
 | `token` | `token NUM(int) = /[0-9]+/` | [A token](#token-and-skip) |
 | `skip` | `skip /[ \n]+/` | [Text between tokens](#token-and-skip) |
-| `precedence` | `precedence { left "+"  left "*" }` | [Precedences](rules.md#precedence) of operators |
+| `precedence` | `precedence = left "+"  left "*"` | [Precedences](rules.md#precedence) of operators |
 | `start` | `start program` | [Where parsing starts](#start) |
-| `rule` | `rule sum = \| a=NUM "+" b=NUM { a + b }` | [A rule](rules.md) of the grammar |
+| `rule` | `rule sum = \| a=NUM "+" b=NUM -> a + b` | [A rule](rules.md) of the grammar |
 | `extern` | `extern unquote(string) -> string` | [A function in the target language](#extern) |
 | `fn` | `fn double(n: int) -> int = 2 * n` | [A function](pact.md#functions) |
 | `diagnostic` | `diagnostic(E001) UnknownName(string)` | [A kind of report](pact.md#checks) of a check |
@@ -77,7 +78,7 @@ wins](#which-token-wins), and the first `start` rule is the default of `polyacc 
 ## Lexical structure
 
 - Comments are `// ...`, up to the end of the line, and `/* ... */`, which nest.
-- Line breaks and indentation mean nothing. [`polyacc fmt`](cli.md#polyacc-fmt) lays a spec out.
+- Line breaks and indentation [have a meaning](#layout).
 - Names consist of ASCII letters, digits and `_`. Names of grammars, types, constructors and tokens
   start with a capital letter. Names of rules, fields, functions, variables, features, effect
   operations and handler states start with a small letter or `_`.
@@ -90,6 +91,52 @@ wins](#which-token-wins), and the first `start` rule is the default of `polyacc 
 - Integers are decimal, up to 9223372036854775807. Floats have digits on both sides of the point,
   `1.5`, and no exponent.
 
+## Layout
+
+Lines and columns show what belongs together, as in Python or Haskell.
+
+- **Declarations** start at the beginning of a line. The lines that go on with one are indented.
+- **Lists with `|`**: the alternatives of a rule, the arms of a `match`, the constructors of a type
+  and so on can be written on one line, or on lines of their own. The `|` that start lines stand
+  below each other. Those of a list inside another are further to the right.
+- **Blocks.** After `=` or `->`, several steps can follow on the next lines, all in the same column.
+  They are evaluated in order, and the last one is the value. A `let` holds for the rest of
+  the block.
+- **Long lines.** What goes on with a line is indented more than the line. This is also so if it starts
+  with an operator.
+- Inside `(...)`, `[...]` and `{...}` the columns start afresh.
+
+<!-- context
+grammar T
+token NUM(int) = /[0-9]+/
+token "/"
+start ratio
+type Ratio = { num: int, den: int }
+-->
+```pact
+rule ratio =
+  | n=NUM           -> Ratio { num: n, den: 1 }
+  | a=NUM "/" b=NUM ->
+      let d = gcd([1, 2, 3, 4, 5, 6, 7, 8, 9], a, b, 1)
+      let num = a / d
+      Ratio { num, den: b / d }
+
+fn gcd(candidates: List<int>, a: int, b: int, best: int) -> int =
+  match candidates with
+  | [] -> best
+  | [d, ..rest] ->
+      let divides_both =
+        a % d == 0
+          && b % d == 0
+      gcd(rest, a, b, if divides_both then d else best)
+```
+
+A block can be written on one line too, with `in` after a `let` and `;` after the other steps:
+`let d = a - b in d * d`, `declare(n); Name(n)`. And on one line, a `|` belongs to the innermost
+`match`, so a nested one before another arm needs parentheses.
+
+[`polyacc fmt`](cli.md#polyacc-fmt) lays a spec out in one style.
+
 ## `grammar`
 
 ```pact
@@ -99,7 +146,7 @@ token "x"
 
 start x
 
-rule x = | "x" { () }
+rule x = | "x" -> ()
 ```
 
 The name is the name of the generated module, in the way of each target: `calc.py`, `calc.go` in
@@ -116,7 +163,7 @@ token NAME(string) = /[a-z]+/
 token "," ";"
 skip /[ \n]+/
 
-rule names = | xs=separated_nonempty_list(",", NAME) { xs }
+rule names = | xs=separated_nonempty_list(",", NAME) -> xs
 ```
 
 and this is a spec that uses it:
@@ -128,7 +175,7 @@ import "names.polyacc"
 
 start uses
 
-rule uses = | xs=(ns=names ";" { ns })* { xs }
+rule uses = | xs=(ns=names ";" -> ns)* -> xs
 ```
 
 ```console
@@ -150,16 +197,16 @@ $ polyacc run uses.polyacc -e 'a, b; c;'
 grammar T
 token "x"
 start s
-rule s = | "x" { () }
+rule s = | "x" -> ()
 type Expr = Num(int)
 -->
 ```pact
-type Color = Red | Green | Blue                    // an enumeration
+type Color = Red | Green | Blue  // an enumeration
 
-type Shape =                                       // a variant type
+type Shape =                          // a variant type
   | Point
-  | Circle(int)                                    // positional fields
-  | Rect { width: int, height: int }               // named fields
+  | Circle(int)                       // positional fields
+  | Rect { width: int, height: int }  // named fields
   | Group(List<Shape>)
 
 type Def = { name: string, body: Expr, loc: loc }  // a record type
@@ -207,14 +254,14 @@ The pages of the targets say what each becomes in [C](c.md#types), [C++](cpp.md#
 ```pact file=tokens.polyacc
 grammar Tokens
 
-token NUM(int)     = /[0-9]+/                      // a pattern, and a value made from the text
+token NUM(int)     = /[0-9]+/                     // a pattern, and a value made from the text
 token RATIO(float) = /[0-9]+\.[0-9]+/
 token NAME(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
-token HEX(int)     = /0x[0-9a-f]+/ { hex($text) }  // the value is made by the function `hex`
-token ELLIPSIS     = /\.\.+/                       // no value
-token "let" "=" ";"                                // literals
-token ARROW        = "->"                          // a literal with a name
-token LBRACKET     = "[" | "<:"                    // a literal with another spelling
+token HEX(int)     = /0x[0-9a-f]+/ -> hex($text)  // the value is made by the function `hex`
+token ELLIPSIS     = /\.\.+/                      // no value
+token "let" "=" ";"                               // literals
+token ARROW        = "->"                         // a literal with a name
+token LBRACKET     = "[" | "<:"                   // a literal with another spelling
 token "]"
 
 skip /[ \t\n]+/
@@ -224,11 +271,11 @@ extern hex(string) -> int
 
 start text
 
-rule text = | word* { () }
+rule text = | word* -> ()
 
 rule word =
-  | NUM   { () } | RATIO { () } | NAME { () } | HEX  { () } | ELLIPSIS { () }
-  | "let" { () } | "="   { () } | ";"  { () } | "->" { () } | "["      { () } | "]" { () }
+  | NUM   -> () | RATIO -> () | NAME -> () | HEX  -> () | ELLIPSIS -> ()
+  | "let" -> () | "="   -> () | ";"  -> () | "->" -> () | "["      -> () | "]" -> ()
 ```
 
 ```console
@@ -269,17 +316,17 @@ $ polyacc run tokens.polyacc -e '99999999999999999999'
 <-e>:1:1: error: parse_int: integer out of range '99999999999999999999'
 ```
 
-For any other type, or another way to make the value, write an [expression](pact.md) in braces after
-the pattern, as in `token HEX(int) = /0x[0-9a-f]+/ { hex($text) }`. In it, `$text` is the matched
+For any other type, or another way to make the value, write an [expression](pact.md) after the
+pattern and `->`, as in `token HEX(int) = /0x[0-9a-f]+/ -> hex($text)`. In it, `$text` is the matched
 text, a `string`, and `$loc` its location. It can call functions, an [`extern`](#extern) like `hex`
 among them, but no [operations of effects](effects.md), since the lexer may be ahead of the parser.
 
 ```pact file=words.polyacc
 grammar Words
 
-token WORD(string) = /[a-z]+/ { "<" ++ $text ++ ">" }
-token SWITCH(bool) = "on" | "off" { $text == "on" }
-token MARK(int)    = /![0-9]*/ { if $text == "!" then 1 else 2 }
+token WORD(string) = /[a-z]+/ -> "<" ++ $text ++ ">"
+token SWITCH(bool) = "on" | "off" -> $text == "on"
+token MARK(int)    = /![0-9]*/ -> if $text == "!" then 1 else 2
 
 skip / /
 
@@ -287,9 +334,9 @@ type Item = Word(string) | Switch(bool) | Mark(int)
 
 start items
 
-rule items = | xs=item* { xs }
+rule items = | xs=item* -> xs
 
-rule item = | w=WORD { Word(w) } | s=SWITCH { Switch(s) } | m=MARK { Mark(m) }
+rule item = | w=WORD -> Word(w) | s=SWITCH -> Switch(s) | m=MARK -> Mark(m)
 ```
 
 ```console
@@ -297,7 +344,7 @@ $ polyacc run words.polyacc -e 'light off !'
 [(Word "<light>") (Switch false) (Mark 1)]
 ```
 
-The generated parsers support only a call of an extern with the text, `{ f($text) }`, so far.
+The generated parsers support only a call of an extern with the text, `-> f($text)`, so far.
 `polyacc run` supports all expressions.
 
 ### Which token wins
@@ -316,7 +363,7 @@ token IF           = /if/
 
 start s
 
-rule s = | IF NAME { () }
+rule s = | IF NAME -> ()
 ```
 
 ```console
@@ -385,9 +432,9 @@ skip / /
 
 start text
 
-rule text = | xs=word* { xs }
+rule text = | xs=word* -> xs
 
-rule word = | x=WORD { x } | x=QUOTE { x } | x=STR { x }
+rule word = | x=WORD -> x | x=QUOTE -> x | x=STR -> x
 ```
 
 ```console
@@ -415,9 +462,9 @@ skip / /
 start sum
 start number
 
-rule sum = | xs=separated_nonempty_list("+", number) { xs }
+rule sum = | xs=separated_nonempty_list("+", number) -> xs
 
-rule number = | n=NUM { n }
+rule number = | n=NUM -> n
 ```
 
 Parsing starts at a start rule, and has to reach the end of the input. A spec has one or more, which
@@ -444,11 +491,11 @@ type Version = { major: int, minor: int }
 
 extern read_version(string) -> Version
 
-token VERSION(Version) = /v[0-9]+\.[0-9]+/ { read_version($text) }
+token VERSION(Version) = /v[0-9]+\.[0-9]+/ -> read_version($text)
 
 start version
 
-rule version = | v=VERSION { v }
+rule version = | v=VERSION -> v
 ```
 
 The generated parse functions then take an object with the implementations, in the way of the
@@ -511,12 +558,12 @@ skip / /
 
 start program
 
-rule program = | xs=stmt* { xs }
+rule program = | xs=stmt* -> xs
 
 rule stmt =
-  | x=NAME ";"                                     { x }
-  | #[when(std >= v2)] "async" x=NAME ";"          { "async " ++ x }
-  | #[when(macros && std != v1)] a=NAME b=NAME ";" { a ++ " " ++ b }
+  | x=NAME ";"                                     -> x
+  | #[when(std >= v2)] "async" x=NAME ";"          -> "async " ++ x
+  | #[when(macros && std != v1)] a=NAME b=NAME ";" -> a ++ " " ++ b
 ```
 
 ```console
@@ -535,7 +582,7 @@ the one that `#[default(...)]` names:
 grammar T
 token "x"
 start s
-rule s = | #[when(std >= c99)] "x" { () } | "x" "x" { () }
+rule s = | #[when(std >= c99)] "x" -> () | "x" "x" -> ()
 -->
 ```pact
 #[default(c17)]
@@ -569,13 +616,13 @@ grammar T
 feature std = | v1 | v2
 token "x"
 start s
-rule s = | v=version "x" { v }
+rule s = | v=version "x" -> v
 type Version = V1 | V2
 -->
 ```pact
 rule version =
-  | #[when(std == v1)] { V1 }
-  | #[when(std == v2)] { V2 }
+  | #[when(std == v1)] -> V1
+  | #[when(std == v2)] -> V2
 ```
 
 ## `test`
@@ -591,14 +638,14 @@ token NUM(int) = /[0-9]+/
 token "+" "-"
 skip / /
 
-precedence { left "+" "-" }
+precedence = left "+" "-"
 
 start expr
 
 rule expr =
-  | n=NUM                            { Num(n) }
-  | a=expr "+" b=expr                { Add(a, b) }
-  | #[when(minus)] a=expr "-" b=expr { Sub(a, b) }
+  | n=NUM                            -> Num(n)
+  | a=expr "+" b=expr                -> Add(a, b)
+  | #[when(minus)] a=expr "-" b=expr -> Sub(a, b)
 
 test expr "1 + 2" = Add(Num(1), Num(2))
 

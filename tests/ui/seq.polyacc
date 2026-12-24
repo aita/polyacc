@@ -3,7 +3,7 @@ grammar Seq
 type T = | L | N(T, T)
 token "x"
 start s
-rule s = | "x" { 0 }
+rule s = | "x" -> 0
 fn unit(_t: T) -> () = ()
 // (if ...); 1
 fn after_if(b: bool, t: T) -> int = if b then unit(t) else unit(t); 1

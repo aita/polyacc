@@ -32,15 +32,15 @@ handler Known(known: Map<string, bool> = map_empty()) : Types =
 
 start program
 
-rule program = | ss=stmt* { ss }
+rule program = | ss=stmt* -> ss
 
 rule stmt =
-  | "typedef" n=NAME ";"       { declare_type(n); Typedef(n) }
-  | t=type_name "*" x=NAME ";" { Declare(t, x) }
-  | a=NAME "*" b=NAME ";"      { Multiply(a, b) }
+  | "typedef" n=NAME ";"       -> declare_type(n); Typedef(n)
+  | t=type_name "*" x=NAME ";" -> Declare(t, x)
+  | a=NAME "*" b=NAME ";"      -> Multiply(a, b)
 
 #[name = "a type"]
-rule type_name = | n=NAME if is_type(n) { n }
+rule type_name = | n=NAME if is_type(n) -> n
 ```
 
 ```console
@@ -59,21 +59,23 @@ effects.
 a type and an initial value, and a clause for each operation. A clause gets the arguments and the
 state, and its value is the result of the operation. It may call functions but no operations.
 
-`x := e` in a clause changes the state `x`. It goes before the result, with a `;` between them, and
-can be in a branch of `if` or `match`. What comes after it sees the new state:
+`x := e` in a clause changes the state `x`. It is a [step](spec.md#layout) before the result, and can
+be in a branch of `if` or `match`. The steps after it see the new state:
 
 <!-- context
 grammar T
 token "x"
 start s
-rule s = | "x" { next() + next_even() }
+rule s = | "x" -> next() + next_even()
 -->
 ```pact
 effect Count = | next() -> int | next_even() -> int | reset() -> ()
 
 handler Counter(n: int = 0) : Count =
   | next()      -> n := n + 1; n
-  | next_even() -> (if n % 2 == 0 then () else n := n + 1); n
+  | next_even() ->
+      if n % 2 == 0 then () else n := n + 1
+      n
   | reset()     -> n := 0
 ```
 
@@ -108,7 +110,7 @@ effect Scope =
 handler Stack(scopes: List<Map<string, bool>> = [map_empty()]) : Scope =
   | enter()     -> scopes := [map_empty(), ..scopes]
   | leave()     -> scopes := match scopes with [_, ..outer] -> outer | [] -> []
-  | declare(x)  ->
+  | declare(x) ->
       scopes := match scopes with [s, ..outer] -> [map_set(s, x, true), ..outer] | [] -> []
   | depth_of(x) -> find(scopes, x)
 
@@ -119,14 +121,14 @@ fn find(scopes: List<Map<string, bool>>, x: string) -> int =
 
 start items
 
-rule items = | xs=item* { xs }
+rule items = | xs=item* -> xs
 
 rule item =
-  | "var" x=NAME ";"      { declare(x); Var(x) }
-  | x=NAME ";"            { Use(x, depth_of(x)) }
-  | "{" open xs=items "}" { leave(); Block(xs) }
+  | "var" x=NAME ";"      -> declare(x); Var(x)
+  | x=NAME ";"            -> Use(x, depth_of(x))
+  | "{" open xs=items "}" -> leave(); Block(xs)
 
-rule open = | { enter() }
+rule open = | -> enter()
 ```
 
 `Use` gets the depth of the scope that declares the name, 0 if there is none:

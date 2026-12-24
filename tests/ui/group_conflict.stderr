@@ -4,6 +4,6 @@ group_conflict.polyacc:7:5: warning: shift/reduce conflict on `","` (resolved as
   note: shift:  ("," b_) -> . "," b_
   note: example (reduce): `a_ [.]`
   note: example (shift): `a_ [. "," b_]`
-  note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
+  note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 group_conflict.polyacc:7:10: warning: `ys` is bound but never used
-group_conflict.polyacc:7:31: warning: `zs` is bound but never used
+group_conflict.polyacc:7:30: warning: `zs` is bound but never used

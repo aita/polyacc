@@ -15,13 +15,13 @@ start main
 // `n` pushes, `-` pops, `= n` replaces the last item, and `+` saves the stack: lists that share
 // their items with later stacks
 rule main =
-  | ops=list(op) { run(ops, [], []) }
+  | ops=list(op) -> run(ops, [], [])
 
 rule op =
-  | n=INT     { Push(n) }
-  | "-"       { Pop }
-  | "=" n=INT { Set(n) }
-  | "+"       { Save }
+  | n=INT     -> Push(n)
+  | "-"       -> Pop
+  | "=" n=INT -> Set(n)
+  | "+"       -> Save
 
 fn run(ops: List<Op>, st: List<Item>, saved: List<List<Item>>) -> State =
   match ops with

@@ -39,21 +39,21 @@ skip /[ \n]+/
 
 start prog
 
-rule prog = | xs=list(item) { xs }
+rule prog = | xs=list(item) -> xs
 
 rule item =
-  | "var" t=ty n=IDENT ";"     { declare(n, false); Var(t, n, tick()) }
-  | "type" n=IDENT "=" ty ";"  { declare(n, true); Type(n) }
-  | e=expr ";"                 { Expr(e) }
-  | "{" open xs=list(item) "}" { leave(); Block(xs) }
+  | "var" t=ty n=IDENT ";"     -> declare(n, false); Var(t, n, tick())
+  | "type" n=IDENT "=" ty ";"  -> declare(n, true); Type(n)
+  | e=expr ";"                 -> Expr(e)
+  | "{" open xs=list(item) "}" -> leave(); Block(xs)
 
-rule open = | { enter() }
+rule open = | -> enter()
 
 #[name = "a type"]
-rule ty = | n=IDENT if is_type(n) { n }
+rule ty = | n=IDENT if is_type(n) -> n
 
 #[missing = Missing]
 rule expr =
-  | n=IDENT                                      { Name(n) }
-  | n=NUM                                        { Num(n) }
-  | n=IDENT "(" xs=separated_list(",", expr) ")" { Call(n, xs) }
+  | n=IDENT                                      -> Name(n)
+  | n=NUM                                        -> Num(n)
+  | n=IDENT "(" xs=separated_list(",", expr) ")" -> Call(n, xs)

@@ -1,16 +1,2 @@
-precedence_groups.polyacc:9:5: warning: shift/reduce conflict on `"*"` (resolved as shift)
-  note: reduce: e -> e "+" e .
-  note: shift:  e -> e . "*" e
-  note: ambiguous: `e "+" e "*" e` is both `[e "+" e] "*" e` (reduce) and `e "+" [e "*" e]` (shift)
-  note: the alternative and the token have precedences, but from different `precedence` declarations, which are not compared
-precedence_groups.polyacc:10:5: warning: shift/reduce conflict on `"*"` (resolved as shift)
-  note: reduce: e -> e "-" e .
-  note: shift:  e -> e . "*" e
-  note: ambiguous: `e "-" e "*" e` is both `[e "-" e] "*" e` (reduce) and `e "-" [e "*" e]` (shift)
-  note: the alternative and the token have precedences, but from different `precedence` declarations, which are not compared
-precedence_groups.polyacc:11:5: warning: shift/reduce conflict on `"+"`, `"-"` (resolved as shift)
-  note: reduce: e -> e "*" e .
-  note: shift:  e -> e . "+" e
-  note: shift:  e -> e . "-" e
-  note: ambiguous: `e "*" e "+" e` is both `[e "*" e] "+" e` (reduce) and `e "*" [e "+" e]` (shift)
-  note: the alternative and the token have precedences, but from different `precedence` declarations, which are not compared
+precedence_groups.polyacc:9:12: error: precedence `sums` is declared more than once
+  5:12: first declared here

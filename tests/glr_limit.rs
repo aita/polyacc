@@ -21,9 +21,9 @@ token "+" "-"
 start sum
 
 rule sum =
-  | n=NUM                             { n }
-  | a=sum "+" b=sum                   { a + b }
-  | #[when(wide)] a=NUM "-" b=NUM     { a - b }
+  | n=NUM                             -> n
+  | a=sum "+" b=sum                   -> a + b
+  | #[when(wide)] a=NUM "-" b=NUM     -> a - b
 "#;
 
 /// How many numbers to add, and the limit (`-`: the default); then the errors, or the value

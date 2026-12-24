@@ -1,1 +1,5 @@
-precedence_empty.polyacc:3:14: error: expected `left`, `right` or `nonassoc`, found `}`
+precedence_empty.polyacc:5:1: error: expected `left`, `right` or `nonassoc`, found the next declaration
+precedence_empty.polyacc:5:12: error: expected `=`, found `{`
+  note: write `precedence =` and the levels, as in `left "+" "-"`, each on a line of its own
+precedence_empty.polyacc:7:3: error: expected `=`, found identifier `left`
+  note: write `precedence =` and the levels, as in `left "+" "-"`, each on a line of its own

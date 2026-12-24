@@ -3,6 +3,6 @@ grammar G
 type T = T
 token "a" "b" "c" "d" "e"
 start s
-rule s = | "a" e "c" { T } | "a" f "d" { T } | "b" f "c" { T } | "b" e "d" { T }
-rule e = | "e" { T }
-rule f = | "e" { T }
+rule s = | "a" e "c" -> T | "a" f "d" -> T | "b" f "c" -> T | "b" e "d" -> T
+rule e = | "e" -> T
+rule f = | "e" -> T

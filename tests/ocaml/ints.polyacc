@@ -10,17 +10,17 @@ skip /\s+/
 start main
 
 rule main =
-  | a=NUM "+" b=NUM      { a + b }
-  | a=NUM "-" b=NUM      { 0 - a - b }
-  | a=NUM "*" b=NUM      { a * b }
-  | "-" a=NUM "*" b=NUM  { (0 - a) * b }
-  | a=NUM "/" b=NUM      { (0 - a - 1) / b }
-  | a=NUM "/" "-" b=NUM  { (0 - a - 1) / (0 - b) }
-  | a=NUM "<<" b=NUM     { a << b }
-  | "-" a=NUM "<<" b=NUM { (0 - a) << b }
-  | a=NUM ">>" b=NUM     { (0 - a) >> b }
-  | a=NUM "&" b=NUM      { ~a & b }
-  | "neg" a=NUM          { -(0 - a - 1) }
-  | "big"                { 4611686018427387904 }
-  | "len" a=NUM          { match a with 4611686018427387904 -> 1 | 7 -> 2 | _ -> 3 }
-  | "unused" a=NUM       { let _: int = a + 1 in let _ = 4611686018427387904 in a }  // no error
+  | a=NUM "+" b=NUM      -> a + b
+  | a=NUM "-" b=NUM      -> 0 - a - b
+  | a=NUM "*" b=NUM      -> a * b
+  | "-" a=NUM "*" b=NUM  -> (0 - a) * b
+  | a=NUM "/" b=NUM      -> (0 - a - 1) / b
+  | a=NUM "/" "-" b=NUM  -> (0 - a - 1) / (0 - b)
+  | a=NUM "<<" b=NUM     -> a << b
+  | "-" a=NUM "<<" b=NUM -> (0 - a) << b
+  | a=NUM ">>" b=NUM     -> (0 - a) >> b
+  | a=NUM "&" b=NUM      -> ~a & b
+  | "neg" a=NUM          -> -(0 - a - 1)
+  | "big"                -> 4611686018427387904
+  | "len" a=NUM          -> match a with 4611686018427387904 -> 1 | 7 -> 2 | _ -> 3
+  | "unused" a=NUM       -> let _: int = a + 1 in let _ = 4611686018427387904 in a  // no error

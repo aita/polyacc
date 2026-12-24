@@ -21,12 +21,12 @@ start e
 #[missing = Missing]
 #[missing = Missing]
 rule e =
-  | a=e "+" b=atom ";" { a }
-  | a=e "-" b=atom ";" { a }
-  | x=atom             { x }
+  | a=e "+" b=atom ";" -> a
+  | a=e "-" b=atom ";" -> a
+  | x=atom             -> x
 
 #[inline]
 #[missing = Missing]
 rule atom =
-  | n=NUM   { Num(n) }
-  | x=IDENT { Var(x) }
+  | n=NUM   -> Num(n)
+  | x=IDENT -> Var(x)

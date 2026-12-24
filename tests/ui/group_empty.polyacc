@@ -3,4 +3,4 @@ grammar GroupEmpty
 
 token "a" "b"
 start main
-rule main = | xs=("a"? { 1 })* "b" { xs }
+rule main = | xs=("a"? -> 1)* "b" -> xs

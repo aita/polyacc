@@ -1,12 +1,12 @@
-no_action.polyacc:19:5: error: this alternative needs an action `{ ... }`
+no_action.polyacc:19:5: error: this alternative needs an action `-> ...`
   19:5: this has a value
   19:9: this has a value
   note: only the value of a single symbol is passed on without one
-no_action.polyacc:20:5: error: this alternative needs an action `{ ... }`
-  note: none of its symbols has a value to pass on; write `{ () }` for no value
+no_action.polyacc:20:5: error: this alternative needs an action `-> ...`
+  note: none of its symbols has a value to pass on; write `-> ()` for no value
 no_action.polyacc:20:12: error: type mismatch: expected `int`, found `()`
 no_action.polyacc:21:5: error: type mismatch: expected `int`, found `string`
-no_action.polyacc:23:21: error: this alternative needs an action `{ ... }`
+no_action.polyacc:23:21: error: this alternative needs an action `-> ...`
   23:21: this has a value
   23:25: this has a value
   note: only the value of a single symbol is passed on without one

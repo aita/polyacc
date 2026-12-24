@@ -43,7 +43,7 @@ type Names = { scopes: List<Map<string, bool>>, asked: int }
 handler Scopes(s: Names = Names { scopes: [map_set(map_empty(), "T", true)], asked: 0 }) : Scope =
   | is_type(n)    -> s := { s with asked: s.asked + 1 }; lookup(s.scopes, n)
   | enter()       -> s := { s with scopes: [map_empty(), ..s.scopes] }
-  | leave()       ->
+  | leave() ->
       match s.scopes with
       | [_, up, ..rest] -> s := { s with scopes: [up, ..rest] }
       | _ -> fail("no scope to leave")
@@ -80,53 +80,50 @@ skip /[ \n]+/
 start prog
 start expr
 
-rule prog = | xs=list(item) { xs }
+rule prog = | xs=list(item) -> xs
 
 // The guards are tried in the order they are written. So `print` is a keyword at the start of an
 // item even if it names a type, and `let` and `async` are unless they do.
-rule print = | n=IDENT if n == "print" { n }
+rule print = | n=IDENT if n == "print" -> n
 
 #[name = "a type"]
 rule ty =
-  | n=IDENT if is_type(n) { n }
-  | "int"                 { "int" }
+  | n=IDENT if is_type(n) -> n
+  | "int"                 -> "int"
 
 rule item =
-  | "typedef" ty n=IDENT ";"                     { let id = declare(n, true) in
-                                                   Typedef { name: n, id: id } }
-  | t=ty n=IDENT ";"                             { let id = declare(n, false) in
-                                                   Var { ty: t, name: n, id: id } }
-  | print e=expr ";"                             { Print(e) }
-  | n=IDENT if n == "let" x=IDENT "=" e=expr ";" { Let(n ++ " " ++ x, e) }
+  | "typedef" ty n=IDENT ";" -> let id = declare(n, true) in Typedef { name: n, id: id }
+  | t=ty n=IDENT ";" -> let id = declare(n, false) in Var { ty: t, name: n, id: id }
+  | print e=expr ";"                             -> Print(e)
+  | n=IDENT if n == "let" x=IDENT "=" e=expr ";" -> Let(n ++ " " ++ x, e)
   | #[when(ext)]
-    n=IDENT if n == "async" && peek() > 2 i=item { Async(fresh(), i) }
-  | l=IDENT ":"                                  { label(l); Label(l) }
-  | e=expr ";"                                   { Expr(e) }
-  | "{" open xs=list(item) "}"                   { leave();
-                                                   Block { ids: (fresh(), fresh()), items: xs } }
-  | "for" "(" open v=for_var ";" ")" b=item      { leave(); For(v, b) }
-  | "goto" l=label ";"                           { Goto(l) }
-  | "leave" ";"                                  { leave(); Leave }  // fails in the outermost scope
-  | e=error ";"                                  { Bad(e.message, fresh()) }
+    n=IDENT if n == "async" && peek() > 2 i=item -> Async(fresh(), i)
+  | l=IDENT ":"                                  -> label(l); Label(l)
+  | e=expr ";"                                   -> Expr(e)
+  | "{" open xs=list(item) "}" -> leave(); Block { ids: (fresh(), fresh()), items: xs }
+  | "for" "(" open v=for_var ";" ")" b=item      -> leave(); For(v, b)
+  | "goto" l=label ";"                           -> Goto(l)
+  | "leave" ";"                                  -> leave(); Leave  // fails in the outermost scope
+  | e=error ";"                                  -> Bad(e.message, fresh())
 
-rule open = | { enter() }
+rule open = | -> enter()
 
-rule for_var = | t=ty n=IDENT { let id = declare(n, false) in Var { ty: t, name: n, id: id } }
+rule for_var = | t=ty n=IDENT -> let id = declare(n, false) in Var { ty: t, name: n, id: id }
 
 // Only a guarded occurrence can stand here: any other identifier is an error
 #[name = "a label"]
-rule label = | l=IDENT if checked(l) && is_label(l) { l }
+rule label = | l=IDENT if checked(l) && is_label(l) -> l
 
 rule expr =
-  | e=operand            { e }
-  | a=expr "+" b=operand { Add(a, b) }
+  | e=operand            -> e
+  | a=expr "+" b=operand -> Add(a, b)
 
 rule operand =
-  | n=IDENT                { Name(n) }
-  | n=NUM                  { Num(n) }
-  | "(" e=expr ")"         { e }
-  | "(" t=ty ")" e=operand { Cast(t, e) }
-  | n=number               { Fresh(n) }
+  | n=IDENT                -> Name(n)
+  | n=NUM                  -> Num(n)
+  | "(" e=expr ")"         -> e
+  | "(" t=ty ")" e=operand -> Cast(t, e)
+  | n=number               -> Fresh(n)
 
 #[inline]
-rule number = | "#" { fresh() }
+rule number = | "#" -> fresh()

@@ -18,37 +18,38 @@ skip /[ \n]+/
 
 start main
 
-rule main = | xs=list(item) { xs }
+rule main = | xs=list(item) -> xs
 
 rule item =
-  | a=e "," b=e ";"
-      { if bad(b) then fail("bad " ++ first(b), loc: loc_of(b)) else Pair(a, b) }
-  | a=e "=" xs=list(NAME) ";" { Sum(a, no_twice(xs, $loc(xs))) }
-  | "?" p=pick ";"            { p }
-  | a=e "?" ";"               { Starts(
-                                  same_start($loc(a), loc_of(a)),
-                                  same_start(left(a), $loc),
-                                  !same_start(loc_of(a), left(a))
-                                ) }
-  | error ";"                 { Pick(Name("error")) }
+  | a=e "," b=e ";" -> if bad(b) then fail("bad " ++ first(b), loc: loc_of(b)) else Pair(a, b)
+  | a=e "=" xs=list(NAME) ";" -> Sum(a, no_twice(xs, $loc(xs)))
+  | "?" p=pick ";"            -> p
+  | a=e "?" ";" ->
+      Starts(
+        same_start($loc(a), loc_of(a)),
+        same_start(left(a), $loc),
+        !same_start(loc_of(a), left(a))
+      )
+  | error ";"                 -> Pick(Name("error"))
 
 // The location comes from the branches of an `if` and a `match`; the message is evaluated first
 #[inline]
 rule pick =
-  | "(" a=e b=e ")" { match (a, b) with
-                      | (Name("x"), _) -> fail(first(b), loc: (if bad(b) then loc_of(b) else $loc))
-                      | (Name("y"), _) -> fail(deep(b), loc: first_loc(b, $loc(a)))
-                      | (_, Neg(Name(n))) if n == "z" -> fail("no z")
-                      | _ -> Pick(a) }
+  | "(" a=e b=e ")" ->
+      match (a, b) with
+      | (Name("x"), _) -> fail(first(b), loc: (if bad(b) then loc_of(b) else $loc))
+      | (Name("y"), _) -> fail(deep(b), loc: first_loc(b, $loc(a)))
+      | (_, Neg(Name(n))) if n == "z" -> fail("no z")
+      | _ -> Pick(a)
 
 rule e =
-  | a=e "+" b=t { Add(a, b) }
-  | t=t         { t }
+  | a=e "+" b=t -> Add(a, b)
+  | t=t         -> t
 
 rule t =
-  | n=NAME      { Name(n) }
-  | "-" t=t     { Neg(t) }
-  | "(" e=e ")" { e }
+  | n=NAME      -> Name(n)
+  | "-" t=t     -> Neg(t)
+  | "(" e=e ")" -> e
 
 fn bad(e: E) -> bool =
   match e with

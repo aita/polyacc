@@ -23,7 +23,7 @@ type Alternative = (Vec<Result<usize, usize>>, Option<Prec>);
 /// A grammar with terminals 0.. (their precedences) and nonterminals 0.. (their alternatives). The
 /// first `starts` nonterminals are start symbols. The parts are copied from a real grammar's.
 fn grammar(terms: &[Option<Prec>], rules: &[Vec<Alternative>], starts: usize) -> Grammar {
-    let out = polyacc::check("g.polyacc", "grammar G\ntoken \"a\"\nstart s\nrule s = \"a\" { () }\n");
+    let out = polyacc::check("g.polyacc", "grammar G\ntoken \"a\"\nstart s\nrule s = \"a\" -> ()\n");
     let (mut g, _) = out.grammar.unwrap_or_else(|| panic!("{:?}", out.diags.items));
     let term = g.terminals.pop().unwrap();
     for (i, prec) in terms.iter().enumerate() {

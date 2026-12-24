@@ -6,4 +6,4 @@ grammar ImportOk
 import "parts/grammar.polyacc"
 
 start main
-rule main = | xs=item+ { xs }
+rule main = | xs=item+ -> xs

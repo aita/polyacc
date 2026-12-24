@@ -8,8 +8,8 @@ type T = | A | B(T)
 token "x" "y" ";"
 start s
 rule s =
-  | #[prefer] #[prefer] "x" { A }
-  | #[prefer = "yes"] "y" { A }
-  | "x" error ";" { A }
+  | #[prefer] #[prefer] "x" -> A
+  | #[prefer = "yes"] "y" -> A
+  | "x" error ";" -> A
 #[prefer]
-rule u = | "x" { A }
+rule u = | "x" -> A

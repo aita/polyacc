@@ -19,21 +19,21 @@ start opt
 start pos
 
 rule shape =
-  | "dot"                   { Dot }
-  | "box" n=N ps=list(pair) { Box { case: n, static: ps } }
-  | "tag" w=W o=option(N)   { Tag((w, o)) }
-  | "if" s=option(shape)    { If(s) }
+  | "dot"                   -> Dot
+  | "box" n=N ps=list(pair) -> Box { case: n, static: ps }
+  | "tag" w=W o=option(N)   -> Tag((w, o))
+  | "if" s=option(shape)    -> If(s)
 
-rule pair = | "(" n=N "," w=W ")" { (n, w) }
+rule pair = | "(" n=N "," w=W ")" -> (n, w)
 
 rule opt =
-  | "?" { None }
-  | n=N { if n == 0 then None else Some(n) }
+  | "?" -> None
+  | n=N -> if n == 0 then None else Some(n)
 
 rule pos =
-  | "pos" w=W s=option(shape)
-      { Pos {
-          fn: w,
-          while: (match s with Some(x) -> Some((len([x, x]), x)) | None -> None),
-          len: w == "yes",
-        } }
+  | "pos" w=W s=option(shape) ->
+      Pos {
+        fn: w,
+        while: (match s with Some(x) -> Some((len([x, x]), x)) | None -> None),
+        len: w == "yes",
+      }

@@ -7,4 +7,4 @@ token A3 = /a[^\xFF]/
 token BOM = /\xEF\xBB\xBF/
 token WORD = /w[\x80-\xFF]+/
 start s
-rule s = | A1 { A } | A2 { A } | A3 { A } | BOM { A } | WORD { A }
+rule s = | A1 -> A | A2 -> A | A3 -> A | BOM -> A | WORD -> A

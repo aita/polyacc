@@ -7,4 +7,4 @@ token EXT(int)
 skip /[ \t]+/
 skip /[ ]/
 start s
-rule s = | IDENT KW_ABC "if" EXT { T }
+rule s = | IDENT KW_ABC "if" EXT -> T

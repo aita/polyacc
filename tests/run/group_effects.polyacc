@@ -8,5 +8,5 @@ effect Count = | tick(int) -> int
 handler C(n: int = 0) : Count =
   | tick(k) -> let old = n in n := n + k; old
 start s
-rule s = | xs=("(" x=(a=N { tick(a) }) "," y=N ")" { (x, tick(y)) } | n=N { (tick(n), 0) })+ { xs }
+rule s = | xs=("(" x=(a=N -> tick(a)) "," y=N ")" -> (x, tick(y)) | n=N -> (tick(n), 0))+ -> xs
 test s "(1, 2) 3 (4, 5)" = [(0, 1), (3, 0), (6, 10)]

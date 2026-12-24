@@ -161,7 +161,8 @@ fn tails(xs: List<int>, ys: List<int>) -> List<int> =
   | [] -> ys
   | [a, b, ..r @ [c, ..]] if a == 0 -> tails(r, [a + b + c + len(r), ..ys])
   | [a, ..rest] if a == 9 ->
-      let t = rest in (match t with [] -> [a, ..ys] ++ xs | [_, ..u] -> tails(u, ys ++ rest))
+      let t = rest
+      match t with [] -> [a, ..ys] ++ xs | [_, ..u] -> tails(u, ys ++ rest)
   | [a, ..rest] if a == 8 -> unl(keep(rest)) ++ ys
   | [a, ..rest] -> tails(rest, [len(unl(keep(rest))), ..ys])
 
@@ -171,14 +172,14 @@ fn unl(o: Out) -> List<int> = match o with L(l) -> l | _ -> []
 
 // Locals named like the Python runtime's helpers that the code around them calls
 fn hide(n: int) -> int =
-  let _i64 = n in
-  let _int_div = 2 in
-  let _int_shl = 1 in
-  let _char_code = "a" in
-  let _char_of = 66 in
-  let _map_key_order = map_set(map_empty(), n, char_of(_char_of)) in
-  let _deep = 3 in
-  let _Reporter = 4 in
+  let _i64 = n
+  let _int_div = 2
+  let _int_shl = 1
+  let _char_code = "a"
+  let _char_of = 66
+  let _map_key_order = map_set(map_empty(), n, char_of(_char_of))
+  let _deep = 3
+  let _Reporter = 4
   _i64 / _int_div
     + (_i64 << _int_shl) % 1000
     + char_code(_char_code)
@@ -233,97 +234,101 @@ fn chk_t(t: T, r_: int) -> () =
   | _ -> ()
 
 fn chk(ss: List<Out>) -> () =
-  let __r = 1 in
+  let __r = 1
   match ss with
   | [] -> ()
   | [Lc(_), ..rest] -> chk(rest)
   | [Bad, ..rest] ->
-      error(BadStmt, "bad stmt " ++ int_to_string(__r), loc: loc_of(mk_a(1))); chk(rest)
+      error(BadStmt, "bad stmt " ++ int_to_string(__r), loc: loc_of(mk_a(1)))
+      chk(rest)
   | [_, ..rest] -> chk(rest)
 
 fn chk_tree(t: T) -> () = chk_t(t, 13)
 
 #[check(chk)]
-rule prog = | ss=separated_list(";", stmt) { ss }
+rule prog = | ss=separated_list(";", stmt) -> ss
 
 rule stmt =
-  | "n" a=NUM b=NUM                { let default = a in
-                                     let int = b in
-                                     let match_ = a in
-                                     let typ = 1 in
-                                     L(
-                                       [func(default, int), x_(default, int), match_, typ]
-                                         ++ arena(a, b, a, b, a, b)
-                                         ++ self_(a, b, a, b, a)
-                                         ++ char(a, b, a, b, a, b, a, b)
-                                     ) }
-  | "g" w=WORD                     { S(str(w, w)) }
-  | "u" a=NUM b=NUM
-      { let __x = a in
-        let x_ = b in
-        let cx = a in let loc_ = b in Rr(mk(R { x: __x, y: x_, s: "r" }, func(cx, loc_))) }
-  | "g" "(" t=tree ")"             { I(g1(t)) }
-  | "n" "(" xs=list(NUM) ")"       { L(g2(xs)) }
-  | "u" "(" a=NUM b=NUM ")"
-      { L([g3(a, b), if g4(a) then 1 else 0, u3(R { x: a, y: b, s: "" })]) }
-  | "u" "(" a=NUM b=NUM w=WORD ")" { L(
-                                       [
-                                         u1(R { x: a, y: b, s: w }).x,
-                                         u2(R { x: a, y: b, s: w }).y,
-                                         u4(R { x: a, y: b, s: w }, 5).y
-                                       ]
-                                     ) }
-  | "l" t=tree                     { Lc(locs(t)) }
-  | "l" "e" e=emp t=tree           { Lc(locs(e) ++ locs(t) ++ locs(mk_a(1))) }
-  | "l" "i" t=leaf u=leaf          { Lc(locs(t) ++ locs(u) ++ [$loc]) }
-  | error                          { Bad }
-  | "f" "(" w=WORD ")"             { let _int_of_string = "1" ++ int_to_string(len([w])) in
-                                     let _range_loc = 1 in
-                                     let _ActionError = 2 in
-                                     let _Unreachable = 3 in
-                                     let _fn_mk_a = 4 in
-                                     let _fn_func = 5 in
-                                     let _t = 6 in
-                                     let _sys = 7 in
-                                     let _mk_A = 8 in
-                                     let tyFn_func = 9 in
-                                     let ty_fn_func = 10 in
-                                     let ty_fail = 11 in
-                                     let tyFail = 12 in
-                                     let ty_err = 13 in
-                                     let _o = 14 in
-                                     L(
-                                       [
-                                         func(_range_loc, _ActionError),
-                                         parse_int(_int_of_string),
-                                         _Unreachable,
-                                         _fn_mk_a,
-                                         _fn_func,
-                                         _t,
-                                         _sys,
-                                         _mk_A,
-                                         tyFn_func,
-                                         ty_fn_func,
-                                         ty_fail,
-                                         tyFail,
-                                         ty_err,
-                                         _o,
-                                         len(locs(mk_a(_o))),
-                                         abort_(true, false),
-                                         abort_(true, true),
-                                         abort_(false, true)
-                                       ]
-                                     ) }
-  | "k" "(" u=uval ")"             { Lc([loc_of(u), $loc(u), $loc]) }
-  | "k" u=uval                     { let v = at($loc, u) in Us([u, v], [loc_of(u), loc_of(v)]) }
-  | "z" n=NUM                      { I(errs(n)) }
-  | "z" "z" n=NUM                  { let _i64 = n in let _int_div = hide(n) in I(_i64 + _int_div) }
-  | "o" n=NUM                      { S(join(show_opts(n))) }
-  | "i" xs=list(NUM)               { I(len(g2(xs))) }
-  | "v" xs=list(NUM)
-      { match xs with [_, ..rest] -> L(tails(rest, [])) | [] -> L(tails(xs, [])) }
-  | "e" t=tree                     { I(len(flat(t))) }
-  | "f" a=NUM                      { match a with 0 -> O(none_()) | _ -> O(some(a)) }
+  | "n" a=NUM b=NUM ->
+      let default = a
+      let int = b
+      let match_ = a
+      let typ = 1
+      L(
+        [func(default, int), x_(default, int), match_, typ]
+          ++ arena(a, b, a, b, a, b)
+          ++ self_(a, b, a, b, a)
+          ++ char(a, b, a, b, a, b, a, b)
+      )
+  | "g" w=WORD               -> S(str(w, w))
+  | "u" a=NUM b=NUM ->
+      let __x = a
+      let x_ = b
+      let cx = a
+      let loc_ = b
+      Rr(mk(R { x: __x, y: x_, s: "r" }, func(cx, loc_)))
+  | "g" "(" t=tree ")"       -> I(g1(t))
+  | "n" "(" xs=list(NUM) ")" -> L(g2(xs))
+  | "u" "(" a=NUM b=NUM ")"  -> L([g3(a, b), if g4(a) then 1 else 0, u3(R { x: a, y: b, s: "" })])
+  | "u" "(" a=NUM b=NUM w=WORD ")" ->
+      L(
+        [
+          u1(R { x: a, y: b, s: w }).x,
+          u2(R { x: a, y: b, s: w }).y,
+          u4(R { x: a, y: b, s: w }, 5).y
+        ]
+      )
+  | "l" t=tree               -> Lc(locs(t))
+  | "l" "e" e=emp t=tree     -> Lc(locs(e) ++ locs(t) ++ locs(mk_a(1)))
+  | "l" "i" t=leaf u=leaf    -> Lc(locs(t) ++ locs(u) ++ [$loc])
+  | error                    -> Bad
+  | "f" "(" w=WORD ")" ->
+      let _int_of_string = "1" ++ int_to_string(len([w]))
+      let _range_loc = 1
+      let _ActionError = 2
+      let _Unreachable = 3
+      let _fn_mk_a = 4
+      let _fn_func = 5
+      let _t = 6
+      let _sys = 7
+      let _mk_A = 8
+      let tyFn_func = 9
+      let ty_fn_func = 10
+      let ty_fail = 11
+      let tyFail = 12
+      let ty_err = 13
+      let _o = 14
+      L(
+        [
+          func(_range_loc, _ActionError),
+          parse_int(_int_of_string),
+          _Unreachable,
+          _fn_mk_a,
+          _fn_func,
+          _t,
+          _sys,
+          _mk_A,
+          tyFn_func,
+          ty_fn_func,
+          ty_fail,
+          tyFail,
+          ty_err,
+          _o,
+          len(locs(mk_a(_o))),
+          abort_(true, false),
+          abort_(true, true),
+          abort_(false, true)
+        ]
+      )
+  | "k" "(" u=uval ")"       -> Lc([loc_of(u), $loc(u), $loc])
+  | "k" u=uval               -> let v = at($loc, u) in Us([u, v], [loc_of(u), loc_of(v)])
+  | "z" n=NUM                -> I(errs(n))
+  | "z" "z" n=NUM            -> let _i64 = n in let _int_div = hide(n) in I(_i64 + _int_div)
+  | "o" n=NUM                -> S(join(show_opts(n)))
+  | "i" xs=list(NUM)         -> I(len(g2(xs)))
+  | "v" xs=list(NUM) -> match xs with [_, ..rest] -> L(tails(rest, [])) | [] -> L(tails(xs, []))
+  | "e" t=tree               -> I(len(flat(t)))
+  | "f" a=NUM                -> match a with 0 -> O(none_()) | _ -> O(some(a))
 
 // `#[check]` on a start rule whose value may be None
 fn chk_opt(o: Option<int>) -> () =
@@ -335,27 +340,27 @@ fn chk_opt(o: Option<int>) -> () =
 fn chk_optt(o: Option<T>) -> () = match o with None -> chk_opt(None) | Some(t) -> chk_t(t, 0)
 
 #[check(chk_optt)]
-rule optt = | "f" o=option(tree) { o }
+rule optt = | "f" o=option(tree) -> o
 
 #[check(chk_opt)]
-rule opt = | "f" o=option(NUM) { o }
+rule opt = | "f" o=option(NUM) -> o
 
 #[check(chk_tree)]
-rule top = | t=tree { t }
+rule top = | t=tree -> t
 
 #[missing = A(42)]
 rule tree =
-  | n=NUM                     { A(n) }
-  | w=WORD                    { B(w) }
-  | "(" l=tree "," r=tree ")" { C(l, r) }
+  | n=NUM                     -> A(n)
+  | w=WORD                    -> B(w)
+  | "(" l=tree "," r=tree ")" -> C(l, r)
 
 #[inline]
-rule leaf = | n=NUM { A(n) } | "(" w=WORD ")" { B(w) }
+rule leaf = | n=NUM -> A(n) | "(" w=WORD ")" -> B(w)
 
-rule emp = | { A(0) }
+rule emp = | -> A(0)
 
 rule uval =
-  | "n"        { Nil }
-  | "p" n=NUM  { P { loc: $loc(n), n } }
-  | "s" w=WORD { Sl { loc: w } }
-  | n=NUM      { K(n) }
+  | "n"        -> Nil
+  | "p" n=NUM  -> P { loc: $loc(n), n }
+  | "s" w=WORD -> Sl { loc: w }
+  | n=NUM      -> K(n)

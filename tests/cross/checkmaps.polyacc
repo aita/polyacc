@@ -32,12 +32,12 @@ skip /[ \t\n]+/
 start main
 
 #[check(lint)]
-rule main = | bs=list(bind) { result(bs) }
+rule main = | bs=list(bind) -> result(bs)
 
-rule bind = | b=WORD n=NUM { (b, n) }
+rule bind = | b=WORD n=NUM -> (b, n)
 
 fn result(bs: List<(string, int)>) -> Out =
-  let (all, old) = build(bs, map_empty(), map_empty()) in
+  let (all, old) = build(bs, map_empty(), map_empty())
   Out {
     all: all,
     old: old,
@@ -59,27 +59,28 @@ fn churn(bs: List<string>, m: Map<string, int>, n: int) -> Map<string, int> =
   match bs with
   | [] -> m
   | [k, ..rest] ->
-      let k2 = k ++ "" in
-      let m1 = map_remove(m, k2) in
-      let m2 = map_set(m1, "new-" ++ k, n) in churn(rest, map_set(m2, "" ++ k, n + 100), n + 1)
+      let k2 = k ++ ""
+      let m1 = map_remove(m, k2)
+      let m2 = map_set(m1, "new-" ++ k, n)
+      churn(rest, map_set(m2, "" ++ k, n + 100), n + 1)
 
 fn lint(o: Out) -> () =
-  let _ = report(o) in
+  let _ = report(o)
   let last = churn(
-      // The table of the maps is left at a version of the check
-      ["a", "c"],
-      map_remove(o.all, "b"),
-      50
-    ) in
+    // The table of the maps is left at a version of the check
+    ["a", "c"],
+    map_remove(o.all, "b"),
+    50
+  )
   match map_get(last, "new-c") with
   | Some(51) -> ()
   | _ -> error("wrong")
 
 fn report(o: Out) -> () =
-  let names = ["a", "b", "c", "d"] in
-  let grown = churn(names, o.all, 0) in
-  let gone = map_remove(map_remove(o.old, "a" ++ ""), "b" ++ "") in
-  let n = match map_get(o.all, "a") with None -> 0 | Some(n) -> n in
+  let names = ["a", "b", "c", "d"]
+  let grown = churn(names, o.all, 0)
+  let gone = map_remove(map_remove(o.old, "a" ++ ""), "b" ++ "")
+  let n = match map_get(o.all, "a") with None -> 0 | Some(n) -> n
   if n == 0 then
     warning(Empty, "no " ++ "a")
   else

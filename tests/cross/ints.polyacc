@@ -15,12 +15,12 @@ skip / /
 
 start items
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | n=NUM ";"   { Num(n) }
-  | s=TEXT ";"  { Parsed(parse_int(concat(rest(chars(s))))) }
-  | e=error ";" { Bad(e.message) }
+  | n=NUM ";"   -> Num(n)
+  | s=TEXT ";"  -> Parsed(parse_int(concat(rest(chars(s)))))
+  | e=error ";" -> Bad(e.message)
 
 fn rest(xs: List<string>) -> List<string> =
   match xs with

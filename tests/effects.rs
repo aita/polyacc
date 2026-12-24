@@ -121,8 +121,8 @@ token NAME(string) = /[a-z]+/
 token "," "!"
 skip / /
 start s
-rule s = | a=e "," b=e { fail("bad b", loc: loc_of(b)) } | "!" last=NAME n=NAME { add(n, $loc(n)); () }
-rule e = | n=NAME if known(n, $loc(n)) { Name(n) }
+rule s = | a=e "," b=e -> fail("bad b", loc: loc_of(b)) | "!" last=NAME n=NAME -> add(n, $loc(n)); ()
+rule e = | n=NAME if known(n, $loc(n)) -> Name(n)
 "#;
     let it = interp("g.polyacc", src);
     for (text, want) in [("ok, ok", "1:5: bad b"), ("ok, bad", "1:5: not bad"), ("! a  x", "1:6: no x"), ("! a b", "()")] {
@@ -137,8 +137,8 @@ fn backends_refuse() {
     let guards = dir.join("g.polyacc");
     let effects = dir.join("e.polyacc");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(&guards, "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" { x }\n").unwrap();
-    std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" { next() }\n").unwrap();
+    std::fs::write(&guards, "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" -> x\n").unwrap();
+    std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" -> next()\n").unwrap();
     let out_dir = dir.join("out");
     for (target, name) in [("python", "Python"), ("go", "Go"), ("rust", "Rust"), ("c", "C"), ("cpp", "C++"), ("ocaml", "OCaml"), ("ts", "TypeScript"), ("java", "Java")] {
         for (spec, what) in [("tests/cross/effects.polyacc", "effects and guarded terminals are"), (guards.to_str().unwrap(), "guarded terminals are"), (effects.to_str().unwrap(), "effects are")] {
@@ -167,12 +167,12 @@ start prog
 
 type Item = Var(string, string) | Mul(string, string) | Type(string)
 
-rule prog = | xs=list(item) { xs }
+rule prog = | xs=list(item) -> xs
 
 rule item =
-  | t=IDENT if is_type(t) "*" x=IDENT ";" { Var(t, x) }
-  | a=IDENT "*" b=IDENT ";"               { Mul(a, b) }
-  | "type" n=IDENT ";"                    { declare(n); Type(n) }
+  | t=IDENT if is_type(t) "*" x=IDENT ";" -> Var(t, x)
+  | a=IDENT "*" b=IDENT ";"               -> Mul(a, b)
+  | "type" n=IDENT ";"                    -> declare(n); Type(n)
 
 "#;
 
@@ -197,12 +197,12 @@ skip / /
 start s
 fn special(n: string) -> bool = if n == "stop" then fail("asked") else n == "yes"
 rule s =
-  | "a" x n=ID if special(n) { "guarded " ++ n }
-  | "a" y n=ID               { "plain " ++ n }
-  | "b" x "!"                { "none" }
-  | "b" y n=ID               { "b " ++ n }
-rule x = | "c" { () }
-rule y = | "c" { () }
+  | "a" x n=ID if special(n) -> "guarded " ++ n
+  | "a" y n=ID               -> "plain " ++ n
+  | "b" x "!"                -> "none"
+  | "b" y n=ID               -> "b " ++ n
+rule x = | "c" -> ()
+rule y = | "c" -> ()
 "#;
     let it = interp("p.polyacc", src);
     for (text, want) in [("a c yes", "\"guarded yes\""), ("a c no", "\"plain no\""), ("a c stop", "1:5: asked"), ("b c !", "\"none\""), ("b c yes", "\"b yes\""), ("b c stop", "\"b stop\"")] {
@@ -226,13 +226,13 @@ token ID(string) = /[A-Za-z]+/
 token "try" "hide" "{" "}" ";"
 skip / /
 start s
-rule s = | "try" b=body t=ID if is_type(t) { (b, t) }
+rule s = | "try" b=body t=ID if is_type(t) -> (b, t)
 rule body =
-  | "{" xs=list(decl) "}" { xs }
-  | error                 { ["error"] }
+  | "{" xs=list(decl) "}" -> xs
+  | error                 -> ["error"]
 rule decl =
-  | "hide" n=ID ";"           { hide(n); "hide " ++ n }
-  | t=ID if is_type(t) x=ID ";" { t ++ " " ++ x }
+  | "hide" n=ID ";"           -> hide(n); "hide " ++ n
+  | t=ID if is_type(t) x=ID ";" -> t ++ " " ++ x
 "#;
     let it = interp("r.polyacc", src);
     let run = |text: &str| {
@@ -269,13 +269,13 @@ token NAME(string) = /[a-z]+/
 token "{" "}" ";" "#"
 skip /[ \n]+/
 start prog
-rule prog = | xs=list(item) { xs }
+rule prog = | xs=list(item) -> xs
 rule item =
-  | "{" open n=NAME "}" { n }
-  | n=NAME ";" { note(n); n }
-  | "#" xs=nothing n=NAME { concat([n, ..xs]) }
-rule open = | { note("{") }
-rule nothing = | { [""] }
+  | "{" open n=NAME "}" -> n
+  | n=NAME ";" -> note(n); n
+  | "#" xs=nothing n=NAME -> concat([n, ..xs])
+rule open = | -> note("{")
+rule nothing = | -> [""]
 "##;
     let dir = std::env::temp_dir().join(format!("polyacc-early-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

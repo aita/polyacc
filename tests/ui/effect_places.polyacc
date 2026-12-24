@@ -12,11 +12,11 @@ fn f(x: int) -> int = x + get()
 
 token NUM(int) = /[0-9]+/
 #[missing = get()]
-token ID(int) = /[a-z]/ { size($text) }
+token ID(int) = /[a-z]/ -> size($text)
 skip / +/
 start s
 rule s =
-  | n=NUM     { match n with | 0 if get() == 1 -> f(n) | _ -> 1 }
-  | n=ID      { get() + n }
+  | n=NUM     -> match n with | 0 if get() == 1 -> f(n) | _ -> 1
+  | n=ID      -> get() + n
 
 test s "1" = get()

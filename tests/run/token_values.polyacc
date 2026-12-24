@@ -3,19 +3,19 @@ grammar TokenValues
 
 type Item = Num(int) | Word(string, int) | Str(Option<string>)
 
-token HEX(int)           = /0x[0-9]+/ { if $text == "0x0" then 0 else parse_int(tail($text)) }
+token HEX(int)           = /0x[0-9]+/ -> if $text == "0x0" then 0 else parse_int(tail($text))
 token NUM(int)           = /[0-9]+/
-token WORD(string)       = /[a-z]+/ { "w:" ++ $text }
-token EMPTY(Option<int>) = "_" | "none" { None }
+token WORD(string)       = /[a-z]+/ -> "w:" ++ $text
+token EMPTY(Option<int>) = "_" | "none" -> None
 skip / +/
 
 fn tail(s: string) -> string = s
 
 start items
-rule items = | xs=item* { xs }
+rule items = | xs=item* -> xs
 rule item =
-  | n=NUM  { Num(n) }
-  | w=WORD { Word(w, 1) }
-  | EMPTY  { Str(None) }
+  | n=NUM  -> Num(n)
+  | w=WORD -> Word(w, 1)
+  | EMPTY  -> Str(None)
 
 test items "12 ab _ none" = [Num(12), Word("w:ab", 1), Str(None), Str(None)]

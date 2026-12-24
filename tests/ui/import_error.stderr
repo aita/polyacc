@@ -1,2 +1,2 @@
 parts/bad.polyacc:2:14: warning: `x` is bound but never used
-parts/bad.polyacc:2:22: error: unbound variable `missing_name`
+parts/bad.polyacc:2:23: error: unbound variable `missing_name`

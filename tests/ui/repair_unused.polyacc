@@ -8,9 +8,8 @@ token "+"
 start e
 
 rule e =
-  | a=e "+" b=e { b }
-  | n=NUM       { n }
+  | a=e "+" b=e -> b
+  | n=NUM       -> n
 
-precedence {
+precedence =
   left "+"
-}

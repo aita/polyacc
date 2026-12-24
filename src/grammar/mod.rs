@@ -110,7 +110,7 @@ pub enum ProdAction {
 pub struct Prec {
     /// The `precedence` declaration: levels of different ones say nothing about each other
     pub group: usize,
-    /// Higher is tighter
+    /// Higher is tighter; an index of `Grammar::prec_levels`
     pub level: usize,
     pub assoc: Assoc,
 }
@@ -194,6 +194,8 @@ pub struct Grammar {
     /// With `#[repair]`: the symbols a repair may insert that need a value (`#[missing]`), with the
     /// production whose action computes it. Those productions are unreachable, so in no state.
     pub missing: Vec<(GSym, usize)>,
+    /// Where the levels are, and the names of their declarations
+    pub prec_levels: Vec<(Span, Option<String>)>,
 }
 
 impl Grammar {
@@ -363,7 +365,7 @@ pub fn variants(c: &Checked, g: &Grammar) -> Result<Variants, Vec<crate::diag::D
 pub fn build(c: &Checked) -> Grammar {
     let mut b = Builder {
         c,
-        g: Grammar { terminals: vec![], nonterms: vec![], prods: vec![], starts: vec![], prods_of: vec![], missing: vec![] },
+        g: Grammar { terminals: vec![], nonterms: vec![], prods: vec![], starts: vec![], prods_of: vec![], missing: vec![], prec_levels: c.precs.iter().map(|l| (l.span, c.prec_groups[l.group].as_ref().map(|n| n.node.clone()))).collect() },
         rule_nt: HashMap::new(),
         macro_nt: HashMap::new(),
         builder_nt: HashMap::new(),

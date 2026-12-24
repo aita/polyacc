@@ -597,7 +597,7 @@ fn floats() {
     if !have("lean") {
         return;
     }
-    let src = "grammar T\ntoken X\nstart s\nfn f(s: string) -> float = parse_float(s)\nrule s = | X { f(\"1\") }\n";
+    let src = "grammar T\ntoken X\nstart s\nfn f(s: string) -> float = parse_float(s)\nrule s = | X -> f(\"1\")\n";
     let out = polyacc::check("t", src);
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
     let ir = ir(&c, &g, &v);

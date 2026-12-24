@@ -470,7 +470,7 @@ impl<'a> ExprChecker<'a> {
                         if takes_arms && ai > 0 {
                             for mut d in self.diags.items.split_off(before) {
                                 if d.message.starts_with("type mismatch") {
-                                    d = d.note("this arm belongs to the inner `match`, which takes every arm after it; put the inner `match` in parentheses to end it before");
+                                    d = d.note("on one line, this arm belongs to the inner `match`, which takes every arm after it; start the arms on lines of their own, or put the inner `match` in parentheses");
                                 }
                                 self.diags.push(d);
                             }

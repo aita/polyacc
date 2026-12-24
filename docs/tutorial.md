@@ -42,7 +42,7 @@ skip /[ \t\r\n]+/
 
 start program
 
-rule program = | n=NUM { n }
+rule program = | n=NUM -> n
 ```
 <!-- state calc.polyacc = docs/tutorial/step1.polyacc -->
 
@@ -103,7 +103,7 @@ In [C](tutorial/c.md#step-1) · [C++](tutorial/cpp.md#step-1) · [Go](tutorial/g
 ## Step 2: rules
 
 A rule has *alternatives*, each after a `|`. An alternative lists the symbols it is made of, tokens
-and other rules, and ends with an *action* in braces, which computes the value of the rule. This
+and other rules, and ends with an *action* after `->`, which computes the value of the rule. This
 spec calculates while it parses:
 
 ```pact file=calc.polyacc
@@ -115,22 +115,22 @@ skip /[ \t\r\n]+/
 
 start program
 
-rule program = | e=sum { e }
+rule program = | e=sum -> e
 
 rule sum =
-  | a=sum "+" b=product { a + b }
-  | a=sum "-" b=product { a - b }
-  | e=product           { e }
+  | a=sum "+" b=product -> a + b
+  | a=sum "-" b=product -> a - b
+  | e=product           -> e
 
 rule product =
-  | a=product "*" b=operand { a * b }
-  | a=product "/" b=operand { a / b }
-  | e=operand               { e }
+  | a=product "*" b=operand -> a * b
+  | a=product "/" b=operand -> a / b
+  | e=operand               -> e
 
 rule operand =
-  | n=NUM         { n }
-  | "-" e=operand { -e }
-  | "(" e=sum ")" { e }
+  | n=NUM         -> n
+  | "-" e=operand -> -e
+  | "(" e=sum ")" -> e
 ```
 <!-- state calc.polyacc = docs/tutorial/step2.polyacc -->
 
@@ -190,19 +190,19 @@ type Expr =
   | Bin { op: Op, lhs: Expr, rhs: Expr }
 
 rule sum =
-  | a=sum "+" b=product { Bin { op: Add, lhs: a, rhs: b } }
-  | a=sum "-" b=product { Bin { op: Sub, lhs: a, rhs: b } }
-  | e=product           { e }
+  | a=sum "+" b=product -> Bin { op: Add, lhs: a, rhs: b }
+  | a=sum "-" b=product -> Bin { op: Sub, lhs: a, rhs: b }
+  | e=product           -> e
 
 rule product =
-  | a=product "*" b=operand { Bin { op: Mul, lhs: a, rhs: b } }
-  | a=product "/" b=operand { Bin { op: Div, lhs: a, rhs: b } }
-  | e=operand               { e }
+  | a=product "*" b=operand -> Bin { op: Mul, lhs: a, rhs: b }
+  | a=product "/" b=operand -> Bin { op: Div, lhs: a, rhs: b }
+  | e=operand               -> e
 
 rule operand =
-  | n=NUM         { Num(n) }
-  | "-" e=operand { Neg(e) }
-  | "(" e=sum ")" { e }
+  | n=NUM         -> Num(n)
+  | "-" e=operand -> Neg(e)
+  | "(" e=sum ")" -> e
 ```
 <!-- state calc.polyacc = docs/tutorial/step3.polyacc -->
 
@@ -234,17 +234,17 @@ token "-"
 start expr
 
 rule expr =
-  | n=NUM     { Num(n) }
-  | "-" n=NUM { Neg(n) }
+  | n=NUM     -> Num(n)
+  | "-" n=NUM -> Neg(n)
 ```
 
 ```console exit=1
 $ polyacc check wrong.polyacc
 error: type mismatch: expected `Expr`, found `int`
-  --> wrong.polyacc:12:21
+  --> wrong.polyacc:12:22
    |
-12 |   | "-" n=NUM { Neg(n) }
-   |                     ^
+12 |   | "-" n=NUM -> Neg(n)
+   |                      ^
 
 wrong.polyacc: 1 error(s), 0 warning(s)
 ```
@@ -316,16 +316,16 @@ skip /[ \t\r\n]+/
 
 start program
 
-rule program = | e=expr { e }
+rule program = | e=expr -> e
 
 rule expr =
-  | n=NUM              { Num(n) }
-  | a=expr o=op b=expr { Bin { op: o, lhs: a, rhs: b } }
-  | "-" e=expr         { Neg(e) }
-  | "(" e=expr ")"     { e }
+  | n=NUM              -> Num(n)
+  | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
+  | "-" e=expr         -> Neg(e)
+  | "(" e=expr ")"     -> e
 
 #[inline]
-rule op = | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }
+rule op = | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div
 ```
 
 polyacc reports each place where the parser would have to guess, and shows an input that can be read
@@ -333,20 +333,71 @@ in two ways:
 
 ```console
 $ polyacc check calc.polyacc
-...
 warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
   --> calc.polyacc:20:5
    |
-20 |   | a=expr o=op b=expr { Bin { op: o, lhs: a, rhs: b } }
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: reduce: expr -> expr "+" expr .
+   = note: shift:  expr -> expr . "+" expr
+   = note: shift:  expr -> expr . "-" expr
+   = note: shift:  expr -> expr . "*" expr
+   = note: shift:  expr -> expr . "/" expr
+   = note: ambiguous: `expr "+" expr "+" expr` is both `[expr "+" expr] "+" expr` (reduce) and `expr "+" [expr "+" expr]` (shift)
+   = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
+
+warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
+  --> calc.polyacc:20:5
+   |
+20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: reduce: expr -> expr "-" expr .
+   = note: shift:  expr -> expr . "+" expr
+   = note: shift:  expr -> expr . "-" expr
+   = note: shift:  expr -> expr . "*" expr
+   = note: shift:  expr -> expr . "/" expr
+   = note: ambiguous: `expr "-" expr "+" expr` is both `[expr "-" expr] "+" expr` (reduce) and `expr "-" [expr "+" expr]` (shift)
+   = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
+
+warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
+  --> calc.polyacc:20:5
+   |
+20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: reduce: expr -> expr "*" expr .
    = note: shift:  expr -> expr . "+" expr
    = note: shift:  expr -> expr . "-" expr
    = note: shift:  expr -> expr . "*" expr
    = note: shift:  expr -> expr . "/" expr
    = note: ambiguous: `expr "*" expr "+" expr` is both `[expr "*" expr] "+" expr` (reduce) and `expr "*" [expr "+" expr]` (shift)
-   = note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
-...
+   = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
+
+warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
+  --> calc.polyacc:20:5
+   |
+20 |   | a=expr o=op b=expr -> Bin { op: o, lhs: a, rhs: b }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: reduce: expr -> expr "/" expr .
+   = note: shift:  expr -> expr . "+" expr
+   = note: shift:  expr -> expr . "-" expr
+   = note: shift:  expr -> expr . "*" expr
+   = note: shift:  expr -> expr . "/" expr
+   = note: ambiguous: `expr "/" expr "+" expr` is both `[expr "/" expr] "+" expr` (reduce) and `expr "/" [expr "+" expr]` (shift)
+   = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
+
+warning: shift/reduce conflict on `"+"`, `"-"`, `"*"`, `"/"` (resolved as shift)
+  --> calc.polyacc:21:5
+   |
+21 |   | "-" e=expr         -> Neg(e)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: reduce: expr -> "-" expr .
+   = note: shift:  expr -> expr . "+" expr
+   = note: shift:  expr -> expr . "-" expr
+   = note: shift:  expr -> expr . "*" expr
+   = note: shift:  expr -> expr . "/" expr
+   = note: ambiguous: `"-" expr "+" expr` is both `["-" expr] "+" expr` (reduce) and `"-" [expr "+" expr]` (shift)
+   = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
+
 calc.polyacc: ok (5 warning(s))
 ```
 
@@ -354,17 +405,16 @@ A `precedence` declaration says which reading is right. The levels go from the l
 tightest:
 
 ```pact edit=calc.polyacc before=start
-precedence {
+precedence =
   left  "+" "-"
   left  "*" "/"
   right UMINUS
-}
 
 rule expr =
-  | n=NUM                      { Num(n) }
-  | a=expr o=op b=expr         { Bin { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
-  | "(" e=expr ")"             { e }
+  | n=NUM                      -> Num(n)
+  | a=expr o=op b=expr         -> Bin { op: o, lhs: a, rhs: b }
+  | #[prec(UMINUS)] "-" e=expr -> Neg(e)
+  | "(" e=expr ")"             -> e
 ```
 <!-- state calc.polyacc = docs/tutorial/step4.polyacc -->
 
@@ -400,8 +450,8 @@ test program "1 + " fails "after `+`"
 
 ```console
 $ polyacc test calc.polyacc
-calc.polyacc:33:1: test program "-1 * 2" ... ok
-calc.polyacc:35:1: test program "1 + " ... ok
+calc.polyacc:32:1: test program "-1 * 2" ... ok
+calc.polyacc:34:1: test program "1 + " ... ok
 2 passed; 0 failed
 ```
 
@@ -442,29 +492,28 @@ token "+" "-" "*" "/" "(" ")"
 skip /[ \t\r\n]+/
 skip /#[^\n]*/
 
-precedence {
+precedence =
   left  "+" "-"
   left  "*" "/"
   right UMINUS
-}
 
 start program
 
-rule program = | ss=stmt* { ss }
+rule program = | ss=stmt* -> ss
 
 rule stmt =
-  | "let" x=NAME "=" e=expr ";" { Let(x, e) }
-  | "print" e=expr ";"          { Print(e) }
+  | "let" x=NAME "=" e=expr ";" -> Let(x, e)
+  | "print" e=expr ";"          -> Print(e)
 
 rule expr =
-  | n=NUM                      { Num(n) }
-  | x=NAME                     { Var(x) }
-  | a=expr o=op b=expr         { Bin { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
-  | "(" e=expr ")"             { e }
+  | n=NUM                      -> Num(n)
+  | x=NAME                     -> Var(x)
+  | a=expr o=op b=expr         -> Bin { op: o, lhs: a, rhs: b }
+  | #[prec(UMINUS)] "-" e=expr -> Neg(e)
+  | "(" e=expr ")"             -> e
 
 #[inline]
-rule op = | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }
+rule op = | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div
 ```
 <!-- state calc.polyacc = docs/tutorial/step5.polyacc -->
 
@@ -607,15 +656,15 @@ one:
 
 ```pact edit=calc.polyacc
 #[name = "a statement"]
-rule program = | ss=stmt* { ss }
+rule program = | ss=stmt* -> ss
 
 #[name = "an expression"]
 rule expr =
-  | n=NUM                      { Num(n) }
-  | x=NAME                     { Var(x) }
-  | a=expr o=op b=expr         { Bin { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
-  | "(" e=expr ")"             { e }
+  | n=NUM                      -> Num(n)
+  | x=NAME                     -> Var(x)
+  | a=expr o=op b=expr         -> Bin { op: o, lhs: a, rhs: b }
+  | #[prec(UMINUS)] "-" e=expr -> Neg(e)
+  | "(" e=expr ")"             -> e
 ```
 <!-- state calc.polyacc = docs/tutorial/step6.polyacc -->
 
@@ -673,9 +722,9 @@ type Stmt =
   | Bad(string)
 
 rule stmt =
-  | "let" x=NAME "=" e=expr ";" { Let(x, e) }
-  | "print" e=expr ";"          { Print(e) }
-  | e=error ";"                 { Bad(e.message) }
+  | "let" x=NAME "=" e=expr ";" -> Let(x, e)
+  | "print" e=expr ";"          -> Print(e)
+  | e=error ";"                 -> Bad(e.message)
 ```
 
 After an error in a statement, the parser drops what it has of the statement, and the input up to
@@ -716,11 +765,11 @@ type Expr =
 #[name = "an expression"]
 #[missing = Missing]
 rule expr =
-  | n=NUM                      { Num(n) }
-  | x=NAME                     { Var(x) }
-  | a=expr o=op b=expr         { Bin { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
-  | "(" e=expr ")"             { e }
+  | n=NUM                      -> Num(n)
+  | x=NAME                     -> Var(x)
+  | a=expr o=op b=expr         -> Bin { op: o, lhs: a, rhs: b }
+  | #[prec(UMINUS)] "-" e=expr -> Neg(e)
+  | "(" e=expr ")"             -> e
 ```
 <!-- state calc.polyacc = docs/tutorial/step7.polyacc -->
 
@@ -779,7 +828,7 @@ for every target:
 ```pact edit=calc.polyacc
 #[name = "a statement"]
 #[check(check_program)]
-rule program = | ss=stmt* { ss }
+rule program = | ss=stmt* -> ss
 
 diagnostic(CALC001) UndefinedName(string)
 diagnostic(CALC002) DivisionByZero
@@ -801,11 +850,11 @@ fn check_expr(e: Expr, defined: Map<string, bool>) -> () =
       | None -> error(UndefinedName(x), "`" ++ x ++ "` is not defined", loc: loc_of(e))
   | Neg(a) -> check_expr(a, defined)
   | Bin { op, lhs, rhs } ->
-      check_expr(lhs, defined);
-      check_expr(rhs, defined);
-      (match (op, rhs) with
-       | (Div, Num(0)) -> warning(DivisionByZero, "division by zero", loc: loc_of(e))
-       | _ -> ())
+      check_expr(lhs, defined)
+      check_expr(rhs, defined)
+      match (op, rhs) with
+      | (Div, Num(0)) -> warning(DivisionByZero, "division by zero", loc: loc_of(e))
+      | _ -> ()
   | Num(_) | Missing -> ()
 ```
 <!-- state calc.polyacc = docs/tutorial/step8.polyacc -->
@@ -910,15 +959,14 @@ skip /#[^\n]*/
 #[when(comments == slashes)]
 skip /\/\/[^\n]*/
 
-precedence {
+precedence =
   left  "+" "-"
   left  "*" "/"
   right UMINUS
   right "**"
-}
 
 #[inline]
-rule op = | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div } | #[when(power)] "**" { Pow }
+rule op = | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div | #[when(power)] "**" -> Pow
 ```
 <!-- state calc.polyacc = docs/tutorial/step9.polyacc -->
 

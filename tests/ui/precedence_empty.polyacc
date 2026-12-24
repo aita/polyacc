@@ -1,5 +1,9 @@
+// Without levels, and in the braces it had before
 grammar G
 token "+" "*"
-precedence { }
+precedence =
+precedence { left "+" }
+precedence operators
+  left "+"
 start s
-rule s = | "+" { () } | "*" { () }
+rule s = | "+" -> () | "*" -> ()

@@ -304,9 +304,9 @@ impl<'a> Expander<'a, '_> {
         }
         // Once, not for each copy of a parameterized rule
         if self.no_action.insert(a.span) {
-            let d = Diagnostic::error(a.span, "this alternative needs an action `{ ... }`");
+            let d = Diagnostic::error(a.span, "this alternative needs an action `-> ...`");
             self.diags.push(match valued.last() {
-                None => d.note("none of its symbols has a value to pass on; write `{ () }` for no value"),
+                None => d.note("none of its symbols has a value to pass on; write `-> ()` for no value"),
                 Some(_) => valued.iter().fold(d, |d, &i| d.label(a.items[i].span, "this has a value")).note("only the value of a single symbol is passed on without one"),
             });
         }

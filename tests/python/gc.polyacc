@@ -22,26 +22,26 @@ extern box(string) -> Box
 extern name(string) -> string
 
 token ID(string)   = /[a-z]+/
-token NAME(string) = /[A-Z]+/ { name($text) }
-token BOX(Box)     = /#[a-z]+/ { box($text) }
+token NAME(string) = /[A-Z]+/ -> name($text)
+token BOX(Box)     = /#[a-z]+/ -> box($text)
 token "(" ")" "," "[" "]" ";"
 skip /[ \n]+/
 
 start items
 
 rule items =
-  | xs=list(item) { xs }
+  | xs=list(item) -> xs
 
 rule item =
-  | t=tree ";"                        { T(t) }
-  | b=BOX ";"                         { B(b) }
-  | "[" bs=nonempty_list(BOX) "]" ";" { Bs(bs) }
+  | t=tree ";"                        -> T(t)
+  | b=BOX ";"                         -> B(b)
+  | "[" bs=nonempty_list(BOX) "]" ";" -> Bs(bs)
 
 rule tree =
-  | x=ID                                          { Leaf(x) }
-  | x=NAME                                        { Named(x) }
-  | "(" a=tree "," b=tree ")"                     { Pair { l: a, r: b, kind: Plain } }
-  | "[" xs=separated_nonempty_list(",", tree) "]" { Many(number(xs, 0)) }
+  | x=ID                                          -> Leaf(x)
+  | x=NAME                                        -> Named(x)
+  | "(" a=tree "," b=tree ")"                     -> Pair { l: a, r: b, kind: Plain }
+  | "[" xs=separated_nonempty_list(",", tree) "]" -> Many(number(xs, 0))
 
 fn number(xs: List<Tree>, i: int) -> List<(int, Tree)> =
   match xs with

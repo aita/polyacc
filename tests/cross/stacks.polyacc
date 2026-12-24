@@ -36,16 +36,16 @@ fn ints_hash(s: List<int>, h: int) -> int =
 fn ints_pop(s: List<int>) -> List<int> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn ints_all(xs: List<Item>) -> string =
-  let s = ints(xs, []) in
-  let a = ints([I(1)], s) in
-  let b = ints([I(2)], s) in
-  let c = ints([I(3), I(4), I(5)], a) in
-  let d = ints([I(6)], b) in
-  let p = ints_pop(ints_pop(s)) in
-  let e = ints([I(7), I(8)], p) in
-  let f = ints([I(9)], ints_pop(c)) in
-  let g = ints([I(10), I(11)], c) in
-  let r = ints([I(12)], reverse(s) ++ p) in
+  let s = ints(xs, [])
+  let a = ints([I(1)], s)
+  let b = ints([I(2)], s)
+  let c = ints([I(3), I(4), I(5)], a)
+  let d = ints([I(6)], b)
+  let p = ints_pop(ints_pop(s))
+  let e = ints([I(7), I(8)], p)
+  let f = ints([I(9)], ints_pop(c))
+  let g = ints([I(10), I(11)], c)
+  let r = ints([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -72,16 +72,16 @@ fn texts_hash(s: List<string>, h: int) -> int =
 fn texts_pop(s: List<string>) -> List<string> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn texts_all(xs: List<Item>) -> string =
-  let s = texts(xs, []) in
-  let a = texts([I(1)], s) in
-  let b = texts([I(2)], s) in
-  let c = texts([I(3), I(4), I(5)], a) in
-  let d = texts([I(6)], b) in
-  let p = texts_pop(texts_pop(s)) in
-  let e = texts([I(7), I(8)], p) in
-  let f = texts([I(9)], texts_pop(c)) in
-  let g = texts([I(10), I(11)], c) in
-  let r = texts([I(12)], reverse(s) ++ p) in
+  let s = texts(xs, [])
+  let a = texts([I(1)], s)
+  let b = texts([I(2)], s)
+  let c = texts([I(3), I(4), I(5)], a)
+  let d = texts([I(6)], b)
+  let p = texts_pop(texts_pop(s))
+  let e = texts([I(7), I(8)], p)
+  let f = texts([I(9)], texts_pop(c))
+  let g = texts([I(10), I(11)], c)
+  let r = texts([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -110,16 +110,16 @@ fn recs_hash(s: List<Rec>, h: int) -> int =
 fn recs_pop(s: List<Rec>) -> List<Rec> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn recs_all(xs: List<Item>) -> string =
-  let s = recs(xs, []) in
-  let a = recs([I(1)], s) in
-  let b = recs([I(2)], s) in
-  let c = recs([I(3), I(4), I(5)], a) in
-  let d = recs([I(6)], b) in
-  let p = recs_pop(recs_pop(s)) in
-  let e = recs([I(7), I(8)], p) in
-  let f = recs([I(9)], recs_pop(c)) in
-  let g = recs([I(10), I(11)], c) in
-  let r = recs([I(12)], reverse(s) ++ p) in
+  let s = recs(xs, [])
+  let a = recs([I(1)], s)
+  let b = recs([I(2)], s)
+  let c = recs([I(3), I(4), I(5)], a)
+  let d = recs([I(6)], b)
+  let p = recs_pop(recs_pop(s))
+  let e = recs([I(7), I(8)], p)
+  let f = recs([I(9)], recs_pop(c))
+  let g = recs([I(10), I(11)], c)
+  let r = recs([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -148,16 +148,16 @@ fn opts_hash(s: List<Option<int>>, h: int) -> int =
 fn opts_pop(s: List<Option<int>>) -> List<Option<int>> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn opts_all(xs: List<Item>) -> string =
-  let s = opts(xs, []) in
-  let a = opts([I(1)], s) in
-  let b = opts([I(2)], s) in
-  let c = opts([I(3), I(4), I(5)], a) in
-  let d = opts([I(6)], b) in
-  let p = opts_pop(opts_pop(s)) in
-  let e = opts([I(7), I(8)], p) in
-  let f = opts([I(9)], opts_pop(c)) in
-  let g = opts([I(10), I(11)], c) in
-  let r = opts([I(12)], reverse(s) ++ p) in
+  let s = opts(xs, [])
+  let a = opts([I(1)], s)
+  let b = opts([I(2)], s)
+  let c = opts([I(3), I(4), I(5)], a)
+  let d = opts([I(6)], b)
+  let p = opts_pop(opts_pop(s))
+  let e = opts([I(7), I(8)], p)
+  let f = opts([I(9)], opts_pop(c))
+  let g = opts([I(10), I(11)], c)
+  let r = opts([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -188,16 +188,16 @@ fn lists_hash(s: List<List<int>>, h: int) -> int =
 fn lists_pop(s: List<List<int>>) -> List<List<int>> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn lists_all(xs: List<Item>) -> string =
-  let s = lists(xs, []) in
-  let a = lists([I(1)], s) in
-  let b = lists([I(2)], s) in
-  let c = lists([I(3), I(4), I(5)], a) in
-  let d = lists([I(6)], b) in
-  let p = lists_pop(lists_pop(s)) in
-  let e = lists([I(7), I(8)], p) in
-  let f = lists([I(9)], lists_pop(c)) in
-  let g = lists([I(10), I(11)], c) in
-  let r = lists([I(12)], reverse(s) ++ p) in
+  let s = lists(xs, [])
+  let a = lists([I(1)], s)
+  let b = lists([I(2)], s)
+  let c = lists([I(3), I(4), I(5)], a)
+  let d = lists([I(6)], b)
+  let p = lists_pop(lists_pop(s))
+  let e = lists([I(7), I(8)], p)
+  let f = lists([I(9)], lists_pop(c))
+  let g = lists([I(10), I(11)], c)
+  let r = lists([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -227,16 +227,16 @@ fn pairs_pop(s: List<(int, string)>) -> List<(int, string)> =
   match s with [] -> [] | [_, ..rest] -> rest
 
 fn pairs_all(xs: List<Item>) -> string =
-  let s = pairs(xs, []) in
-  let a = pairs([I(1)], s) in
-  let b = pairs([I(2)], s) in
-  let c = pairs([I(3), I(4), I(5)], a) in
-  let d = pairs([I(6)], b) in
-  let p = pairs_pop(pairs_pop(s)) in
-  let e = pairs([I(7), I(8)], p) in
-  let f = pairs([I(9)], pairs_pop(c)) in
-  let g = pairs([I(10), I(11)], c) in
-  let r = pairs([I(12)], reverse(s) ++ p) in
+  let s = pairs(xs, [])
+  let a = pairs([I(1)], s)
+  let b = pairs([I(2)], s)
+  let c = pairs([I(3), I(4), I(5)], a)
+  let d = pairs([I(6)], b)
+  let p = pairs_pop(pairs_pop(s))
+  let e = pairs([I(7), I(8)], p)
+  let f = pairs([I(9)], pairs_pop(c))
+  let g = pairs([I(10), I(11)], c)
+  let r = pairs([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -265,22 +265,22 @@ fn trees_hash(s: List<Tree>, h: int) -> int =
   | [x, ..rest] ->
       trees_hash(
         rest,
-        mix(h, match x with Leaf(y) -> y | Fork(l, _) -> (match l with Leaf(y) -> y + 1 | _ -> 0))
+        mix(h, match x with Leaf(y) -> y | Fork(l, _) -> match l with Leaf(y) -> y + 1 | _ -> 0)
       )
 
 fn trees_pop(s: List<Tree>) -> List<Tree> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn trees_all(xs: List<Item>) -> string =
-  let s = trees(xs, []) in
-  let a = trees([I(1)], s) in
-  let b = trees([I(2)], s) in
-  let c = trees([I(3), I(4), I(5)], a) in
-  let d = trees([I(6)], b) in
-  let p = trees_pop(trees_pop(s)) in
-  let e = trees([I(7), I(8)], p) in
-  let f = trees([I(9)], trees_pop(c)) in
-  let g = trees([I(10), I(11)], c) in
-  let r = trees([I(12)], reverse(s) ++ p) in
+  let s = trees(xs, [])
+  let a = trees([I(1)], s)
+  let b = trees([I(2)], s)
+  let c = trees([I(3), I(4), I(5)], a)
+  let d = trees([I(6)], b)
+  let p = trees_pop(trees_pop(s))
+  let e = trees([I(7), I(8)], p)
+  let f = trees([I(9)], trees_pop(c))
+  let g = trees([I(10), I(11)], c)
+  let r = trees([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -307,16 +307,16 @@ fn bools_hash(s: List<bool>, h: int) -> int =
 fn bools_pop(s: List<bool>) -> List<bool> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn bools_all(xs: List<Item>) -> string =
-  let s = bools(xs, []) in
-  let a = bools([I(1)], s) in
-  let b = bools([I(2)], s) in
-  let c = bools([I(3), I(4), I(5)], a) in
-  let d = bools([I(6)], b) in
-  let p = bools_pop(bools_pop(s)) in
-  let e = bools([I(7), I(8)], p) in
-  let f = bools([I(9)], bools_pop(c)) in
-  let g = bools([I(10), I(11)], c) in
-  let r = bools([I(12)], reverse(s) ++ p) in
+  let s = bools(xs, [])
+  let a = bools([I(1)], s)
+  let b = bools([I(2)], s)
+  let c = bools([I(3), I(4), I(5)], a)
+  let d = bools([I(6)], b)
+  let p = bools_pop(bools_pop(s))
+  let e = bools([I(7), I(8)], p)
+  let f = bools([I(9)], bools_pop(c))
+  let g = bools([I(10), I(11)], c)
+  let r = bools([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -343,16 +343,16 @@ fn floats_hash(s: List<float>, h: int) -> int =
 fn floats_pop(s: List<float>) -> List<float> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn floats_all(xs: List<Item>) -> string =
-  let s = floats(xs, []) in
-  let a = floats([I(1)], s) in
-  let b = floats([I(2)], s) in
-  let c = floats([I(3), I(4), I(5)], a) in
-  let d = floats([I(6)], b) in
-  let p = floats_pop(floats_pop(s)) in
-  let e = floats([I(7), I(8)], p) in
-  let f = floats([I(9)], floats_pop(c)) in
-  let g = floats([I(10), I(11)], c) in
-  let r = floats([I(12)], reverse(s) ++ p) in
+  let s = floats(xs, [])
+  let a = floats([I(1)], s)
+  let b = floats([I(2)], s)
+  let c = floats([I(3), I(4), I(5)], a)
+  let d = floats([I(6)], b)
+  let p = floats_pop(floats_pop(s))
+  let e = floats([I(7), I(8)], p)
+  let f = floats([I(9)], floats_pop(c))
+  let g = floats([I(10), I(11)], c)
+  let r = floats([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -379,16 +379,16 @@ fn units_hash(s: List<()>, h: int) -> int =
 fn units_pop(s: List<()>) -> List<()> = match s with [] -> [] | [_, ..rest] -> rest
 
 fn units_all(xs: List<Item>) -> string =
-  let s = units(xs, []) in
-  let a = units([I(1)], s) in
-  let b = units([I(2)], s) in
-  let c = units([I(3), I(4), I(5)], a) in
-  let d = units([I(6)], b) in
-  let p = units_pop(units_pop(s)) in
-  let e = units([I(7), I(8)], p) in
-  let f = units([I(9)], units_pop(c)) in
-  let g = units([I(10), I(11)], c) in
-  let r = units([I(12)], reverse(s) ++ p) in
+  let s = units(xs, [])
+  let a = units([I(1)], s)
+  let b = units([I(2)], s)
+  let c = units([I(3), I(4), I(5)], a)
+  let d = units([I(6)], b)
+  let p = units_pop(units_pop(s))
+  let e = units([I(7), I(8)], p)
+  let f = units([I(9)], units_pop(c))
+  let g = units([I(10), I(11)], c)
+  let r = units([I(12)], reverse(s) ++ p)
   text(
     [
       len(s),
@@ -493,6 +493,6 @@ fn run(c: string, xs: List<Item>) -> Doc =
       )
   | _ -> fail("unknown command")
 
-rule main = | c=WORD xs=list(item) { run(c, xs) }
+rule main = | c=WORD xs=list(item) -> run(c, xs)
 
-rule item = | n=NUM { I(n) }
+rule item = | n=NUM -> I(n)

@@ -46,14 +46,18 @@ pub fn check(name: &str, src: &str) -> CheckOutput {
 
 /// [`check`], with the imported files from `files`.
 pub fn check_with(name: &str, src: &str, files: &dyn imports::Files) -> CheckOutput {
-    // The passes recurse on nested expressions (at most `parser::MAX_NESTING` levels), which
-    // takes more than a thread's 2 MB in a build without optimizations: on a stack of its own
+    on_own_stack(|| check_here(name, src, files))
+}
+
+/// The passes recurse on nested expressions (at most `parser::MAX_NESTING` levels), which takes
+/// more than a thread's 2 MB in a build without optimizations: on a stack of its own
+pub(crate) fn on_own_stack<T: Send>(work: impl Fn() -> T + Sync) -> T {
     std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || check_here(name, src, files));
+        let t = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, &work);
         match t.map(|t| t.join()) {
             Ok(Ok(out)) => out,
             Ok(Err(panic)) => std::panic::resume_unwind(panic),
-            Err(_) => check_here(name, src, files),
+            Err(_) => work(),
         }
     })
 }

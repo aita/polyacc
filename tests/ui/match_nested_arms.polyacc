@@ -1,4 +1,4 @@
-// A `match` without parentheses inside the arm of another takes the outer one's arms
+// On one line, a `match` without parentheses in an arm of another takes the outer one's arms
 grammar NestedArms
 
 token NUM(int) = /[0-9]+/
@@ -6,13 +6,11 @@ skip / +/
 start s
 
 fn f(x: int, y: Option<int>) -> int =
-  match y with
-  | None -> match x with | 0 -> 1 | _ -> 2
-  | Some(k) -> k
+  match y with None -> match x with 0 -> 1 | _ -> 2 | Some(k) -> k
 
 fn g(x: Option<int>, y: List<int>) -> int =
   match y with
   | [] -> (match x with | Some(1) -> 1 | [_, ..r] -> 3 | _ -> 2)
   | (a, b) -> a
 
-rule s = | n=NUM { f(n, Some(n)) + g(None, []) }
+rule s = | n=NUM -> f(n, Some(n)) + g(None, [])

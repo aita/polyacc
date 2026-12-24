@@ -175,7 +175,7 @@ fn cross_cases() {
 /// 512 KiB
 #[test]
 fn deep_recursion() {
-    let src = "grammar T\ntoken W(string) = /[a-z]+/\nstart main\nfn count(xs: List<string>, n: int) -> int = match xs with [] -> n | [_, ..r] -> 1 + count(r, n)\nrule main = | w=W { count(chars(w), 5) }\n";
+    let src = "grammar T\ntoken W(string) = /[a-z]+/\nstart main\nfn count(xs: List<string>, n: int) -> int = match xs with [] -> n | [_, ..r] -> 1 + count(r, n)\nrule main = | w=W -> count(chars(w), 5)\n";
     let run = move || {
         let it = load(src, MACHINE).unwrap();
         let v = it.parse(0, "main", &"a".repeat(300_000)).unwrap().unwrap();

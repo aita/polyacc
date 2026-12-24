@@ -22,17 +22,17 @@ skip /[ \t\n]+/
 
 start main
 
-rule main = | ops=list(op) { run(ops) }
+rule main = | ops=list(op) -> run(ops)
 
 rule op =
-  | "set" k=WORD v=NUM    { Set(k, v) }
-  | "del" k=WORD          { Del(k) }
-  | "get" k=WORD          { Get(k) }
-  | "peek" k=WORD         { Peek(k) }
-  | "undo"                { Undo }
-  | "paint" c=color n=NUM { Paint(c, n) }
+  | "set" k=WORD v=NUM    -> Set(k, v)
+  | "del" k=WORD          -> Del(k)
+  | "get" k=WORD          -> Get(k)
+  | "peek" k=WORD         -> Peek(k)
+  | "undo"                -> Undo
+  | "paint" c=color n=NUM -> Paint(c, n)
 
-rule color = | "red" { Red } | "green" { Green } | "blue" { Blue }
+rule color = | "red" -> Red | "green" -> Green | "blue" -> Blue
 
 fn show(o: Option<int>) -> string =
   match o with
@@ -75,7 +75,7 @@ fn go(
       | [] -> go(rest, m, hist, cs, ["nothing to undo", ..log])
       | [h, ..hs] -> go(rest, h, hs, cs, log)
   | [Paint(c, n), ..rest] ->
-      let old = map_get(cs, c) in
+      let old = map_get(cs, c)
       go(
         rest,
         m,
@@ -85,9 +85,9 @@ fn go(
       )
 
 fn run(ops: List<Op>) -> Out =
-  let (m, cs, log) = go(ops, map_empty(), [], map_empty(), []) in
-  let ints = map_remove(map_set(map_set(map_set(map_empty(), 3, "c"), -1, "m"), 10, "t"), 10) in
-  let ints2 = map_remove(ints, 99) in
+  let (m, cs, log) = go(ops, map_empty(), [], map_empty(), [])
+  let ints = map_remove(map_set(map_set(map_set(map_empty(), 3, "c"), -1, "m"), 10, "t"), 10)
+  let ints2 = map_remove(ints, 99)
   Out {
     log: reverse([show_pt(map_get(cs, Green)), ..log]),
     final: m,

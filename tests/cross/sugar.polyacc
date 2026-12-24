@@ -28,61 +28,53 @@ type Item =
   | Expr(Expr)
   | Bad(string)
 
-precedence {
+precedence =
   left "+" "-"
   left "*"
-}
 
 start main
-rule main = | xs=(i=item ";" { i } | e=error ";" { Bad(e.message) })* { xs }
+rule main = | xs=(i=item ";" -> i | e=error ";" -> Bad(e.message))* -> xs
 
 #[name = "an item"]
 rule item =
   // Groups that are optional, with an action and of one symbol
-  | "let" x=IDENT t=(":" t=IDENT { t })? v=("=" e=expr { e })?
-      { Let { name: x, ty: t, value: v, loc: $loc } }
+  | "let" x=IDENT t=(":" t=IDENT -> t)? v=("=" e=expr -> e)? ->
+      Let { name: x, ty: t, value: v, loc: $loc }
   // A group with alternatives in a list, some without an action
-  | "use" xs=(IDENT | "*" { "all" } | "::" x=IDENT { "::" ++ x })+
-                                                          { Use(xs) }
+  | "use" xs=(IDENT | "*" -> "all" | "::" x=IDENT -> "::" ++ x)+ -> Use(xs)
   // Lists that may end with a separator
-  | "set" xs=delimited("{", trailing_list(",", NUM), "}") { Set(xs) }
-  | "set" xs=delimited("[", trailing_nonempty_list(",", NUM), "]")
-                                                          { SetOne(xs) }
+  | "set" xs=delimited("{", trailing_list(",", NUM), "}") -> Set(xs)
+  | "set" xs=delimited("[", trailing_nonempty_list(",", NUM), "]") -> SetOne(xs)
   // Standard rules in each other, across lines
-  | "map" xs=delimited("{", trailing_list(",", separated_pair(IDENT, ":", expr)), "}")
-                                                          { Map(xs) }
-  | "map" xs=delimited("(", separated_list(";", pair(NUM, IDENT)), ")")
-                                                          { Pairs(xs) }
-  | "opt" x=ioption(NUM) y=ioption(preceded(":", IDENT))  { Opt(x, y) }
-  | "{" xs=(ys=atom+ ";" { ys })* "}"                     { Stmts(xs) }
-  | "@" xs=("!" { "!" } | "@" { "@" })* ys=(("<" | ">") "!" { "cmp" })*
-                                                          { Marks(xs, ys) }
+  | "map" xs=delimited("{", trailing_list(",", separated_pair(IDENT, ":", expr)), "}") -> Map(xs)
+  | "map" xs=delimited("(", separated_list(";", pair(NUM, IDENT)), ")") -> Pairs(xs)
+  | "opt" x=ioption(NUM) y=ioption(preceded(":", IDENT))  -> Opt(x, y)
+  | "{" xs=(ys=atom+ ";" -> ys)* "}"                      -> Stmts(xs)
+  | "@" xs=("!" -> "!" | "@" -> "@")* ys=(("<" | ">") "!" -> "cmp")* -> Marks(xs, ys)
   // An action that can fail keeps its group from being expanded in place
-  | "if" xs=(n=NUM { if n - n / 2 * 2 == 0 then n else fail("odd") })+
-                                                          { Even(xs) }
-  | "go" xs=(n=NUM? "," { n })*                           { Set(keep(xs)) }
-  | e=expr                                                { Expr(e) }
+  | "if" xs=(n=NUM -> if n - n / 2 * 2 == 0 then n else fail("odd"))+ -> Even(xs)
+  | "go" xs=(n=NUM? "," -> n)*                            -> Set(keep(xs))
+  | e=expr                                                -> Expr(e)
 
 #[name = "an expression"]
 rule expr =
-  | n=NUM                                       { Num(n) }
-  | x=name                                      { Var(x) }
-  | f=IDENT "(" xs=trailing_list(",", expr) ")" { Call(f, xs) }
+  | n=NUM                                                   -> Num(n)
+  | x=name                                                  -> Var(x)
+  | f=IDENT "(" xs=trailing_list(",", expr) ")"             -> Call(f, xs)
   // Expanded in place, so that the precedence of the operators applies
-  | l=expr op=("+" { Add } | "-" { Sub } | "*" { Mul }) r=expr
-                                                { Bin { op: op, l: l, r: r, loc: $loc } }
-  | n=("-" { 1 } | "-" "!" { 2 }) e=atom        { Neg(n, e) }
+  | l=expr op=("+" -> Add | "-" -> Sub | "*" -> Mul) r=expr -> Bin { op: op, l: l, r: r, loc: $loc }
+  | n=("-" -> 1 | "-" "!" -> 2) e=atom                      -> Neg(n, e)
   // Without an action: the value of the only symbol, or of the only one that has one
   | delimited("(", expr, ")")
-  | "fn" "(" ps=separated_list(",", param) ")" b=("{" e=expr "}" { e } | "=" e=atom { e })
-                                                { Fn { params: ps, body: b } }
+  | "fn" "(" ps=separated_list(",", param) ")" b=("{" e=expr "}" -> e | "=" e=atom -> e) ->
+      Fn { params: ps, body: b }
 
-rule atom = | n=NUM { Num(n) } | "[" expr "]"
+rule atom = | n=NUM -> Num(n) | "[" expr "]"
 
 // Its own `pair`
-rule pair(A, B) = | a=A "=" b=B { (a, b) }
+rule pair(A, B) = | a=A "=" b=B -> (a, b)
 
-rule param = | x=IDENT t=(":" t=IDENT { t })? { (x, t) }
+rule param = | x=IDENT t=(":" t=IDENT -> t)? -> (x, t)
 
 test main "use a * ::b;" = [Use(["a", "all", "::b"])]
 test main "set {1, 2, }; set {}; set [1,];" = [Set([1, 2]), Set([]), SetOne([1])]

@@ -3,7 +3,7 @@
 grammar IntOps
 token "x"
 start s
-rule s = | "x" { 0 }
+rule s = | "x" -> 0
 // Accepted
 fn prec(a: int, b: int) -> bool = a + b * 2 << 1 < a || (a & b | a ^ b) == 0 || -a * ~b >= a % b / 2
 fn arm(a: int) -> int =

@@ -4,18 +4,18 @@ type T = A | B
 token "x" "y"
 start ok
 #[name = "a thing"]
-rule ok = | a=named twice { a }
+rule ok = | a=named twice -> a
 #[name = "a named thing"]
-rule named = | "x" { A }
+rule named = | "x" -> A
 #[name = "one"]
 #[name = "two"]
-rule twice = | "y" { B }
+rule twice = | "y" -> B
 #[doc = "text"]
-rule unknown = | "x" { A }
+rule unknown = | "x" -> A
 #[name]
-rule novalue = | "x" { A }
+rule novalue = | "x" -> A
 #[name = "  "]
-rule empty = | "x" { A }
+rule empty = | "x" -> A
 #[name = "an inline thing"]
 #[inline]
-rule inl = | "x" { A }
+rule inl = | "x" -> A

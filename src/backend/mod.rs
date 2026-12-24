@@ -297,7 +297,7 @@ pub fn effects_unsupported(c: &Checked, backend: &str) -> Vec<String> {
         (false, false) => Some("effects and guarded terminals are"),
         (true, true) => None,
     };
-    let values = (!c.token_values.is_empty()).then_some("token values other than `{ f($text) }`, with an extern `f`, are");
+    let values = (!c.token_values.is_empty()).then_some("token values other than `-> f($text)`, with an extern `f`, are");
     what.into_iter().chain(values).map(|x| format!("{} not supported by the {} backend yet", x, backend)).collect()
 }
 
@@ -341,8 +341,8 @@ mod tests {
     /// Names that begin like generated ones: adding `_` at the end until they do not went on forever
     #[test]
     fn names_like_generated_ones() {
-        let src = "grammar A\nfeature with_mode\nfeature mode\ntype Tokens = Tokenish(int) | TokNUM\ntoken NUM(int) = /[0-9]+/\ntoken \"x\"\nstart main\nrule main =\n\
-                   | n=NUM { Tokenish(n) }\n| #[when(with_mode)] \"x\" { TokNUM }\n| #[when(mode)] \"x\" \"x\" { TokNUM }\n";
+        let src = "grammar A\nfeature with_mode\nfeature mode\ntype Tokens = Tokenish(int) | TokNUM\ntoken NUM(int) = /[0-9]+/\ntoken \"x\"\nstart main\nrule main =\n  \
+                   | n=NUM -> Tokenish(n)\n  | #[when(with_mode)] \"x\" -> TokNUM\n  | #[when(mode)] \"x\" \"x\" -> TokNUM\n";
         let (c, (g, v)) = {
             let out = crate::check("a.polyacc", src);
             (out.checked.unwrap(), out.grammar.unwrap())

@@ -120,7 +120,7 @@ fn exhaustiveness_is_exact() {
     let out = check(
         "t",
         "grammar T\ntype Color = Red | Green | Blue\ntype Shape = Dot | Circle(Color, bool) | Rect { w: int, inner: Option<Shape> }\n\
-         type Point = { on: bool, color: Color }\ntoken X\nstart s\nrule s = | X { () }\n",
+         type Point = { on: bool, color: Color }\ntoken X\nstart s\nrule s = | X -> ()\n",
     );
     let types = &out.checked.unwrap().types;
     let named = |n: &str| Ty::Named(types.by_name[n]);
@@ -171,7 +171,7 @@ fn missing_values() {
         ("bool", "true if 1 == 1 -> 0 | false -> 1", "true"),
     ] {
         let src = format!(
-            "grammar T\ntype E = A | B(Option<int>) | C {{ x: int, y: bool }}\ntoken X\nstart s\nfn f(v: {}) -> int = match v with | {}\nrule s = | X {{ () }}\n",
+            "grammar T\ntype E = A | B(Option<int>) | C {{ x: int, y: bool }}\ntoken X\nstart s\nfn f(v: {}) -> int = match v with | {}\nrule s = | X -> ()\n",
             ty, arms
         );
         let out = check("t", &src);
@@ -196,7 +196,7 @@ fn recursion_is_accepted_iff_structural() {
         let n = 1 + rng.below(3);
         let params: Vec<usize> = (0..n).map(|_| 1 + rng.below(3)).collect();
         let mut calls: Vec<(usize, usize, Vec<Arg>)> = Vec::new();
-        let mut src = String::from("grammar T\ntoken X\nstart s\nrule s = | X { () }\n");
+        let mut src = String::from("grammar T\ntoken X\nstart s\nrule s = | X -> ()\n");
         for (f, &ps) in params.iter().enumerate() {
             let mut body = Vec::new();
             for _ in 0..rng.below(3) {
@@ -259,7 +259,7 @@ fn recursion_is_accepted_iff_structural() {
 #[test]
 fn long_cycles() {
     let cycle = |n: usize, step: usize, swaps: usize| {
-        let mut src = String::from("grammar T\ntoken X\nstart s\nrule s = | X { () }\n");
+        let mut src = String::from("grammar T\ntoken X\nstart s\nrule s = | X -> ()\n");
         for k in 0..n {
             let j = k * step % n;
             let args = if j < swaps { "y, x" } else { "x, y" };
@@ -298,29 +298,29 @@ fn rule_types(rules: &str) -> Result<Vec<String>, Vec<String>> {
 fn inferred_types() {
     for (rules, types) in [
         // From a token, a rule used before its definition, a unit
-        ("rule s = | a=t { a }\nrule t = | n=N { n }", "s: int, t: int"),
-        ("rule s = | \"-\" { () }", "s: ()"),
+        ("rule s = | a=t -> a\nrule t = | n=N -> n", "s: int, t: int"),
+        ("rule s = | \"-\" -> ()", "s: ()"),
         // Recursive rules: from the alternative that knows
-        ("rule s = | \"-\" e=s { Neg(e) } | n=N { Num(n) }", "s: E"),
-        ("rule s = | xs=s \",\" n=N { [n, ..xs] } | \"-\" { [] }", "s: List<int>"),
+        ("rule s = | \"-\" e=s -> Neg(e) | n=N -> Num(n)", "s: E"),
+        ("rule s = | xs=s \",\" n=N -> [n, ..xs] | \"-\" -> []", "s: List<int>"),
         // An empty list, None: from the use in another rule
-        ("rule s = | xs=t { Block(xs) }\nrule t = | \"-\" { [] }", "s: E, t: List<E>"),
-        ("rule s = | n=N y=t { P { x: n, y: y } }\nrule t = | \"-\" { None }", "s: P, t: Option<string>"),
-        ("rule s = | x=t \"-\" { x } | n=N { ([n], None) } | \"(\" { ([], Some(\"a\")) }\nrule t = | \",\" { ([], None) }",
+        ("rule s = | xs=t -> Block(xs)\nrule t = | \"-\" -> []", "s: E, t: List<E>"),
+        ("rule s = | n=N y=t -> P { x: n, y: y }\nrule t = | \"-\" -> None", "s: P, t: Option<string>"),
+        ("rule s = | x=t \"-\" -> x | n=N -> ([n], None) | \"(\" -> ([], Some(\"a\"))\nrule t = | \",\" -> ([], None)",
             "s: (List<int>, Option<string>), t: (List<int>, Option<string>)"),
         // Two rules that know a half each, through a cycle
-        ("rule s = | t=t { t } | n=N { ([n], []) }\nrule t = | \"-\" s=s { s } | a=S { ([], [a]) }",
+        ("rule s = | t=t -> t | n=N -> ([n], [])\nrule t = | \"-\" s=s -> s | a=S -> ([], [a])",
             "s: (List<int>, List<string>), t: (List<int>, List<string>)"),
         // Macros
-        ("rule s = | xs=separated_list(\",\", t) o=option(S) { (xs, o) }\nrule t = | \"-\" n=N { n }", "s: (List<int>, Option<string>), t: int"),
-        ("rule s = | xs=list(t) { xs }\nrule t = | \"(\" xs=list(N) \")\" { xs }", "s: List<List<int>>, t: List<int>"),
+        ("rule s = | xs=separated_list(\",\", t) o=option(S) -> (xs, o)\nrule t = | \"-\" n=N -> n", "s: (List<int>, Option<string>), t: int"),
+        ("rule s = | xs=list(t) -> xs\nrule t = | \"(\" xs=list(N) \")\" -> xs", "s: List<List<int>>, t: List<int>"),
         // `++` on lists or strings, whichever its operands turn out to be
-        ("rule s = | a=t \"-\" b=t { a ++ b }\nrule t = | a=S { a }", "s: string, t: string"),
-        ("rule s = | a=t \"-\" b=t { a ++ b }\nrule t = | a=N { [a] }", "s: List<int>, t: List<int>"),
+        ("rule s = | a=t \"-\" b=t -> a ++ b\nrule t = | a=S -> a", "s: string, t: string"),
+        ("rule s = | a=t \"-\" b=t -> a ++ b\nrule t = | a=N -> [a]", "s: List<int>, t: List<int>"),
         // Comparison, `if`, `match`, `let`
-        ("rule s = | a=N b=N { if a < b then Some(a) else None }", "s: Option<int>"),
-        ("rule s = | a=option(N) { match a with | Some(n) -> n | None -> 0 }", "s: int"),
-        ("rule s = | a=N { let (x, y) = (a, [a]) in y ++ [x] }", "s: List<int>"),
+        ("rule s = | a=N b=N -> if a < b then Some(a) else None", "s: Option<int>"),
+        ("rule s = | a=option(N) -> match a with | Some(n) -> n | None -> 0", "s: int"),
+        ("rule s = | a=N -> let (x, y) = (a, [a]) in y ++ [x]", "s: List<int>"),
     ] {
         assert_eq!(rule_types(rules).map(|t| t.join(", ")), Ok(types.to_string()), "{}", rules);
     }
@@ -329,15 +329,15 @@ fn inferred_types() {
 #[test]
 fn rejected_types() {
     for (rules, message) in [
-        ("rule s = | n=N { n } | a=S { a }", "int"),
-        ("rule s = | xs=t n=N { [n, ..xs] } | xs=t a=S \"-\" { xs ++ [1] }\nrule t = | a=S { [a] }", "string"),
-        ("rule s = | t=t { 1 }\nrule t = | \"-\" { [] }", "cannot infer the result type of rule `t` (`List<_>`)"),
+        ("rule s = | n=N -> n | a=S -> a", "int"),
+        ("rule s = | xs=t n=N -> [n, ..xs] | xs=t a=S \"-\" -> xs ++ [1]\nrule t = | a=S -> [a]", "string"),
+        ("rule s = | t=t -> 1\nrule t = | \"-\" -> []", "cannot infer the result type of rule `t` (`List<_>`)"),
         // A type that would contain itself
-        ("rule s = | \"-\" x=s { [x] } | \",\" { [] }", "List<"),
-        ("rule s = | xs=s \",\" ys=s { [xs, ..ys] } | \"-\" { [] }", ""),
-        ("rule s = | a=t b=t { if a == b then 1 else 2 }\nrule t = | n=N { Num(n) }", "`==`"),
+        ("rule s = | \"-\" x=s -> [x] | \",\" -> []", "List<"),
+        ("rule s = | xs=s \",\" ys=s -> [xs, ..ys] | \"-\" -> []", ""),
+        ("rule s = | a=t b=t -> if a == b then 1 else 2\nrule t = | n=N -> Num(n)", "`==`"),
         // Checked once the type is known, also when it is known only after the match
-        ("rule s = | t=t { match t with | None -> 1 } | t=t \"-\" { match t with | Some(n) -> n + 1 | _ -> 0 }\nrule t = | \"-\" { None }", "not exhaustive"),
+        ("rule s =\n  | t=t -> match t with | None -> 1\n  | t=t \"-\" -> match t with | Some(n) -> n + 1 | _ -> 0\nrule t = | \"-\" -> None", "not exhaustive"),
     ] {
         let errors = rule_types(rules).expect_err(rules);
         assert!(errors.iter().any(|m| m.contains(message)), "{}: {:?}", rules, errors);

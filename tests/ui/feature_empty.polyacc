@@ -6,6 +6,6 @@ feature gnu
 feature std = | c11 | c17 | c23
 start s
 rule s =
-  | a=s "x" _b=s { A(a) }
-  | #[when(gnu)] "y" { B }
-  | #[when(std >= c17)] "x" { C }
+  | a=s "x" _b=s -> A(a)
+  | #[when(gnu)] "y" -> B
+  | #[when(std >= c17)] "x" -> C

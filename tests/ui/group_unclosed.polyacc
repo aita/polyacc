@@ -5,5 +5,5 @@ token NUM(int) = /[0-9]+/
 token ","
 start main
 rule main =
-  | xs=("," n=NUM { n } { xs }
-rule other = | NUM { 1 }
+  | xs=("," n=NUM -> n -> xs
+rule other = | NUM -> 1

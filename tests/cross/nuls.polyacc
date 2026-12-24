@@ -23,19 +23,19 @@ skip /%[^\n]*/
 
 start items
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | s=STR ";"                 { Str(s) }
-  | a=NAME s=STR ";"          { Pair { first: a, rest: a ++ nul() ++ s } }
-  | "*" s=STR ";"             { Split { chars: chars(s), codes: codes(chars(s)) } }
-  | a=STR "=" b=STR ";"       { Same(a == b, a != b) }
-  | "/" a=NAME ";"            { Kind(kind(a)) }
-  | n=NUM ";"                 { Num(parse_int(n)) }
-  | "$" n=NUM ";"             { Made(concat([char_of(parse_int(n)), "a", nul(), "b"])) }
-  | "(" xs=list(NAME) ")" ";" { Names(count(xs, map_empty())) }
-  | NUL ";"                   { Made(nul()) }
-  | e=error ";"               { Bad(e.message ++ nul() ++ e.found) }
+  | s=STR ";"                 -> Str(s)
+  | a=NAME s=STR ";"          -> Pair { first: a, rest: a ++ nul() ++ s }
+  | "*" s=STR ";"             -> Split { chars: chars(s), codes: codes(chars(s)) }
+  | a=STR "=" b=STR ";"       -> Same(a == b, a != b)
+  | "/" a=NAME ";"            -> Kind(kind(a))
+  | n=NUM ";"                 -> Num(parse_int(n))
+  | "$" n=NUM ";"             -> Made(concat([char_of(parse_int(n)), "a", nul(), "b"]))
+  | "(" xs=list(NAME) ")" ";" -> Names(count(xs, map_empty()))
+  | NUL ";"                   -> Made(nul())
+  | e=error ";"               -> Bad(e.message ++ nul() ++ e.found)
 
 fn codes(cs: List<string>) -> List<int> =
   match cs with

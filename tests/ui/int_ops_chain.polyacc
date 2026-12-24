@@ -2,7 +2,7 @@
 grammar IntOpsChain
 token "x"
 start s
-rule s = | "x" { 0 }
+rule s = | "x" -> 0
 fn chained(a: int, b: int, c: int) -> bool = a < b <= c
 fn chained_eq(a: int, b: int) -> bool = a == b != true
 fn ok(a: int, b: int, c: int) -> bool = (a < b) == (b < c)

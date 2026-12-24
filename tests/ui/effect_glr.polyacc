@@ -12,6 +12,6 @@ token "+"
 skip / +/
 start e
 rule e =
-  | a=e "+" b=e      { a + b }
-  | n=NUM if n > 1   { n }
-  | n=NUM            { n + get() }
+  | a=e "+" b=e      -> a + b
+  | n=NUM if n > 1   -> n
+  | n=NUM            -> n + get()

@@ -36,7 +36,7 @@ fn swap(a: List<int>, b: List<int>) -> List<int> =
   | _ -> []
 
 rule s =
-  | n=N { ping(n, [n]) }
+  | n=N -> ping(n, [n])
 
 // Matching on a tuple of parameters
 fn zip(a: List<int>, b: List<int>) -> List<(int, int)> =

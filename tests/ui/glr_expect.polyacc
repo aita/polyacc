@@ -5,5 +5,5 @@ type T = | A | B(T, T)
 token "x" "+"
 start s
 rule s =
-  | #[prefer] "x" { A }
-  | a=s "+" b=s { B(a, b) }
+  | #[prefer] "x" -> A
+  | a=s "+" b=s -> B(a, b)

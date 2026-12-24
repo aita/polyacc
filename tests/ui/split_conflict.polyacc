@@ -5,8 +5,8 @@ type T = T
 token "a" "b" "c" "d" "e" "g" "h"
 start s
 rule s =
-  | "a" x "d" { T } | "b" y "d" { T } | "a" y "e" { T } | "b" x "e" { T }
-  | "a" x "h" { T } | "b" x "h" { T } | "a" z "g" { T } | "b" z "g" { T }
-rule x = | "c" { T }
-rule y = | "c" { T }
-rule z = | "c" "h" { T }
+  | "a" x "d" -> T | "b" y "d" -> T | "a" y "e" -> T | "b" x "e" -> T
+  | "a" x "h" -> T | "b" x "h" -> T | "a" z "g" -> T | "b" z "g" -> T
+rule x = | "c" -> T
+rule y = | "c" -> T
+rule z = | "c" "h" -> T

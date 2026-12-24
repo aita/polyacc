@@ -444,8 +444,8 @@ fn trace_shows_every_error() {
     // `nonassoc` leaves such a reduction to the recovery.
     let dir = polyacc::files::temp_dir(&format!("polyacc-run-trace-{}", std::process::id())).unwrap();
     let spec = dir.join("less.polyacc");
-    let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence { nonassoc \"<\" }\nstart s\n\
-               rule s = | e=e \";\" { e } | error \";\" { 0 }\nrule e = | n=N { n } | e \"<\" e { if true then fail(\"no\") else 1 }\n";
+    let src = "grammar Less\ntoken N(int) = /[0-9]+/\ntoken \"<\" \";\"\nskip / /\nprecedence = nonassoc \"<\"\nstart s\n\
+               rule s = | e=e \";\" -> e | error \";\" -> 0\nrule e = | n=N -> n | e \"<\" e -> if true then fail(\"no\") else 1\n";
     std::fs::write(&spec, src).unwrap();
     let (_, _, err) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;"], None);
     let (_, out, _) = polyacc(&["run", spec.to_str().unwrap(), "-e", "1 < 2 < 3;", "--trace"], None);
@@ -536,17 +536,17 @@ fn messages_are_escaped() {
     assert!(!err.contains('\u{1b}'), "{:?}", err);
     let dir = polyacc::files::temp_dir("polyacc-escape-test").unwrap();
     let spec = dir.join("s.polyacc");
-    std::fs::write(&spec, "grammar G\nrule s = | \"\u{1b}[2J\u{202e}あ\" oops { 1 }\nstart s\n").unwrap();
+    std::fs::write(&spec, "grammar G\nrule s = | \"\u{1b}[2J\u{202e}あ\" oops -> 1\nstart s\n").unwrap();
     let (code, out, err) = polyacc(&["check", spec.to_str().unwrap()], None);
     assert_eq!((code, out.as_str()), (1, ""));
     assert!(!err.contains(['\u{1b}', '\u{202e}']), "{:?}", err);
-    let line = "2 | rule s = | \"\\x1b[2J\\u{202e}あ\" oops { 1 }\n";
+    let line = "2 | rule s = | \"\\x1b[2J\\u{202e}あ\" oops -> 1\n";
     assert!(err.contains(line), "{}", err);
     let caret = err.lines().rfind(|l| l.contains('^')).unwrap();
     // `あ` is two columns wide
     assert_eq!(caret.find('^').unwrap(), line.split("oops").next().unwrap().chars().count() + 1, "{}", err);
     // JSON keeps the text, escaped as JSON
-    std::fs::write(&spec, "grammar G\ntoken A(string) = /[^x]+/\nrule s = | a=A { a }\nstart s\n").unwrap();
+    std::fs::write(&spec, "grammar G\ntoken A(string) = /[^x]+/\nrule s = | a=A -> a\nstart s\n").unwrap();
     let (code, out, _) = polyacc(&["run", spec.to_str().unwrap(), "--json", "-e", "\u{1b}[2J\u{85}"], None);
     assert_eq!((code, out.as_str()), (0, "\"\\u001b[2J\u{85}\"\n"));
     std::fs::remove_dir_all(&dir).unwrap();
@@ -617,7 +617,7 @@ fn imports_and_their_root() {
     let dir = polyacc::files::temp_dir("polyacc-import-cli-test").unwrap();
     std::fs::create_dir_all(dir.join("a/b")).unwrap();
     let main = dir.join("a/b/main.polyacc");
-    std::fs::write(&main, "grammar G\nimport \"../lex.polyacc\"\nstart s\nrule s = | n=N+ { n }\n").unwrap();
+    std::fs::write(&main, "grammar G\nimport \"../lex.polyacc\"\nstart s\nrule s = | n=N+ -> n\n").unwrap();
     std::fs::write(dir.join("a/lex.polyacc"), "import \"b/skip.polyacc\"\ntoken N(int) = /[0-9]+/\n").unwrap();
     std::fs::write(dir.join("a/b/skip.polyacc"), "skip / /\n").unwrap();
     let (main, a) = (main.to_str().unwrap(), dir.join("a"));
@@ -648,7 +648,7 @@ fn library_imports() {
             }
         }
     }
-    let src = "grammar G\nimport \"lex\"\nstart s\nrule s = | n=N { n }\n";
+    let src = "grammar G\nimport \"lex\"\nstart s\nrule s = | n=N -> n\n";
     let out = polyacc::check_with("main", src, &Map);
     assert!(out.checked.is_some() && out.diags.items.is_empty());
     let messages = |src: &str, files: &dyn Files| polyacc::check_with("main", src, files).diags.items.iter().map(|d| d.message.clone()).collect::<Vec<_>>();
@@ -662,7 +662,7 @@ fn long_list_patterns_stay_small() {
     let dir = polyacc::files::temp_dir("polyacc-pattern-test").unwrap();
     let spec = dir.join("s.polyacc");
     let size = |n: usize, target: &str| {
-        let src = format!("grammar G\ntoken N(int) = /[0-9]/\nstart s\nrule s = | xs=list(N) {{ match xs with [{}, ..r] -> len(r) | _ -> 0 }}\n", vec!["1"; n].join(", "));
+        let src = format!("grammar G\ntoken N(int) = /[0-9]/\nstart s\nrule s = | xs=list(N) -> match xs with [{}, ..r] -> len(r) | _ -> 0\n", vec!["1"; n].join(", "));
         std::fs::write(&spec, src).unwrap();
         let out = dir.join(format!("{}{}", target, n));
         let (code, _, err) = polyacc(&["build", spec.to_str().unwrap(), "-t", target, "-o", out.to_str().unwrap()], None);
@@ -679,7 +679,7 @@ fn long_list_patterns_stay_small() {
 /// Every file of every target begins with the header, and Go's with the line its tools look for
 #[test]
 fn generated_files_have_the_header() {
-    let spec = "grammar Head\ntoken \"x\"\nstart s\nrule s = | \"x\" { 1 }\n";
+    let spec = "grammar Head\ntoken \"x\"\nstart s\nrule s = | \"x\" -> 1\n";
     let mut files = Vec::new();
     for t in ["python", "go", "rust", "c", "cpp", "ocaml", "ts", "java"] {
         files.extend(polyacc::compile_target(t, "head", spec).unwrap());

@@ -19,7 +19,7 @@ fn as_the_longest_match() {
     let mut far = 0;
     for (k, (patterns, pieces)) in LEXERS.iter().enumerate() {
         let tokens: String = patterns.iter().enumerate().map(|(i, p)| format!("token T{} = /{}/\n", i, p)).collect();
-        let (c, _) = crate::lower::tests::load(&format!("grammar T\n{}start main\nrule main = | T0 {{ () }}\n", tokens)).unwrap();
+        let (c, _) = crate::lower::tests::load(&format!("grammar T\n{}start main\nrule main = | T0 -> ()\n", tokens)).unwrap();
         let convert: &'static rt::ConvertImpl = Box::leak(Box::new(Box::new(|_, _: &str, _| None) as rt::ConvertImpl));
         let table = rt::lex_tables(&c, convert)[0];
         let lexer = &c.lexers[0];

@@ -22,4 +22,4 @@ fn h(a: Option<int>, b: Option<int>) -> int =
 
 token NUM(int) = /[0-9]+/
 start s
-rule s = | n=NUM { f(Some(n), None) + g(None, Some(n)) }
+rule s = | n=NUM -> f(Some(n), None) + g(None, Some(n))

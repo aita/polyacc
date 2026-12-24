@@ -1,4 +1,4 @@
-fail_loc.polyacc:8:31: error: unknown keyword argument `at` (`fail` takes `loc:`)
-fail_loc.polyacc:9:42: error: `loc:` is given twice
-fail_loc.polyacc:10:21: error: `fail` takes one argument, the message, and `loc:`: `fail("bad input", loc: l)`
-fail_loc.polyacc:11:21: error: `fail` takes one argument, the message, and `loc:`: `fail("bad input", loc: l)`
+fail_loc.polyacc:8:32: error: unknown keyword argument `at` (`fail` takes `loc:`)
+fail_loc.polyacc:9:43: error: `loc:` is given twice
+fail_loc.polyacc:10:22: error: `fail` takes one argument, the message, and `loc:`: `fail("bad input", loc: l)`
+fail_loc.polyacc:11:22: error: `fail` takes one argument, the message, and `loc:`: `fail("bad input", loc: l)`

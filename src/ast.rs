@@ -33,8 +33,8 @@ pub enum Decl {
     Tokens(Vec<TokenDecl>),
     /// `skip /re/`, with its attributes
     Skip(Spanned<String>, Vec<Annotation>),
-    /// The levels of a `precedence { ... }`, loosest first
-    Prec(Vec<PrecLevel>, Span),
+    /// `precedence =` or `precedence name =` and its levels, loosest first
+    Prec(Option<Name>, Vec<PrecLevel>, Span),
     Start(Vec<Name>),
     Extern(ExternDecl),
     /// `fn name(x: T, ...) -> R = body`

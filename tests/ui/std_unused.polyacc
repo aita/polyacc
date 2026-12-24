@@ -3,5 +3,5 @@ grammar StdUnused
 
 token NUM(int) = /[0-9]+/
 start main
-rule main = | x=NUM { x }
-rule twice(X) = | x=X X { x }
+rule main = | x=NUM -> x
+rule twice(X) = | x=X X -> x

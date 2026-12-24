@@ -7,6 +7,6 @@ skip /[ ]+/
 
 start main
 rule main =
-  | x=("a" NUM NUM) "c"          { 1 }   // two values need an action
-  | "b" ()*                      { 2 }
-  | "-" ("a" | )                 { 3 }
+  | x=("a" NUM NUM) "c"          -> 1   // two values need an action
+  | "b" ()*                      -> 2
+  | "-" ("a" | )                 -> 3

@@ -4,4 +4,4 @@ import "import_self.polyacc"
 
 token "a"
 start main
-rule main = | "a" { 1 }
+rule main = | "a" -> 1

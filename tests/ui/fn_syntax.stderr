@@ -2,9 +2,9 @@ fn_syntax.polyacc:10:13: error: expected `:` and the type of parameter `x`, foun
   note: the parameters of a function need types, e.g. `fn f(x: int) -> int = x`
 fn_syntax.polyacc:12:22: error: expected `->` and the result type of `no_result`, found `=`
   note: a function needs its result type, e.g. `fn f(x: int) -> int = x`
-fn_syntax.polyacc:17:11: error: a record update needs at least one field, e.g. `{ r with f: e }`
-fn_syntax.polyacc:19:16: error: expected an expression, found `{`
-  note: braces only delimit actions, records and record updates `{ r with f: e }`; use `let x = e in ...` to bind values
-fn_syntax.polyacc:21:38: error: expected an expression, found `->`
-fn_syntax.polyacc:23:45: error: expected `->`, found integer `2`
-fn_syntax.polyacc:25:35: error: expected `->` or `if` and a guard, found integer `2`
+fn_syntax.polyacc:17:12: error: a record update needs at least one field, e.g. `{ r with f: e }`
+fn_syntax.polyacc:19:17: error: expected an expression, found `{`
+  note: braces are for the fields of records and for record updates, `{ r with f: e }`
+fn_syntax.polyacc:21:39: error: expected an expression, found `->`
+fn_syntax.polyacc:23:46: error: expected `->`, found integer `2`
+fn_syntax.polyacc:25:36: error: expected `->` or `if` and a guard, found integer `2`

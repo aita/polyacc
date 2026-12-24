@@ -14,7 +14,7 @@ params_errors.polyacc:15:6: error: expanding `nest` does not terminate
 params_errors.polyacc:15:18: warning: `x` is bound but never used
 params_errors.polyacc:15:18: warning: token `"x"` carries no value; `x` is always `()`
   note: give the token a type, e.g. `token NAME(string) = /.../`
-params_errors.polyacc:15:30: warning: `y` is bound but never used
+params_errors.polyacc:15:29: warning: `y` is bound but never used
 params_errors.polyacc:16:6: warning: parameterized rule `unused` is never used
 params_errors.polyacc:17:6: warning: parameterized rule `s2` is never used
 params_errors.polyacc:18:6: error: rule `s2` is defined more than once

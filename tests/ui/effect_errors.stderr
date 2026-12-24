@@ -11,7 +11,7 @@ effect_errors.polyacc:7:8: warning: effect `C` is never used
 effect_errors.polyacc:8:8: warning: effect `D` is never used
 effect_errors.polyacc:8:24: error: unknown type `Missing`
 effect_errors.polyacc:9:8: error: effect `E` has no handler
-  36:49: used here
+  36:50: used here
   note: declare one with `handler Name(x: T = initial) : E = | op(...) -> result`
 effect_errors.polyacc:11:20: error: type mismatch: expected `int`, found `string`
 effect_errors.polyacc:13:5: error: handler `H` has two clauses for `get`
@@ -37,5 +37,5 @@ effect_errors.polyacc:30:4: error: `f` is already declared as an operation
 effect_errors.polyacc:31:27: error: a function cannot call operations
   4:14: `get` is an operation of effect `A`
   note: the value of a function depends only on its arguments, so that handlers, repairs and tests can call it too; call the operation in the rule's action or guard, and pass its result to the function
-effect_errors.polyacc:36:20: error: operation `put` expects 1 argument(s), but 2 were given
-effect_errors.polyacc:36:35: error: type mismatch: expected `int`, found `string`
+effect_errors.polyacc:36:21: error: operation `put` expects 1 argument(s), but 2 were given
+effect_errors.polyacc:36:36: error: type mismatch: expected `int`, found `string`

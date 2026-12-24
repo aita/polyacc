@@ -30,51 +30,49 @@ skip /[ \n]+/
 
 start main
 
-rule main = | xs=list(item) { xs }
+rule main = | xs=list(item) -> xs
 
 rule item =
-  | "#" n=option(int_) ";"                    { Num(n) }
-  | "@" n=option(node_) ";"                   { Tree(n) }
-  | "%" n=option(node_) d=option(deep) ";"    { let r = record(n, d) in Record(r, show(r)) }
-  | "&" ws=list(entry) ";"
-      { Table(
-          table(ws),
-          [map_get(table(ws), "a"), map_get(table(ws), "b"), map_get(table(ws), "zz")]
-        ) }
-  | "=" ns=list(node_) ";"                    { nodes(ns) }
-  | "!" ns=list(node_) ";"                    { Pairs(pairs(ns)) }
-  | "$" a=option(int_) "," b=option(int_) ";" { match (a, b) with
-                                                | (Some(Some(x)), Some(Some(y))) -> Sum(x, y)
-                                                | (Some(None), Some(None)) -> Sum(0, -2)
-                                                | (Some(None), _) | (_, Some(None)) ->
-                                                    Sum(-1, count([a, b, None, Some(None)], 0))
-                                                | (None, None) -> Sum(-3, count([Some(Some(1))], 0))
-                                                | _ -> Num(if count([a], 0) == 1 then a else b) }
+  | "#" n=option(int_) ";"                 -> Num(n)
+  | "@" n=option(node_) ";"                -> Tree(n)
+  | "%" n=option(node_) d=option(deep) ";" -> let r = record(n, d) in Record(r, show(r))
+  | "&" ws=list(entry) ";" ->
+      Table(table(ws), [map_get(table(ws), "a"), map_get(table(ws), "b"), map_get(table(ws), "zz")])
+  | "=" ns=list(node_) ";"                 -> nodes(ns)
+  | "!" ns=list(node_) ";"                 -> Pairs(pairs(ns))
+  | "$" a=option(int_) "," b=option(int_) ";" ->
+      match (a, b) with
+      | (Some(Some(x)), Some(Some(y))) -> Sum(x, y)
+      | (Some(None), Some(None)) -> Sum(0, -2)
+      | (Some(None), _) | (_, Some(None)) -> Sum(-1, count([a, b, None, Some(None)], 0))
+      | (None, None) -> Sum(-3, count([Some(Some(1))], 0))
+      | _ -> Num(if count([a], 0) == 1 then a else b)
 
 rule int_ =
-  | "none" { None }
-  | n=NUM  { Some(n) }
+  | "none" -> None
+  | n=NUM  -> Some(n)
 
 rule deep =
-  | "some" x=int_ { Some(x) }
-  | "#"           { None }
+  | "some" x=int_ -> Some(x)
+  | "#"           -> None
 
 rule node_ =
-  | "none" { None }
-  | n=node { Some(n) }
+  | "none" -> None
+  | n=node -> Some(n)
 
 rule node =
-  | n=NUM                                      { Leaf(n) }
-  | "(" a=option(int_) "," b=option(node_) ")" { Twice(a, b) }
-  | w=WORD                                     { Named {
-                                                   first: if w == "x" then None else Some(word(w)),
-                                                   all: [None, Some(None), Some(word(w))],
-                                                   loc: $loc,
-                                                 } }
+  | n=NUM                                      -> Leaf(n)
+  | "(" a=option(int_) "," b=option(node_) ")" -> Twice(a, b)
+  | w=WORD ->
+      Named {
+        first: if w == "x" then None else Some(word(w)),
+        all: [None, Some(None), Some(word(w))],
+        loc: $loc,
+      }
 
 rule entry =
-  | w=WORD       { (w, None) }
-  | w=WORD n=NUM { (w, Some(n)) }
+  | w=WORD       -> (w, None)
+  | w=WORD n=NUM -> (w, Some(n))
 
 fn word(w: string) -> Option<string> = if w == "y" then None else Some(w)
 
@@ -121,7 +119,7 @@ fn table(ws: List<(string, Option<int>)>) -> Map<string, Option<int>> =
   | [(w, n), ..rest] -> map_set(table(rest), w, n)
 
 fn nodes(ns: List<Option<Node>>) -> Item =
-  let m = number(ns, 0, map_empty()) in
+  let m = number(ns, 0, map_empty())
   Nodes(
     m,
     map_get(m, 0),

@@ -36,20 +36,20 @@ token "-"
 start sums
 
 #[check(check_sums)]
-rule sums = | xs=line* { xs }
+rule sums = | xs=line* -> xs
 
-rule line = | e=sum ";" { e } | error ";" { Num(0) }
+rule line = | e=sum ";" -> e | error ";" -> Num(0)
 
 #[name = "a sum"]
 rule sum =
-  | n=NUM                          { Num(n) }
-  | a=sum "+" n=NUM                { Add(a, Num(n)) }
-  | #[when(minus)] a=sum "-" n=NUM { Sub(a, Num(n)) }
+  | n=NUM                          -> Num(n)
+  | a=sum "+" n=NUM                -> Add(a, Num(n))
+  | #[when(minus)] a=sum "-" n=NUM -> Sub(a, Num(n))
 
 fn check_sums(xs: List<Expr>) -> () =
   match xs with
   | [n @ Num(x), ..rest] ->
-      (if x > 100 then warning(Large(x), "a large number", loc: loc_of(n)) else ());
+      if x > 100 then warning(Large(x), "a large number", loc: loc_of(n)) else ()
       check_sums(rest)
   | [_, ..rest] -> check_sums(rest)
   | [] -> ()
@@ -72,7 +72,7 @@ grammar Bad
 
 start s
 
-rule s = | NUM { 1 + "a" }
+rule s = | NUM -> 1 + "a"
 ```
 
 ```console exit=1
@@ -80,7 +80,7 @@ $ polyacc check bad.polyacc
 error: unknown token `NUM`
   --> bad.polyacc:5:12
   |
-5 | rule s = | NUM { 1 + "a" }
+5 | rule s = | NUM -> 1 + "a"
   |            ^^^
    = note: declare it with `token NUM`
 
@@ -312,9 +312,10 @@ width.
 
 ```pact file=messy.polyacc messy
 grammar Messy
-token NUM(int)=/[0-9]+/ token "+"
+token NUM(int)=/[0-9]+/
+token   "+"
 start s
-rule s=|a=NUM "+" b=NUM{a+b}|n=NUM{n}
+rule s=|a=NUM "+" b=NUM-> a+b|n=NUM-> n
 ```
 
 ```console exit=1
@@ -329,7 +330,7 @@ grammar Messy
 token NUM(int) = /[0-9]+/
 token "+"
 start s
-rule s = | a=NUM "+" b=NUM { a + b } | n=NUM { n }
+rule s = | a=NUM "+" b=NUM -> a + b | n=NUM -> n
 ```
 
 ## `polyacc generate`

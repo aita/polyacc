@@ -4,6 +4,6 @@ lexer_errors.polyacc:5:16: error: invalid regex: invalid repetition: 3 > 1
 lexer_errors.polyacc:6:16: error: invalid regex: unknown escape `\q`
 lexer_errors.polyacc:7:13: error: no default conversion from the matched text to `T`
   note: write its value after the pattern, e.g. `{ f($text) }` with `extern f(string) -> T`
-lexer_errors.polyacc:8:30: error: type mismatch: expected `int`, found `string`
-lexer_errors.polyacc:9:21: error: this token has no type, so it has no value; write its type in parentheses, e.g. `CONV2(string)`
+lexer_errors.polyacc:8:31: error: type mismatch: expected `int`, found `string`
+lexer_errors.polyacc:9:22: error: this token has no type, so it has no value; write its type in parentheses, e.g. `CONV2(string)`
 lexer_errors.polyacc:10:7: error: a token literal must not be empty

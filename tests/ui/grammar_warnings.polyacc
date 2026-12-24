@@ -3,14 +3,13 @@ type T = A | B(T)
 token X
 token Y
 token V(string)
-precedence {
+precedence =
   left X
   right UMINUS UNUSEDPREC
-}
 start s
 start s
-rule s = | X { A } | l=loop { l } | r=rec_inline { r } | v=V X { A }
-rule loop = | l=loop { B(l) }
-rule orphan = | X v=X { A }
+rule s = | X -> A | l=loop -> l | r=rec_inline -> r | v=V X -> A
+rule loop = | l=loop -> B(l)
+rule orphan = | X v=X -> A
 #[inline]
-rule rec_inline = | r=rec_inline { r }
+rule rec_inline = | r=rec_inline -> r

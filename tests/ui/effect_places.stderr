@@ -10,7 +10,7 @@ effect_places.polyacc:14:1: warning: `#[missing]` has no effect without `#[repai
 effect_places.polyacc:14:13: error: a `#[missing]` value cannot call operations
   4:14: `get` is an operation of effect `A`
   note: a repair computes it without running effects
-effect_places.polyacc:19:37: error: the guard of a `match` arm cannot call operations
+effect_places.polyacc:19:38: error: the guard of a `match` arm cannot call operations
   note: bind the operation's result with `let` before the `match`
 effect_places.polyacc:22:14: error: a test's expected value cannot call operations
   4:14: `get` is an operation of effect `A`

@@ -162,7 +162,7 @@ token NUM(int) = /[0-9]+/
 
 start number
 
-rule number = | n=NUM { n }
+rule number = | n=NUM -> n
 ```
 
 ```ocaml file=big.ml

@@ -18,12 +18,12 @@ skip /#[^\n]*/
 
 start main
 
-rule main = | xs=list(item) { xs }
+rule main = | xs=list(item) -> xs
 
 rule item =
-  | x=ID  { Id(x) }
-  | x=STR { Str(x) }
-  | x=TWO { Two(x) }
+  | x=ID  -> Id(x)
+  | x=STR -> Str(x)
+  | x=TWO -> Two(x)
 "#;
 
 /// Inputs, and for each token its kind (1: a lexical error) and byte offsets

@@ -166,7 +166,7 @@ impl Gen {
         out.push_str("\nstart main\n");
         self.place = Place::Action;
         let item = self.ty(2);
-        out.push_str("\n#[check(check)]\nrule main = | xs=list(item) { xs }\n\nrule item =\n");
+        out.push_str("\n#[check(check)]\nrule main = | xs=list(item) -> xs\n\nrule item =\n");
         let alts: [(&str, &[(&str, T)]); 8] = [
             ("\"#\" x=NUM y=ID", &[("x", T::Int), ("y", T::Str)]),
             ("\"%\" x=inl", &[("x", T::V)]),
@@ -180,14 +180,14 @@ impl Gen {
         for (rhs, slots) in &alts {
             let guard = if self.all && *rhs == "ID z=ID" { format!("ID if {} z=ID", { self.start(&[], 1); self.expr(&T::Bool, 2) }) } else { rhs.to_string() };
             self.start(slots, 2);
-            out.push_str(&format!("  | {} \";\" {{ {} }}\n", guard, self.expr(&item, 4)));
+            out.push_str(&format!("  | {} \";\" -> {}\n", guard, self.expr(&item, 4)));
         }
         for (rule, ty) in [("inl", T::V), ("opt", T::Int)] {
             out.push_str(&format!("\n#[inline]\nrule {} =\n", rule));
             let alts: [(&str, &[(&str, T)]); 3] = [("x=NUM ID", &[("x", T::Int)]), ("\"(\" x=NUM \")\"", &[("x", T::Int)]), ("", &[])];
             for (rhs, slots) in &alts[if rule == "inl" { 0..2 } else { 1..3 }] {
                 self.start(slots, 1);
-                out.push_str(&format!("  | {} {{ {} }}\n", rhs, self.expr(&ty, 3)));
+                out.push_str(&format!("  | {} -> {}\n", rhs, self.expr(&ty, 3)));
             }
         }
         self.place = Place::Check;
@@ -196,7 +196,7 @@ impl Gen {
         self.slots.clear();
         let first = self.expr(&T::Unit, 4);
         self.env.push(("x".into(), item));
-        out.push_str(&format!("\nfn check(xs: {}) -> () =\n  ({});\n  match xs with\n  | [] -> ()\n  | [x, ..rest] -> ({}); check(rest)\n", main, first, self.expr(&T::Unit, 3)));
+        out.push_str(&format!("\nfn check(xs: {}) -> () =\n  ({})\n  match xs with\n  | [] -> ()\n  | [x, ..rest] -> ({}); check(rest)\n", main, first, self.expr(&T::Unit, 3)));
         out
     }
 

@@ -6,11 +6,11 @@ token NUM(int) = /[0-9]+/
 token "(" ")" ","
 start main
 rule main =
-  | x=delimited("(", NUM, ")")  { x }
-  | "," x=pair(NUM)             { 1 }
-  | "," "," x=preceded(",", nothing) { 1 }
+  | x=delimited("(", NUM, ")")  -> x
+  | "," x=pair(NUM)             -> 1
+  | "," "," x=preceded(",", nothing) -> 1
 
 // Its own order of parameters
-rule pair(X) = | a=X "," b=X { a + b }
-rule trailing_nonempty_list_rev(X) = | x=X { x }
-rule list(X) = | x=X { x }
+rule pair(X) = | a=X "," b=X -> a + b
+rule trailing_nonempty_list_rev(X) = | x=X -> x
+rule list(X) = | x=X -> x

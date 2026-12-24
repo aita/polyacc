@@ -17,9 +17,9 @@ skip / /
 start value
 
 rule value =
-  | n=NUM              { Num(n) }
-  | k=NAME ":" v=value { Pair { key: k, value: v } }
-  | "(" v=value ")"    { v }
+  | n=NUM              -> Num(n)
+  | k=NAME ":" v=value -> Pair { key: k, value: v }
+  | "(" v=value ")"    -> v
 ```
 
 ```console
@@ -49,7 +49,7 @@ A rule has one or more alternatives. Each starts with `|` (the first may do with
 2. the symbols it consists of, in order: tokens (`NUM`, `"("`), rules (`value`), [lists and the
    like](#lists-and-options), [groups](#groups), and [`error`](#recovery). There may be none; then
    the alternative matches nothing,
-3. an action in braces: one [expression](pact.md), whose value is the value of the rule. It can be
+3. an action after `->`: an [expression](pact.md), whose value is the value of the rule. It can be
    [left out](#without-an-action) where it would only pass on a value.
 
 `name=symbol` gives the value of a symbol a name for the action. Names that the action does not use
@@ -72,12 +72,12 @@ skip / /
 start expr
 
 rule expr =
-  | term  // as | t=term { t }
-  | a=expr "+" b=term { Add(a, b) }
+  | term  // as | t=term -> t
+  | a=expr "+" b=term -> Add(a, b)
 
 rule term =
-  | n=NUM { Num(n) }
-  | "(" expr ")"  // as | "(" e=expr ")" { e }
+  | n=NUM -> Num(n)
+  | "(" expr ")"  // as | "(" e=expr ")" -> e
 ```
 
 ```console
@@ -110,7 +110,7 @@ token "x"
 start s
 -->
 ```pact
-rule s = | "x" { let nothing: List<int> = [] in nothing }
+rule s = | "x" -> let nothing: List<int> = [] in nothing
 ```
 
 Actions run in the order in which the parser completes the rules: from left to right, the parts
@@ -142,11 +142,11 @@ skip /[ \n]+/
 
 start calls
 
-rule calls = | xs=call* { xs }
+rule calls = | xs=call* -> xs
 
 rule call =
-  | f=NAME "(" xs=separated_list(",", NUM) ")" ";" c=COMMENT?
-      { Call { name: f, args: xs, comment: c } }
+  | f=NAME "(" xs=separated_list(",", NUM) ")" ";" c=COMMENT? ->
+      Call { name: f, args: xs, comment: c }
 ```
 
 ```console
@@ -179,15 +179,15 @@ token NAME(string) = /[a-z]+/
 token "let" "=" ":" "+" "-"
 skip / /
 
-precedence { left "+" "-" }
+precedence = left "+" "-"
 
 start let_
 
-rule let_ = | "let" x=NAME t=(":" t=NAME { t })? "=" e=expr { Let { name: x, ty: t, value: e } }
+rule let_ = | "let" x=NAME t=(":" t=NAME -> t)? "=" e=expr -> Let { name: x, ty: t, value: e }
 
 rule expr =
-  | n=NUM                                       { Num(n) }
-  | a=expr o=("+" { Add } | "-" { Sub }) b=expr { Bin(o, a, b) }
+  | n=NUM                                     -> Num(n)
+  | a=expr o=("+" -> Add | "-" -> Sub) b=expr -> Bin(o, a, b)
 ```
 
 ```console
@@ -195,7 +195,7 @@ $ polyacc run groups.polyacc -e 'let x : int = 1 - 2'
 {Let :name "x" :ty (Some "int") :value (Bin Sub (Num 1) (Num 2))}
 ```
 
-- An action can be [left out](#without-an-action) as in a rule: `(NAME | "*" { "all" })` is a
+- An action can be [left out](#without-an-action) as in a rule: `(NAME | "*" -> "all")` is a
   `string`, and so is `(":" NAME)`.
 - An action in a group sees only the names in its own alternative, and `$loc` is the location of
   what the group matches.
@@ -218,16 +218,16 @@ token NUM(int) = /[0-9]+/
 token "+" "*"
 skip / /
 
-precedence { left "+"  left "*" }
+precedence = left "+"  left "*"
 
 start expr
 
 rule expr =
-  | n=NUM              { Num(n) }
-  | a=expr o=op b=expr { Bin(o, a, b) }
+  | n=NUM              -> Num(n)
+  | a=expr o=op b=expr -> Bin(o, a, b)
 
 #[inline]
-rule op = | "+" { Add } | "*" { Mul }
+rule op = | "+" -> Add | "*" -> Mul
 ```
 
 ```console
@@ -256,9 +256,9 @@ skip / /
 
 start program
 
-rule two(x, separator) = | "(" a=x separator b=x ")" { (a, b) }
+rule two(x, separator) = | "(" a=x separator b=x ")" -> (a, b)
 
-rule program = | p=two(NUM, ",") q=two(NAME, "=") { (p, q) }
+rule program = | p=two(NUM, ",") q=two(NAME, "=") -> (p, q)
 ```
 
 ```console
@@ -296,7 +296,7 @@ skip /[ \n]+/
 
 start object
 
-rule object = | xs=delimited("{", trailing_list(",", separated_pair(NAME, ":", NUM)), "}") { xs }
+rule object = | xs=delimited("{", trailing_list(",", separated_pair(NAME, ":", NUM)), "}") -> xs
 ```
 
 ```console
@@ -336,11 +336,11 @@ skip /[ \n]+/
 
 start def
 
-rule def = | x=NAME "=" e=sum { Def { name: x, name_loc: $loc(x), body: e, loc: $loc } }
+rule def = | x=NAME "=" e=sum -> Def { name: x, name_loc: $loc(x), body: e, loc: $loc }
 
 rule sum =
-  | x=NAME           { Name(x) }
-  | a=sum "+" x=NAME { Add(a, at($loc(x), Name(x))) }
+  | x=NAME           -> Name(x)
+  | a=sum "+" x=NAME -> Add(a, at($loc(x), Name(x)))
 ```
 
 ```console
@@ -384,9 +384,9 @@ skip / /
 start stmt
 
 rule stmt =
-  | "skip"                    { Skip }
-  | "if" a=stmt               { If(a, None) }
-  | "if" a=stmt "else" b=stmt { If(a, Some(b)) }
+  | "skip"                    -> Skip
+  | "if" a=stmt               -> If(a, None)
+  | "if" a=stmt "else" b=stmt -> If(a, Some(b))
 ```
 
 ```console
@@ -394,14 +394,14 @@ $ polyacc check dangling.polyacc
 warning: shift/reduce conflict on `"else"` (resolved as shift)
   --> dangling.polyacc:12:5
    |
-12 |   | "if" a=stmt               { If(a, None) }
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+12 |   | "if" a=stmt               -> If(a, None)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: reduce: stmt -> "if" stmt .
    = note: shift:  stmt -> "if" stmt . "else" stmt
    = note: example (reduce): `"if" ["if" stmt .] "else" stmt`
    = note: example (shift): `"if" stmt . "else" stmt`
    = note: `"if" "if" stmt "else" stmt` is ambiguous
-   = note: declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it
+   = note: declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it
 
 dangling.polyacc: ok (1 warning(s))
 ```
@@ -415,7 +415,7 @@ You can
 
 - change the grammar,
 - declare [precedences](#precedence), which decide shift/reduce conflicts. Here
-  `precedence { nonassoc "if"  nonassoc "else" }` says that `else` binds tighter,
+  `precedence = nonassoc "if"  nonassoc "else"` says that `else` binds tighter,
 - accept the shift: `#[expect(1)]` before `grammar` says that the grammar has one conflict. Then
   there is no warning, but an error if the number changes,
 - make a [GLR parser](#glr-parsers), which tries both.
@@ -440,24 +440,23 @@ token NUM(int) = /[0-9]+/
 token "==" "+" "-" "*" "**"
 skip / /
 
-precedence {
+precedence =
   nonassoc "=="
   left     "+" "-"
   left     "*"
   right    UMINUS
   right    "**"
-}
 
 start expr
 
 rule expr =
-  | n=NUM                      { Num(n) }
-  | a=expr "==" b=expr         { Bin("==", a, b) }
-  | a=expr "+" b=expr          { Bin("+", a, b) }
-  | a=expr "-" b=expr          { Bin("-", a, b) }
-  | a=expr "*" b=expr          { Bin("*", a, b) }
-  | a=expr "**" b=expr         { Bin("**", a, b) }
-  | #[prec(UMINUS)] "-" e=expr { Neg(e) }
+  | n=NUM                      -> Num(n)
+  | a=expr "==" b=expr         -> Bin("==", a, b)
+  | a=expr "+" b=expr          -> Bin("+", a, b)
+  | a=expr "-" b=expr          -> Bin("-", a, b)
+  | a=expr "*" b=expr          -> Bin("*", a, b)
+  | a=expr "**" b=expr         -> Bin("**", a, b)
+  | #[prec(UMINUS)] "-" e=expr -> Neg(e)
 ```
 
 ```console
@@ -474,7 +473,8 @@ $ polyacc run precedence.polyacc -e '1 == 2 == 3'
 <-e>:1:8: error: expected end of input, "+", "-", "*" or "**" after `== ...`, found "=="
 ```
 
-The levels go from the loosest to the tightest, and operators on the same level bind equally tight:
+The levels, on lines of their own or on one, go from the loosest to the tightest. Operators on the
+same level bind equally tight:
 
 - `left`: `a - b - c` is `(a - b) - c`
 - `right`: `a ** b ** c` is `a ** (b ** c)`
@@ -486,9 +486,10 @@ An alternative has the precedence of the last token in it that has one, or that 
 precedence is compared with that of the next token: the tighter one wins. If both are on the same
 level, `left` completes, `right` reads on, and `nonassoc` is an error.
 
-A spec can have several `precedence` declarations. Only levels in the same braces are compared.
+A spec can have several `precedence` declarations. Only levels of the same one are compared.
 Between tokens of different ones there is no order, whichever comes first in the file, and a conflict
-between them is reported like any other. So keep in one declaration what belongs together:
+between them is reported like any other. So keep in one declaration what belongs together. A
+declaration can have a name, which such a report shows:
 
 ```pact file=separate.polyacc
 grammar Separate
@@ -501,26 +502,24 @@ token NUM(int) = /[0-9]+/
 token "if" "then" "else" "+" "*"
 skip /[ \n]+/
 
-precedence {
+precedence sums =
   left "+"
   left "*"
-}
-precedence {
+precedence dangling_else =
   nonassoc "then"
   nonassoc "else"  // belongs to the nearest `if`
-}
 
 start stmt
 
 rule stmt =
-  | e=expr                                  { Print(e) }
-  | "if" c=expr "then" a=stmt               { If(c, a, None) }
-  | "if" c=expr "then" a=stmt "else" b=stmt { If(c, a, Some(b)) }
+  | e=expr                                  -> Print(e)
+  | "if" c=expr "then" a=stmt               -> If(c, a, None)
+  | "if" c=expr "then" a=stmt "else" b=stmt -> If(c, a, Some(b))
 
 rule expr =
-  | n=NUM             { Num(n) }
-  | a=expr "+" b=expr { Add(a, b) }
-  | a=expr "*" b=expr { Mul(a, b) }
+  | n=NUM             -> Num(n)
+  | a=expr "+" b=expr -> Add(a, b)
+  | a=expr "*" b=expr -> Mul(a, b)
 ```
 
 ```console
@@ -554,14 +553,14 @@ skip / /
 start expr
 
 rule expr =
-  | e=unary            { e }
-  | a=expr "-" b=unary { Sub(a, b) }
+  | e=unary            -> e
+  | a=expr "-" b=unary -> Sub(a, b)
 
 rule unary =
-  | x=NAME                           { Name(x) }
-  | "-" e=unary                      { Neg(e) }
-  | "(" e=expr ")"                   { e }
-  | #[prefer] "(" t=NAME ")" e=unary { Cast(t, e) }
+  | x=NAME                           -> Name(x)
+  | "-" e=unary                      -> Neg(e)
+  | "(" e=expr ")"                   -> e
+  | #[prefer] "(" t=NAME ")" e=unary -> Cast(t, e)
 ```
 
 `(a) - b` is a cast of `-b`, or `a` minus `b`. This grammar prefers the cast:
@@ -590,8 +589,8 @@ skip / /
 start difference
 
 rule difference =
-  | n=NUM                         { n }
-  | a=difference "-" b=difference { a - b }
+  | n=NUM                         -> n
+  | a=difference "-" b=difference -> a - b
 ```
 
 ```console exit=1
@@ -623,17 +622,17 @@ skip / /
 
 start program
 
-rule program = | stmt* { () }
+rule program = | stmt* -> ()
 
 #[name = "a statement"]
 rule stmt =
-  | "if" "(" sum ")" stmt { () }
-  | NAME "=" sum ";"      { () }
-  | "{" stmt* "}"         { () }
+  | "if" "(" sum ")" stmt -> ()
+  | NAME "=" sum ";"      -> ()
+  | "{" stmt* "}"         -> ()
 
-rule sum = | value { () } | sum "+" value { () }
+rule sum = | value -> () | sum "+" value -> ()
 
-rule value = | NUM { () } | NAME { () } | "(" sum ")" { () }
+rule value = | NUM -> () | NAME -> () | "(" sum ")" -> ()
 ```
 
 you get:
@@ -700,11 +699,11 @@ skip /[ \n]+/
 
 start program
 
-rule program = | ss=stmt* { ss }
+rule program = | ss=stmt* -> ss
 
 rule stmt =
-  | x=NAME "=" n=NUM ";" { Set(x, n) }
-  | e=error ";"          { Bad { message: e.message, skipped: $loc(e) } }
+  | x=NAME "=" n=NUM ";" -> Set(x, n)
+  | e=error ";"          -> Bad { message: e.message, skipped: $loc(e) }
 ```
 
 ```console exit=1
@@ -753,20 +752,20 @@ token NAME(string) = /[a-z]+/
 token "=" ";" "+"
 skip /[ \n]+/
 
-precedence { left "+" }
+precedence = left "+"
 
 start program
 
-rule program = | ss=stmt* { ss }
+rule program = | ss=stmt* -> ss
 
 rule stmt =
-  | x=NAME "=" e=expr ";" { Set(x, e) }
-  | e=error ";"           { Bad(e.message) }
+  | x=NAME "=" e=expr ";" -> Set(x, e)
+  | e=error ";"           -> Bad(e.message)
 
 #[missing = Missing]
 rule expr =
-  | n=NUM             { Num(n) }
-  | a=expr "+" b=expr { Add(a, b) }
+  | n=NUM             -> Num(n)
+  | a=expr "+" b=expr -> Add(a, b)
 ```
 
 ```console exit=1

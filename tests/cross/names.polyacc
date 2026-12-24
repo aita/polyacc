@@ -19,21 +19,21 @@ start checked
 start unchecked
 
 #[check(check_names)]
-rule checked = | xs=name* { xs }
+rule checked = | xs=name* -> xs
 
-rule unchecked = | xs=name* { xs }
+rule unchecked = | xs=name* -> xs
 
 rule name =
-  | "123" { "123" } | "1a" { "1a" } | "é" { "e'" } | "日本" { "nihon" } | "class" { "class" }
-  | "Class" { "Class" } | "CLASS" { "CLASS" } | "error" { "error" } | "eof" { "eof" }
-  | "None" { "None" } | "a b" { "a b" } | "A_U20_B" { "A_U20_B" } | "_x" { "_x" } | "_x_" { "_x_" }
-  | "__y__" { "__y__" } | "__z" { "__z" } | "__" { "__" } | "/*" { "open" } | "*/" { "close" }
-  | "*)" { "close ml" } | "\\" { "backslash" } | "\"" { "quote" } | True { "True" }
-  | None { "None" } | Num { "Num" } | NUM { "NUM" } | PLUS { "add" } | "+" { "+" }
+  | "123" -> "123" | "1a" -> "1a" | "é" -> "e'" | "日本" -> "nihon" | "class" -> "class"
+  | "Class" -> "Class" | "CLASS" -> "CLASS" | "error" -> "error" | "eof" -> "eof"
+  | "None" -> "None" | "a b" -> "a b" | "A_U20_B" -> "A_U20_B" | "_x" -> "_x" | "_x_" -> "_x_"
+  | "__y__" -> "__y__" | "__z" -> "__z" | "__" -> "__" | "/*" -> "open" | "*/" -> "close"
+  | "*)" -> "close ml" | "\\" -> "backslash" | "\"" -> "quote" | True -> "True"
+  | None -> "None" | Num -> "Num" | NUM -> "NUM" | PLUS -> "add" | "+" -> "+"
 
 fn check_names(xs: List<string>) -> () = check_after("", xs)
 
 fn check_after(last: string, xs: List<string>) -> () =
   match xs with
-  | [x, ..rest] -> (if x == last then error(Twice(x), x ++ " twice") else ()); check_after(x, rest)
+  | [x, ..rest] -> if x == last then error(Twice(x), x ++ " twice") else (); check_after(x, rest)
   | [] -> ()

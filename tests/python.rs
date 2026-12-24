@@ -216,8 +216,8 @@ fn python_pact_types() {
 fn python_nested_options() {
     let map = "let m: Map<int, Option<int>> = map_set(map_empty(), 1, None) in match map_get(m, n) with | None -> 0 | Some(None) -> 1 | Some(Some(x)) -> x";
     let head = "grammar Opt\ntoken NUM(int) = /[0-9]+/\nstart top\n";
-    let action = format!("{}rule top = | n=NUM {{ {} }}\n", head, map);
-    let fun = format!("{}rule top = | n=NUM {{ f(n) }}\nfn f(n: int) -> int = {}\n", head, map);
+    let action = format!("{}rule top = | n=NUM -> {}\n", head, map);
+    let fun = format!("{}rule top = | n=NUM -> f(n)\nfn f(n: int) -> int = {}\n", head, map);
     for (src, place) in [(action, "a value in `top -> NUM`"), (fun, "a value in `f`")] {
         let e = polyacc::compile_target("python", "opt.polyacc", &src).err().unwrap().join("\n");
         assert!(e.starts_with(place) && e.contains("nested options cannot be represented in Python"), "{}", e);

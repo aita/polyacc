@@ -1,28 +1,28 @@
 grammar G
 type T = A | B
 rule r =
-  | "x" { A
+  | "x" -> A
 token "x"
-rule s = | { B } | C D }
+rule s = | { B } | C D
 type U = | int
 start s
-rule params(x) = | X { A }
+rule params(x) = | X -> A
 token "if" = /if/
-rule e = | { $pos }
-rule f = | { match A -> B }
+rule e = | -> $pos
+rule f = | -> match A -> B
 type V = V int
-rule g = | { if A == B == A then A else B }
-rule h: T = | { A }
+rule g = | -> if A == B == A then A else B
+rule h: T = | -> A
 type W { a: int }
-rule i = | { if A then B }
-rule j = | { let x = A; x }
-rule k = | { (match A with A -> B | B -> A) }
+rule i = | -> if A then B
+rule j = | -> let x = A; x
+rule k = | -> (match A with A -> B | B -> A)
 token OLD: string = /a/
 token EMPTY() = /b/
 token PAIR(int, string) = /c/
-rule ok1 = | "x" { A }
+rule ok1 = | "x" -> A
 #[name = "x"] token "z"
 #[name = "x"]
 start s
 #[name "x"]
-rule at3 = | "x" { A }
+rule at3 = | "x" -> A

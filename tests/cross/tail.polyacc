@@ -161,15 +161,15 @@ fn walk(xs: List<Item>, prev: Option<int>, n: int) -> () =
   match xs with
   | [] -> if n > 2 then warning("the end") else ()
   | [i, ..rest] ->
-      let x = number(i) in
-      (match prev with
-       | Some(y) if x == y && n < 4 -> warning(Same(x), "same as before", loc: loc_of(i))
-       | _ -> ());
+      let x = number(i)
+      match prev with
+      | Some(y) if x == y && n < 4 -> warning(Same(x), "same as before", loc: loc_of(i))
+      | _ -> ()
       if x == 666 then
         fail("the number of the beast")
       else if x > 1000 && n < 6 then
-        (error(at(loc_of(i), Big { value: x }), int_to_string(x) ++ " is big", loc: loc_of(i));
-         walk(rest, None, n + 1))
+        error(at(loc_of(i), Big { value: x }), int_to_string(x) ++ " is big", loc: loc_of(i))
+        walk(rest, None, n + 1)
       else
         walk(rest, Some(x), n)
 
@@ -180,11 +180,11 @@ fn lint(d: Doc) -> () =
 
 #[check(lint)]
 rule main =
-  | c=WORD xs=list(item) { Doc(c, run(c, xs), xs) }
-  | t=tree               { Sum(total(t, 1), total(t, 0), t) }
+  | c=WORD xs=list(item) -> Doc(c, run(c, xs), xs)
+  | t=tree               -> Sum(total(t, 1), total(t, 0), t)
 
-rule item = | n=NUM { I(n) }
+rule item = | n=NUM -> I(n)
 
 rule tree =
-  | n=NUM                 { Leaf(n) }
-  | "(" l=tree r=tree ")" { Node(l, r) }
+  | n=NUM                 -> Leaf(n)
+  | "(" l=tree r=tree ")" -> Node(l, r)

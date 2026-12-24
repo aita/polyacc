@@ -38,23 +38,23 @@ diagnostic(PW05) Dquote(string)
 start items
 
 #[check(report)]
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | w=word_nl ";"    { w }
-  | w=word_cr ";"    { w }
-  | w=word_ls ";"    { w }
-  | w=word_mix ";"   { w }
-  | w=word_quote ";" { w }
-  | e=error ";"      { Bad(e.message) }
+  | w=word_nl ";"    -> w
+  | w=word_cr ";"    -> w
+  | w=word_ls ";"    -> w
+  | w=word_mix ";"   -> w
+  | w=word_quote ";" -> w
+  | e=error ";"      -> Bad(e.message)
 
 #[name = "a\npwned(1);#"]
 rule word_nl =
-  | "a\npwned(1);#" n=NUM     { Str("a\npwned(1);#", n) }
-  | "(" "a\npwned(1);#" x=NL  { Str(x ++ "a\npwned(1);#", 0) }
-  | "a\npwned(1);#" "fail"    { fail("a\npwned(1);#") }
-  | "a\npwned(1);#" "warn"    { Warn(0) }
-  | "a\npwned(1);#" "is" x=NL { Is(is_nl(x ++ "a\npwned(1);#")) }
+  | "a\npwned(1);#" n=NUM     -> Str("a\npwned(1);#", n)
+  | "(" "a\npwned(1);#" x=NL  -> Str(x ++ "a\npwned(1);#", 0)
+  | "a\npwned(1);#" "fail"    -> fail("a\npwned(1);#")
+  | "a\npwned(1);#" "warn"    -> Warn(0)
+  | "a\npwned(1);#" "is" x=NL -> Is(is_nl(x ++ "a\npwned(1);#"))
 
 fn is_nl(s: string) -> bool =
   match s with
@@ -64,11 +64,11 @@ fn is_nl(s: string) -> bool =
 
 #[name = "b\rpwned(2);#"]
 rule word_cr =
-  | "b\rpwned(2);#" n=NUM     { Str("b\rpwned(2);#", n) }
-  | "(" "b\rpwned(2);#" x=CR  { Str(x ++ "b\rpwned(2);#", 1) }
-  | "b\rpwned(2);#" "fail"    { fail("b\rpwned(2);#") }
-  | "b\rpwned(2);#" "warn"    { Warn(1) }
-  | "b\rpwned(2);#" "is" x=CR { Is(is_cr(x ++ "b\rpwned(2);#")) }
+  | "b\rpwned(2);#" n=NUM     -> Str("b\rpwned(2);#", n)
+  | "(" "b\rpwned(2);#" x=CR  -> Str(x ++ "b\rpwned(2);#", 1)
+  | "b\rpwned(2);#" "fail"    -> fail("b\rpwned(2);#")
+  | "b\rpwned(2);#" "warn"    -> Warn(1)
+  | "b\rpwned(2);#" "is" x=CR -> Is(is_cr(x ++ "b\rpwned(2);#"))
 
 fn is_cr(s: string) -> bool =
   match s with
@@ -78,11 +78,11 @@ fn is_cr(s: string) -> bool =
 
 #[name = "c pwned(3);//‮⁦"]
 rule word_ls =
-  | "c pwned(3);//‮⁦" n=NUM     { Str("c pwned(3);//‮⁦", n) }
-  | "(" "c pwned(3);//‮⁦" x=LS  { Str(x ++ "c pwned(3);//‮⁦", 2) }
-  | "c pwned(3);//‮⁦" "fail"    { fail("c pwned(3);//‮⁦") }
-  | "c pwned(3);//‮⁦" "warn"    { Warn(2) }
-  | "c pwned(3);//‮⁦" "is" x=LS { Is(is_ls(x ++ "c pwned(3);//‮⁦")) }
+  | "c pwned(3);//‮⁦" n=NUM     -> Str("c pwned(3);//‮⁦", n)
+  | "(" "c pwned(3);//‮⁦" x=LS  -> Str(x ++ "c pwned(3);//‮⁦", 2)
+  | "c pwned(3);//‮⁦" "fail"    -> fail("c pwned(3);//‮⁦")
+  | "c pwned(3);//‮⁦" "warn"    -> Warn(2)
+  | "c pwned(3);//‮⁦" "is" x=LS -> Is(is_ls(x ++ "c pwned(3);//‮⁦"))
 
 fn is_ls(s: string) -> bool =
   match s with
@@ -92,15 +92,15 @@ fn is_ls(s: string) -> bool =
 
 #[name = "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\"]
 rule word_mix =
-  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" n=NUM
-      { Str("d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", n) }
-  | "(" "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" x=MIX
-      { Str(x ++ "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", 3) }
-  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" "fail"
-      { fail("d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\") }
-  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" "warn" { Warn(3) }
-  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" "is" x=MIX
-      { Is(is_mix(x ++ "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\")) }
+  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" n=NUM ->
+      Str("d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", n)
+  | "(" "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" x=MIX ->
+      Str(x ++ "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\", 3)
+  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" "fail" ->
+      fail("d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\")
+  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" "warn" -> Warn(3)
+  | "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\" "is" x=MIX ->
+      Is(is_mix(x ++ "d*/pwned(4); *) \\u000a\\u002a/ (* {- #{x} ${pwned(4)} %s %d {} ??/ \\"))
 
 fn is_mix(s: string) -> bool =
   match s with
@@ -110,13 +110,13 @@ fn is_mix(s: string) -> bool =
 
 #[name = "e'\"'\"\"\"'''`$(id)`+pwned(5)+'"]
 rule word_quote =
-  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" n=NUM  { Str("e'\"'\"\"\"'''`$(id)`+pwned(5)+'", n) }
-  | "(" "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" x=QUOTE
-                                              { Str(x ++ "e'\"'\"\"\"'''`$(id)`+pwned(5)+'", 4) }
-  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" "fail" { fail("e'\"'\"\"\"'''`$(id)`+pwned(5)+'") }
-  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" "warn" { Warn(4) }
-  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" "is" x=QUOTE
-      { Is(is_quote(x ++ "e'\"'\"\"\"'''`$(id)`+pwned(5)+'")) }
+  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" n=NUM  -> Str("e'\"'\"\"\"'''`$(id)`+pwned(5)+'", n)
+  | "(" "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" x=QUOTE ->
+      Str(x ++ "e'\"'\"\"\"'''`$(id)`+pwned(5)+'", 4)
+  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" "fail" -> fail("e'\"'\"\"\"'''`$(id)`+pwned(5)+'")
+  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" "warn" -> Warn(4)
+  | "e'\"'\"\"\"'''`$(id)`+pwned(5)+'" "is" x=QUOTE ->
+      Is(is_quote(x ++ "e'\"'\"\"\"'''`$(id)`+pwned(5)+'"))
 
 fn is_quote(s: string) -> bool =
   match s with

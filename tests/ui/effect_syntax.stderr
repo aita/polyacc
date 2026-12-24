@@ -6,11 +6,11 @@ effect_syntax.polyacc:8:12: error: expected the handler's state in parentheses
 effect_syntax.polyacc:12:12: error: expected the name of the state, found `)`
 effect_syntax.polyacc:14:24: error: a handler has one state
   note: use a tuple or a record to keep several values
-effect_syntax.polyacc:19:1: error: expected `=` and a clause for each operation, e.g. `= | op(a) -> result`, found identifier `handler`
+effect_syntax.polyacc:19:1: error: expected `=` and a clause for each operation, e.g. `= | op(a) -> result`, found the next declaration
 effect_syntax.polyacc:19:30: error: expected `|` and a clause for each operation, e.g. `| op(a) -> result`, found identifier `s`
 effect_syntax.polyacc:22:3: error: expected `=` and a clause for each operation, e.g. `= | op(a) -> result`, found `|`
 effect_syntax.polyacc:24:18: error: expected `=` and the initial state, found `)`
 effect_syntax.polyacc:28:5: error: this is not a pattern (constructors are capitalized)
   note: if it is the next clause of a handler, a bracket before it is not closed
 effect_syntax.polyacc:33:38: error: a guard cannot be written inside the arguments of a rule
-  note: give the guarded terminal a rule of its own, e.g. `rule type_name = | n=IDENT if is_typedef(n) { n }`
+  note: give the guarded terminal a rule of its own, e.g. `rule type_name = | n=IDENT if is_typedef(n) -> n`

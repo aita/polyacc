@@ -56,7 +56,7 @@ fn production(lhs: usize, rhs: Vec<GSym>, action: ProdAction, prec: Option<Prec>
 fn finish(terminals: Vec<Terminal>, nonterms: Vec<Nonterm>, prods: Vec<Production>) -> Grammar {
     let prods_of = (0..nonterms.len()).map(|n| (0..prods.len()).filter(|&p| prods[p].lhs == n).collect()).collect();
     // (drops what has no finite derivation, as `variants` does)
-    Grammar { terminals, nonterms, prods, starts: vec![(0, 0)], prods_of, missing: vec![] }.restrict(&[])
+    Grammar { terminals, nonterms, prods, starts: vec![(0, 0)], prods_of, missing: vec![], prec_levels: vec![] }.restrict(&[])
 }
 
 /// The terminals of `word`, one letter each

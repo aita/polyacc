@@ -3,35 +3,35 @@
 // nothing else.
 
 #[inline]
-rule delimited(L, X, R) = | L x=X R { x }
+rule delimited(L, X, R) = | L x=X R -> x
 
 #[inline]
-rule preceded(L, X) = | L x=X { x }
+rule preceded(L, X) = | L x=X -> x
 
 #[inline]
-rule terminated(X, R) = | x=X R { x }
+rule terminated(X, R) = | x=X R -> x
 
 #[inline]
-rule pair(X, Y) = | x=X y=Y { (x, y) }
+rule pair(X, Y) = | x=X y=Y -> (x, y)
 
 #[inline]
-rule separated_pair(X, S, Y) = | x=X S y=Y { (x, y) }
+rule separated_pair(X, S, Y) = | x=X S y=Y -> (x, y)
 
 #[inline]
-rule ioption(X) = | { None } | x=X { Some(x) }
+rule ioption(X) = | -> None | x=X -> Some(x)
 
-rule terminated_list(X, S) = | xs=(x=X S { x })* { xs }
+rule terminated_list(X, S) = | xs=(x=X S -> x)* -> xs
 
 rule trailing_list(S, X) =
-  |                                       { [] }
-  | xs=trailing_nonempty_list_rev(S, X)   { reverse(xs) }
-  | xs=trailing_nonempty_list_rev(S, X) S { reverse(xs) }
+  |                                       -> []
+  | xs=trailing_nonempty_list_rev(S, X)   -> reverse(xs)
+  | xs=trailing_nonempty_list_rev(S, X) S -> reverse(xs)
 
 rule trailing_nonempty_list(S, X) =
-  | xs=trailing_nonempty_list_rev(S, X)   { reverse(xs) }
-  | xs=trailing_nonempty_list_rev(S, X) S { reverse(xs) }
+  | xs=trailing_nonempty_list_rev(S, X)   -> reverse(xs)
+  | xs=trailing_nonempty_list_rev(S, X) S -> reverse(xs)
 
 // Not for specs
 rule trailing_nonempty_list_rev(S, X) =
-  | x=X                                       { [x] }
-  | xs=trailing_nonempty_list_rev(S, X) S x=X { [x, ..xs] }
+  | x=X                                       -> [x]
+  | xs=trailing_nonempty_list_rev(S, X) S x=X -> [x, ..xs]

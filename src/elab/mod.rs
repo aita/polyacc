@@ -113,7 +113,8 @@ pub enum PrecSym {
 
 #[derive(Debug, Clone)]
 pub struct PrecLevel {
-    /// The `precedence` declaration it is in: only the levels of one are compared
+    /// The `precedence` declaration it is in (an index of `prec_groups`): only the levels of one
+    /// are compared
     pub group: usize,
     pub assoc: Assoc,
     pub syms: Vec<PrecSym>,
@@ -259,6 +260,8 @@ pub struct Checked {
     pub syntax_error_type: TypeId,
     pub tokens: Vec<TokenInfo>,
     pub skips: Vec<SkipInfo>,
+    /// The names of the `precedence` declarations that have one
+    pub prec_groups: Vec<Option<ast::Name>>,
     pub precs: Vec<PrecLevel>,
     pub starts: Vec<usize>,
     pub externs: Vec<ExternInfo>,
@@ -370,6 +373,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         token_by_name: HashMap::new(),
         token_by_lit: HashMap::new(),
         skips: vec![],
+        prec_groups: vec![],
         precs: vec![],
         prec_of: HashMap::new(),
         starts: vec![],
@@ -414,6 +418,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         syntax_error_type: e.syntax_error_type,
         tokens: e.tokens,
         skips: e.skips,
+        prec_groups: e.prec_groups,
         precs: e.precs,
         starts: e.starts,
         externs: e.externs,
@@ -450,6 +455,7 @@ struct Elab<'d> {
     token_by_name: HashMap<String, usize>,
     token_by_lit: HashMap<String, usize>,
     skips: Vec<SkipInfo>,
+    prec_groups: Vec<Option<ast::Name>>,
     precs: Vec<PrecLevel>,
     /// Precedence name -> (level, location)
     prec_of: HashMap<PrecKey, (usize, Span)>,
@@ -573,8 +579,15 @@ impl<'d> Elab<'d> {
         }
         // 5. Precedence
         for d in &spec.decls {
-            if let Decl::Prec(levels, _) = d {
-                let group = self.precs.last().map_or(0, |l| l.group + 1);
+            if let Decl::Prec(name, levels, _) = d {
+                if let Some(name) = name {
+                    if let Some(prev) = self.prec_groups.iter().flatten().find(|p| p.node == name.node) {
+                        let d = Diagnostic::error(name.span, format!("precedence `{}` is declared more than once", name.node));
+                        self.diags.push(d.label(prev.span, "first declared here"));
+                    }
+                }
+                let group = self.prec_groups.len();
+                self.prec_groups.push(name.clone());
                 levels.iter().for_each(|l| self.declare_prec(group, l));
             }
         }
@@ -943,7 +956,7 @@ impl<'d> Elab<'d> {
         }
     }
 
-    /// `{ e }` after a token's pattern. The conversions that need no code of their own are told
+    /// `-> e` after a token's pattern. The conversions that need no code of their own are told
     /// apart here.
     fn token_value(&mut self, e: &ast::Expr, ty: &Ty) -> Convert {
         let is_text = |e: &ast::Expr| matches!(&e.kind, ast::ExprKind::Var(x) if x == "$text");
@@ -1337,7 +1350,7 @@ impl<'d> Elab<'d> {
                 None => {
                     let mut d = Diagnostic::error(s.span, format!("unknown token `{}`", n));
                     if self.types.ctors.contains_key(n) {
-                        d = d.note(format!("`{}` is a constructor; constructors belong in actions `{{ ... }}`", n));
+                        d = d.note(format!("`{}` is a constructor; constructors belong in actions, after `->`", n));
                     } else {
                         d = d.note(format!("declare it with `token {}`", n));
                     }
@@ -1468,7 +1481,7 @@ impl<'d> Elab<'d> {
                 };
                 if !self.prec_of.contains_key(&key) {
                     self.diags.push(
-                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it in `precedence { left ...  right ... }`"),
+                        Diagnostic::error(p.span(), format!("`{}` has no precedence", p.display())).note("declare it on a line of a `precedence` declaration, e.g. `left UMINUS`"),
                     );
                     return None;
                 }

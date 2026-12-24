@@ -11,4 +11,4 @@ token A7 = /[^\p{Any}]/
 token A8 = /\p{Uppercase_Letter}\p{white_space}/
 token OK = /[\p{L}\p{Nl}_][\p{XID_Continue}\u{200C}\u{200D}]*/
 start s
-rule s = | OK { A } | A1 { A } | A2 { A } | A3 { A } | A4 { A } | A5 { A } | A6 { A } | A7 { A } | A8 { A }
+rule s = | OK -> A | A1 -> A | A2 -> A | A3 -> A | A4 -> A | A5 -> A | A6 -> A | A7 -> A | A8 -> A

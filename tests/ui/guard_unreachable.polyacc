@@ -9,7 +9,7 @@ start s
 type T = A(string) | B(string) | C(string) | D(string)
 
 rule s =
-  | n=IDENT if n == "a" ";"    { A(n) }
-  | n=IDENT if true ";"        { B(n) }
-  | n=IDENT if n == "c" ";"    { C(n) }
-  | ";" n=IDENT if n == "d"    { D(n) }
+  | n=IDENT if n == "a" ";"    -> A(n)
+  | n=IDENT if true ";"        -> B(n)
+  | n=IDENT if n == "c" ";"    -> C(n)
+  | ";" n=IDENT if n == "d"    -> D(n)

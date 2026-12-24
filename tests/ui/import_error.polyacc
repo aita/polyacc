@@ -4,4 +4,4 @@ grammar ImportError
 import "parts/bad.polyacc"
 
 start main
-rule main = | x=bad { x }
+rule main = | x=bad -> x

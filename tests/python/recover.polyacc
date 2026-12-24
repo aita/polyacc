@@ -19,24 +19,23 @@ token IDENT(string) = /[a-z]+/
 token "print" "=" "+" "(" ")" ";" "check"
 skip /[ \t\r\n]+/
 
-precedence {
+precedence =
   left "+"
-}
 
 start prog
 
 rule prog =
-  | ss=list(stmt) { ss }
+  | ss=list(stmt) -> ss
 
 rule stmt =
-  | "print" e=expr ";"     { Print(e) }
-  | x=IDENT "=" e=expr ";" { Assign(x, e) }
-  | "check" n=NUM ";"      { if n == 0 then fail("check failed") else Print(Num(n)) }
-  | e=error ";"            { Bad { msg: e.message, at: e.loc, span: $loc(e) } }
+  | "print" e=expr ";"     -> Print(e)
+  | x=IDENT "=" e=expr ";" -> Assign(x, e)
+  | "check" n=NUM ";"      -> if n == 0 then fail("check failed") else Print(Num(n))
+  | e=error ";"            -> Bad { msg: e.message, at: e.loc, span: $loc(e) }
 
 rule expr =
-  | n=NUM             { Num(n) }
-  | x=IDENT           { Var(x) }
-  | a=expr "+" b=expr { Add(a, b) }
-  | "(" e=expr ")"    { Paren(e) }
-  | "(" e=error ")"   { ErrExpr(e.found) }
+  | n=NUM             -> Num(n)
+  | x=IDENT           -> Var(x)
+  | a=expr "+" b=expr -> Add(a, b)
+  | "(" e=expr ")"    -> Paren(e)
+  | "(" e=error ")"   -> ErrExpr(e.found)

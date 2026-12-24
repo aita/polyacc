@@ -18,7 +18,7 @@ fn_errors.polyacc:23:29: error: unbound variable `y`
 fn_errors.polyacc:24:13: warning: parameter `x` is never used
 fn_errors.polyacc:24:16: error: unknown type `Foo`
 fn_errors.polyacc:25:27: error: function `twice` expects 1 argument(s), but 2 were given
-fn_errors.polyacc:30:26: error: type mismatch: expected `int`, found `string`
+fn_errors.polyacc:30:27: error: type mismatch: expected `int`, found `string`
 fn_errors.polyacc:31:9: warning: `w` is bound but never used
-fn_errors.polyacc:31:20: error: unknown function `nope`
+fn_errors.polyacc:31:21: error: unknown function `nope`
   note: declare it with `fn name(x: T) -> R = ...` or `extern name(T) -> R`

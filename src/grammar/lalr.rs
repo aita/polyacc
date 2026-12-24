@@ -636,10 +636,14 @@ pub fn conflict_diagnostics(g: &Grammar, t: &Tables, fallback: Span, glr: bool, 
             };
             let separate = |t: usize| matches!((g.prods[p1].prec, g.terminals[t].prec), (Some(a), Some(b)) if a.group != b.group);
             if terms.iter().any(|&t| separate(t)) {
-                d = d.note("the alternative and the token have precedences, but from different `precedence` declarations, which are not compared");
+                let place = |p: super::Prec| g.prec_levels[p.level].1.as_ref().map_or("another `precedence`".into(), |n| format!("`{}`", n));
+                let (a, t) = (g.prods[p1].prec.unwrap(), terms.iter().copied().find(|&t| separate(t)).unwrap());
+                let tp = g.terminals[t].prec.unwrap();
+                d = d.label(g.prec_levels[a.level].0, "the precedence of the alternative").label(g.prec_levels[tp.level].0, format!("that of {} is in {}", g.terminals[t].name, place(tp)));
+                d = d.note("levels of different `precedence` declarations are not compared");
             }
             if !terms.iter().all(|&t| separate(t)) {
-                d = d.note("declare precedences with `precedence { left ...  right ... }` (and `#[prec(...)]`) to resolve it");
+                d = d.note("declare precedences with `precedence = left ...  right ...` (and `#[prec(...)]`) to resolve it");
             }
             d
         } else {

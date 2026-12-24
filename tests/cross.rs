@@ -2768,9 +2768,9 @@ token NUM(int) = /[0-9]+/
 token \",\"
 skip / +/
 start main
-rule main = | xs=list(item) { xs }
-rule item = | n=NUM comma { n }
-rule comma = | { () } | \",\" { () }
+rule main = | xs=list(item) -> xs
+rule item = | n=NUM comma -> n
+rule comma = | -> () | \",\" -> ()
 ";
 
 /// A lexer of the user's own can make tokens of kinds that the grammar has not: these are errors,
@@ -2828,11 +2828,11 @@ token \"none\"
 skip / +/
 start main
 start one
-rule one = | \"none\" { Some(None) } | n=NUM { Some(Some(n)) } | { None }
+rule one = | \"none\" -> Some(None) | n=NUM -> Some(Some(n)) | -> None
 rule main =
-  | { (flip(None), nodes(map_empty())) }
-  | \"none\" { (flip(Some(None)), nodes(map_set(map_empty(), \"a\", None))) }
-  | n=NUM { (flip(Some(Some(n))), nodes(map_set(map_empty(), \"a\", Some(Leaf(n))))) }
+  | -> (flip(None), nodes(map_empty()))
+  | \"none\" -> (flip(Some(None)), nodes(map_set(map_empty(), \"a\", None)))
+  | n=NUM -> (flip(Some(Some(n))), nodes(map_set(map_empty(), \"a\", Some(Leaf(n)))))
 ";
     let test = r##"package nested
 
@@ -3245,7 +3245,7 @@ token \"b\"
 token \"c\"
 skip / +/
 start main
-rule main = | x=\"a\"? ys=list(\"b\") z=mark { (x, ys, z) }
+rule main = | x=\"a\"? ys=list(\"b\") z=mark -> (x, ys, z)
 rule mark = | \"c\"
 ";
     let test = r#"import java.util.List;
@@ -3754,7 +3754,7 @@ fn c_empty_reduction_on_full_stack() {
         return;
     }
     let dir = polyacc::files::temp_dir(&format!("polyacc-c-{}-nest", std::process::id())).unwrap();
-    let src = "grammar Nest\n\ntoken \"(\" \")\" \"x\"\n\nstart e\n\nrule e =\n  | \"(\" mark inner=e \")\" { inner + 1 }\n  | \"x\" { 0 }\n\nrule mark =\n  | { 0 }\n";
+    let src = "grammar Nest\n\ntoken \"(\" \")\" \"x\"\n\nstart e\n\nrule e =\n  | \"(\" mark inner=e \")\" -> inner + 1\n  | \"x\" -> 0\n\nrule mark =\n  | -> 0\n";
     let files = polyacc::compile_c("nest.polyacc", src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for f in &files {
         std::fs::write(dir.join(&f.path), &f.contents).unwrap();

@@ -11,7 +11,7 @@ rule main =
   | one
   | two
   | "-" pair(NUM, ",") "-"
-  | "-" ("(" NUM ")" | "," NUM NUM { 0 })
+  | "-" ("(" NUM ")" | "," NUM NUM -> 0)
 
 rule one = | "(" main ")" | NUM
 

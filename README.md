@@ -67,16 +67,16 @@ skip /#[^\n]*/
 
 start config
 
-rule config = | es=entry* { es }
+rule config = | es=entry* -> es
 
 rule entry =
-  | x=NAME "=" v=value ";" { Set { name: x, value: v } }
-  | error ";"              { Bad }
+  | x=NAME "=" v=value ";" -> Set { name: x, value: v }
+  | error ";"              -> Bad
 
 rule value =
-  | n=NUM                                 { Num(n) }
-  | s=NAME                                { Text(s) }
-  | "[" vs=separated_list(",", value) "]" { Items(vs) }
+  | n=NUM                                 -> Num(n)
+  | s=NAME                                -> Text(s)
+  | "[" vs=separated_list(",", value) "]" -> Items(vs)
 ```
 
 Try it at once:

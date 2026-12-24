@@ -7,7 +7,7 @@ skip /[ ]+/
 
 start main
 rule main =
-  | "a" x=NUM?                              { x + 1 }
-  | "b" xs=("," n=NUM { n })*               { let y: string = xs in 1 }
-  | "-" x=(NUM | "a" { true })              { 1 }
-  | "(" x=(n=NUM "," m=NUM { n + y }) ")"   { x }
+  | "a" x=NUM?                              -> x + 1
+  | "b" xs=("," n=NUM -> n)*               -> let y: string = xs in 1
+  | "-" x=(NUM | "a" -> true)              -> 1
+  | "(" x=(n=NUM "," m=NUM -> n + y) ")"   -> x

@@ -12,4 +12,4 @@ token NO = /no/ | "never"
 token "+" MUL = "*"
 extern hex(string) -> int
 start s
-rule s = | OK { $text }
+rule s = | OK -> $text

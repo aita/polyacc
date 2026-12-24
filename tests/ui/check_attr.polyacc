@@ -3,18 +3,18 @@ grammar Checks
 type E = | N(int) | Add(E, E)
 type Color = Red | Blue
 type P = { x: int }
-token NUM(int) = /[0-9]+/ { parse_int($text) }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+"
 start e f g
 #[check(no_such_fn)]
-rule e = | n=NUM { N(n) } | a=e "+" b=NUM { Add(a, N(b)) }
+rule e = | n=NUM -> N(n) | a=e "+" b=NUM -> Add(a, N(b))
 #[check(wrong_type)]
-rule f = | e=e "+" "+" { e }
+rule f = | e=e "+" "+" -> e
 #[check(ok)]
 #[check(ok)]
-rule g = | n=NUM { N(n) }
+rule g = | n=NUM -> N(n)
 #[check(ok)]
-rule h = | n=NUM { N(n) }
+rule h = | n=NUM -> N(n)
 fn ok(_x: E) -> () = ()
 fn wrong_type(_x: E) -> int = 0
 fn loc_int(x: int) -> loc = loc_of(x)

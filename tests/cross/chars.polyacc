@@ -31,16 +31,16 @@ skip /\/\/[^\n]*/
 
 start main
 
-rule main = | xs=list(item) { xs }
+rule main = | xs=list(item) -> xs
 
 rule item =
-  | x=QUOTED { Quoted(x) }
-  | x=STR    { Str(x) }
-  | x=PAIR   { Pair(x) }
-  | x=KANA   { Kana(x) }
-  | x=SHARED { Shared(x) }
-  | x=HAN    { Han(x) }
-  | x=GREEK  { Greek(x) }
-  | x=SYM    { Sym(x) }
-  | BOM      { Bom }
-  | x=OTHER  { Other(x) }
+  | x=QUOTED -> Quoted(x)
+  | x=STR    -> Str(x)
+  | x=PAIR   -> Pair(x)
+  | x=KANA   -> Kana(x)
+  | x=SHARED -> Shared(x)
+  | x=HAN    -> Han(x)
+  | x=GREEK  -> Greek(x)
+  | x=SYM    -> Sym(x)
+  | BOM      -> Bom
+  | x=OTHER  -> Other(x)

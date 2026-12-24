@@ -15,7 +15,7 @@ fn f(t: T) -> int =
   match t with
   | A(a) -> match a with Some(x) -> x | None -> 1
   | B(a, b) ->
-      let n = add(a, b) in
+      let n = add(a, b)
       if n > 100 then
         100
       else
@@ -41,16 +41,16 @@ token "a" "b" "c" "g" "p" "_"
 skip / +/
 
 start s
-rule s = | xs=item+ { xs }
+rule s = | xs=item+ -> xs
 rule item =
-  | t=t       { f(t) }
-  | "g" t=t   { get(t) }
-  | "p" n=NUM { put(n); n }
+  | t=t       -> f(t)
+  | "g" t=t   -> get(t)
+  | "p" n=NUM -> put(n); n
 rule t =
-  | "a" x=o     { A(x) }
-  | "b" x=o y=o { B(x, y) }
-  | "c"         { C }
-rule o = | "_" { None } | n=NUM { Some(n) }
+  | "a" x=o     -> A(x)
+  | "b" x=o y=o -> B(x, y)
+  | "c"         -> C
+rule o = | "_" -> None | n=NUM -> Some(n)
 
 test s "a 3 a _ c b 1 2 b 1 _ b _ 2 b _ _ b 99 9" = [3, 1, 5, 3, 7, 20, 0, 100]
 test s "g c p 0 g a _ g c" = [1, 0, 50, 51]

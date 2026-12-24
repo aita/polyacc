@@ -5,5 +5,5 @@ token "[31m‮x"
 token "[31m‮x"
 token B = /\p{}/
 start s
-rule s = | "[31m‮x" { "]0;t" }
-rule t = | "" { A }
+rule s = | "[31m‮x" -> "]0;t"
+rule t = | "" -> A

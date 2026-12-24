@@ -1,1 +1,5 @@
-precedence_bar.polyacc:3:23: error: expected a token, another level (`left`, `right` or `nonassoc`) or `}`, found `|`
+precedence_bar.polyacc:4:23: error: expected a token or another level (`left`, `right` or `nonassoc`), found `|`
+precedence_bar.polyacc:7:5: error: this line is not below the levels that it goes on with
+  note: the levels stand below each other, and the rest of a long one is indented more
+precedence_bar.polyacc:10:3: error: expected a token or another level (`left`, `right` or `nonassoc`), found string "-"
+precedence_bar.polyacc:14:3: error: expected a token or another level (`left`, `right` or `nonassoc`), found identifier `middle`

@@ -3,6 +3,6 @@ grammar G
 type T = Asg(T, T) | Deref(T) | Id
 token "=" "*" "id"
 start s
-rule s = | l=lv "=" r=rv { Asg(l, r) } | r=rv { r }
-rule lv = | "*" r=rv { Deref(r) } | "id" { Id }
-rule rv = | l=lv { l }
+rule s = | l=lv "=" r=rv -> Asg(l, r) | r=rv -> r
+rule lv = | "*" r=rv -> Deref(r) | "id" -> Id
+rule rv = | l=lv -> l

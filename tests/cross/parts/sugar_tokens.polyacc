@@ -9,7 +9,7 @@ skip /[ \t\n]+/
 
 type Name = Name { name: string, loc: loc }
 
-rule name = | x=IDENT { Name { name: x, loc: $loc } }
+rule name = | x=IDENT -> Name { name: x, loc: $loc }
 
 fn keep(xs: List<Option<int>>) -> List<int> =
   match xs with

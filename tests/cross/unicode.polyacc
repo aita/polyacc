@@ -18,11 +18,11 @@ skip /[\s\p{Zs}]+/
 
 start main
 
-rule main = | xs=list(expr) { xs }
+rule main = | xs=list(expr) -> xs
 
 rule expr =
-  | x=ID                                      { Id(x) }
-  | n=NUM                                     { Num(n) }
-  | o=OP                                      { Op(o) }
-  | s=STR                                     { Str(s) }
-  | f=ID "(" xs=separated_list(",", expr) ")" { Call(f, xs) }
+  | x=ID                                      -> Id(x)
+  | n=NUM                                     -> Num(n)
+  | o=OP                                      -> Op(o)
+  | s=STR                                     -> Str(s)
+  | f=ID "(" xs=separated_list(",", expr) ")" -> Call(f, xs)

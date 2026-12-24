@@ -7,4 +7,4 @@ import "/etc/passwd"
 
 token "a"
 start main
-rule main = | "a" { 1 }
+rule main = | "a" -> 1

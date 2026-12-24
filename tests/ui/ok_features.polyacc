@@ -16,29 +16,29 @@ token "," "(" ")" "[" "]" "?" "!" "*" "#"
 extern mk(string, int) -> V
 skip /\s+/
 start top
-rule top = | xs=separated_nonempty_list(",", item) { reverse(reverse(xs)) }
+rule top = | xs=separated_nonempty_list(",", item) -> reverse(reverse(xs))
 rule item =
-  | n=N                       { I(n) }
-  | w=W                       { if w == "x" && !(w != "y") then S(w) else mk(w, len([1, 2])) }
-  | "(" a=item "," b=item ")" { P(a, b) }
-  | "[" xs=list(item) "]"     { L(xs) }
-  | "?" w=W o=option(N) "!"   { R { k: KInt, items: [], tag: (match o with Some(_) -> Some(w) | None -> None), at: $loc (w) } }
-  | "!" a=item b=item         { match (a, b) with
+  | n=N                       -> I(n)
+  | w=W                       -> if w == "x" && !(w != "y") then S(w) else mk(w, len([1, 2]))
+  | "(" a=item "," b=item ")" -> P(a, b)
+  | "[" xs=list(item) "]"     -> L(xs)
+  | "?" w=W o=option(N) "!"   -> R { k: KInt, items: [], tag: (match o with Some(_) -> Some(w) | None -> None), at: $loc (w) }
+  | "!" a=item b=item         -> match (a, b) with
                                 | (I(x), I(y)) -> I(parse_int(concat([int_to_string(x), int_to_string(y)])))
                                 | (L(xs), L([y, ..ys])) -> L(xs ++ [y, ..ys])
                                 | (R { k: KStr, items, .. }, _) -> L(items)
                                 | (P(I(x), _), _) | (_, P(_, I(x))) -> I(x)
                                 | (whole @ L([]), _) -> whole
-                                | _ -> let (p, q) = (a, b) in P(q, p) }
-  | f=F                       { R { k: KStr, items: [S("f")], tag: None, at: $loc(f) } }
-  | "(" ")"                   { let r = Info { name: "unit", label: "u", size: 0 } in S(r.name ++ r.label) }
-  | "*" w=W                   { let r = Info { name: w, label: w, size: 1 } in
+                                | _ -> let (p, q) = (a, b) in P(q, p)
+  | f=F                       -> R { k: KStr, items: [S("f")], tag: None, at: $loc(f) }
+  | "(" ")"                   -> let r = Info { name: "unit", label: "u", size: 0 } in S(r.name ++ r.label)
+  | "*" w=W                   -> let r = Info { name: w, label: w, size: 1 } in
                                 let Info { size: n, .. } = r in
-                                if n == 1 then S(w) else if n == 2 then S("two") else fail("bad " ++ w) }
-  | "#" x=opt                 { match x with Some(v) -> v | None -> S("none") }
-  | e=error                   { S(e.message) }
+                                if n == 1 then S(w) else if n == 2 then S("two") else fail("bad " ++ w)
+  | "#" x=opt                 -> match x with Some(v) -> v | None -> S("none")
+  | e=error                   -> S(e.message)
 // The result type of `opt` is inferred from its use in `item`
 rule opt =
-  | "?"                       { None }
-  | "!" e=empty               { e }
-rule empty = | "[" "]"        { let v: Option<V> = None in v }
+  | "?"                       -> None
+  | "!" e=empty               -> e
+rule empty = | "[" "]"        -> let v: Option<V> = None in v

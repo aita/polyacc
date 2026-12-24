@@ -5,15 +5,15 @@ feature ext
 
 type E = N(int) | P(E, E)
 
-token NUM(int) = /[0-9]+/ { parse_int($text) }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+"
 skip /[ ]+/
 
 start e
 
 rule e =
-  | n=NUM                      { N(n) }
-  | #[when(ext)] a=e "+" b=NUM { P(a, N(b)) }
+  | n=NUM                      -> N(n)
+  | #[when(ext)] a=e "+" b=NUM -> P(a, N(b))
 
 test e "1" = N(1)
 test e "1" = N(2)

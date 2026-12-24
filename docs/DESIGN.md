@@ -55,7 +55,7 @@ Backends **only see the Core IR**. Adding a language means writing an emitter an
 
 The specification language is called **Pact** (*parser actions*): a yacc-style grammar whose actions are written in a small **pure functional language**. Pact has no side effects. Information that flows from earlier to later parts of the input (C's typedef names, scopes) is expressed with **algebraic effects** whose handlers are written in Pact too (§3.8), so parsers stay deterministic, and checkpoints, error recovery and every target language agree on what happens. Spec files keep the extension `.polyacc`.
 
-The declaration part follows yacc. Types use a Rust-like syntax: constructors take their arguments in parentheses (`Num(n)`, `If(c, t, None)`), records are built as `Name { field: value }`, and `List<T>` / `Option<T>` are the built-in type formers. Control expressions are ML-like and use no braces: `let x = e in ...`, `if c then a else b`, `match e with | p -> e | ...`. Braces only delimit actions, records and record updates (`{ r with f: e }`). Rules carry no type annotation: their result types are **inferred** from the actions.
+The declaration part follows yacc. Types use a Rust-like syntax: constructors take their arguments in parentheses (`Num(n)`, `If(c, t, None)`), records are built as `Name { field: value }`, and `List<T>` / `Option<T>` are the built-in type formers. Control expressions are ML-like: `let x = e`, `if c then a else b`, `match e with | p -> e | ...`. What belongs together is shown by the layout (§3.11): bodies follow `=` or `->`, and braces are only for records and record updates (`{ r with f: e }`). Rules carry no type annotation: their result types are **inferred** from the actions.
 
 Complete examples:
 
@@ -78,7 +78,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Record types | `type Def = { name: string, body: Expr }` | Records (§3.2) |
 | Tokens | `token NUM(int) = /[0-9]+/` | Value type and pattern (§3.6) |
 | Skip | `skip /[ \t\n]+/` | Whitespace, comments |
-| Precedence | `precedence { left "+" "-"  right UMINUS }` | As yacc's `%left` / `%right` / `%nonassoc`; later levels bind tighter |
+| Precedence | `precedence = left "+" "-"  right UMINUS` | As yacc's `%left` / `%right` / `%nonassoc`; later levels bind tighter |
 | Start symbols | `start program` | Several allowed; one entry point per start symbol |
 | Externals | `extern parse_hex(string) -> int` | Implemented by the user in each language; must be pure (deterministic, no observable effects) |
 | Functions | `fn leaves(t: Tree) -> List<int> = match t with ...` | Pure functions in Pact, structurally recursive (§3.5) |
@@ -86,7 +86,7 @@ Extern implementations report errors in a language-specific way: Python raises `
 | Effects | `effect Scope = \| declare(string, bool) -> () \| ...` | Operations actions and guards may call (§3.8). In the interpreter; the generated parsers follow (M7) |
 | Handlers | `handler Scopes(s: T = e) : Scope = ...` | The meaning of an effect's operations, as a state machine in Pact (§3.8) |
 | Guarded terminals | `n=IDENT if is_typedef(n)` in a rule | A token taken only if a condition holds (§3.6) |
-| Rules | `rule expr = \| ... { action }` | The result type is inferred. `#[inline] rule` also exists |
+| Rules | `rule expr = \| ... -> action` | The result type is inferred. `#[inline] rule` also exists |
 | Features | `feature gnu` / `feature std = \| c11 \| c17` | Grammar variants chosen when parsing (§3.7) |
 | Parser kind | `#[glr]` before `grammar` | Generate a GLR parser (§6.8) |
 | Conflict count | `#[expect(2)]` before `grammar` | The grammar has exactly 2 conflicts (§4.1) |
@@ -138,10 +138,10 @@ type Def = { name: string, params: List<string>, body: Expr, loc: loc }   // rec
 ```rust
 #[name = "an expression"]                                   // name in syntax error messages, §7.4
 rule expr =
-  | a=expr o=binop b=expr       { Binop { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr  { Neg(e) }
-  | "(" e=expr ")"              { e }
-  | e=error                     { ErrorExpr(e.loc) }      // error recovery, §7
+  | a=expr o=binop b=expr      -> Binop { op: o, lhs: a, rhs: b }
+  | #[prec(UMINUS)] "-" e=expr -> Neg(e)
+  | "(" e=expr ")"             -> e
+  | e=error                    -> ErrorExpr(e.loc)  // error recovery, §7
 ```
 
 - Right-hand-side symbols are bound with `name=symbol`; there is no `$1`. Bound but unused names are warned about (except `_x`).
@@ -152,10 +152,10 @@ rule expr =
   - A feature with values: `#[default(c17)]` (§3.7).
   - An alternative: `#[when(...)]`, `#[prefer]` (§6.8), `#[prec(UMINUS)]`, which gives it the precedence of that token or name (yacc's `%prec`).
   - Unknown and misplaced attributes are errors; a `%left`-style directive is an error that says how to write it now.
-- `precedence` has its levels in braces, loosest first, as in yacc: `precedence { left "+" "-"  left "*" "/"  right UMINUS }`. They are no alternatives, so there is no `|`. A spec may have several such declarations. Each is an order of its own: levels are compared only within one pair of braces, and a conflict between tokens of different ones stays a conflict. (One order for the whole spec, as in yacc, would relate `"else"` to `"+"` by accident and hide conflicts between them; imported files bring theirs without a say over the others.) `precedence` and `left` / `right` / `nonassoc` are keywords only there.
+- `precedence` has its levels after `=`, on one line (`precedence = left "+" "-"  left "*" "/"  right UMINUS`) or below each other, loosest first, as in yacc. They are no alternatives, so there is no `|`. A spec may have several such declarations. Each is an order of its own: levels are compared only within one declaration, and a conflict between tokens of different ones stays a conflict. (One order for the whole spec, as in yacc, would relate `"else"` to `"+"` by accident and hide conflicts between them; imported files bring theirs without a say over the others.) The report of such a conflict shows both levels. A declaration may have a name for it, `precedence dangling_else = ...`. `precedence` and `left` / `right` / `nonassoc` are keywords only there.
 - `$loc` is the location of the whole rule, `$loc(x)` that of binder `x` (spaces are allowed: `$loc (x)`).
-- The braces of an action contain one expression (§3.5): `{ let t = f(x) in T { a: t, b: t } }`.
-- **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `{ let v: List<int> = [] in v }`.
+- An action is one expression or a block of steps (§3.5, §3.11), after `->` as in the arms of a `match`. An action was in braces before; the arrow says the same as in the other places where a right-hand side follows.
+- **Result types are inferred.** Every rule gets a type variable; all actions are checked against these with one shared unifier, callees first (a depth-first order over rule references), and exhaustiveness and comparability checks run once all types are known. A rule whose actions never pin its type down (e.g. it only ever returns `[]` and no use constrains it) is an error; give the value a type with `let`: `-> let v: List<int> = [] in v`.
 
 ### 3.4 EBNF sugar
 
@@ -174,17 +174,17 @@ rule expr =
 
 ```rust
 rule def =
-  | "let" x=IDENT t=(":" t=ty { t })? "=" e=expr ";"   { Let(x, t, e) }
-  | "use" xs=(IDENT | "*" { "all" })+ ";"              { Use(xs) }
+  | "let" x=IDENT t=(":" t=ty -> t)? "=" e=expr ";" -> Let(x, t, e)
+  | "use" xs=(IDENT | "*" -> "all")+ ";"            -> Use(xs)
 rule expr =
-  | a=expr op=("+" { Add } | "-" { Sub }) b=expr       { Binary(op, a, b) }
+  | a=expr op=("+" -> Add | "-" -> Sub) b=expr -> Binary(op, a, b)
 ```
 
-- An alternative of a group or a rule may leave its action out: the value is that of its only symbol, or of the only one that has a value, so `(IDENT | "*" { "all" })` is a `string`, `("a" | "b")` is `()` and `"(" expr ")"` is what `expr` is. Tokens without a type have no value; everything else counts, also a rule whose value is `()`, so that the types of rules, which are inferred, do not decide it. Otherwise an action is needed: which value is meant is not guessed. (To drop them, write `{ () }`.) `(x)` is `x`.
-- Without an action, an alternative ends at the next declaration. A word that is a keyword only there (`fn`, `test`, `import`, ...) starts one if it is the first of its line.
+- An alternative of a group or a rule may leave its action out: the value is that of its only symbol, or of the only one that has a value, so `(IDENT | "*" -> "all")` is a `string`, `("a" | "b")` is `()` and `"(" expr ")"` is what `expr` is. Tokens without a type have no value; everything else counts, also a rule whose value is `()`, so that the types of rules, which are inferred, do not decide it. Otherwise an action is needed: which value is meant is not guessed. (To drop them, write `-> ()`.) `(x)` is `x`.
+- Without an action, an alternative ends at the next `|` or declaration.
 - The actions see the names of their own alternative only, not those bound outside the group. `$loc` is the location of what the group read. Attributes (`#[when]`, `#[prec]`, `#[prefer]`) and guards work as in a rule.
 - A group is expanded in place, like an `#[inline]` rule: it brings no conflicts of its own, and the precedence of the operators above applies. Its actions then run when the alternative around it is reduced. If they do more than compute a value (`fail`, `error(...)`, operations of effects, externs, and functions that do), a group is an ordinary rule instead, reduced where it ends, so that they run in the order of the input. As the argument of `list` and the like it is always one.
-- Two groups with the same text are one rule, so `(":" t=ty { t })?` at the start of two alternatives is no conflict.
+- Two groups with the same text are one rule, so `(":" t=ty -> t)?` at the start of two alternatives is no conflict.
 - Groups have no names. Syntax error messages show what a group starts with (`expected ":" or "="`), never the group; conflict reports, `polyacc dump` and the IR call it by its text without names and actions, `(":" ty)`.
 
 **Standard rules.** These parameterized rules are known in every spec. They are written in Pact ([`src/elab/std.polyacc`](../src/elab/std.polyacc)); one that is not used costs nothing.
@@ -205,11 +205,11 @@ rule expr =
 **Parameterized rules.** A rule can take parameters, which stand for grammar symbols, as in Menhir:
 
 ```rust
-rule two(X, S) = | a=X S b=X { (a, b) }
+rule two(X, S) = | a=X S b=X -> (a, b)
 
 rule stmt =
-  | "pair" p=delimited("(", two(expr, ","), ")") ";"    { let (a, b) = p in Pair(a, b) }
-  | "pair" p=two(WORD, "=") ";"                          { let (a, b) = p in Pair(Word(a), Word(b)) }
+  | "pair" p=delimited("(", two(expr, ","), ")") ";" -> let (a, b) = p in Pair(a, b)
+  | "pair" p=two(WORD, "=") ";"                       -> let (a, b) = p in Pair(Word(a), Word(b))
 ```
 
 - A parameter is written in either case and stands for any symbol: a token, a literal, a rule or an application. Parameters cannot themselves be applied (`F(x)`), so there are no higher-order rules.
@@ -229,14 +229,14 @@ e ::= x | 123 | 1.5 | "s" | true | false | ()
     | e.l                           -- field of a record type
     | (e, e, ...) | [e, ...]
     | [e, ..., ..xs]                -- the elements prepended to the list xs
-    | let p (: T)? = e in e         -- p must be irrefutable
+    | let p (: T)? = e in e         -- p must be irrefutable; in a block, a line without `in`
     | if e then e else e
     | match e with | p -> e | ...   -- checked for exhaustiveness and redundancy; the first `|` is optional
     | match e with | p if e -> e    -- an arm with a guard
     | f(e, ...)                     -- built-in, extern or `fn` function, fully applied
     | fail(e) | fail(e, loc: e)     -- e: string; stops with an error (a syntax error in an action), at `$loc` unless `loc:` says where
     | error(d, e, loc: e)           -- report a diagnostic (also warning(...), none(...)); in checks only
-    | e; e                          -- sequencing: the first is `()`
+    | e; e                          -- sequencing: the first is `()`; in a block, two lines
     | !e | -e | ~e                  -- not (bool); negation and bitwise not (int)
     | e + e | e - e | e * e | e / e | e % e      -- int
     | e << e | e >> e | e & e | e ^ e | e | e   -- int
@@ -278,8 +278,8 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - **`|` in `match` arms.** In an arm, a `|` that is not inside brackets starts the next arm, so the bitwise or is parenthesized there: `| A -> (a | b) | B -> ...`. Inside `( )`, `[ ]`, `{ }`, call arguments and the parts of `let`, `if` and `match` that end with a keyword, `|` is the operator again.
 - **Lexing.** `/` after an operand (a name, a literal, `)`, `]`, `}`) is division, elsewhere it starts a regex (`skip /.../`, `token X = /.../`); `%` after an operand is the remainder, and `%name` at the start of a line or `%prec` is a yacc directive (reported with a hint). `<<`, `>>`, `<=` and `>=` are two adjacent tokens (so that `List<List<int>>` still closes two type arguments).
 - **Targets.** The operators are generated inline where the target's own arithmetic matches (Go `int64` and C through `uint64_t` for wrapping; Python wraps `+ - *` with `_i64`; Rust uses `i64::wrapping_*`; Java `long` arithmetic wraps), and `/`, `%`, `<<`, `>>` call a runtime helper that raises the action error: Python `_int_div/_int_rem/_int_shl/_int_shr(a, b, loc)`, Go `tyIntDiv(a, b, loc)` (and `tyIntAdd/Sub/Mul`, functions so that Go does not fold constant operands, where an overflow is a compile-time error), Rust `ty_int_div(a, b, loc)?`, Java `tyIntDiv(a, b, loc)` (throws the internal `TyActionFailure`), C and C++ `ty_int_op(cx, op, a, b, loc, &out)` (C++: `out` by reference; op `'/'`, `'%'`, `'<'`, `'>'`; C++ wraps `+ - *` through `uint64_t` like C), TypeScript `$intDiv/$intRem/$intShl/$intShr(a, b, loc)` on `bigint` (with `$i64` = `BigInt.asIntN(64, ...)` around `+ - *` and unary `-`), hoisted like a failing call. OCaml with `int=int64` uses `Int64.add/sub/mul/logand/...` inline (`Int64` wraps) and `ty_int_div/ty_int_rem/ty_int_shl/ty_int_shr a b loc`, which raise the action error; with the default `int`, `land lor lxor lnot` and comparisons are inline and exact, and `ty_int_add/sub/mul/neg/div/rem/shl/shr` (in `src/backend/ocaml/native.ml`) raise `integer overflow` when the exact result needs more than 63 bits: sign tests for `+ -` (`(a lxor s) land (b lxor s) < 0`), a range test then a division for `*`, shifting back for `<<`; `>>` is exact. A literal beyond 63 bits is `integer overflow` where it is evaluated, and a `match` arm with such a literal pattern is left out (no `int` equals it). Operands that can fail are `let`-bound in source order (§6.10). The interpreter shares the Rust runtime's helpers.
-- `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. What a `|` after an arm belongs to follows from the layout, the only place where Pact looks at it (`Parser::next_arm`). If the `|` is the first token of its line, it goes on with the `match` whose arms are in the same column, and ends those inside. The arms of a nested `match` have to stand further to the right than those around it, and a `|` that is in no column of a nested `match` is an error, so a wrong indentation is not taken for something else. A `|` within a line belongs to the innermost `match`, as in OCaml, and a nested one needs parentheses there: `| A -> (match y with ...) | B -> ...`. Brackets start afresh. A `match` that is not nested takes its arms in any column.
-- **Sequencing.** `e1; e2` evaluates `e1`, which must have type `()`, then `e2`, whose value it has. It binds loosest of all and associates to the right, so a `let` body, a `match` arm and the `then` branch of an `if` take a whole sequence (`| N(a, b) -> visit(a); visit(b)`). The `else` branch does not, as in OCaml: `if c then a else b; d` is `(if c then a else b); d`, so `d` runs either way; parenthesize to put a sequence there (`else (b; d)`). A sequence is a `let _ = e1 in e2`, so the targets need nothing new. It is how a check function reports several things; M7's effect operations will use it in actions too (`{ declare(n, t); d }`).
+- `let`, `if` and `match` extend as far to the right as possible, also as the right operand of an operator. Where a line ends them is a matter of the layout (§3.11). A `|` within a line belongs to the innermost `match`, as in OCaml, and a nested one needs parentheses there: `| A -> (match y with ...) | B -> ...`.
+- **Sequencing.** `e1; e2`, or `e1` and `e2` as lines of a block, evaluates `e1`, which must have type `()`, then `e2`, whose value it has. It binds loosest of all and associates to the right, so a `let` body, a `match` arm and the `then` branch of an `if` take a whole sequence (`| N(a, b) -> visit(a); visit(b)`). The `else` branch does not, as in OCaml: `if c then a else b; d` is `(if c then a else b); d`, so `d` runs either way; parenthesize to put a sequence there (`else (b; d)`). A sequence is a `let _ = e1 in e2`, so the targets need nothing new. It is how a check function reports several things; M7's effect operations will use it in actions too (`-> declare(n, t); d`).
 - **Keyword arguments.** A call may end with `name: e` arguments, after the positional ones. Only the report operations take one (`loc:`); any other function given one is an error.
 - Or-patterns are expanded into one alternative each during elaboration (the body is shared), so the backends never see them. Redundancy is reported per alternative.
 - **Guards.** `| p if c -> e` takes the arm only if the pattern matches and `c`, a `bool` that sees the pattern's variables, is true; otherwise the next arms are tried. A guard on an or-pattern applies to every alternative. Since a guard may be false, a guarded arm does not count toward exhaustiveness and makes no later arm unreachable (`| A(n) if n == 0 -> ... | A(n) -> ...` is fine); a guarded arm that earlier arms already cover is still reported as unreachable.
@@ -295,7 +295,7 @@ p ::= x | _ | 123 | "s" | true | false | ()
 - **Memory of the checks.** In C, C++ and Rust, the values that a check function makes are not part of the result, so they do not go in the caller's arena: the check runs in a *scratch* arena, the reports (messages, and diagnostics with everything in them) are copied into the caller's when they are made, and the scratch is freed when the check returns. If the caller's arena has been reset, so that it serves several parses, it keeps the scratch for the next one. So a check may not store its values anywhere (an extern that keeps a pointer into the arena it was given would find it freed). The hash tables of C and C++ maps need care: a new version of a map moves the table to it, also when the older version belongs to the result. The scratch remembers those maps and moves their tables back before it goes (`ty_map_lend`, `Arena::Lent`; tests/cross/checkmaps.polyacc).
 - **Self tail calls are loops.** A walk over a list is a function that calls itself on the rest, usually as the last thing it does; compiled to a call, that takes a frame per element. So a call of a function to itself in **tail position** assigns the parameters and starts the body again, in every target and in the interpreter (OCaml compiles tail calls itself). `elab/tail.rs` decides which calls those are, once for all backends: tail position goes through the branches of `if` (so also the right operands of `&&` and `||`) and the arms of `match` (not guards or the value matched), the body of `let` and the last expression of a sequence; a call inside `at(...)`, `trace(...)`, an argument, a constructor or an operator is not one, since something is left to do after it. Arguments are evaluated from left to right, all of them, before a parameter changes (`f(b, a)`), and the location and the reporter are the same in every round. Only calls of the function to itself count: mutual recursion and a call that is not in tail position (`[x, ..f(rest)]`, `f(rest) ++ s`) still take a frame each, so write a walk over a long list with an accumulator.
 - **`at(l, e)`** is `e`, a value of a variant type, with its location replaced by `l`. Check functions run at the empty location, so a constructor built there (a diagnostic, say) has that location; `at(loc_of(s), BreakOutside)` puts it where it belongs.
-- **Features as values.** Functions cannot read the features. A spec that needs them in its checks records them in the tree with an empty rule that has one alternative per configuration, as `examples/c/c.polyacc` does: `rule dialect = | #[when(std == c89 && !gnu)] { Dialect { std: C89, gnu: false } } | ...`, used first in the start rule (`d=dialect ds=list(external_declaration)`). Exactly one alternative is left in each configuration, so the parser reduces it before reading anything, with no conflicts and no change to the runtimes.
+- **Features as values.** Functions cannot read the features. A spec that needs them in its checks records them in the tree with an empty rule that has one alternative per configuration, as `examples/c/c.polyacc` does: `rule dialect = | #[when(std == c89 && !gnu)] -> Dialect { std: C89, gnu: false } | ...`, used first in the start rule (`d=dialect ds=list(external_declaration)`). Exactly one alternative is left in each configuration, so the parser reduces it before reading anything, with no conflicts and no change to the runtimes.
 - Built-in functions: `at(loc, x) -> x` (above), `parse_int(string) -> int`, `parse_float(string) -> float`, `int_to_string(int) -> string`, `concat(List<string>) -> string`, `reverse(List<T>) -> List<T>`, `len(List<T>) -> int`, `loc_of(x) -> loc` (the location of the action that built `x`, which must be a value of a variant type that is not an enum; enums and records carry no location), `same_start(loc, loc) -> bool` (whether two locations begin at the same position; there is no `==` on locations, nor access to their numbers, so that their form can change). Characters: `chars(string) -> List<string>` (each character, a code point, as a string; an invalid UTF-8 byte gives U+FFFD, in Python its surrogate escape), `char_code(string) -> int` (the code point of the first character, -1 for `""`) and `char_of(int) -> string` (U+FFFD for a value that is not a code point). `trace(e)` is `e`; `polyacc run` also prints its value and location (to standard error, or between the steps of `--trace`), a debugging aid that costs nothing in generated parsers. `s1 ++ s2` on strings is `concat([s1, s2])`.
 
 Type checking is bidirectional (a rule's result type flows down as the expected type) combined with unification. Types that cannot be fully inferred (e.g. `let x = [] in ...` with `x` unused) are errors. Whether `++` works on lists or strings is decided by its operands.
@@ -321,7 +321,7 @@ Type checking is bidirectional (a rule's result type flows down as the expected 
 ```rust
 token NUM(int)      = /[0-9]+/                 // value made by the default conversion parse_int
 token IDENT(string) = /[a-zA-Z_][a-zA-Z0-9_]*/
-token HEX(int)      = /0x[0-9a-f]+/ { hex($text) }  // the value, an expression
+token HEX(int)      = /0x[0-9a-f]+/ -> hex($text)  // the value, an expression
 token "+" "let"                                // literals: the text is the pattern
 token PLUS          = "+"                      // named literal
 token LBRACKET      = "[" | "<:"               // two spellings: rules write "[", the lexer also takes <:
@@ -334,7 +334,7 @@ skip /#[^\n]*/
 - `/.../` is a regex literal; `//` and `/*` start comments.
 - **Longest match.** For equal lengths, **literal > regex**, then **declaration order** (tokens and `skip` patterns together). So `"let"` beats IDENT, and `letx` is an IDENT.
 - **Literals and names.** `token "+" "-"` declares literals, any number of them; `token NAME = ...` defines one token, by a pattern or by a literal, which can have other spellings after it, literals or patterns, with `|` (C's digraphs: `"[" | "<:"`). Rules write the first literal or the name, and error messages show the literal. A token without a name has no `=` and no `|`: what it is called and what it matches would not be told apart.
-- **Values.** `{ e }` after the pattern is the value of the token, an expression of its type with `$text`, the matched text, and `$loc`. Without it, `int`, `float` and `string` tokens are converted by default. The expression is pure and cannot call operations: the lexer may be ahead of the parser. (`{ f($text) }` with an extern `f` is `Convert::Extern` in the IR, and the only form that the generated parsers support yet; `Convert::Expr`, the general one, runs in the interpreter.)
+- **Values.** `-> e` after the pattern is the value of the token, an expression of its type with `$text`, the matched text, and `$loc`. Without it, `int`, `float` and `string` tokens are converted by default. The expression is pure and cannot call operations: the lexer may be ahead of the parser. (`-> f($text)` with an extern `f` is `Convert::Extern` in the IR, and the only form that the generated parsers support yet; `Convert::Expr`, the general one, runs in the interpreter.)
 - Regexes match characters. Supported: `. [..] [^..] ( ) | * + ? {n} {n,} {n,m}`, `\n \t \r \0 \xHH \u{H...} \d \w \s \D \W \S`, `\p{..} \P{..}`, and escaped punctuation. No anchors. `\d \w \s` are ASCII-only. `.` (any character but a newline), a class, `[^...]` and `\D \W \S` match one whole character.
 - **Unicode.** Any character may appear, as a literal and in classes, and `\u{3B1}` names one by its code point. `\p{...}` is a Unicode property and `\P{...}` its complement (Unicode 15.1):
   - a general category by its short or long name (`L`, `Letter`, `Lu`, `Uppercase_Letter`, `Nd`, `Sm`, `Zs`, ..., or with its key, `gc=Lu`; not `Cn` or `Cs`); a one-letter category can be written `\pL`;
@@ -362,11 +362,11 @@ A terminal in a rule may carry a condition, a **guard**, written after it with `
 
 ```rust
 rule type_name =
-  | n=IDENT if is_typedef(n)          { n }
+  | n=IDENT if is_typedef(n) -> n
 
 rule type_specifier =
-  | n=type_name                       { TNamed(n) }
-  | "int"                             { TInt }
+  | n=type_name              -> TNamed(n)
+  | "int"                    -> TInt
   | ...
 ```
 
@@ -382,7 +382,7 @@ rule type_specifier =
 - **Names.** A hidden terminal is called by the `#[name]` of the rule of its first occurrence, else `IDENT (type_name)`, after that rule. In messages and expected-token sets it is left out where the token itself is expected too ("expected IDENT" covers it). A syntax error names the token found as the declared token (`found IDENT`), whatever guards were tried, and takes it plainly when it guesses that one token is missing before it.
 - **`acceptable(IDENT)`** of the checkpoint API (§8) is true if the token can be taken in some reading. No guard is evaluated, so it is an upper bound.
 - **Recovery and repair:** see §3.8.
-- Checks: guards are allowed on terminals only, not on `error`, and not in GLR parsers (§6.8). A guard that no table ever evaluates is warned about. Value conversions stay with the token (`token HEX(int) = /0x[0-9a-f]+/ { parse_hex($text) }`).
+- Checks: guards are allowed on terminals only, not on `error`, and not in GLR parsers (§6.8). A guard that no table ever evaluates is warned about. Value conversions stay with the token (`token HEX(int) = /0x[0-9a-f]+/ -> parse_hex($text)`).
 - **Where it is computed.** `grammar/classify.rs` computes for each state and token what comes first, a common reduction or a list of guards, each with whether it needs the simulation. The interpreter follows this table and the IR carries it (`Table::classify`, docs/IR.md), so no backend repeats the reasoning.
 
 ### 3.7 Features
@@ -398,9 +398,9 @@ feature std = | c11 | c17 | c23               // one of several values, ordered 
 rule static_assert = | ...
 
 rule stmt =
-  | e=expr ";"                                { SExpr(e) }
+  | e=expr ";"                 -> SExpr(e)
   | #[when(gnu && std != c11)]             // one alternative
-    "asm" "(" s=STRING ")" ";"                { Asm(s) }
+    "asm" "(" s=STRING ")" ";" -> Asm(s)
 ```
 
 - Conditions: a boolean feature (`gnu`), a comparison of an enumerated feature with one of its values (`std == c17`, `!=`, `<`, `<=`, `>`, `>=`), and `&&`, `||`, `!` and parentheses: the operators of Pact, with its precedences. A boolean feature cannot be compared and an enumerated one cannot stand alone; unknown features and values are errors, and a feature no `#[when]` uses is warned about.
@@ -442,16 +442,16 @@ fn lookup(scopes: List<Map<string, bool>>, n: string) -> bool =
   | [] -> false
   | [s, ..up] -> match map_get(s, n) with Some(t) -> t | None -> lookup(up, n)
 
-rule open_scope = | { enter() }                    // an empty rule as a marker, reduced where it stands
-rule compound_statement = | "{" open_scope items=list(block_item) "}" { leave(); Compound(items) }
-rule declarator_varname = | d=declarator { declare(declared_name(d), typedef_here(d)); d }
-rule type_name = | n=IDENT if is_typedef(n) { n }
+rule open_scope = | -> enter()                    // an empty rule as a marker, reduced where it stands
+rule compound_statement = | "{" open_scope items=list(block_item) "}" -> leave(); Compound(items)
+rule declarator_varname = | d=declarator -> declare(declared_name(d), typedef_here(d)); d
+rule type_name = | n=IDENT if is_typedef(n) -> n
 ```
 
 **Implemented so far:** all of this section in the front end, the interpreter (`polyacc run`, `polyacc test`) and the IR (docs/IR.md), with `examples/c/c_effects.polyacc`, the C grammar with its typedef scopes and no driver. The built-in backends refuse specs with effects or guards ("effects are not supported by the Go backend yet") before writing any file. **Planned:** the generated parsers, with the API marked *planned* below.
 
 - **Effects.** `effect E = | op(A, ...) -> B | ...` declares operations with their types. An operation is called like a function, fully applied. Each action's and guard's **effect set** (the effects it may perform, through operations it calls) is inferred; `polyacc dump` prints it. Rules need no annotation, as with result types.
-- **Handlers.** `handler H(x: T = initial) : E = | op(a, ...) -> e | ...` declares the one handler of effect E, its state (the initial value is a Pact expression) and one clause per operation. The head is written like that of a function and the body like a `match`. A clause that ends with a `match` needs no parentheses, by the columns, and also on one line: `| op(`, with a small letter, cannot start a pattern, so it is the next clause. A clause's body sees the operation's arguments (`_` for one it does not need) and the state (by its name), and its value is the operation's result. `x := e` changes the state `x`. It is a step like the operations in an action, written before a `;`, at the end (the result is then `()`), or as such in a branch of `if` or `match`; what follows sees the new state. It is not a mutable variable but another way to write the pair of the result and the new state, which is what elaboration makes of the clause (`effects::clause_body`): `n := n + 1; n` is `let n = n + 1 in (n, n)`. So handler bodies are pure: they may call functions, built-ins and externs, but no operations. An effect whose operations are called must have exactly one handler.
+- **Handlers.** `handler H(x: T = initial) : E = | op(a, ...) -> e | ...` declares the one handler of effect E, its state (the initial value is a Pact expression) and one clause per operation. The head is written like that of a function and the body like a `match`. A clause that ends with a `match` needs no parentheses, also on one line: `| op(`, with a small letter, cannot start a pattern, so it is the next clause. A clause's body sees the operation's arguments (`_` for one it does not need) and the state (by its name), and its value is the operation's result. `x := e` changes the state `x`. It is a step like the operations in an action, before others, at the end (the result is then `()`), or as such in a branch of `if` or `match`; what follows sees the new state. It is not a mutable variable but another way to write the pair of the result and the new state, which is what elaboration makes of the clause (`effects::clause_body`): `n := n + 1; n` is `let n = n + 1 in (n, n)`. So handler bodies are pure: they may call functions, built-ins and externs, but no operations. An effect whose operations are called must have exactly one handler.
 - **Operations in functions** are not allowed, though reports are (below). A function's value depends only on its arguments, so it can be called anywhere: in handlers, in `#[check]` functions, in the values of repairs and tests, where there is no state or the state is being computed. Reports can go through functions because they never influence a value. A function that needs an answer takes it as an argument. For the same reasons operations are not allowed in `#[missing]` values, tests, initial states and the guards of `match` arms (`let` the result first). The error says so.
 - **Only state.** An operation returns to its caller at once with its result (handlers are *tail-resumptive*): there are no captured continuations, so an effect cannot abort, backtrack or resume twice. That is all context-dependent parsing needs, and it keeps an operation call an ordinary function call in every target language. Errors still go through `fail(...)`: one raised in a clause is an action error of the rule that called the operation, at its `$loc`.
 - **Reports** are the other effect, built in and write-only: the operations `error`, `warning` and `none` of `#[check]` functions (§3.5). Its "handler" is the collector the targets pass to the functions that report.
@@ -508,7 +508,7 @@ A file with syntax errors is reported with the usual diagnostics and left as it 
 **Meaning and comments.** The formatter prints the AST, taking from the source what the AST does not keep, so that the printed tokens parse as the source did:
 
 - String literals, regexes, numbers and token literals are printed as written (escapes included).
-- Parentheses in expressions and patterns are kept as written (redundant ones too, except a second pair around the same expression and parentheses around types): precedence is never re-derived, so a `match` nested in an arm stays parenthesized, and operators need no table. A `match` with another in an arm before the last, not parenthesized, is broken over lines even if it would fit in one, as it would mean something else there.
+- Parentheses in expressions and patterns are kept as written (redundant ones too, except a second pair around the same expression and parentheses around types): precedence is never re-derived, and operators need no table. The exception are parentheses that only the one-line form needs: those of an action or of an arm's body that is a block or a `match` go when it is written over lines. What would mean something else on one line (a `match` with another in an arm before the last, say) is broken over lines even if it would fit in one.
 - Comments are found between the tokens. A comment with code before it on its line stays at the end of that line (after the code it followed; a comma between them is allowed). Any other comment goes on its own line before the next item: a declaration, an attribute, an alternative, a constructor, a record field, a precedence level, a match arm or an element of a list or of arguments. A comment before a closing bracket stays before it, on its own line. A comment inside a right-hand side goes before its alternative; one inside an attribute, a declaration that fits on a line (`token`, `skip`, `start`, `extern`, `feature`, `diagnostic`) or the head of a `fn` or `test` goes before it; any other comment without a place of its own (in a pattern, say) goes on its own line before the next item, and at the latest right after its declaration. Block comments are printed verbatim (one after code stays there, its other lines as written). No comment is dropped.
 - `tests/fmt.rs` formats every spec of the repository (at widths 100, 60 and 40) and checks that the multiset of comments, the AST without spans, the diagnostics and `polyacc dump` are unchanged, that formatting the output again changes nothing, and that no line is longer than the width but comments, lines with a string or a regex, and items that cannot break (a symbol of a right-hand side with its guard, a field and its type, an attribute). It also fuzzes: every spec, and tests/fmt/all_forms.polyacc with every syntax form, get comments between their tokens and other line breaks, and are formatted at widths from 20 to 200 (`POLYACC_FMT_FUZZ=<rounds>` runs longer, with the big grammars). Widths count characters, not display columns: a line with wide characters (CJK) may look longer.
 
@@ -516,8 +516,8 @@ A file with syntax errors is reported with the usual diagnostics and left as it 
 
 - Width 100 (`--width`), 2-space indentation, no trailing spaces, a newline at the end. Blank lines between declarations, alternatives, constructors and fields are kept; several in a row become one.
 - Attributes go on lines of their own before their declaration (`#[name = "..."]`, `#[when(...)]`, `#[features(...)]` before a `test`, `#[glr]` before `grammar`), except those of an alternative, which follow its `|`: on the `|` line before the symbols if written so and it fits, else on a line of their own with the symbols on the next line, under the attributes.
-- Expressions use a Wadler-style pretty printer (src/fmt/doc.rs: text, line breaks, groups, nesting and alignment): a group goes on one line if it fits, with what follows it up to the first place where that may break, else its breaks become newlines. Arguments, lists and tuples break after the opening bracket with the elements indented by 2; records `C { f: e }` one field per line with a trailing comma; operator chains before each operator; a sequence `a; b; c` after each `;`; `if c then a else b` as `if c then` / `a` / `else` / `b`; `let p = e in` then the body on the next line. A `match` goes on one line (`match e with p -> a | q -> b`) if it fits and was written on one line; else one arm per line, `| p -> e`, under `match`, with a body too long for the arm's line on the next line, indented by 4.
-- Constructs that the author wrote on one line stay on one line if they fit: a type declaration (`type Binop = Add | Sub`), a record type, a rule (`rule op = | "+" { Add } | "-" { Sub }`), a precedence declaration, a row of constructors or of alternatives within a broken declaration (`| Mul | Div | Mod`). What does not fit breaks: a type declaration into rows of constructors after `type T =` (as many on a row as fit; a record type, or a record constructor too long for its line, one field per line); a rule into one row per line. The leading `|` is dropped in one-line type declarations and always written in rules and features.
+- Expressions use a Wadler-style pretty printer (src/fmt/doc.rs: text, line breaks, groups, nesting and alignment): a group goes on one line if it fits, with what follows it up to the first place where that may break, else its breaks become newlines. Arguments, lists and tuples break after the opening bracket with the elements indented by 2; records `C { f: e }` one field per line with a trailing comma; operator chains before each operator; a sequence `a; b; c` and a `let p = e in b` become the lines of a block, without `;` and `in`, or stay on one line if written so and they fit; `if c then a else b` as `if c then` / `a` / `else` / `b`. A `match` goes on one line (`match e with p -> a | q -> b`) if it fits and was written on one line; else one arm per line, `| p -> e`, under `match`, with a body that is a block or too long for the arm's line on the next line, indented by 4.
+- Constructs that the author wrote on one line stay on one line if they fit: a type declaration (`type Binop = Add | Sub`), a record type, a rule (`rule op = | "+" -> Add | "-" -> Sub`), a precedence declaration, a row of constructors or of alternatives within a broken declaration (`| Mul | Div | Mod`). What does not fit breaks: a type declaration into rows of constructors after `type T =` (as many on a row as fit; a record type, or a record constructor too long for its line, one field per line); a rule into one row per line. The leading `|` is dropped in one-line type declarations and always written in rules and features.
 - Patterns break like expressions (arguments, tuples, lists and records; an or-pattern before each `|`), but only where the arm's body on the next line does not make room. `fn` and `extern` put their parameters one per line when their head is too long.
 - `fn f(x: T) -> R = body` puts the body on the next line, indented by 2, if it does not fit after `=` or was written so. `test r "input" = value` likewise.
 - The symbols of a group stay on a line if they fit, else it breaks before a `|`, and in an alternative longer than half the width between any two symbols, as the right-hand side does; its actions are always on one line and take no part in the alignment. A suffix or the long form is kept as written.
@@ -525,12 +525,26 @@ A file with syntax errors is reported with the usual diagnostics and left as it 
 
 **Alignment.** Columns are aligned where the examples did it by hand; each rule says what a too-long line does, so that one outlier never pushes a column to the far right:
 
-- *Rule actions.* In a rule whose alternatives are on lines of their own, every `{` of an action starts in one column: one past the longest right-hand side (with `  | ` and the alternative's attributes when on the same line) among the alternatives that end before column 60 (3/5 of the width) and whose action fits after them, on the line or broken into at most one line more than when started at column 6 (with every `match` counted as broken, so that the output chooses the column its source did). If no alternative qualifies, the column is set by those that fit with their action, else by those that end before column 60. A rule where none qualifies takes the column of the nearest rule before it that has one, else of the nearest after it, else column 6 (so the long alternative of `def` in examples/calc/calc.polyacc puts its action under those of `program`). An action starts at the column: on the line of its right-hand side if that ends before the column, else on the next line. An action too long for the line breaks there if that takes at most one line more than starting it at column 6, and otherwise goes on the next line at column 6; so a `match` written over several lines starts at the column with its arms under `match`. A right-hand side longer than the width wraps, continuing under its first symbol (column 4), and its action goes on the next line.
-- *Rows of alternatives* (`| "+" { Add } | "-" { Sub }`): when a rule has several, their cells are aligned as a grid if it fits in the width, else printed as written; consecutive rows that do not all fit are refilled, as many alternatives per row as fit.
-- *Token patterns.* In a run of `token` and `skip` declarations not separated by a blank line, the `=` of single-token declarations is aligned one past the longest `token NAME(T)` among those that end by column 60 and fit with their pattern. A pattern too long for the line goes on the next one, indented by 2, and so does a value `{ ... }`, indented by 4, that does not fit after its pattern.
+- *Rule actions.* In a rule whose alternatives are on lines of their own, the `->` of the actions that fit on the line of their right-hand side start in one column: one past the longest of these right-hand sides (with `  | ` and the alternative's attributes when on the same line). Any other action goes on the lines after its `->`, indented by 6, and does not count for the column. A right-hand side longer than the width wraps, continuing under its first symbol (column 4).
+- *Rows of alternatives* (`| "+" -> Add | "-" -> Sub`): when a rule has several, their cells are aligned as a grid if it fits in the width, else printed as written; consecutive rows that do not all fit are refilled, as many alternatives per row as fit.
+- *Token patterns.* In a run of `token` and `skip` declarations not separated by a blank line, the `=` of single-token declarations is aligned one past the longest `token NAME(T)` among those that end by column 60 and fit with their pattern. A pattern too long for the line goes on the next one, indented by 2, and so does a value `-> ...`, indented by 4, that does not fit after its pattern.
 - *Trailing comments.* Trailing comments start 2 spaces after their code. Within a block they are aligned in one column, 2 past the longest code among their lines that end by column 60; longer lines keep 2 spaces. A block is a type declaration, a rule, a precedence declaration, or a run of one-line declarations not separated by a blank line. Comments are not wrapped, so an aligned comment may go past the width.
 
 The symbols of precedence levels are aligned after the longest associativity, if the levels are on lines of their own. The `=` of consecutive type declarations are not aligned.
+
+### 3.11 Layout
+
+Lines and columns have a meaning in the whole language, an *offside rule* as in Haskell, F# or Python. It replaces the braces, `in`, `;` and parentheses that would say the same a second time:
+
+- **Declarations** start in column 0, and whatever starts there, but a closing bracket, starts a declaration. The other lines of a declaration are indented. So an error never goes on into the next declaration, and a word like `test` or `fn` is a keyword there and a name elsewhere.
+- **Lists.** The items of a `type`, `feature`, `rule`, `effect`, `handler` or `match` are separated by `|`. Those at the start of a line stand in one column, that of the first of them; one that does not is an error, not a guess. The lines of an item are further to the right than its `|`, so a nested list is too, and a `|` in the column of an outer list ends the inner ones. The levels of a `precedence` stand in one column too, without `|`.
+- **Blocks.** After `=`, `->`, `then` and `else`, an expression that starts on the next line is a block of steps: each line in the column of the first starts the next step. A `let` without `in` holds for the steps after it, and a step before others has the type `()`. `let p = a in b` and `a; b` are the forms for one line; the parser takes them at the end of a line as well, and `polyacc fmt` writes the lines.
+- **Continuations.** A line further to the right than the block goes on with the step above, also if it starts with an operator. One further to the left ends the block.
+- **Brackets** `( )`, `[ ]`, `{ }` start afresh: inside, only what is inside counts.
+
+A `|` within a line belongs to the innermost list that can go on. If a nested `match` has no column yet and a line starts with `|`, it is not clear which is meant, which is an error. (In a handler, `| op(` within a line starts the next clause, as no pattern starts so.)
+
+*Implementation.* The lexer notes for each token its column and whether it is the first of its line. The parser keeps one `Edge`, the column that lines have to be to the right of (or, in a block, at least in), and `peek` gives the virtual token `Outdent` for a token that starts a line outside it. So every rule of the grammar ends where the layout ends it, without tokens put in by the lexer. A tab goes to the next column that is a multiple of 8.
 
 ## 4. Static checks (elaboration)
 
@@ -973,7 +987,7 @@ impl Arena {
 - **What the arena promises.** Everything a function returns lives until `calc_arena_free` or `calc_arena_reset` (under AddressSanitizer, the memory that a reset keeps is poisoned until it is allocated again, so that a use of an earlier value is reported): strings are copies, and nothing points into the input, which may be freed as soon as a function returns. `calc_arena_alloc` gives zeroed memory aligned for any type. The generated code uses an internal allocator (`ty_alloc`) whose memory is not zeroed and has the 8-byte alignment that the generated types need, and takes strings, without alignment, from the other end of the chunk. Chunks double from 64 KiB to 4 MiB; something large gets a chunk of its own. A size that overflows, or an allocation that fails, aborts, here and in the memory of the parser's own that is not in the arena.
 - **Strings have a length** (`calc_str`), so a NUL character in the input, a token or a string is one like any other, as in the other targets. (Before, they were `const char *`, and a NUL in the input was a lexical error.) `ptr[len]` is a NUL in every string that the generated code makes, so that `printf("%s", s.ptr)` works; the generated code does not rely on it, since a string from an extern need not have one. `{0}` is an empty string. Everything that is a `string` in the spec has this type: values, tokens' texts, and also the members of `SyntaxError` and the message of a report, which can hold text of the input and are strings in actions. Two things stay C strings. What is made to be printed (`calc_error_string`, `calc_loc_string`, `calc_item_string`, S-expressions, names of symbols) goes into `printf` nearly always; of these only `calc_error_string` can be cut by a NUL, one that an action or extern put in a message (messages of the parser show characters of the input escaped), and `message` has all of it. And the error an extern returns: NULL means that there is none, and `return "no such type";` is all it takes.
 - **Text is copied only when something can see it.** `calc_parse_<start>` and `calc_try_parse_<start>` make tokens one at a time, as the parser needs them, and copy the text only of tokens that have a value; after an error, the recovering parser puts the tokens that are left in an array. So the conversion of a token after the first error of `calc_parse_<start>` does not run (externs are pure, §3.1). `calc_tokenize`, whose tokens the caller sees, copies the text of each token.
-- **Productions that only pass on the value of one symbol** (`e=x { e }`, `"(" e=x ")" { e }`) have no function: the table names the symbol (`TyProd.pick`), and the value stays on the stack or moves down it. Actions and `fn` functions take the location by pointer.
+- **Productions that only pass on the value of one symbol** (`e=x -> e`, `"(" e=x ")" -> e`) have no function: the table names the symbol (`TyProd.pick`), and the value stays on the stack or moves down it. Actions and `fn` functions take the location by pointer.
 - **Prepending** (`[x, ..xs]`) makes a new array with the items of `xs` after `x`; if `xs` has 8 items or more, the new array also gets about as many free slots at its front as it has items. The arena keeps a hash table of the buffers with free slots, by the address of their lowest used slot, and prepending to a list that starts there takes the next slot in place. So building a list, or pushing on a stack, takes O(1) amortized per item, whatever other lists grow in between. A slot is written once, so older lists that share the buffer do not change. Lists built by the parser have no free slots, and `CalcList_<t>` is still a pointer and a length. Replacing the first item (`match xs with [_, ..up] -> [y, ..up]`) copies the list, since the slot of the old item is taken: keep the top of a deep stack that changes often in a field of its own. For 20000 nested blocks in a C function, parsing and checking with `examples/c/c.polyacc` took 2.2 GB and 0.79 s before, and takes 34 MB and 0.03 s; with a declaration in each block, which replaces the top scope once per block, 4.8 GB and 1.45 s before, 1.8 GB and 0.50 s now, nearly all of it those copies.
 - Actions return `bool`: a failing conversion, extern or `error` stores the message and returns false, and the value goes to `*out`. Calls that can fail are statements in source order, so errors match the other languages. A `fn` has only the parameters it needs: it is `static T ty_fn_f(...)` if it cannot fail and like an action otherwise, with the context `cx` only if it fails, reports, allocates or calls externs, and with `loc_` only if something in it uses the location.
 - Actions and functions are printed from the lowered code by way of `emit` (§5.1): `body.rs` has expressions and statements, `types.rs` the types, their constructors and the helpers of each list, option and map type.
@@ -999,9 +1013,9 @@ Each target embeds a **dependency-free runtime** in the generated output.
   (C parser, 40 KB of C: +0.6 % instructions in C, +0.8 % in C++, less than before in Rust).
 - Reduce: dispatch on the production number and run the expanded ANF action
 - The runtime is built on the checkpoint API of §8. The ordinary `parse()` and `try_parse()` do not step through checkpoints: they run a fast loop with the stack in plain arrays and no intermediate states, and at the first error build the checkpoint the API would have reached there and continue from it (recovery, messages and results are unchanged).
-- **Reducing before the next token.** In a state whose only action is one and the same reduction, the next token decides nothing, so the parser reduces before it reads the token, as yacc, bison and Menhir do. After `(a, b :=` in a grammar with `"(" s ":=" { fail("cannot assign") }`, the error is `cannot assign`, whatever comes next. Details below.
+- **Reducing before the next token.** In a state whose only action is one and the same reduction, the next token decides nothing, so the parser reduces before it reads the token, as yacc, bison and Menhir do. After `(a, b :=` in a grammar with `"(" s ":=" -> fail("cannot assign")`, the error is `cannot assign`, whatever comes next. Details below.
 - All targets share one table layout (below). Python stores the same shared rows but looks actions up in a dict per state, which is faster there. The Python lexer folds byte classes into per-state rows of 256 entries and counts lines with `bytes.count` when the input is ASCII.
-- Python: an action that only returns one of its symbols (`e=x { e }`, common in expression grammars) is `_m_first` / `_m_pick(i)`, and a production that renames its one symbol is reduced without a call (the value and location stay on the stack). Actions build values of user types with `object.__new__` and the slots' setters instead of the dataclass constructor (about twice as fast), and a token whose value is its text skips the converter call.
+- Python: an action that only returns one of its symbols (`e=x -> e`, common in expression grammars) is `_m_first` / `_m_pick(i)`, and a production that renames its one symbol is reduced without a call (the value and location stay on the stack). Actions build values of user types with `object.__new__` and the slots' setters instead of the dataclass constructor (about twice as fast), and a token whose value is its text skips the converter call.
 
 **States that only reduce** (`Tables::reducing`). A state is one of them if all entries of its row reduce by the same production, except that
 
@@ -1014,7 +1028,7 @@ It holds for every grammar, without an attribute: the parser accepts the same in
 - **Which error comes first.** An error of an action comes before a syntax or lexical error at the next token. A syntax error at the next token is found after the reductions, so the message is that of the state after them: it can name a larger category (`expected a declaration or end of input`, not `` unexpected "." after `;` ``), and the context is that of the larger phrase (``after `{ ...` `` for ``after `{` ``), or none. The expected tokens are nearly always the same, since only those that can follow are listed (§7.4).
 - **Order.** Actions, with their reports, `trace` and effects, run before the next token is read, not after. A guard sees the effects of all that comes before its token either way (§3.6), but the lexer of a host that makes tokens itself can now depend on them as well.
 - **Checkpoints** (§8). The API is the same, but `AboutToReduce` of such a state comes right after the shift, and its `env` has no lookahead; `InputNeeded` comes when a token is needed. A host sees the end of a statement when its `";"` is offered, not one token later. The end of input still has to be offered: the state after the start rule accepts only then.
-- **Recovery** (§7.2). After an action that failed without a lookahead, the parser reads one only to go on after `error`. Right after a recovery (no token shifted since) the parser reads the token first: `error "!" { fail("again") }` would otherwise fail for ever, since no token is discarded while there is none. The location of `error` then does not cover a token that was not read. A repair (§7.3) needs the next tokens anyway, and is not looked for without a lookahead; an action error is not repaired in any case.
+- **Recovery** (§7.2). After an action that failed without a lookahead, the parser reads one only to go on after `error`. Right after a recovery (no token shifted since) the parser reads the token first: `error "!" -> fail("again")` would otherwise fail for ever, since no token is discarded while there is none. The location of `error` then does not cover a token that was not read. A repair (§7.3) needs the next tokens anyway, and is not looked for without a lookahead; an action error is not repaired in any case.
 - **Locations** are the same: an empty production is located at the end of the symbol before it.
 - **Speed.** The loops do not look up the row of these states. On `bench/bench.py`'s C (300 functions), a parse executes 0.6 % fewer instructions in C, 0.1 % in Rust, 1.8 % in C++ and 8 % in Go, and 0.4 % more in OCaml. Python, Java and TypeScript are not slower.
 - The table of each configuration has its own number, as it has its own states. GLR parsers (§6.8) do not use it: they run the actions after the parse and stop at the first error.
@@ -1166,8 +1180,8 @@ The C++ parser (§6.13) uses the same fast loop. Measured later, back to back on
 grammar Cpp
 
 rule stmt =
-  | #[prefer] d=decl ";"   { DeclS(d) }     // `T(x);` is a declaration
-  | e=expr ";"             { ExprS(e) }
+  | #[prefer] d=decl ";"   -> DeclS(d)  // `T(x);` is a declaration
+  | e=expr ";"             -> ExprS(e)
 ```
 
 - **Algorithm.** A graph-structured stack (Tomita): one node per (input position, state), one edge per stack entry, so stacks that reach the same state at the same position are merged. Each token first runs every reduction it allows on every stack (each production on every path of its length; when an edge is added to an existing node, the reductions through that edge are run, from its node and from those that empty readings lead there from, which handles empty rules anywhere on the right-hand side), then shifts it on every stack that can. A token no stack can shift is a syntax error.
@@ -1381,8 +1395,8 @@ Principle: **recovery results must not depend on the language.** Cross-language 
 
 ```rust
 rule stmt =
-  | e=expr ";"        { Expr(e) }
-  | e=error ";"       { Bad { loc: e.loc, msg: e.message } }
+  | e=expr ";"        -> Expr(e)
+  | e=error ";"       -> Bad { loc: e.loc, msg: e.message }
 ```
 
 - Binding `error` gives a value of the built-in record type **`SyntaxError`**:

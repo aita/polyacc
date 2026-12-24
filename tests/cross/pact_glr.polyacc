@@ -38,13 +38,13 @@ fn bads(es: List<E>) -> () =
   | [e, ..rest] -> bad(e); bads(rest)
 
 #[check(bads)]
-rule prog = | ss=list(stmt) { ss }
+rule prog = | ss=list(stmt) -> ss
 
 rule stmt =
-  | #[prefer] t=IDENT "(" x=IDENT ")" ";" { Decl(t, x) }
-  | e=expr ";"                            { e }
+  | #[prefer] t=IDENT "(" x=IDENT ")" ";" -> Decl(t, x)
+  | e=expr ";"                            -> e
 
 rule expr =
-  | x=IDENT                 { Var(x) }
-  | f=IDENT "(" a=expr ")"  { Call(f, a) }
-  | #[when(ext)] "!" a=expr { Ext(a) }
+  | x=IDENT                 -> Var(x)
+  | f=IDENT "(" a=expr ")"  -> Call(f, a)
+  | #[when(ext)] "!" a=expr -> Ext(a)

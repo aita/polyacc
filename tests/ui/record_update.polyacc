@@ -11,16 +11,16 @@ token "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "v"
 start s
 
 rule s =
-  | "a" n=N { let p = P { x: n, y: n, name: "" } in { p with x: n, name: "n" } }
-  | "b" y=N { let p = P { x: 1, y: 2, name: "" } in { p with y } }
-  | "c" p=s { { p with w: 1 } }
-  | "d" p=s { { p with x: 1, x: 2 } }
-  | "e" p=s { { p with name: 3 } }
-  | "f" n=N { { n with x: 1 } }
-  | "g" v=v { let w = { v with x: 1 } in P { x: 1, y: 1, name: "" } }
-  | "h" p=s { let q: Q = { p with x: 1 } in P { x: q.x, y: 0, name: "" } }
-  | "i" p=s { let q = { p with name: "a" } in q }
-  | "j"     { let r = { fail("no") with x: 1 } in r }
-  | "k"     { { fail("no") with name: "a" } }
+  | "a" n=N -> let p = P { x: n, y: n, name: "" } in { p with x: n, name: "n" }
+  | "b" y=N -> let p = P { x: 1, y: 2, name: "" } in { p with y }
+  | "c" p=s -> { p with w: 1 }
+  | "d" p=s -> { p with x: 1, x: 2 }
+  | "e" p=s -> { p with name: 3 }
+  | "f" n=N -> { n with x: 1 }
+  | "g" v=v -> let w = { v with x: 1 } in P { x: 1, y: 1, name: "" }
+  | "h" p=s -> let q: Q = { p with x: 1 } in P { x: q.x, y: 0, name: "" }
+  | "i" p=s -> let q = { p with name: "a" } in q
+  | "j"     -> let r = { fail("no") with x: 1 } in r
+  | "k"     -> { fail("no") with name: "a" }
 
-rule v = | "v" { D }
+rule v = | "v" -> D

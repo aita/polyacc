@@ -1,6 +1,6 @@
 grammar G
 token "+" "*"
-precedence { left "+" }
-precedence { left "*" "+" }
+precedence = left "+"
+precedence = left "*" "+"
 start s
-rule s = | "+" { () } | "*" { () }
+rule s = | "+" -> () | "*" -> ()

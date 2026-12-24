@@ -5,7 +5,7 @@ type T = | L | N(T)
 type R = { a: int }
 token "x"
 start s
-rule s = | "x" { 0 }
+rule s = | "x" -> 0
 fn ok(m: Map<Color, List<int>>, n: Map<bool, R>) -> Option<R> = map_get(map_set(n, true, R { a: len(match map_get(m, Red) with | None -> [] | Some(xs) -> xs) }), false)
 fn bad_key(_m: Map<float, int>, _n: Map<T, int>, _p: Map<List<int>, int>) -> int = 0
 fn arity(_m: Map<int>) -> int = 0

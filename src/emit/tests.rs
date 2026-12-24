@@ -10,7 +10,7 @@ const BASE: NestPolicy =
 
 /// The code of a spec with these declarations
 fn code(decls: &str) -> Code {
-    let src = format!("grammar T\ntype E = A | B | C\ntype V = N(int) | P(V, V) | Q\nextern f(int) -> int\n{}\ntoken NUM(int) = /[0-9]+/\nstart main\nrule main = | n=NUM {{ n }}\n", decls);
+    let src = format!("grammar T\ntype E = A | B | C\ntype V = N(int) | P(V, V) | Q\nextern f(int) -> int\n{}\ntoken NUM(int) = /[0-9]+/\nstart main\nrule main = | n=NUM -> n\n", decls);
     let (c, g) = crate::lower::tests::load(&src).unwrap_or_else(|e| panic!("{}", e));
     crate::lower::lower(&c, &g, false)
 }

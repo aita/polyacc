@@ -176,9 +176,9 @@ fn wide_spec() -> String {
     let letters: Vec<String> = ('a'..='s').map(|c| format!("\"{}\"", c)).collect();
     let mut s = format!("grammar Wide\n\ntoken {} \"x\"\ntoken N(int) = /[0-9]+/\nskip / +/\n\nstart s\n\nrule s =\n", letters.join(" "));
     for (i, (a, b)) in letters.iter().flat_map(|a| letters.iter().map(move |b| (a, b))).enumerate() {
-        s.push_str(&format!("  | {} {} {}n=t {{ {} + n }}\n", a, b, "\"x\" ".repeat(WIDE_XS), 10 * i));
+        s.push_str(&format!("  | {} {} {}n=t -> {} + n\n", a, b, "\"x\" ".repeat(WIDE_XS), 10 * i));
     }
-    s.push_str("\nrule t = n=N { n }\n");
+    s.push_str("\nrule t = n=N -> n\n");
     s
 }
 

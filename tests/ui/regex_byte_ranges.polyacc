@@ -4,4 +4,4 @@ token A1 = /[\x80-é]/
 token A2 = /[\xFF-\x80]/
 token A3 = /[é-\xFF]/
 start s
-rule s = | A1 { A } | A2 { A } | A3 { A }
+rule s = | A1 -> A | A2 -> A | A3 -> A

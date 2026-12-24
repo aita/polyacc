@@ -151,9 +151,9 @@ fn unused_productions() {
     let dir = std::env::temp_dir().join(format!("polyacc-unused-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let spec = dir.join("u.polyacc");
-    let src = "grammar U\ntoken \"a\" \"-\" \"<\"\ntoken EXT\nskip / /\nprecedence { nonassoc \"<\" }\nstart s\n\
-        rule s = | e { () } | EXT { () } | error { () }\nrule e = | \"a\" { () } | e \"<\" e { () } | t { () }\n\
-        rule t = | EXT \"-\" { () }\n";
+    let src = "grammar U\ntoken \"a\" \"-\" \"<\"\ntoken EXT\nskip / /\nprecedence = nonassoc \"<\"\nstart s\n\
+        rule s = | e -> () | EXT -> () | error -> ()\nrule e = | \"a\" -> () | e \"<\" e -> () | t -> ()\n\
+        rule t = | EXT \"-\" -> ()\n";
     std::fs::write(&spec, src).unwrap();
     let (code, out, err) = polyacc(&["generate", spec.to_str().unwrap()]);
     let _ = std::fs::remove_dir_all(&dir);

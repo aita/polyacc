@@ -1,13 +1,13 @@
-match_guards.polyacc:13:16: error: this `match` is not exhaustive
+match_guards.polyacc:13:17: error: this `match` is not exhaustive
   note: for example, `A(..)` is not matched
   note: arms with an `if` guard are not counted, since their guard may be false
-match_guards.polyacc:14:32: error: this `match` is not exhaustive
+match_guards.polyacc:14:33: error: this `match` is not exhaustive
   note: for example, `_` is not matched
   note: arms with an `if` guard are not counted, since their guard may be false
-match_guards.polyacc:15:16: error: this `match` is not exhaustive
+match_guards.polyacc:15:17: error: this `match` is not exhaustive
   note: for example, `_` is not matched
   note: arms with an `if` guard are not counted, since their guard may be false
-match_guards.polyacc:20:43: warning: this arm is unreachable
-match_guards.polyacc:21:40: warning: this arm is unreachable
-match_guards.polyacc:23:39: error: type mismatch: expected `bool`, found `int`
-match_guards.polyacc:25:39: error: unbound variable `m`
+match_guards.polyacc:20:44: warning: this arm is unreachable
+match_guards.polyacc:21:41: warning: this arm is unreachable
+match_guards.polyacc:23:40: error: type mismatch: expected `bool`, found `int`
+match_guards.polyacc:25:40: error: unbound variable `m`

@@ -20,32 +20,32 @@ start ints
 start turned
 start letters
 
-rule items = | xs=list(stmt) { xs }
+rule items = | xs=list(stmt) -> xs
 
 rule stmt =
-  | #[prefer] t=NAME "(" x=NAME ")" ";" { Decl(t, x) }
-  | f=name "(" x=name ")" ";"           { Call(f, x) }
-  | n=sum ";"                           { Sum(n) }
+  | #[prefer] t=NAME "(" x=NAME ")" ";" -> Decl(t, x)
+  | f=name "(" x=name ")" ";"           -> Call(f, x)
+  | n=sum ";"                           -> Sum(n)
 
-rule name = | x=NAME { x }
+rule name = | x=NAME -> x
 
 // Left ambiguous
 rule sum =
-  | n=NUM           { n }
-  | a=sum "+" b=sum { a + b }
+  | n=NUM           -> n
+  | a=sum "+" b=sum -> a + b
 
-rule ints = | n=sum { n }
+rule ints = | n=sum -> n
 
 // Lists that recurse on the right: all their reductions are made at the end, by one node each
 rule names =
-  |              { 0 }
-  | NAME n=names { n + 1 }
+  |              -> 0
+  | NAME n=names -> n + 1
 
 rule turned =
-  | NAME              { 1 }
-  | NAME ";" n=turned { n + 1 }
+  | NAME              -> 1
+  | NAME ";" n=turned -> n + 1
 
 // Balanced: the middle is empty
 rule letters =
-  |                   { 0 }
-  | "(" n=letters ")" { n + 1 }
+  |                   -> 0
+  | "(" n=letters ")" -> n + 1

@@ -22,22 +22,21 @@ skip /[ \t\n]+/
 #[when(ext)]
 skip /#[^\n]*/
 
-precedence {
+precedence =
   right "lambda" ":"
   left  "+"
   left  "*"
   right "**"
-}
 
 start prog
 
-rule prog = | es=separated_nonempty_list(";", expr) { es }
+rule prog = | es=separated_nonempty_list(";", expr) -> es
 
 rule expr =
-  | a=expr "+" b=expr           { Bin("+", a, b) }
-  | a=expr "*" b=expr           { Bin("*", a, b) }
-  | a=expr "**" b=expr          { Bin("**", a, b) }
-  | "lambda" x=IDENT ":" e=expr { Lam(x, e) }
-  | n=NUM                       { Num(n) }
-  | x=IDENT                     { Var(x) }
-  | "(" e=expr ")"              { e }
+  | a=expr "+" b=expr           -> Bin("+", a, b)
+  | a=expr "*" b=expr           -> Bin("*", a, b)
+  | a=expr "**" b=expr          -> Bin("**", a, b)
+  | "lambda" x=IDENT ":" e=expr -> Lam(x, e)
+  | n=NUM                       -> Num(n)
+  | x=IDENT                     -> Var(x)
+  | "(" e=expr ")"              -> e

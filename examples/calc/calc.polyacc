@@ -31,40 +31,39 @@ skip /#[^\n]*/
 
 // ---------- Precedence (yacc-compatible; later lines bind tighter) ----------
 
-precedence {
+precedence =
   nonassoc "in" "then"  // let / if bodies extend as far right as possible
   nonassoc "else"       // dangling else binds to the innermost if
   left     "+" "-"
   left     "*" "/"
   right    UMINUS
-}
 
 // ---------- Rules (result types are inferred from the actions) ----------
 
 start program
 
 rule program =
-  | ds=def* e=expr { Program { defs: ds, main: e } }
+  | ds=def* e=expr -> Program { defs: ds, main: e }
 
 rule def =
-  | "def" f=IDENT "(" ps=separated_list(",", IDENT) ")" "=" b=expr ";"
-                   { Def { name: f, params: ps, body: b, loc: $loc } }
+  | "def" f=IDENT "(" ps=separated_list(",", IDENT) ")" "=" b=expr ";" ->
+      Def { name: f, params: ps, body: b, loc: $loc }
 
 #[name = "an expression"]
 rule expr =
-  | n=NUM                                        { Num(n) }
-  | x=IDENT                                      { Var(x) }
-  | f=IDENT "(" xs=separated_list(",", expr) ")" { Call { fn: f, args: xs } }
-  | a=expr o=binop b=expr                        { Binop { op: o, lhs: a, rhs: b } }
-  | #[prec(UMINUS)] "-" e=expr                   { Neg(e) }
-  | "(" e=expr ")"                               { e }
-  | "let" x=IDENT "=" v=expr "in" b=expr         { Let { name: x, value: v, body: b } }
-  | "if" c=expr "then" t=expr                    { If(c, t, None) }
-  | "if" c=expr "then" t=expr "else" e=expr      { If(c, t, Some(e)) }
+  | n=NUM                                        -> Num(n)
+  | x=IDENT                                      -> Var(x)
+  | f=IDENT "(" xs=separated_list(",", expr) ")" -> Call { fn: f, args: xs }
+  | a=expr o=binop b=expr                        -> Binop { op: o, lhs: a, rhs: b }
+  | #[prec(UMINUS)] "-" e=expr                   -> Neg(e)
+  | "(" e=expr ")"                               -> e
+  | "let" x=IDENT "=" v=expr "in" b=expr         -> Let { name: x, value: v, body: b }
+  | "if" c=expr "then" t=expr                    -> If(c, t, None)
+  | "if" c=expr "then" t=expr "else" e=expr      -> If(c, t, Some(e))
 
 #[inline]
 rule binop =
-  | "+" { Add } | "-" { Sub } | "*" { Mul } | "/" { Div }
+  | "+" -> Add | "-" -> Sub | "*" -> Mul | "/" -> Div
 
 // Tests: `polyacc test examples/calc/calc.polyacc` parses each input with the interpreter and
 // compares the value (constructors' locations are not compared).

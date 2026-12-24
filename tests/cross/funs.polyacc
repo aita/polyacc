@@ -100,7 +100,7 @@ fn apply(ms: List<Mod>, p: Pt) -> Pt =
   | [] -> p
   | [m, ..rest] -> apply(rest, step(m, p))
 
-fn is_a(w: string) -> bool = (match w with s if s == "a" -> true | _ -> false)
+fn is_a(w: string) -> bool = match w with s if s == "a" -> true | _ -> false
 
 fn classify(xs: List<Item>) -> string =
   match xs with
@@ -148,9 +148,9 @@ fn lint_odd(ss: List<Out>) -> () =
 // division by zero, the smallest integer divided by -1 and a shift count out of range are errors
 // (`op`).
 fn arith(a: int, b: int) -> List<int> =
-  let n = -b in
-  let big = 1 << 62 in
-  let min = -9223372036854775807 - 1 in
+  let n = -b
+  let big = 1 << 62
+  let min = -9223372036854775807 - 1
   [
     a + b,
     a - b,
@@ -208,47 +208,49 @@ fn codes(cs: List<string>) -> List<string> =
   | [c, ..rest] -> [c, int_to_string(char_code(c)), char_of(char_code(c) - 32), ..codes(rest)]
 
 #[check(lint)]
-rule prog = | ss=separated_list(";", stmt) { ss }
+rule prog = | ss=separated_list(";", stmt) -> ss
 
 rule stmt =
-  | "tree" t=tree                               { Text(join(show_ints(leaves(trace(t))), ",")) }
-  | "mirror" t=tree                             { Tr(mirror(t)) }
-  | "evens" "(" xs=separated_list(",", NUM) ")" { Ints(evens(xs)) }
-  | "rev" ws=list(WORD)                         { Text(join(rev_onto([], ws), " ")) }
-  | "pt" a=NUM b=NUM w=WORD ms=list(modifier)
-      { Rec(apply(ms, Pt { x: a, y: b, name: w, tags: [] })) }
-  | "num" w=WORD                                { Num_(num_of(w)) }
-  | "num" "(" c=constant ")"                    { Num_(c) }
-  | "check" w=WORD                              { Text(check(w)) }
-  | "ar" a=NUM b=NUM                            { Ints(arith(a, b)) }
-  | "op" w=WORD a=NUM b=NUM                     { Num_(op(w, a, b)) }
-  | "chs" w=WORD                                { Text(
-                                                    join(codes(chars(w)), " ")
-                                                      ++ " "
-                                                      ++ int_to_string(char_code(""))
-                                                      ++ char_of(-1)
-                                                      ++ char_of(960)
-                                                  ) }
-  | "cls" "(" xs=separated_list(",", item) ")"  { Text(classify(xs)) }
+  | "tree" t=tree                               -> Text(join(show_ints(leaves(trace(t))), ","))
+  | "mirror" t=tree                             -> Tr(mirror(t))
+  | "evens" "(" xs=separated_list(",", NUM) ")" -> Ints(evens(xs))
+  | "rev" ws=list(WORD)                         -> Text(join(rev_onto([], ws), " "))
+  | "pt" a=NUM b=NUM w=WORD ms=list(modifier) ->
+      Rec(apply(ms, Pt { x: a, y: b, name: w, tags: [] }))
+  | "num" w=WORD                                -> Num_(num_of(w))
+  | "num" "(" c=constant ")"                    -> Num_(c)
+  | "check" w=WORD                              -> Text(check(w))
+  | "ar" a=NUM b=NUM                            -> Ints(arith(a, b))
+  | "op" w=WORD a=NUM b=NUM                     -> Num_(op(w, a, b))
+  | "chs" w=WORD ->
+      Text(
+        join(codes(chars(w)), " ")
+          ++ " "
+          ++ int_to_string(char_code(""))
+          ++ char_of(-1)
+          ++ char_of(960)
+      )
+  | "cls" "(" xs=separated_list(",", item) ")"  -> Text(classify(xs))
 
 rule tree =
-  | n=NUM                 { Leaf(n) }
-  | "<" l=tree r=tree ">" { Node(l, r) }
+  | n=NUM                 -> Leaf(n)
+  | "<" l=tree r=tree ">" -> Node(l, r)
 
 // Actions that are nothing but an integer constant
 rule constant =
-  | "x"    { 1 }
-  | "name" { let k = 2 in 3 }
+  | "x"    -> 1
+  | "name" -> let k = 2 in 3
 
 rule modifier =
-  | "x" n=NUM     { SetX(n) }
-  | "name" w=WORD { SetName(w) }
-  | "tag" w=WORD  { Tag(w) }
-  | "swap"        { Swap }
+  | "x" n=NUM     -> SetX(n)
+  | "name" w=WORD -> SetName(w)
+  | "tag" w=WORD  -> Tag(w)
+  | "swap"        -> Swap
 
 rule item =
-  | n=NUM  { Num(n) }
-  | w=WORD { match w with
-             | "zero" -> Num(0)
-             | s if s == "one" || s == "uno" -> Num(1)
-             | _ -> Word(w) }
+  | n=NUM -> Num(n)
+  | w=WORD ->
+      match w with
+      | "zero" -> Num(0)
+      | s if s == "one" || s == "uno" -> Num(1)
+      | _ -> Word(w)

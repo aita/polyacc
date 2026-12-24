@@ -136,7 +136,7 @@ skip /\/\/([^\n\\]|\\[^\n]|\\\n)*/
 
 // ---------- Precedence of the #if operators ----------
 
-precedence {
+precedence =
   right    "?" ":"
   left     "||"
   left     "&&"
@@ -149,254 +149,246 @@ precedence {
   left     "+" "-"
   left     "*" "/" "%"
   nonassoc UNARY
-}
 
 start source
 start if_expression
 
 // ---------- Groups ----------
 
-rule source = | ps=group { File { parts: ps } }
+rule source = | ps=group -> File { parts: ps }
 
 // Empty lines are dropped
-rule group = | ps=group_rev { reverse(ps) }
+rule group = | ps=group_rev -> reverse(ps)
 rule group_rev =
-  |                           { [] }
-  | ps=group_rev NL           { ps }
-  | ps=group_rev p=group_part { [p, ..ps] }
+  |                           -> []
+  | ps=group_rev NL           -> ps
+  | ps=group_rev p=group_part -> [p, ..ps]
 
 #[name = "a line"]
 rule group_part =
-  | ts=text_line NL { Text { tokens: ts, loc: $loc(ts) } }
-  | c=conditional   { c }
-  | p=control_line  { p }
+  | ts=text_line NL -> Text { tokens: ts, loc: $loc(ts) }
+  | c=conditional   -> c
+  | p=control_line  -> p
 
-rule text_line = | t=first_token ts=pp_token* { [t, ..ts] }
+rule text_line = | t=first_token ts=pp_token* -> [t, ..ts]
 
 rule conditional =
-  | b=if_group bs=elif_group* e=else_group? HASH_ENDIF pp_token* NL
-                    { Conditional { branches: [b, ..bs], otherwise: e, loc: $loc } }
+  | b=if_group bs=elif_group* e=else_group? HASH_ENDIF pp_token* NL ->
+      Conditional { branches: [b, ..bs], otherwise: e, loc: $loc }
 
 rule if_group =
-  | HASH_IF e=if_condition NL g=group   { Branch { cond: If(e), body: g, loc: $loc } }
-  | HASH_IFDEF x=macro_name NL g=group  { Branch { cond: Ifdef(x), body: g, loc: $loc } }
-  | HASH_IFNDEF x=macro_name NL g=group { Branch { cond: Ifndef(x), body: g, loc: $loc } }
+  | HASH_IF e=if_condition NL g=group   -> Branch { cond: If(e), body: g, loc: $loc }
+  | HASH_IFDEF x=macro_name NL g=group  -> Branch { cond: Ifdef(x), body: g, loc: $loc }
+  | HASH_IFNDEF x=macro_name NL g=group -> Branch { cond: Ifndef(x), body: g, loc: $loc }
 
 rule elif_group =
-  | HASH_ELIF e=if_condition NL g=group   { Branch { cond: If(e), body: g, loc: $loc } }
-  | HASH_ELIFDEF x=macro_name NL g=group  { Branch { cond: Ifdef(x), body: g, loc: $loc } }
-  | HASH_ELIFNDEF x=macro_name NL g=group { Branch { cond: Ifndef(x), body: g, loc: $loc } }
+  | HASH_ELIF e=if_condition NL g=group   -> Branch { cond: If(e), body: g, loc: $loc }
+  | HASH_ELIFDEF x=macro_name NL g=group  -> Branch { cond: Ifdef(x), body: g, loc: $loc }
+  | HASH_ELIFNDEF x=macro_name NL g=group -> Branch { cond: Ifndef(x), body: g, loc: $loc }
 
 // Tokens after `#else` and `#endif` are ignored (GCC warns about them)
-rule else_group = | HASH_ELSE pp_token* NL g=group { g }
+rule else_group = | HASH_ELSE pp_token* NL g=group -> g
 
 #[name = "a directive"]
 rule control_line =
-  | HASH_DEFINE x=macro_name NL
-      { Define { name: x, params: None, body: [], loc: $loc } }
-  | HASH_DEFINE x=macro_name t=object_body_first b=pp_token* NL
-      { Define { name: x, params: None, body: [t, ..b], loc: $loc } }
-  | HASH_DEFINE x=macro_name "(" p=macro_params ")" b=pp_token* NL
-      { Define { name: x, params: Some(p), body: b, loc: $loc } }
-  | HASH_UNDEF x=macro_name NL                  { Undef { name: x, loc: $loc } }
-  | k=include_kind h=header NL                  { Include { kind: k, header: h, loc: $loc } }
-  | HASH_EMBED h=literal_header ps=pp_token* NL { Embed { header: h, params: ps, loc: $loc } }
-  | HASH_LINE ts=pp_token* NL                   { Line { tokens: ts, loc: $loc } }
-  | HASH_ERROR ts=pp_token* NL
-      { Diagnostic { kind: Error, message: ts, loc: $loc } }
-  | HASH_WARNING ts=pp_token* NL
-      { Diagnostic { kind: Warning, message: ts, loc: $loc } }
-  | HASH_PRAGMA ts=pp_token* NL                 { Pragma { tokens: ts, loc: $loc } }
-  | HASH_IDENT ts=pp_token* NL                  { Ident { tokens: ts, loc: $loc } }
-  | HASH_ASSERT ts=pp_token* NL
-      { Assertion { assert: true, tokens: ts, loc: $loc } }
-  | HASH_UNASSERT ts=pp_token* NL
-      { Assertion { assert: false, tokens: ts, loc: $loc } }
-  | "#" NL                                      { NullDirective { loc: $loc } }
-  | "#" t=pp_token ts=pp_token* NL              { NonDirective { tokens: [t, ..ts], loc: $loc } }
+  | HASH_DEFINE x=macro_name NL -> Define { name: x, params: None, body: [], loc: $loc }
+  | HASH_DEFINE x=macro_name t=object_body_first b=pp_token* NL ->
+      Define { name: x, params: None, body: [t, ..b], loc: $loc }
+  | HASH_DEFINE x=macro_name "(" p=macro_params ")" b=pp_token* NL ->
+      Define { name: x, params: Some(p), body: b, loc: $loc }
+  | HASH_UNDEF x=macro_name NL                  -> Undef { name: x, loc: $loc }
+  | k=include_kind h=header NL                  -> Include { kind: k, header: h, loc: $loc }
+  | HASH_EMBED h=literal_header ps=pp_token* NL -> Embed { header: h, params: ps, loc: $loc }
+  | HASH_LINE ts=pp_token* NL                   -> Line { tokens: ts, loc: $loc }
+  | HASH_ERROR ts=pp_token* NL -> Diagnostic { kind: Error, message: ts, loc: $loc }
+  | HASH_WARNING ts=pp_token* NL -> Diagnostic { kind: Warning, message: ts, loc: $loc }
+  | HASH_PRAGMA ts=pp_token* NL                 -> Pragma { tokens: ts, loc: $loc }
+  | HASH_IDENT ts=pp_token* NL                  -> Ident { tokens: ts, loc: $loc }
+  | HASH_ASSERT ts=pp_token* NL                 -> Assertion { assert: true, tokens: ts, loc: $loc }
+  | HASH_UNASSERT ts=pp_token* NL -> Assertion { assert: false, tokens: ts, loc: $loc }
+  | "#" NL                                      -> NullDirective { loc: $loc }
+  | "#" t=pp_token ts=pp_token* NL              -> NonDirective { tokens: [t, ..ts], loc: $loc }
 
 rule include_kind =
-  | HASH_INCLUDE { IncludeFile } | HASH_INCLUDE_NEXT { IncludeNext } | HASH_IMPORT { Import }
+  | HASH_INCLUDE -> IncludeFile | HASH_INCLUDE_NEXT -> IncludeNext | HASH_IMPORT -> Import
 
 // Macro names may be keywords of the #if language (`#define defined`, which is undefined behavior
 // but parses)
 rule macro_name =
-  | x=IDENT         { x }
-  | t=operator_name { t }
+  | x=IDENT         -> x
+  | t=operator_name -> t
 
 rule macro_params =
-  |                          { MacroParams { names: [], variadic: Fixed } }
-  | "..."                    { MacroParams { names: [], variadic: Anonymous } }
-  | xs=param_names           { MacroParams { names: reverse(xs), variadic: Fixed } }
-  | xs=param_names "," "..." { MacroParams { names: reverse(xs), variadic: Anonymous } }
-  | xs=param_names "..."     { match xs with
-                               | [x, ..rest] ->
-                                   MacroParams { names: reverse(rest), variadic: Named(x) }
-                               | [] -> MacroParams { names: [], variadic: Fixed } }
+  |                          -> MacroParams { names: [], variadic: Fixed }
+  | "..."                    -> MacroParams { names: [], variadic: Anonymous }
+  | xs=param_names           -> MacroParams { names: reverse(xs), variadic: Fixed }
+  | xs=param_names "," "..." -> MacroParams { names: reverse(xs), variadic: Anonymous }
+  | xs=param_names "..." ->
+      match xs with
+      | [x, ..rest] -> MacroParams { names: reverse(rest), variadic: Named(x) }
+      | [] -> MacroParams { names: [], variadic: Fixed }
 
 rule param_names =
-  | x=IDENT                    { [x] }
-  | xs=param_names "," x=IDENT { [x, ..xs] }
+  | x=IDENT                    -> [x]
+  | xs=param_names "," x=IDENT -> [x, ..xs]
 
 #[name = "a header name"]
 rule header =
-  | h=literal_header              { h }
-  | t=computed_first ts=pp_token* { Computed([t, ..ts]) }
+  | h=literal_header              -> h
+  | t=computed_first ts=pp_token* -> Computed([t, ..ts])
 
 // `#embed` takes parameters after the header name, so its header name must be literal
 #[name = "a header name"]
 rule literal_header =
-  | s=STRING_LITERAL         { Quoted(s) }
-  | "<" ts=header_token* ">" { System(concat(ts)) }
+  | s=STRING_LITERAL         -> Quoted(s)
+  | "<" ts=header_token* ">" -> System(concat(ts))
 
 // The first token of a computed include: not a string and not `<`
 rule computed_first =
-  | x=IDENT         { x }
-  | t=operator_name { t }
+  | x=IDENT         -> x
+  | t=operator_name -> t
 
 // ---------- Tokens of text lines ----------
 
 // The first token of an object-like macro's body: anything but a `(` right after the name
 rule object_body_first =
-  | t=pp_token_no_lparen { t }
-  | "#"                  { "#" }
-  | "##"                 { "##" }
-  | "%:%:"               { "%:%:" }
-  | "<"                  { "<" }
-  | ">"                  { ">" }
+  | t=pp_token_no_lparen -> t
+  | "#"                  -> "#"
+  | "##"                 -> "##"
+  | "%:%:"               -> "%:%:"
+  | "<"                  -> "<"
+  | ">"                  -> ">"
 
 // The first token of a text line: anything but a `#`
 rule first_token =
-  | t=pp_token_no_hash { t }
-  | "##"               { "##" }
-  | "%:%:"             { "%:%:" }
+  | t=pp_token_no_hash -> t
+  | "##"               -> "##"
+  | "%:%:"             -> "%:%:"
 
 rule pp_token =
-  | t=pp_token_no_hash { t }
-  | "#"                { "#" }
-  | "##"               { "##" }
-  | "%:%:"             { "%:%:" }
-  | t=directive_name   { t }
+  | t=pp_token_no_hash -> t
+  | "#"                -> "#"
+  | "##"               -> "##"
+  | "%:%:"             -> "%:%:"
+  | t=directive_name   -> t
 
 // Inside a line, `#if` and the like are two tokens, `#` and a name (spelled here without spaces)
 rule directive_name =
-  | HASH_DEFINE { "#define" } | HASH_UNDEF { "#undef" } | HASH_INCLUDE { "#include" }
-  | HASH_INCLUDE_NEXT { "#include_next" } | HASH_IMPORT { "#import" } | HASH_EMBED { "#embed" }
-  | HASH_IF { "#if" } | HASH_IFDEF { "#ifdef" } | HASH_IFNDEF { "#ifndef" } | HASH_ELIF { "#elif" }
-  | HASH_ELIFDEF { "#elifdef" } | HASH_ELIFNDEF { "#elifndef" } | HASH_ELSE { "#else" }
-  | HASH_ENDIF { "#endif" } | HASH_LINE { "#line" } | HASH_ERROR { "#error" }
-  | HASH_WARNING { "#warning" } | HASH_PRAGMA { "#pragma" } | HASH_IDENT { "#ident" }
-  | HASH_ASSERT { "#assert" } | HASH_UNASSERT { "#unassert" }
+  | HASH_DEFINE -> "#define" | HASH_UNDEF -> "#undef" | HASH_INCLUDE -> "#include"
+  | HASH_INCLUDE_NEXT -> "#include_next" | HASH_IMPORT -> "#import" | HASH_EMBED -> "#embed"
+  | HASH_IF -> "#if" | HASH_IFDEF -> "#ifdef" | HASH_IFNDEF -> "#ifndef" | HASH_ELIF -> "#elif"
+  | HASH_ELIFDEF -> "#elifdef" | HASH_ELIFNDEF -> "#elifndef" | HASH_ELSE -> "#else"
+  | HASH_ENDIF -> "#endif" | HASH_LINE -> "#line" | HASH_ERROR -> "#error"
+  | HASH_WARNING -> "#warning" | HASH_PRAGMA -> "#pragma" | HASH_IDENT -> "#ident"
+  | HASH_ASSERT -> "#assert" | HASH_UNASSERT -> "#unassert"
 
 rule pp_token_no_hash =
-  | t=header_token { t }
-  | "<"            { "<" }
-  | ">"            { ">" }
+  | t=header_token -> t
+  | "<"            -> "<"
+  | ">"            -> ">"
 
 // Everything but `#`, `<`, `>` and newlines
 rule header_token =
-  | t=pp_token_no_lparen { t }
-  | "("                  { "(" }
+  | t=pp_token_no_lparen -> t
+  | "("                  -> "("
 
 rule pp_token_no_lparen =
-  | x=IDENT { x } | n=NUMBER { n } | c=CHAR_CONSTANT { c } | s=STRING_LITERAL { s } | o=OTHER { o }
-  | LPAREN_SPACED   { "(" }
-  | t=operator_name { t }
-  | ")" { ")" } | "[" { "[" } | "]" { "]" } | "{" { "{" } | "}" { "}" } | "." { "." }
-  | "->" { "->" } | "++" { "++" } | "--" { "--" } | "&" { "&" } | "*" { "*" } | "+" { "+" }
-  | "-" { "-" } | "~" { "~" } | "!" { "!" } | "/" { "/" } | "%" { "%" } | "<<" { "<<" }
-  | ">>" { ">>" } | "<=" { "<=" } | ">=" { ">=" } | "==" { "==" } | "!=" { "!=" } | "^" { "^" }
-  | "|" { "|" } | "&&" { "&&" } | "||" { "||" } | "?" { "?" } | ":" { ":" } | "::" { "::" }
-  | ";" { ";" } | "..." { "..." } | "=" { "=" } | "*=" { "*=" } | "/=" { "/=" } | "%=" { "%=" }
-  | "+=" { "+=" } | "-=" { "-=" } | "<<=" { "<<=" } | ">>=" { ">>=" } | "&=" { "&=" }
-  | "^=" { "^=" } | "|=" { "|=" } | "," { "," } | "<:" { "<:" } | ":>" { ":>" } | "<%" { "<%" }
-  | "%>"            { "%>" }
+  | x=IDENT -> x | n=NUMBER -> n | c=CHAR_CONSTANT -> c | s=STRING_LITERAL -> s | o=OTHER -> o
+  | LPAREN_SPACED   -> "("
+  | t=operator_name -> t
+  | ")" -> ")" | "[" -> "[" | "]" -> "]" | "{" -> "{" | "}" -> "}" | "." -> "."
+  | "->" -> "->" | "++" -> "++" | "--" -> "--" | "&" -> "&" | "*" -> "*" | "+" -> "+"
+  | "-" -> "-" | "~" -> "~" | "!" -> "!" | "/" -> "/" | "%" -> "%" | "<<" -> "<<"
+  | ">>" -> ">>" | "<=" -> "<=" | ">=" -> ">=" | "==" -> "==" | "!=" -> "!=" | "^" -> "^"
+  | "|" -> "|" | "&&" -> "&&" | "||" -> "||" | "?" -> "?" | ":" -> ":" | "::" -> "::"
+  | ";" -> ";" | "..." -> "..." | "=" -> "=" | "*=" -> "*=" | "/=" -> "/=" | "%=" -> "%="
+  | "+=" -> "+=" | "-=" -> "-=" | "<<=" -> "<<=" | ">>=" -> ">>=" | "&=" -> "&="
+  | "^=" -> "^=" | "|=" -> "|=" | "," -> "," | "<:" -> "<:" | ":>" -> ":>" | "<%" -> "<%"
+  | "%>"            -> "%>"
 
 // The words that are operators in #if expressions are identifiers elsewhere
 rule operator_name =
-  | "defined"            { "defined" }            | "__has_include" { "__has_include" }
-  | "__has_include_next" { "__has_include_next" } | "__has_embed"   { "__has_embed" }
-  | o=feature_operator { o }
+  | "defined"            -> "defined"            | "__has_include" -> "__has_include"
+  | "__has_include_next" -> "__has_include_next" | "__has_embed"   -> "__has_embed"
+  | o=feature_operator -> o
 
 rule feature_operator =
-  | "__has_c_attribute"   { "__has_c_attribute" }   | "__has_attribute" { "__has_attribute" }
-  | "__has_cpp_attribute" { "__has_cpp_attribute" } | "__has_builtin"   { "__has_builtin" }
-  | "__has_feature"       { "__has_feature" }       | "__has_extension" { "__has_extension" }
+  | "__has_c_attribute"   -> "__has_c_attribute"   | "__has_attribute" -> "__has_attribute"
+  | "__has_cpp_attribute" -> "__has_cpp_attribute" | "__has_builtin"   -> "__has_builtin"
+  | "__has_feature"       -> "__has_feature"       | "__has_extension" -> "__has_extension"
 
 // ---------- #if expressions ----------
 
 // The expression of `#if` and `#elif`; also a start symbol, for an expression alone
-rule if_expression = | e=if_condition { e }
+rule if_expression = | e=if_condition -> e
 
 #[name = "an expression"]
 rule if_condition =
-  | e=pexpr                    { e }
-  | a=if_condition "," b=pexpr { Binary(",", a, b) }
+  | e=pexpr                    -> e
+  | a=if_condition "," b=pexpr -> Binary(",", a, b)
 
 #[inline]
-rule lparen = | "(" { () } | LPAREN_SPACED { () }
+rule lparen = | "(" -> () | LPAREN_SPACED -> ()
 
 #[name = "an expression"]
 rule pexpr =
-  | n=NUMBER                                     { Number(n) }
-  | c=CHAR_CONSTANT                              { CharLit(c) }
-  | x=IDENT                                      { Name(x) }
-  | x=IDENT lparen args=separated_nonempty_list(",", macro_arg) ")"
-                                                 { MacroCall { name: x, args: args } }
-  | lparen e=if_condition ")"                    { e }
-  | "defined" x=macro_name                       { Defined(x) }
-  | "defined" lparen x=macro_name ")"            { Defined(x) }
-  | "__has_include" lparen h=header_arg ")"      { HasInclude { next: false, header: h } }
-  | "__has_include_next" lparen h=header_arg ")" { HasInclude { next: true, header: h } }
-  | "__has_embed" lparen ts=balanced_rev ")"
-      { HasFeature { operator: "__has_embed", tokens: reverse(ts) } }
-  | o=feature_operator lparen ts=balanced_rev ")"
-                                                 { HasFeature { operator: o, tokens: reverse(ts) } }
-  | "#" x=IDENT lparen ts=balanced_rev ")"
-      { AssertionTest { predicate: x, answer: reverse(ts) } }
-  | #[prec(UNARY)] o=unary_op e=pexpr            { Unary(o, e) }
-  | a=pexpr o=binary_op b=pexpr                  { Binary(o, a, b) }
-  | c=pexpr "?" a=if_condition ":" b=pexpr       { Cond(c, a, b) }
+  | n=NUMBER                                      -> Number(n)
+  | c=CHAR_CONSTANT                               -> CharLit(c)
+  | x=IDENT                                       -> Name(x)
+  | x=IDENT lparen args=separated_nonempty_list(",", macro_arg) ")" ->
+      MacroCall { name: x, args: args }
+  | lparen e=if_condition ")"                     -> e
+  | "defined" x=macro_name                        -> Defined(x)
+  | "defined" lparen x=macro_name ")"             -> Defined(x)
+  | "__has_include" lparen h=header_arg ")"       -> HasInclude { next: false, header: h }
+  | "__has_include_next" lparen h=header_arg ")"  -> HasInclude { next: true, header: h }
+  | "__has_embed" lparen ts=balanced_rev ")" ->
+      HasFeature { operator: "__has_embed", tokens: reverse(ts) }
+  | o=feature_operator lparen ts=balanced_rev ")" -> HasFeature { operator: o, tokens: reverse(ts) }
+  | "#" x=IDENT lparen ts=balanced_rev ")" -> AssertionTest { predicate: x, answer: reverse(ts) }
+  | #[prec(UNARY)] o=unary_op e=pexpr             -> Unary(o, e)
+  | a=pexpr o=binary_op b=pexpr                   -> Binary(o, a, b)
+  | c=pexpr "?" a=if_condition ":" b=pexpr        -> Cond(c, a, b)
 
 #[inline]
-rule unary_op = | "!" { "!" } | "~" { "~" } | "-" { "-" } | "+" { "+" }
+rule unary_op = | "!" -> "!" | "~" -> "~" | "-" -> "-" | "+" -> "+"
 
 #[inline]
 rule binary_op =
-  | "*"  { "*" }  | "/" { "/" } | "%" { "%" } | "+"  { "+" }  | "-"  { "-" }  | "<<" { "<<" }
-  | ">>" { ">>" } | "<" { "<" } | ">" { ">" } | "<=" { "<=" } | ">=" { ">=" } | "==" { "==" }
-  | "!=" { "!=" } | "&" { "&" } | "^" { "^" } | "|"  { "|" }  | "&&" { "&&" } | "||" { "||" }
+  | "*"  -> "*"  | "/" -> "/" | "%" -> "%" | "+"  -> "+"  | "-"  -> "-"  | "<<" -> "<<"
+  | ">>" -> ">>" | "<" -> "<" | ">" -> ">" | "<=" -> "<=" | ">=" -> ">=" | "==" -> "=="
+  | "!=" -> "!=" | "&" -> "&" | "^" -> "^" | "|"  -> "|"  | "&&" -> "&&" | "||" -> "||"
 
 // The header name of `__has_include(...)`
 rule header_arg =
-  | h=literal_header            { h }
-  | t=computed_first ts=arg_rev { Computed([t, ..reverse(ts)]) }
+  | h=literal_header            -> h
+  | t=computed_first ts=arg_rev -> Computed([t, ..reverse(ts)])
 
 // One argument of a macro call: tokens with balanced parentheses, without a top-level comma
-rule macro_arg = | ts=arg_rev { reverse(ts) }
+rule macro_arg = | ts=arg_rev -> reverse(ts)
 
 // Token lists are built reversed: a parenthesized part `( ts )` is prepended as `) rev(ts) (`
 rule arg_rev =
-  |                                          { [] }
-  | ts=arg_rev t=arg_token                   { [t, ..ts] }
-  | ts=arg_rev lparen inner=balanced_rev ")" { [")", ..inner] ++ ["(", ..ts] }
+  |                                          -> []
+  | ts=arg_rev t=arg_token                   -> [t, ..ts]
+  | ts=arg_rev lparen inner=balanced_rev ")" -> [")", ..inner] ++ ["(", ..ts]
 
 // Tokens with balanced parentheses, commas included (reversed)
 rule balanced_rev =
-  |                                               { [] }
-  | ts=balanced_rev t=arg_token                   { [t, ..ts] }
-  | ts=balanced_rev ","                           { [",", ..ts] }
-  | ts=balanced_rev lparen inner=balanced_rev ")" { [")", ..inner] ++ ["(", ..ts] }
+  |                                               -> []
+  | ts=balanced_rev t=arg_token                   -> [t, ..ts]
+  | ts=balanced_rev ","                           -> [",", ..ts]
+  | ts=balanced_rev lparen inner=balanced_rev ")" -> [")", ..inner] ++ ["(", ..ts]
 
 rule arg_token =
-  | x=IDENT { x } | n=NUMBER { n } | c=CHAR_CONSTANT { c } | s=STRING_LITERAL { s } | o=OTHER { o }
-  | t=operator_name { t }
-  | "[" { "[" } | "]" { "]" } | "{" { "{" } | "}" { "}" } | "." { "." }
-  | "->" { "->" } | "++" { "++" } | "--" { "--" } | "&" { "&" } | "*" { "*" } | "+" { "+" }
-  | "-" { "-" } | "~" { "~" } | "!" { "!" } | "/" { "/" } | "%" { "%" } | "<<" { "<<" }
-  | ">>" { ">>" } | "<" { "<" } | ">" { ">" } | "<=" { "<=" } | ">=" { ">=" } | "==" { "==" }
-  | "!=" { "!=" } | "^" { "^" } | "|" { "|" } | "&&" { "&&" } | "||" { "||" } | "?" { "?" }
-  | ":" { ":" } | "::" { "::" } | ";" { ";" } | "..." { "..." } | "=" { "=" } | "#" { "#" }
-  | "##" { "##" } | "%:%:" { "%:%:" } | "*=" { "*=" } | "/=" { "/=" } | "%=" { "%=" }
-  | "+=" { "+=" } | "-=" { "-=" } | "<<=" { "<<=" } | ">>=" { ">>=" } | "&=" { "&=" }
-  | "^=" { "^=" } | "|=" { "|=" } | "<:" { "<:" } | ":>" { ":>" } | "<%" { "<%" } | "%>" { "%>" }
+  | x=IDENT -> x | n=NUMBER -> n | c=CHAR_CONSTANT -> c | s=STRING_LITERAL -> s | o=OTHER -> o
+  | t=operator_name -> t
+  | "[" -> "[" | "]" -> "]" | "{" -> "{" | "}" -> "}" | "." -> "."
+  | "->" -> "->" | "++" -> "++" | "--" -> "--" | "&" -> "&" | "*" -> "*" | "+" -> "+"
+  | "-" -> "-" | "~" -> "~" | "!" -> "!" | "/" -> "/" | "%" -> "%" | "<<" -> "<<"
+  | ">>" -> ">>" | "<" -> "<" | ">" -> ">" | "<=" -> "<=" | ">=" -> ">=" | "==" -> "=="
+  | "!=" -> "!=" | "^" -> "^" | "|" -> "|" | "&&" -> "&&" | "||" -> "||" | "?" -> "?"
+  | ":" -> ":" | "::" -> "::" | ";" -> ";" | "..." -> "..." | "=" -> "=" | "#" -> "#"
+  | "##" -> "##" | "%:%:" -> "%:%:" | "*=" -> "*=" | "/=" -> "/=" | "%=" -> "%="
+  | "+=" -> "+=" | "-=" -> "-=" | "<<=" -> "<<=" | ">>=" -> ">>=" | "&=" -> "&="
+  | "^=" -> "^=" | "|=" -> "|=" | "<:" -> "<:" | ":>" -> ":>" | "<%" -> "<%" | "%>" -> "%>"

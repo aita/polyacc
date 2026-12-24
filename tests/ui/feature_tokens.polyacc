@@ -14,4 +14,4 @@ token "e"
 #[when(ext)]
 skip /[ ]+/
 start s
-rule s = | "a" { A } | "b" { A } | "c" { A } | "d" { A } | "e" { A }
+rule s = | "a" -> A | "b" -> A | "c" -> A | "d" -> A | "e" -> A

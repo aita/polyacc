@@ -1,10 +1,10 @@
-reports.polyacc:11:25: error: `error(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do
+reports.polyacc:11:26: error: `error(...)` reports a diagnostic, which only a `#[check]` function (or a function it calls) may do
   note: to stop with an error in an action, write `fail(message)`
-reports.polyacc:12:25: error: this calls a function that reports diagnostics
+reports.polyacc:12:26: error: this calls a function that reports diagnostics
   note: reports are only allowed in a `#[check]` function and the functions it calls
 reports.polyacc:13:9: error: `bad_check` must take the value of `g` and return `()`: `fn bad_check(x: E) -> ()`
   note: it reports what it finds with `error(...)`, `warning(...)` and `none(...)`
-reports.polyacc:14:40: error: a guard cannot report diagnostics
+reports.polyacc:14:41: error: a guard cannot report diagnostics
   note: reports are only allowed in a `#[check]` function and the functions it calls
 reports.polyacc:25:3: error: `error` takes a message, or a diagnostic and a message, and `loc:`
   note: as in `error(DuplicateCase(v), "duplicate case value", loc: loc_of(c))`

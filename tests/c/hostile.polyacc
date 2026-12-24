@@ -14,22 +14,22 @@ start items
 start names
 start ints
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | x=NAME ";"            { Name(x) }
-  | x=TEXT ";"            { Text(x) }
-  | "(" xs=list(item) ")" { Group(xs) }
-  | e=error ";"           { Bad(e.message) }
+  | x=NAME ";"            -> Name(x)
+  | x=TEXT ";"            -> Text(x)
+  | "(" xs=list(item) ")" -> Group(xs)
+  | e=error ";"           -> Bad(e.message)
 
 // How often each name and each number occurs
-rule names = | xs=list(name) { count(xs, map_empty()) }
+rule names = | xs=list(name) -> count(xs, map_empty())
 
-rule name = | x=NAME { x } | x=TEXT { x }
+rule name = | x=NAME -> x | x=TEXT -> x
 
-rule ints = | xs=list(num) { count_ints(xs, map_empty()) }
+rule ints = | xs=list(num) -> count_ints(xs, map_empty())
 
-rule num = | x=NUM { x }
+rule num = | x=NUM -> x
 
 fn next(n: Option<int>) -> int =
   match n with

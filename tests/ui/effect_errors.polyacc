@@ -33,4 +33,4 @@ fn g(x: int) -> int = x + get()
 token NUM(int) = /[0-9]+/
 skip / +/
 start s
-rule s = | n=NUM { put(n, n); put("a"); get() + ask() }
+rule s = | n=NUM -> put(n, n); put("a"); get() + ask()

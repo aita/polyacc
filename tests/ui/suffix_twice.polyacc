@@ -9,6 +9,6 @@ skip /[ ]+/
 
 start main
 rule main =
-  | "b" x=NUM*?          { x }   // one at a time: `(NUM*)?`
-  | "(" x=missing? ")"   { x }
-  | "," x=NUM? { x + 1 }
+  | "b" x=NUM*?          -> x   // one at a time: `(NUM*)?`
+  | "(" x=missing? ")"   -> x
+  | "," x=NUM? -> x + 1

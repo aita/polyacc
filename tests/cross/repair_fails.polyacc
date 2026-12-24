@@ -18,27 +18,27 @@ skip /[ \n]+/
 start main
 start strict
 
-rule main = | xs=list(item) { xs }
+rule main = | xs=list(item) -> xs
 
 rule item =
-  | "a" no "b" ";"       { Skip }
-  | "a" "c" ";"          { Pair(1, 1) }
-  | n=NUM ";"            { Num(n) }
-  | "(" i=item ")"       { i }
+  | "a" no "b" ";"       -> Skip
+  | "a" "c" ";"          -> Pair(1, 1)
+  | n=NUM ";"            -> Num(n)
+  | "(" i=item ")"       -> i
   // The action fails after the repair that inserts the `","`
-  | n=NUM pair m=NUM ";" { if m == 0 then fail("zero") else Pair(n, m) }
+  | n=NUM pair m=NUM ";" -> if m == 0 then fail("zero") else Pair(n, m)
   // `d` is missing
-  | "e" never "d" ";"    { Skip }
-  | "e" ";"              { Skip }
-  | e=error              { Bad(e.message) }
+  | "e" never "d" ";"    -> Skip
+  | "e" ";"              -> Skip
+  | e=error              -> Bad(e.message)
 
-rule pair = | "," { () }
+rule pair = | "," -> ()
 
-rule no = | { if true then fail("no") else () }
+rule no = | -> if true then fail("no") else ()
 
 // A nonterminal that a repair inserts, and that then leads to a failing action
 #[missing = Missing]
-rule never = | { if true then fail("never") else Missing }
+rule never = | -> if true then fail("never") else Missing
 
 // Without `error`: the parse ends
-rule strict = | "a" no "b" { 1 } | "a" "c" { 2 }
+rule strict = | "a" no "b" -> 1 | "a" "c" -> 2

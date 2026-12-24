@@ -1,11 +1,17 @@
+// Levels of different declarations are not compared; a named one is told by its name
 grammar G
 token NUM(int) = /[0-9]+/
 token "+" "*" "-"
-precedence { left "+"  left "-" }
-precedence { left "*" }
+precedence sums =
+  left "+"
+  left "-"
+precedence = left "*"
+precedence sums = left "?"
+token "?"
 start e
 rule e =
-  | n=NUM     { n }
-  | a=e "+" b=e { a + b }
-  | a=e "-" b=e { a - b }
-  | a=e "*" b=e { a * b }
+  | n=NUM       -> n
+  | a=e "+" b=e -> a + b
+  | a=e "-" b=e -> a - b
+  | a=e "*" b=e -> a * b
+  | a=e "?"     -> a

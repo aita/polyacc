@@ -5,6 +5,6 @@ token NUM(int) = /[0-9]+/
 token "+" "-"
 skip /[ ]+/
 
-rule item = | n=NUM { n + 1 }
-rule unused = | "-" { 1 }
+rule item = | n=NUM -> n + 1
+rule unused = | "-" -> 1
 fn unused_fn(x: int) -> int = x

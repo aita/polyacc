@@ -1,17 +1,17 @@
 // Reports (`error(d, msg, loc: l)`, `warning`, `none`): where they may appear, and their arguments
 grammar Reports
 type E = | N(int) | Add(E, E)
-token NUM(int) = /[0-9]+/ { parse_int($text) }
+token NUM(int) = /[0-9]+/ -> parse_int($text)
 token "+" "-"
 start e g
 diagnostic(R01) Odd(int)
 #[check(check_e)]
 rule e =
-  | n=NUM             { N(n) }
-  | a=e "+" b=NUM     { error("a message only"); Add(a, N(b)) }
-  | a=e "-" b=NUM     { visit(a); N(b) }
+  | n=NUM             -> N(n)
+  | a=e "+" b=NUM     -> error("a message only"); Add(a, N(b))
+  | a=e "-" b=NUM     -> visit(a); N(b)
 #[check(bad_check)]
-rule g = | n=NUM { match n with | k if reports(k) -> N(k) | k -> N(k) }
+rule g = | n=NUM -> match n with | k if reports(k) -> N(k) | k -> N(k)
 fn check_e(x: E) -> () = visit(x)
 // It reports through `odd`, which reports
 fn visit(x: E) -> () =

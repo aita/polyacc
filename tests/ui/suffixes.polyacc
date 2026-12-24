@@ -9,4 +9,4 @@ skip /[ ]+/
 
 start main
 rule main =
-  | xs=NUM * "a"         { xs }  // a suffix touches its symbol
+  | xs=NUM * "a"         -> xs  // a suffix touches its symbol

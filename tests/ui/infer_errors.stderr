@@ -1,6 +1,6 @@
 infer_errors.polyacc:6:7: warning: `e` is bound but never used
 infer_errors.polyacc:7:7: warning: `n` is bound but never used
-infer_errors.polyacc:9:33: error: `==` cannot compare values of type `List<_>`; only int, float, bool, string and enum types can be compared
+infer_errors.polyacc:9:34: error: `==` cannot compare values of type `List<_>`; only int, float, bool, string and enum types can be compared
 infer_errors.polyacc:11:6: error: cannot infer the result type of rule `empty` (`List<_>`)
   note: its actions only produce values such as `[]` or `None`; give one a type, e.g. `let v: List<int> = [] in v`
 infer_errors.polyacc:12:6: error: cannot infer the result type of rule `nothing` (`Option<_>`)

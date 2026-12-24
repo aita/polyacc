@@ -12,7 +12,7 @@ token A = "a"
 
 start s
 rule s =
-  | A { () }
-  | #[when(all(gnu, std = c17))] A A A { () }
-  | #[when(not(gnu))] A A A A { () }
-  | #[when(std = c17)] A A A A A { () }
+  | A -> ()
+  | #[when(all(gnu, std = c17))] A A A -> ()
+rule t = | #[when(not(gnu))] A A A A -> ()
+rule u = | #[when(std = c17)] A A A A A -> ()

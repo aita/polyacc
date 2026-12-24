@@ -6,8 +6,8 @@ token ";"
 skip / +/
 start s
 
-rule s = | n=a ";" { n } | n=b ";" { n } | n=c ";" { n }
-rule a = | n=IDENT if n == "a" { n }
-rule b = | n=IDENT if n == "a" { n }
+rule s = | n=a ";" -> n | n=b ";" -> n | n=c ";" -> n
+rule a = | n=IDENT if n == "a" -> n
+rule b = | n=IDENT if n == "a" -> n
 #[name = "the letter c"]
-rule c = | n=IDENT if n == "c" { n } | m=IDENT if m == "c" { m }
+rule c = | n=IDENT if n == "c" -> n | m=IDENT if m == "c" -> m

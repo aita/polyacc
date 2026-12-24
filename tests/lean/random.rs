@@ -844,7 +844,7 @@ pub fn spec(rng: &mut Rng) -> String {
             }
             g.calls = 3;
             let e = g.expr(t, 4, &env, action);
-            out += &format!("\n  | {} {{ {} }}", rhs, g.typed(t, &e));
+            out += &format!("\n  | {} -> {}", rhs, g.typed(t, &e));
         }
         out += "\n";
     }

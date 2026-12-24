@@ -25,14 +25,14 @@ skip /<%([^%]|%+[^%>])*%+>/
 
 start items
 
-rule items = | xs=list(item) { xs }
+rule items = | xs=list(item) -> xs
 
 rule item =
-  | x=WORD      { Word(x) }
-  | x=OPEN      { Open(x) }
-  | x=UP_TO     { UpTo(x) }
-  | x=TEXT      { Text(x) }
-  | x=THIRDS    { Thirds(x) }
-  | ";"         { Other(";") }
-  | "-"         { Other("-") }
-  | e=error ";" { Other(e.message) }
+  | x=WORD      -> Word(x)
+  | x=OPEN      -> Open(x)
+  | x=UP_TO     -> UpTo(x)
+  | x=TEXT      -> Text(x)
+  | x=THIRDS    -> Thirds(x)
+  | ";"         -> Other(";")
+  | "-"         -> Other("-")
+  | e=error ";" -> Other(e.message)

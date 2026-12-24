@@ -1,2 +1,1 @@
-precedence_old.polyacc:3:12: error: the levels of `precedence` stand in braces
-  note: write `precedence { left "+" "-"  right UMINUS }`, without `=` and `|`
+precedence_old.polyacc:3:14: error: expected `left`, `right` or `nonassoc`, found `|`

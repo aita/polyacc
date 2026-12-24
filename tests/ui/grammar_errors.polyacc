@@ -2,8 +2,8 @@ grammar G
 type T = A | B(T)
 token X
 start s
-rule s = | X { A }
-rule needs_prec = | #[prec(NOPE)] X { A }
-rule bad_apply = | xs=sepby(",", X) { xs }
-rule bad_arity = | xs=list(X, X) { xs }
-rule unknown_sym = | Q { A } | A { A } | list { A }
+rule s = | X -> A
+rule needs_prec = | #[prec(NOPE)] X -> A
+rule bad_apply = | xs=sepby(",", X) -> xs
+rule bad_arity = | xs=list(X, X) -> xs
+rule unknown_sym = | Q -> A | A -> A | list -> A
