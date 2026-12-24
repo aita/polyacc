@@ -136,6 +136,7 @@ What to parse, and how:
 | `--strict` | Stop at the first error, like the `parse_...` functions of the generated parsers. The default is to [recover](rules.md#recovery), like `try_parse_...` |
 | `-W <diagnostic>=<level>` | Report a [diagnostic](pact.md#checks) at this level: `none`, `warning` or `error`. The diagnostic is given by its name or code. Can be given several times |
 | `--werror` | Report warnings as errors |
+| `--glr-limit <n>` | How much work a [GLR parser](rules.md#glr-parsers) may take for [ambiguous input](api.md#the-limit-for-ambiguous-input). Default: 200; 0 for no limit |
 | `--init <handler>=<expression>` | Start with this state of the handler of an [effect](effects.md#on-the-command-line). Can be given several times |
 
 ```console

@@ -1273,13 +1273,19 @@ fn ty_try_repair<'a>(
 // once ambiguities are resolved. See the Python runtime: every language runs the same algorithm.
 // Nodes, edges and derivations live in vectors and refer to each other by index.
 
+/// The work of the parser is limited: it makes at most this many reductions for each token it has
+/// read, and for TY_GLR_TOKENS more. (Input that is hardly ambiguous takes 1 to 20 per token.)
+const TY_GLR_LIMIT: usize = 200;
+const TY_GLR_TOKENS: u64 = 1000;
+
 struct TyGNode {
     state: usize,
     end: Pos,
     edges: Vec<usize>,
+    /// The last edge that leads here
+    up: Option<usize>,
 }
 
-#[derive(PartialEq)]
 struct TyGDeriv {
     prod: usize,
     kids: Vec<usize>,
@@ -1287,11 +1293,17 @@ struct TyGDeriv {
 }
 
 struct TyGEdge<'a> {
+    from: usize,
     to: usize,
+    /// The edge before this one that leads to the same node
+    up: Option<usize>,
     leaf: Option<Token<'a>>,
     derivs: Vec<TyGDeriv>,
     /// Number of #[prefer] productions in the best reading (-1: not computed yet)
     score: i64,
+    /// The first of the best readings, and how many there are
+    best: usize,
+    ties: usize,
     value: Option<(TyV<'a>, Loc)>,
 }
 
@@ -1300,97 +1312,184 @@ struct TyGss<'a> {
     edges: Vec<TyGEdge<'a>>,
 }
 
-fn ty_glr_actions(t: &TyParseTables, state: usize, kind: usize) -> Vec<i32> {
-    let Some(code) = t.action(state, kind) else { return vec![] };
-    let mut out = vec![code];
-    if let Ok(i) = t.extra.binary_search_by_key(&(state, kind), |&(k, _)| k) {
-        out.extend_from_slice(t.extra[i].1);
+impl<'a> TyGss<'a> {
+    fn node(&mut self, state: usize, end: Pos) -> usize {
+        self.nodes.push(TyGNode { state, end, edges: vec![], up: None });
+        self.nodes.len() - 1
     }
-    out
+
+    fn edge(&mut self, from: usize, to: usize, leaf: Option<Token<'a>>, derivs: Vec<TyGDeriv>) -> usize {
+        let e = self.edges.len();
+        let up = self.nodes[to].up.replace(e);
+        self.edges.push(TyGEdge { from, to, up, leaf, derivs, score: -1, best: 0, ties: 0, value: None });
+        self.nodes[from].edges.push(e);
+        e
+    }
 }
 
-/// Every path of `k` edges down from node `n` (in edge order): the node it ends at and its edges left to right.
-/// With `via`, only the paths through that edge.
-fn ty_glr_paths(g: &TyGss<'_>, n: usize, k: usize, via: Option<usize>) -> Vec<(usize, Vec<usize>)> {
-    fn walk(g: &TyGss<'_>, node: usize, k: usize, used: bool, via: Option<usize>, kids: &mut Vec<usize>, out: &mut Vec<(usize, Vec<usize>)>) {
+fn ty_glr_actions(t: &TyParseTables, state: usize, kind: usize) -> impl Iterator<Item = i32> {
+    let code = t.action(state, kind);
+    let extra: &'static [i32] = match code {
+        Some(_) => t.extra.binary_search_by_key(&(state, kind), |&(k, _)| k).map_or(&[], |i| t.extra[i].1),
+        None => &[],
+    };
+    code.into_iter().chain(extra.iter().copied())
+}
+
+/// A reduction to do: every path from node `n`, or with `via` those through that edge, of edges
+/// older than `bound`. So each path is found once, by its newest edge.
+struct TyGItem {
+    n: usize,
+    prod: usize,
+    via: Option<usize>,
+    bound: usize,
+}
+
+struct TyGWalk<'g, 'a> {
+    g: &'g TyGss<'a>,
+    /// The edges made at this token that lead to a node of this token (readings of nothing)
+    empty: &'g [usize],
+    via: usize,
+    bound: usize,
+    kids: Vec<usize>,
+    /// The node each path ends at, and its edges left to right
+    out: Vec<(usize, Vec<usize>)>,
+    work: u64,
+    max: u64,
+}
+
+impl TyGWalk<'_, '_> {
+    /// Every path of `k` edges down from `node`, in edge order; `used`: `via` is on it already.
+    fn walk(&mut self, node: usize, k: usize, used: bool) {
         if k == 0 {
-            if via.is_none() || used {
-                out.push((node, kids.iter().rev().copied().collect()));
+            if used {
+                self.work += 1;
+                self.out.push((node, self.kids.iter().rev().copied().collect()));
             }
             return;
         }
-        for &e in &g.nodes[node].edges {
-            kids.push(e);
-            walk(g, g.edges[e].to, k - 1, used || Some(e) == via, via, kids, out);
-            kids.pop();
+        let g = self.g;
+        if used {
+            for &e in &g.nodes[node].edges {
+                if e >= self.bound || self.work > self.max {
+                    break;
+                }
+                self.step(e, k, true);
+            }
+            return;
+        }
+        // Only an edge made at this token leads to a node that `via` may start from
+        for &e in self.empty {
+            if e >= self.via || self.work > self.max {
+                break;
+            }
+            if g.edges[e].from == node {
+                self.step(e, k, false);
+            }
+        }
+        if g.edges[self.via].from == node {
+            self.step(self.via, k, true);
         }
     }
-    let mut out = Vec::new();
-    walk(g, n, k, false, via, &mut Vec::new(), &mut out);
-    out
+
+    fn step(&mut self, e: usize, k: usize, used: bool) {
+        self.kids.push(e);
+        self.walk(self.g.edges[e].to, k - 1, used);
+        self.kids.pop();
+    }
 }
 
-fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<Item = Token<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
-    let mut g = TyGss { nodes: vec![TyGNode { state, end: NO_LOC.end, edges: vec![] }], edges: vec![] };
-    let mut frontier: Vec<usize> = vec![0];
+fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<Item = Token<'a>>, limit: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+    let mut g = TyGss { nodes: vec![], edges: vec![] };
     let mut end = NO_LOC.end;
+    let mut frontier: Vec<usize> = vec![g.node(state, end)];
+    let mut queue: Vec<TyGItem> = Vec::new();
+    let mut empty: Vec<usize> = Vec::new();
+    // Reductions so far, and how many the tokens so far may take
+    let mut work = 0;
+    let mut count = TY_GLR_TOKENS;
     loop {
         let tok = tokens.next().expect("polyacc: token sequence must end with EOF");
         let kind = tok.kind;
         if kind == 1 {
             return Err(ty_token_error(&tok));
         }
-        let mut queue: Vec<(usize, usize, Option<usize>)> = Vec::new();
+        count += 1;
+        let max = if limit == 0 { u64::MAX } else { count.saturating_mul(limit as u64) };
+        // What is older than this token
+        let (old_nodes, old_edges) = (frontier[0], g.edges.len());
+        queue.clear();
+        empty.clear();
         for &n in &frontier {
             for code in ty_glr_actions(t, g.nodes[n].state, kind) {
                 if code <= -2 {
-                    queue.push((n, (-code - 2) as usize, None));
+                    queue.push(TyGItem { n, prod: (-code - 2) as usize, via: None, bound: old_edges });
                 }
             }
         }
         let mut qi = 0;
         while qi < queue.len() {
-            let (n, p, via) = queue[qi];
+            let TyGItem { n, prod, via, bound } = queue[qi];
             qi += 1;
-            let (lhs, size, _) = t.prods[p];
-            for (pred, kids) in ty_glr_paths(&g, n, size, via) {
+            let (lhs, size, _) = t.prods[prod];
+            let mut w = TyGWalk { g: &g, empty: &empty, via: via.unwrap_or(0), bound, kids: Vec::with_capacity(size), out: vec![], work, max };
+            w.walk(n, size, via.is_none());
+            work = w.work;
+            let paths = w.out;
+            if work > max {
+                let message = format!("too ambiguous: gave up after {} reductions", max);
+                return Err(SyntaxError { loc: tok.loc, message, expected: vec![], found: String::new() });
+            }
+            for (pred, kids) in paths {
                 let s2 = t.goto(g.nodes[pred].state, lhs);
-                let d = TyGDeriv { prod: p, kids, end: g.nodes[pred].end };
+                let d = TyGDeriv { prod, kids, end: g.nodes[pred].end };
                 let Some(m) = frontier.iter().copied().find(|&x| g.nodes[x].state == s2) else {
-                    g.edges.push(TyGEdge { to: pred, leaf: None, derivs: vec![d], score: -1, value: None });
-                    g.nodes.push(TyGNode { state: s2, end, edges: vec![g.edges.len() - 1] });
-                    let m = g.nodes.len() - 1;
+                    let m = g.node(s2, end);
+                    let e = g.edge(m, pred, None, vec![d]);
+                    if pred >= old_nodes {
+                        empty.push(e);
+                    }
                     frontier.push(m);
                     for code in ty_glr_actions(t, s2, kind) {
                         if code <= -2 {
-                            queue.push((m, (-code - 2) as usize, None));
+                            queue.push(TyGItem { n: m, prod: (-code - 2) as usize, via: None, bound: e + 1 });
                         }
                     }
                     continue;
                 };
-                if let Some(old) = g.nodes[m].edges.iter().copied().find(|&e| g.edges[e].to == pred) {
-                    // Another reading of the same symbol over the same input
-                    if !g.edges[old].derivs.contains(&d) {
-                        g.edges[old].derivs.push(d);
+                let mut old = g.nodes[pred].up.filter(|&e| e >= old_edges);
+                while let Some(e) = old {
+                    if g.edges[e].from == m {
+                        break;
                     }
+                    old = g.edges[e].up.filter(|&e| e >= old_edges);
+                }
+                if let Some(old) = old {
+                    // Another reading of the same symbol over the same input
+                    g.edges[old].derivs.push(d);
                     continue;
                 }
-                g.edges.push(TyGEdge { to: pred, leaf: None, derivs: vec![d], score: -1, value: None });
-                let e = g.edges.len() - 1;
-                g.nodes[m].edges.push(e);
-                // Paths through the new edge may allow reductions already done elsewhere
+                let e = g.edge(m, pred, None, vec![d]);
+                // Paths through the new edge may allow reductions already done elsewhere: from its
+                // node, and from those that readings of nothing lead there from
                 for &xn in &frontier {
+                    if xn != m && empty.is_empty() {
+                        continue;
+                    }
                     for code in ty_glr_actions(t, g.nodes[xn].state, kind) {
                         if code <= -2 && t.prods[(-code - 2) as usize].1 > 0 {
-                            queue.push((xn, (-code - 2) as usize, Some(e)));
+                            queue.push(TyGItem { n: xn, prod: (-code - 2) as usize, via: Some(e), bound: e + 1 });
                         }
                     }
+                }
+                if pred >= old_nodes {
+                    empty.push(e);
                 }
             }
         }
         if kind == 0 {
             for &n in &frontier {
-                if ty_glr_actions(t, g.nodes[n].state, 0).contains(&-1) {
+                if ty_glr_actions(t, g.nodes[n].state, 0).any(|c| c == -1) {
                     let root = g.nodes[n].edges[0];
                     return ty_glr_eval(t, &mut g, root, x);
                 }
@@ -1403,14 +1502,11 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
                     let m = match next.iter().copied().find(|&x| g.nodes[x].state == code as usize) {
                         Some(m) => m,
                         None => {
-                            g.nodes.push(TyGNode { state: code as usize, end: tok.loc.end, edges: vec![] });
-                            next.push(g.nodes.len() - 1);
-                            g.nodes.len() - 1
+                            next.push(g.node(code as usize, tok.loc.end));
+                            next[next.len() - 1]
                         }
                     };
-                    g.edges.push(TyGEdge { to: n, leaf: Some(tok.clone()), derivs: vec![], score: -1, value: None });
-                    let e = g.edges.len() - 1;
-                    g.nodes[m].edges.push(e);
+                    g.edge(m, n, Some(tok.clone()), vec![]);
                 }
             }
         }
@@ -1424,7 +1520,7 @@ fn ty_glr_parse<'a>(t: &TyParseTables, state: usize, tokens: &mut dyn Iterator<I
 
 fn ty_glr_syntax_error(t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], tok: &Token<'_>) -> SyntaxError {
     let kind = tok.kind;
-    let mut dead: Vec<usize> = frontier.iter().copied().filter(|&n| ty_glr_actions(t, g.nodes[n].state, kind).is_empty()).collect();
+    let mut dead: Vec<usize> = frontier.iter().copied().filter(|&n| ty_glr_actions(t, g.nodes[n].state, kind).next().is_none()).collect();
     if dead.is_empty() {
         dead = frontier.to_vec();
     }
@@ -1456,7 +1552,8 @@ fn ty_glr_span_end(g: &TyGss<'_>, mut e: usize, last: bool) -> Pos {
     }
 }
 
-/// Score every edge below `root`: the most #[prefer] productions any of its readings contains.
+/// Find the best readings of every edge below `root`, and score it by them: the number of
+/// #[prefer] productions they contain. The highest score is the best.
 fn ty_glr_scores(t: &TyParseTables, g: &mut TyGss<'_>, root: usize) {
     let mut stack = vec![(root, false)];
     while let Some((e, ready)) = stack.pop() {
@@ -1478,27 +1575,27 @@ fn ty_glr_scores(t: &TyParseTables, g: &mut TyGss<'_>, root: usize) {
             }
             continue;
         }
-        let best = g.edges[e].derivs.iter().map(|d| ty_glr_deriv_score(t, g, d)).max().unwrap();
-        g.edges[e].score = best;
+        let (mut score, mut best, mut ties) = (-1, 0, 0);
+        for (i, d) in g.edges[e].derivs.iter().enumerate() {
+            let s = t.prefer[d.prod] as i64 + d.kids.iter().map(|&k| g.edges[k].score).sum::<i64>();
+            if s > score {
+                (score, best, ties) = (s, i, 0);
+            }
+            ties += (s == score) as usize;
+        }
+        let edge = &mut g.edges[e];
+        (edge.score, edge.best, edge.ties) = (score, best, ties);
     }
-}
-
-fn ty_glr_deriv_score(t: &TyParseTables, g: &TyGss<'_>, d: &TyGDeriv) -> i64 {
-    (if t.prefer[d.prod] { 1 } else { 0 }) + d.kids.iter().map(|&k| g.edges[k].score).sum::<i64>()
 }
 
 fn ty_glr_choose(t: &TyParseTables, g: &TyGss<'_>, e: usize) -> Result<usize, SyntaxError> {
-    let ds = &g.edges[e].derivs;
-    if ds.len() == 1 {
-        return Ok(0);
+    let edge = &g.edges[e];
+    if edge.ties == 1 {
+        return Ok(edge.best);
     }
-    let cands: Vec<usize> = (0..ds.len()).filter(|&i| ty_glr_deriv_score(t, g, &ds[i]) == g.edges[e].score).collect();
-    if cands.len() == 1 {
-        return Ok(cands[0]);
-    }
-    let name = t.nt_names[t.prods[ds[0].prod].0];
+    let name = t.nt_names[t.prods[edge.derivs[0].prod].0];
     let loc = Loc { start: ty_glr_span_end(g, e, false), end: ty_glr_span_end(g, e, true) };
-    Err(SyntaxError { loc, message: format!("ambiguous input: {} ways to read this as {}", cands.len(), name), expected: vec![], found: String::new() })
+    Err(SyntaxError { loc, message: format!("ambiguous input: {} ways to read this as {}", edge.ties, name), expected: vec![], found: String::new() })
 }
 
 fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
@@ -1534,14 +1631,15 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, x: TyCx<'a
     Ok(g.edges[root].value.take().unwrap().0)
 }
 
-/// Parse with the GLR parser: stop at the first error or unresolved ambiguity.
-fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
-    ty_glr_parse(t, state, &mut tokens, x)
+/// Parse with the GLR parser: stop at the first error or unresolved ambiguity. `limit`: reductions
+/// per token (0: no limit).
+fn ty_glr_run<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, limit: usize, x: TyCx<'a>) -> Result<TyV<'a>, SyntaxError> {
+    ty_glr_parse(t, state, &mut tokens, limit, x)
 }
 
 /// The GLR parser does not recover from errors: the result holds the first error.
-fn ty_glr_run_recover<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
-    match ty_glr_parse(t, state, &mut tokens, x) {
+fn ty_glr_run_recover<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl Iterator<Item = Token<'a>>, limit: usize, x: TyCx<'a>) -> (Option<TyV<'a>>, Vec<SyntaxError>, bool) {
+    match ty_glr_parse(t, state, &mut tokens, limit, x) {
         Ok(v) => (Some(v), vec![], true),
         Err(e) => (None, vec![e], false),
     }

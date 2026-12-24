@@ -27,6 +27,14 @@ pub(crate) use body::POLICY;
 const RUNTIME_H: &str = include_str!("runtime.h");
 const RUNTIME_API_H: &str = include_str!("runtime_api.h");
 const RUNTIME_C: &str = include_str!("runtime.c");
+/// With `#[glr]`: the limit of the work, in the header and the source
+const GLR_H: &str = "/* How much work a parse into this arena may take if the input is ambiguous: this many reductions for
+ * each token read, and for 1000 more (0: no limit; default 200). An input that takes more is an error. */
+void tyP_arena_set_glr_limit(TyPArena *a, size_t reductions);
+";
+const GLR_C: &str = "
+void tyP_arena_set_glr_limit(TyPArena *a, size_t reductions) { a->glr_limit = reductions; }
+";
 
 /// C keywords and standard macros or type names that generated identifiers must avoid.
 const KEYWORDS: &[&str] = &[
@@ -96,7 +104,7 @@ fn subst_prefixes(src: &str, camel: &str, lower: &str, upper: &str) -> String {
 /// Identifiers that the runtime defines, after prefix substitution.
 fn runtime_names(camel: &str, lower: &str, upper: &str) -> HashSet<String> {
     let mut out = HashSet::new();
-    for src in [RUNTIME_H, RUNTIME_API_H, RUNTIME_C] {
+    for src in [RUNTIME_H, RUNTIME_API_H, RUNTIME_C, GLR_H] {
         let s = subst_prefixes(src, camel, lower, upper);
         let mut cur = String::new();
         for ch in s.chars().chain(std::iter::once(' ')) {
@@ -240,6 +248,10 @@ impl Emitter<'_> {
         self.hl("");
         self.h.push_str(&subst(RUNTIME_H, n));
         self.hl("");
+        if c.glr {
+            self.h.push_str(&subst(GLR_H, n));
+            self.hl("");
+        }
         self.token_kinds();
         self.types();
         self.externs();
@@ -279,6 +291,9 @@ impl Emitter<'_> {
                 }
             }
             self.line(l);
+        }
+        if c.glr {
+            self.out.push_str(&subst(GLR_C, n));
         }
         self.line("");
         self.constructors();

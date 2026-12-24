@@ -162,6 +162,7 @@ public:
             if (q > reinterpret_cast<uintptr_t>(b) && q - reinterpret_cast<uintptr_t>(b) < b->size) return true;
         return false;
     }
+    // @GLR@
     /// Bytes reserved from the system (for the values of the arena).
     size_t capacity() const {
         size_t n = 0;
@@ -208,6 +209,7 @@ private:
     };
     bool is_scratch_ = false;
     Lent* lent_ = nullptr;
+    size_t glr_limit_ = 200;  // for GLR parsers: reductions per token
 
     void take(Arena& o) {
         blocks_ = o.blocks_;
@@ -224,6 +226,7 @@ private:
         o.fins_ = nullptr;
         reused_ = o.reused_;
         scratch_ = std::move(o.scratch_);
+        glr_limit_ = o.glr_limit_;
     }
     void* grow(size_t size, size_t align) {
         if (size > SIZE_MAX - align - sizeof(Block)) std::abort();

@@ -15,6 +15,7 @@ used without restriction: see [LICENSE-GENERATED.md](../../LICENSE-GENERATED.md)
 - [Parse functions](#parse-functions)
 - [Errors](#errors)
 - [Features and levels](#features-and-levels)
+- [The limit for ambiguous input](#the-limit-for-ambiguous-input)
 - [Your own lexer](#your-own-lexer)
 - [The checkpoint API](#the-checkpoint-api)
 - [An example for all targets](#an-example-for-all-targets)
@@ -76,6 +77,27 @@ level by the name or code of the diagnostic, for options on a command line. A ta
 and codes.
 
 Steps 8 and 9 of the [tutorial](../tutorial.md#step-8-checks) show both in every language.
+
+## The limit for ambiguous input
+
+A [GLR parser](rules.md#glr-parsers) follows all readings of its input, and there may be so many of
+them that this takes very long. So it counts the reductions it makes (the alternatives it completes,
+in all readings), and gives up when there are more than 200 for each token it has read, and for 1000
+more: the parse fails with a syntax error, `too ambiguous: gave up after 245600 reductions`, at the
+token it had come to. C++17 with `examples/cpp17.polyacc` takes about 10 per token. The parse
+functions of a GLR parser take another limit than 200, or 0 for none:
+
+| | |
+|---|---|
+| Python | `parse_program(text, glr_limit=1000)` |
+| TypeScript | `parseProgram(text, { glrLimit: 1000 })` |
+| Go | `ParseProgram(text, 1000)`: a last argument, which may be left out |
+| Java | `parseProgram(text, 1000)`: the same. With it, features and levels cannot be left out |
+| OCaml | `parse_program ~glr_limit:1000 text` |
+| Rust | `arena.set_glr_limit(1000)`, for all parses into this arena |
+| C++ | `arena.set_glr_limit(1000)`, the same |
+| C | `x_arena_set_glr_limit(arena, 1000)`, the same, where `x` is the prefix of the parser |
+| `polyacc run` | `--glr-limit 1000` |
 
 ## Your own lexer
 

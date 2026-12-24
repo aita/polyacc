@@ -29,6 +29,8 @@ pub struct Arena {
     reused: bool,
     /// The memory for the values of `#[check]` functions, kept for the next parse if so
     scratch: Cell<Option<Box<Arena>>>,
+    /// For GLR parsers: see TY_GLR_LIMIT
+    glr_limit: Cell<usize>,
 }
 
 /// A list made by `Arena::prepend`: where it starts (a pointer into its chunk, for all of it),
@@ -71,6 +73,7 @@ impl Arena {
             next_stack: Cell::new(0),
             reused: false,
             scratch: Cell::new(None),
+            glr_limit: Cell::new(TY_GLR_LIMIT),
         }
     }
 

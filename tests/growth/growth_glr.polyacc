@@ -1,0 +1,51 @@
+// For tests/growth.rs: how the time of a GLR parse grows with the input. The start rules have the
+// names of those in growth.polyacc, since the drivers are the same.
+#[glr]
+#[expect(2)]
+grammar Growth
+
+type Stmt =
+  | Decl(string, string)
+  | Call(string, string)
+  | Sum(int)
+
+token NAME(string) = /[a-z]+/
+token NUM(int)     = /[0-9]+/
+token ";" "(" ")" "+"
+skip /[ \n]+/
+
+start items
+start names
+start ints
+start turned
+start letters
+
+rule items = | xs=list(stmt) { xs }
+
+rule stmt =
+  | #[prefer] t=NAME "(" x=NAME ")" ";" { Decl(t, x) }
+  | f=name "(" x=name ")" ";"           { Call(f, x) }
+  | n=sum ";"                           { Sum(n) }
+
+rule name = | x=NAME { x }
+
+// Left ambiguous
+rule sum =
+  | n=NUM           { n }
+  | a=sum "+" b=sum { a + b }
+
+rule ints = | n=sum { n }
+
+// Lists that recurse on the right: all their reductions are made at the end, by one node each
+rule names =
+  |              { 0 }
+  | NAME n=names { n + 1 }
+
+rule turned =
+  | NAME              { 1 }
+  | NAME ";" n=turned { n + 1 }
+
+// Balanced: the middle is empty
+rule letters =
+  |                   { 0 }
+  | "(" n=letters ")" { n + 1 }

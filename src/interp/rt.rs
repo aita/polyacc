@@ -207,18 +207,24 @@ pub fn tokenize(l: LexTables, text: &str) -> Vec<Token<'_>> {
     ty_lexer_new(l.0, text, TY_CX).collect()
 }
 
-/// Parse, stopping at the first error.
-pub fn run(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> Result<Value, SyntaxError> {
-    if glr {
-        ty_glr_run(t.0, state, tokens.into_iter(), TY_CX).map(|v| v.0)
+/// Reductions per token that a GLR parser may make, unless `glr_limit` says otherwise
+pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
+
+/// Parse, stopping at the first error. `glr_limit`: with `#[glr]`, reductions per token (0: no limit).
+pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>) -> Result<Value, SyntaxError> {
+    if let Some(limit) = glr_limit {
+        ty_glr_run(t.0, state, tokens.into_iter(), limit, TY_CX).map(|v| v.0)
     } else {
         ty_run(t.0, state, tokens.into_iter(), TY_CX).map(|v| v.0)
     }
 }
 
 /// Parse with error recovery: (value, errors, accepted).
-pub fn run_recover(t: ParseTables, glr: bool, state: usize, tokens: Vec<Token<'_>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
-    let (v, errors, accepted) = if glr { ty_glr_run_recover(t.0, state, tokens.into_iter(), TY_CX) } else { ty_run_recover(t.0, state, tokens.into_iter(), TY_CX) };
+pub fn run_recover(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>) -> (Option<Value>, Vec<SyntaxError>, bool) {
+    let (v, errors, accepted) = match glr_limit {
+        Some(limit) => ty_glr_run_recover(t.0, state, tokens.into_iter(), limit, TY_CX),
+        None => ty_run_recover(t.0, state, tokens.into_iter(), TY_CX),
+    };
     (v.map(|v| v.0), errors, accepted)
 }
 

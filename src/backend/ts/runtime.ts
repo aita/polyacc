@@ -1748,15 +1748,39 @@ function $tryRepair(h: HandlingError<unknown>, pending: (Token | $Insert)[], buf
 // turns out to be ambiguous can be resolved (#[prefer]) before any action runs. Every language runs
 // exactly this algorithm, so results and errors are identical.
 
+/**
+ * The work of the parser is limited: it makes at most this many reductions for each token it has
+ * read, and for $GLR_TOKENS more. (C++ takes about 10 per token.)
+ */
+const $GLR_LIMIT = 200;
+const $GLR_TOKENS = 1000;
+
 class $GNode {
   readonly state: number;
   /** End of the input read when the node was reached (where empty right-hand sides are) */
   readonly end: Pos;
+  /** The number of that token */
+  readonly at: number;
   readonly edges: $GEdge[] = [];
+  /** Once there are many edges: by the node they lead to */
+  tos: Map<$GNode, $GEdge> | null = null;
 
-  constructor(state: number, end: Pos) {
+  constructor(state: number, end: Pos, at: number) {
     this.state = state;
     this.end = end;
+    this.at = at;
+  }
+
+  add(e: $GEdge): void {
+    this.edges.push(e);
+    if (this.tos !== null) this.tos.set(e.to, e);
+  }
+
+  /** The edge to a node, of a node whose edges were all made at this token */
+  edgeTo(to: $GNode): $GEdge | undefined {
+    if (this.edges.length < 8) return this.edges.find((e) => e.to === to);
+    if (this.tos === null) this.tos = new Map(this.edges.map((e) => [e.to, e]));
+    return this.tos.get(to);
   }
 }
 
@@ -1768,20 +1792,35 @@ interface $GDeriv {
 }
 
 class $GEdge {
+  /** In the order they are made */
+  readonly num: number;
+  /** Of the node it is an edge of */
+  readonly state: number;
   readonly to: $GNode;
   readonly leaf: Token | null;
   readonly derivs: $GDeriv[];
   /** Number of #[prefer] productions in the best reading (-1: not computed yet) */
   score: number = -1;
+  /** The first of the best readings, and how many there are */
+  best: $GDeriv | null = null;
+  ties: number = 0;
   done: boolean = false;
   value: unknown = null;
   loc: Loc = NO_LOC;
 
-  constructor(to: $GNode, leaf: Token | null, derivs: $GDeriv[]) {
+  constructor(num: number, state: number, to: $GNode, leaf: Token | null, derivs: $GDeriv[]) {
+    this.num = num;
+    this.state = state;
     this.to = to;
     this.leaf = leaf;
     this.derivs = derivs;
   }
+}
+
+/** Reductions so far, and how many there may be */
+interface $GWork {
+  done: number;
+  max: number;
 }
 
 class $GlrFail {
@@ -1800,80 +1839,121 @@ function $glrActions(t: $Tables, state: number, kind: number): readonly number[]
 }
 
 /**
- * Every path of k edges down from n (in edge order), with the node it ends at and its edges left to
- * right. With via, only the paths through that edge.
+ * Every path of k edges with numbers below bound down from n, in edge order, with the node it ends at
+ * and its edges left to right. With via, only the paths through that edge. empty: the edges made at
+ * this token that lead to a node of this token (readings of nothing). So each path is found once, by
+ * its newest edge.
  */
-function $glrPaths(n: $GNode, k: number, via: $GEdge | null): [$GNode, $GEdge[]][] {
+function $glrPaths(n: $GNode, k: number, via: $GEdge | null, bound: number, empty: readonly $GEdge[], work: $GWork): [$GNode, $GEdge[]][] {
   const out: [$GNode, $GEdge[]][] = [];
+  if (via === null && k < 2) {
+    // Most reductions
+    if (k === 0) out.push([n, []]);
+    else {
+      for (const e of n.edges) {
+        if (e.num >= bound) break;
+        out.push([e.to, [e]]);
+      }
+    }
+    work.done += out.length;
+    return out;
+  }
   const kids: $GEdge[] = [];
-  const go = (node: $GNode, k: number, used: boolean): void => {
+  const go = (node: $GNode, k: number): void => {
     if (k === 0) {
-      if (via === null || used) out.push([node, [...kids].reverse()]);
+      work.done++;
+      out.push([node, [...kids].reverse()]);
       return;
     }
     for (const e of node.edges) {
+      if (e.num >= bound || work.done > work.max) break;
       kids.push(e);
-      go(e.to, k - 1, used || e === via);
+      go(e.to, k - 1);
       kids.pop();
     }
   };
-  go(n, k, false);
+  if (via === null) {
+    go(n, k);
+    return out;
+  }
+  // Only an edge made at this token leads to a node that via may start from. (A state has one node for
+  // each token.)
+  const find = (node: $GNode, k: number): void => {
+    if (k === 0) return;
+    for (const e of empty) {
+      if (e.num >= via.num || work.done > work.max) break;
+      if (e.state === node.state) {
+        kids.push(e);
+        find(e.to, k - 1);
+        kids.pop();
+      }
+    }
+    if (via.state === node.state) {
+      kids.push(via);
+      go(via.to, k - 1);
+      kids.pop();
+    }
+  };
+  find(n, k);
   return out;
 }
 
-function $sameDeriv(a: $GDeriv, b: $GDeriv): boolean {
-  if (a.prod !== b.prod || a.kids.length !== b.kids.length || a.end.offset !== b.end.offset || a.end.line !== b.end.line || a.end.col !== b.end.col) {
-    return false;
-  }
-  return a.kids.every((k, i) => k === b.kids[i]);
-}
-
 /** Parse with a GSS; throws $GlrFail on a syntax error, an ambiguity or an action error. */
-function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
+function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): unknown {
   const next = $source(tokens);
-  let frontier: $GNode[] = [new $GNode(state, NO_LOC.end)];
+  let frontier: $GNode[] = [new $GNode(state, NO_LOC.end, 0)];
   let end = NO_LOC.end;
-  for (;;) {
+  let num = 0;
+  const work: $GWork = { done: 0, max: 0 };
+  for (let at = 0; ; at++) {
     const tok = next();
     const kind = tok.kind;
     if (kind === 1) throw new $GlrFail($tokenError(tok));
     // Reductions, until no node at this position can reduce any more
-    const queue: [$GNode, number, $GEdge | null][] = [];
+    const queue: [$GNode, number, $GEdge | null, number][] = [];
+    const empty: $GEdge[] = [];
+    work.max = limit > 0 ? limit * (at + 1 + $GLR_TOKENS) : Infinity;
     for (const n of frontier) {
       for (const code of $glrActions(t, n.state, kind)) {
-        if (code <= -2) queue.push([n, -code - 2, null]);
+        if (code <= -2) queue.push([n, -code - 2, null, num]);
       }
     }
     for (let qi = 0; qi < queue.length; qi++) {
-      const [n, p, via] = queue[qi]!;
+      const [n, p, via, bound] = queue[qi]!;
       const [lhs, size] = t.prods[p]!;
-      for (const [pred, kids] of $glrPaths(n, size, via)) {
+      const paths = $glrPaths(n, size, via, bound, empty, work);
+      if (work.done > work.max) throw new $GlrFail($syntaxError(tok.loc, `too ambiguous: gave up after ${work.max} reductions`, [], ""));
+      for (const [pred, kids] of paths) {
         const s2 = $goto(t, pred.state, lhs);
         const d: $GDeriv = { prod: p, kids, end: pred.end };
         const m = frontier.find((y) => y.state === s2);
         if (m === undefined) {
-          const nm = new $GNode(s2, end);
-          nm.edges.push(new $GEdge(pred, null, [d]));
+          const nm = new $GNode(s2, end, at);
+          const e = new $GEdge(num++, s2, pred, null, [d]);
+          nm.add(e);
+          if (pred.at === at) empty.push(e);
           frontier.push(nm);
           for (const code of $glrActions(t, s2, kind)) {
-            if (code <= -2) queue.push([nm, -code - 2, null]);
+            if (code <= -2) queue.push([nm, -code - 2, null, num]);
           }
           continue;
         }
-        const old = m.edges.find((e) => e.to === pred);
+        const old = m.edgeTo(pred);
         if (old !== undefined) {
           // Another reading of the same symbol over the same input
-          if (!old.derivs.some((o) => $sameDeriv(o, d))) old.derivs.push(d);
+          old.derivs.push(d);
           continue;
         }
-        const e = new $GEdge(pred, null, [d]);
-        m.edges.push(e);
-        // Paths through the new edge may allow reductions already done elsewhere
-        for (const y of frontier) {
+        const e = new $GEdge(num++, s2, pred, null, [d]);
+        m.add(e);
+        // Paths through the new edge may allow reductions already done elsewhere: from its node, and
+        // from those that readings of nothing lead there from
+        for (const y of empty.length > 0 ? frontier : [m]) {
           for (const code of $glrActions(t, y.state, kind)) {
-            if (code <= -2 && t.prods[-code - 2]![1] > 0) queue.push([y, -code - 2, e]);
+            if (code <= -2 && t.prods[-code - 2]![1] > 0) queue.push([y, -code - 2, e, num]);
           }
         }
+        if (pred.at === at) empty.push(e);
       }
     }
     if (kind === 0) {
@@ -1888,10 +1968,10 @@ function $glrParse(t: $Tables, state: number, tokens: Iterable<Token>, x: unknow
         if (code >= 0) {
           let m = nxt.find((y) => y.state === code);
           if (m === undefined) {
-            m = new $GNode(code, tok.loc.end);
+            m = new $GNode(code, tok.loc.end, at + 1);
             nxt.push(m);
           }
-          m.edges.push(new $GEdge(n, tok, []));
+          m.add(new $GEdge(num++, code, n, tok, []));
         }
       }
     }
@@ -1933,7 +2013,10 @@ function $glrSpan(e: $GEdge): Loc {
   return new Loc(edge(e, false), edge(e, true));
 }
 
-/** Score every edge below root: the most #[prefer] productions any of its readings contains. */
+/**
+ * Find the best readings of every edge below root, and score it by them: the number of #[prefer]
+ * productions they contain. The highest score is the best.
+ */
 function $glrScores(t: $Tables, root: $GEdge): void {
   const stack: [$GEdge, boolean][] = [[root, false]];
   while (stack.length > 0) {
@@ -1952,23 +2035,26 @@ function $glrScores(t: $Tables, root: $GEdge): void {
       }
       continue;
     }
-    e.score = Math.max(...e.derivs.map((d) => $glrDerivScore(t, d)));
+    let score = -1;
+    for (const d of e.derivs) {
+      let s = t.prefer[d.prod] ? 1 : 0;
+      for (const k of d.kids) s += k.score;
+      if (s > score) {
+        score = s;
+        e.best = d;
+        e.ties = 0;
+      }
+      if (s === score) e.ties++;
+    }
+    e.score = score;
   }
 }
 
-function $glrDerivScore(t: $Tables, d: $GDeriv): number {
-  let s = t.prefer[d.prod] ? 1 : 0;
-  for (const k of d.kids) s += k.score;
-  return s;
-}
-
 function $glrChoose(t: $Tables, e: $GEdge): $GDeriv {
-  const ds = e.derivs;
-  if (ds.length === 1) return ds[0]!;
-  const cands = ds.filter((d) => $glrDerivScore(t, d) === e.score);
-  if (cands.length === 1) return cands[0]!;
-  const name = t.ntNames[t.prods[ds[0]!.prod]![0]];
-  throw new $GlrFail($syntaxError($glrSpan(e), `ambiguous input: ${cands.length} ways to read this as ${name}`, [], ""));
+  const d = e.best!;
+  if (e.ties === 1) return d;
+  const name = t.ntNames[t.prods[d.prod]![0]];
+  throw new $GlrFail($syntaxError($glrSpan(e), `ambiguous input: ${e.ties} ways to read this as ${name}`, [], ""));
 }
 
 /** Run the actions of the chosen readings, children first and left to right (as an LR parser would). */
@@ -2010,10 +2096,13 @@ function $glrEval(t: $Tables, root: $GEdge, x: unknown): unknown {
   return root.value;
 }
 
-/** Parse with the GLR parser: throw ParseError on a syntax error or an unresolved ambiguity. */
-function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): unknown {
+/**
+ * Parse with the GLR parser: throw ParseError on a syntax error or an unresolved ambiguity.
+ * limit: reductions per token (0: no limit).
+ */
+function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): unknown {
   try {
-    return $glrParse(t, state, tokens, x);
+    return $glrParse(t, state, tokens, limit, x);
   } catch (e) {
     if (e instanceof $GlrFail) throw new ParseError(e.info);
     throw e;
@@ -2021,9 +2110,9 @@ function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown)
 }
 
 /** The GLR parser does not recover from errors: the result holds the first error. */
-function $glrRunRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, x: unknown): ParseResult<T, D> {
+function $glrRunRecover<T, D>(t: $Tables, state: number, tokens: Iterable<Token>, limit: number, x: unknown): ParseResult<T, D> {
   try {
-    return $result($glrParse(t, state, tokens, x) as T, [], true, []);
+    return $result($glrParse(t, state, tokens, limit, x) as T, [], true, []);
   } catch (e) {
     if (e instanceof $GlrFail) return $result<T, D>(null, [e.info], false, []);
     throw e;

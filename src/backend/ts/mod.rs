@@ -934,7 +934,7 @@ impl<'a> Emitter<'a> {
         let has_ext = !c.externs.is_empty();
         let multi = !c.features.is_empty();
         let diags = !self.n.levels.is_empty();
-        let has_opts = multi || diags;
+        let has_opts = multi || diags || c.glr;
         if has_opts {
             self.line("/** Options of the parse functions (`tokenize` and `start*` read only the features). */");
             self.line("export interface ParseOptions {");
@@ -944,6 +944,10 @@ impl<'a> Emitter<'a> {
             if diags {
                 self.line(format!("  readonly levels?: {};", self.n.levels));
             }
+            if c.glr {
+                self.line("  /** How much work a parse may take if the input is ambiguous: this many reductions for each token read, and for 1000 more (0: no limit; default 200). An input that takes more is an error. */");
+                self.line("  readonly glrLimit?: number;");
+            }
             self.line("}");
             self.line("");
         }
@@ -952,6 +956,7 @@ impl<'a> Emitter<'a> {
         let ext_arg = if has_ext { "externs" } else { "null" };
         let tables = if multi { "$tables($BY_CONFIG[$config(options.features)]!)" } else { "$tables(0)" };
         let lex = if c.tokens_vary { "$lexer($LEX_BY_CONFIG[$config(options.features)]!)" } else { "$lexer(0)" };
+        let limit = if c.glr { "options.glrLimit ?? $GLR_LIMIT, " } else { "" };
         let level_of = if diags { "$levelOf(options.levels)" } else { "null" };
         let dty = match c.diagnostic_type {
             Some(dt) => self.n.ty[dt.0 as usize].clone(),
@@ -981,14 +986,14 @@ impl<'a> Emitter<'a> {
             let (run, run_recover) = if c.glr { ("$glrRun", "$glrRunRecover") } else { ("$run", "$runRecover") };
             let result = format!("ParseResult<{}, {}>", ret, dty);
             let strict = |toks: &str| {
-                let e = format!("{}({}, {}, {}, {}) as {}", run, tables, state, toks, ext_arg, ret);
+                let e = format!("{}({}, {}, {}, {}{}) as {}", run, tables, state, toks, limit, ext_arg, ret);
                 match &check {
                     Some(f) => format!("$check({}, {}, {}, {})", f, ext_arg, e, level_of),
                     None => e,
                 }
             };
             let recover = |toks: &str| {
-                let e = format!("{}<{}, {}>({}, {}, {}, {})", run_recover, ret, dty, tables, state, toks, ext_arg);
+                let e = format!("{}<{}, {}>({}, {}, {}, {}{})", run_recover, ret, dty, tables, state, toks, limit, ext_arg);
                 match &check {
                     Some(f) => format!("$checkResult({}, {}, {}, {})", f, ext_arg, e, level_of),
                     None => e,

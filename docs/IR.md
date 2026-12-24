@@ -215,6 +215,10 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - Among several derivations, the one with the most `#[prefer]` productions wins.
   - A tie is the error `ambiguous input: N ways to read this as <display>`, located on the span
     of the ambiguous part.
+  - The work is limited. A reduction is a production and the edges of the graph it takes, counted
+    once. With more than 200 * (n + 1000) of them after the reductions at the nth token, the parse
+    ends at that token with the error `too ambiguous: gave up after <that number> reductions`. A
+    parser should have a way to set another limit than 200, or none.
   - GLR parsers do not recover: the first error rejects the input.
 - **Checks.**
   - After a successful parse, the start rule's `#[check]` function runs on the value and

@@ -1757,43 +1757,55 @@
     // A graph-structured stack; reductions are recorded as derivations and evaluated after the parse,
     // once ambiguities are resolved. Every runtime runs the same algorithm.
 
+    /**
+     * The work of the parser is limited: it makes at most this many reductions for each token it has
+     * read, and for TY_GLR_TOKENS more. (C++ takes about 10 per token.)
+     */
+    static final int TY_GLR_LIMIT = 200;
+    static final int TY_GLR_TOKENS = 1000;
+
     static final class TyGNode {
         final int state;
         final Pos end;
+        final int at; // the number of the token it was reached with
         final ArrayList<TyGEdge> edges = new ArrayList<>(2);
+        TyGEdge up; // the last edge that leads here
 
-        TyGNode(int state, Pos end) {
+        TyGNode(int state, Pos end, int at) {
             this.state = state;
             this.end = end;
+            this.at = at;
         }
     }
 
-    record TyGDeriv(int prod, TyGEdge[] kids, Pos end) {
-        boolean same(TyGDeriv o) {
-            if (prod != o.prod || kids.length != o.kids.length || !end.equals(o.end)) {
-                return false;
-            }
-            for (int i = 0; i < kids.length; i++) {
-                if (kids[i] != o.kids[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-    }
+    record TyGDeriv(int prod, TyGEdge[] kids, Pos end) {}
 
     static final class TyGEdge {
+        final int num; // in the order they are made
+        final TyGNode above;
         final TyGNode to;
+        final TyGEdge up; // the edge made before this one that leads to the same node
         final Token leaf;
-        final ArrayList<TyGDeriv> derivs = new ArrayList<>(1);
+        final ArrayList<TyGDeriv> derivs;
         int score = -1; // number of #[prefer] productions in the best reading (-1: not computed yet)
+        TyGDeriv best; // the first of the best readings, and how many there are
+        int ties;
         boolean done;
         Object value;
         Loc loc;
 
-        TyGEdge(TyGNode to, Token leaf) {
+        TyGEdge(int num, TyGNode above, TyGNode to, Token leaf, TyGDeriv d) {
+            this.num = num;
+            this.above = above;
             this.to = to;
+            this.up = to.up;
+            to.up = this;
+            above.edges.add(this);
             this.leaf = leaf;
+            this.derivs = new ArrayList<>(1);
+            if (d != null) {
+                derivs.add(d);
+            }
         }
     }
 
@@ -1816,27 +1828,69 @@
 
     record TyGPath(TyGNode pred, TyGEdge[] kids) {}
 
-    static List<TyGPath> tyGlrPaths(TyGNode n, int k, TyGEdge via) {
-        ArrayList<TyGPath> out = new ArrayList<>();
-        TyGEdge[] kids = new TyGEdge[k];
-        tyGlrWalk(n, k, false, via, kids, out);
-        return out;
-    }
+    /**
+     * Finds the paths for a reduction: with `via`, only those through that edge. All edges are
+     * numbered below `bound`, so each path is found once, by its newest edge. `empty` has the edges
+     * made at this token that lead to a node of this token (readings of nothing).
+     */
+    static final class TyGWalk {
+        TyGEdge via;
+        int bound;
+        final ArrayList<TyGEdge> empty = new ArrayList<>();
+        TyGEdge[] kids;
+        final ArrayList<TyGPath> out = new ArrayList<>();
+        long work;
+        long max;
 
-    static void tyGlrWalk(TyGNode node, int k, boolean used, TyGEdge via, TyGEdge[] kids, ArrayList<TyGPath> out) {
-        if (k == 0) {
-            if (via == null || used) {
-                out.add(new TyGPath(node, kids.clone()));
+        void paths(TyGItem it, int size) {
+            via = it.via();
+            bound = it.bound();
+            kids = new TyGEdge[size];
+            out.clear();
+            if (via == null) {
+                walk(it.n(), size);
+            } else {
+                find(it.n(), size);
             }
-            return;
         }
-        for (TyGEdge e : node.edges) {
-            kids[k - 1] = e;
-            tyGlrWalk(e.to, k - 1, used || e == via, via, kids, out);
+
+        void walk(TyGNode node, int k) {
+            if (k == 0) {
+                work++;
+                out.add(new TyGPath(node, kids.clone()));
+                return;
+            }
+            for (TyGEdge e : node.edges) {
+                if (e.num >= bound || work > max) {
+                    break;
+                }
+                kids[k - 1] = e;
+                walk(e.to, k - 1);
+            }
+        }
+
+        /** Walks to `via`: only an edge made at this token leads to a node that it may start from. */
+        void find(TyGNode node, int k) {
+            if (k == 0) {
+                return;
+            }
+            for (TyGEdge e : empty) {
+                if (e.num >= via.num || work > max) {
+                    break;
+                }
+                if (e.above == node) {
+                    kids[k - 1] = e;
+                    find(e.to, k - 1);
+                }
+            }
+            if (via.above == node) {
+                kids[k - 1] = via;
+                walk(via.to, k - 1);
+            }
         }
     }
 
-    record TyGItem(TyGNode n, int p, TyGEdge via) {}
+    record TyGItem(TyGNode n, int p, TyGEdge via, int bound) {}
 
     static TyGNode tyFindState(List<TyGNode> ns, int state) {
         for (TyGNode n : ns) {
@@ -1847,74 +1901,79 @@
         return null;
     }
 
-    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, Externs x) {
+    static Object tyGlrParse(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
         ArrayList<TyGNode> frontier = new ArrayList<>();
-        frontier.add(new TyGNode(state, NO_LOC.end()));
+        frontier.add(new TyGNode(state, NO_LOC.end(), 0));
         Pos end = NO_LOC.end();
+        int num = 0;
+        TyGWalk w = new TyGWalk();
         for (int i = 0;; i++) {
             Token tok = tokens.get(i);
             int kind = tok.kind();
             if (kind == 1) {
                 throw new ParseError(tyTokenError(tok));
             }
+            w.max = limit > 0 ? (long) limit * ((long) i + 1 + TY_GLR_TOKENS) : Long.MAX_VALUE;
+            w.empty.clear();
+            int first = num; // the first edge of this token
             ArrayList<TyGItem> queue = new ArrayList<>();
             for (TyGNode n : frontier) {
                 for (int code : tyGlrActions(t, n.state, kind)) {
                     if (code <= -2) {
-                        queue.add(new TyGItem(n, -code - 2, null));
+                        queue.add(new TyGItem(n, -code - 2, null, num));
                     }
                 }
             }
             for (int qi = 0; qi < queue.size(); qi++) {
                 TyGItem it = queue.get(qi);
                 int lhs = t.prodLhs(it.p());
-                for (TyGPath path : tyGlrPaths(it.n(), t.prodLen(it.p()), it.via())) {
+                w.paths(it, t.prodLen(it.p()));
+                if (w.work > w.max) {
+                    throw new ParseError(new SyntaxError(tok.loc(), "too ambiguous: gave up after " + w.max + " reductions", List.of(), ""));
+                }
+                for (TyGPath path : w.out) {
                     TyGNode pred = path.pred();
                     int s2 = t.gotoOf(pred.state, lhs);
                     TyGDeriv d = new TyGDeriv(it.p(), path.kids(), pred.end);
                     TyGNode m = tyFindState(frontier, s2);
                     if (m == null) {
-                        m = new TyGNode(s2, end);
-                        TyGEdge e = new TyGEdge(pred, null);
-                        e.derivs.add(d);
-                        m.edges.add(e);
+                        m = new TyGNode(s2, end, i);
+                        TyGEdge e = new TyGEdge(num++, m, pred, null, d);
+                        if (pred.at == i) {
+                            w.empty.add(e);
+                        }
                         frontier.add(m);
                         for (int code : tyGlrActions(t, s2, kind)) {
                             if (code <= -2) {
-                                queue.add(new TyGItem(m, -code - 2, null));
+                                queue.add(new TyGItem(m, -code - 2, null, num));
                             }
                         }
                         continue;
                     }
-                    TyGEdge old = null;
-                    for (TyGEdge e : m.edges) {
-                        if (e.to == pred) {
-                            old = e;
-                            break;
-                        }
+                    TyGEdge old = pred.up;
+                    while (old != null && old.num >= first && old.above != m) {
+                        old = old.up;
                     }
-                    if (old != null) {
-                        boolean dup = false;
-                        for (TyGDeriv o : old.derivs) {
-                            if (o.same(d)) {
-                                dup = true;
-                                break;
-                            }
-                        }
-                        if (!dup) {
-                            old.derivs.add(d);
-                        }
+                    if (old != null && old.num >= first) {
+                        // Another reading of the same symbol over the same input
+                        old.derivs.add(d);
                         continue;
                     }
-                    TyGEdge e = new TyGEdge(pred, null);
-                    e.derivs.add(d);
-                    m.edges.add(e);
+                    TyGEdge e = new TyGEdge(num++, m, pred, null, d);
+                    // Paths through the new edge may allow reductions already done elsewhere: from its
+                    // node, and from those that readings of nothing lead there from
                     for (TyGNode xn : frontier) {
+                        if (xn != m && w.empty.isEmpty()) {
+                            continue;
+                        }
                         for (int code : tyGlrActions(t, xn.state, kind)) {
                             if (code <= -2 && t.prodLen(-code - 2) > 0) {
-                                queue.add(new TyGItem(xn, -code - 2, e));
+                                queue.add(new TyGItem(xn, -code - 2, e, num));
                             }
                         }
+                    }
+                    if (pred.at == i) {
+                        w.empty.add(e);
                     }
                 }
             }
@@ -1933,10 +1992,10 @@
                     if (code >= 0) {
                         TyGNode m = tyFindState(next, code);
                         if (m == null) {
-                            m = new TyGNode(code, tok.loc().end());
+                            m = new TyGNode(code, tok.loc().end(), i + 1);
                             next.add(m);
                         }
-                        m.edges.add(new TyGEdge(n, tok));
+                        new TyGEdge(num++, m, n, tok, null);
                     }
                 }
             }
@@ -1992,7 +2051,10 @@
         }
     }
 
-    /** Scores every edge below root: the most #[prefer] productions any of its readings contains. */
+    /**
+     * Finds the best readings of every edge below root, and scores it by them: the number of
+     * #[prefer] productions they contain. The highest score is the best.
+     */
     static void tyGlrScores(TyParseTables t, TyGEdge root) {
         ArrayDeque<Object[]> stack = new ArrayDeque<>();
         stack.push(new Object[] {root, false});
@@ -2017,39 +2079,32 @@
                 }
                 continue;
             }
-            int best = -1;
+            int score = -1;
             for (TyGDeriv d : e.derivs) {
-                best = Math.max(best, tyGlrDerivScore(t, d));
+                int s = t.sh.prefer[d.prod()] ? 1 : 0;
+                for (TyGEdge k : d.kids()) {
+                    s += k.score;
+                }
+                if (s > score) {
+                    score = s;
+                    e.best = d;
+                    e.ties = 0;
+                }
+                if (s == score) {
+                    e.ties++;
+                }
             }
-            e.score = best;
+            e.score = score;
         }
-    }
-
-    static int tyGlrDerivScore(TyParseTables t, TyGDeriv d) {
-        int s = t.sh.prefer[d.prod()] ? 1 : 0;
-        for (TyGEdge k : d.kids()) {
-            s += k.score;
-        }
-        return s;
     }
 
     static TyGDeriv tyGlrChoose(TyParseTables t, TyGEdge e) {
-        List<TyGDeriv> ds = e.derivs;
-        if (ds.size() == 1) {
-            return ds.get(0);
+        if (e.ties == 1) {
+            return e.best;
         }
-        ArrayList<TyGDeriv> cands = new ArrayList<>();
-        for (TyGDeriv d : ds) {
-            if (tyGlrDerivScore(t, d) == e.score) {
-                cands.add(d);
-            }
-        }
-        if (cands.size() == 1) {
-            return cands.get(0);
-        }
-        String name = t.sh.ntNames[t.prodLhs(ds.get(0).prod())];
+        String name = t.sh.ntNames[t.prodLhs(e.best.prod())];
         Loc loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
-        throw new ParseError(new SyntaxError(loc, "ambiguous input: " + cands.size() + " ways to read this as " + name, List.of(), ""));
+        throw new ParseError(new SyntaxError(loc, "ambiguous input: " + e.ties + " ways to read this as " + name, List.of(), ""));
     }
 
     static Object tyGlrEval(TyParseTables t, TyGEdge root, Externs x) {
@@ -2102,15 +2157,18 @@
         return root.value;
     }
 
-    /** Parses with the GLR parser and stops at the first error or unresolved ambiguity. */
-    static Object tyGlrRun(TyParseTables t, int state, List<Token> tokens, Externs x) {
-        return tyGlrParse(t, state, tokens, x);
+    /**
+     * Parses with the GLR parser and stops at the first error or unresolved ambiguity.
+     * `limit`: reductions per token (0: no limit).
+     */
+    static Object tyGlrRun(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
+        return tyGlrParse(t, state, tokens, limit, x);
     }
 
     /** tyGlrRun with the result of a recovering parse: the GLR parser does not recover. */
-    static TyRecovered tyGlrRunRecover(TyParseTables t, int state, List<Token> tokens, Externs x) {
+    static TyRecovered tyGlrRunRecover(TyParseTables t, int state, List<Token> tokens, int limit, Externs x) {
         try {
-            return new TyRecovered(tyGlrParse(t, state, tokens, x), List.of(), true);
+            return new TyRecovered(tyGlrParse(t, state, tokens, limit, x), List.of(), true);
         } catch (ParseError e) {
             return new TyRecovered(null, List.of(e.info()), false);
         }

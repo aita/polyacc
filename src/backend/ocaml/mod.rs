@@ -1082,6 +1082,12 @@ impl<'a> Emitter<'a> {
             params.push_str(" ?(levels = default_levels)");
             pass.push_str(" ~levels");
         }
+        let mut limit = "";
+        if c.glr {
+            params.push_str(" ?(glr_limit = ty_glr_limit)");
+            pass.push_str(" ~glr_limit");
+            limit = "glr_limit ";
+        }
         let (xparam, xpass, xval) = if has_ext { (" ~(externs : externs)", " ~externs", "externs") } else { ("", "", "()") };
         let tables = if multi { "(ty_tables_of features)" } else { "ty_tables_0" };
         let lex = if c.tokens_vary { "(ty_lexer_of features)" } else { "ty_all_lexers.(0)" };
@@ -1103,7 +1109,7 @@ impl<'a> Emitter<'a> {
             let ext_let = if has_ext { "" } else { "  let externs = () in\n" };
             self.line(format!("let ty_parse_{}{}{} (toks : token array) : {} =", base, params, xparam, ret));
             self.out.push_str(ext_let);
-            self.line(format!("  let v : {} = Obj.obj ({} {} {} toks {}) in", ret, run, tables, state, xval));
+            self.line(format!("  let v : {} = Obj.obj ({} {} {} toks {}{}) in", ret, run, tables, state, limit, xval));
             if let Some(f) = r.check {
                 // `#[check(f)]`: the first error-level report fails the parse
                 self.line(format!("  (match List.find_opt (fun (r : {} report) -> r.level = Level.Error) ({}) with", d, self.run_check(f, "v")));
@@ -1114,7 +1120,7 @@ impl<'a> Emitter<'a> {
             self.line("");
             self.line(format!("let ty_try_parse_{}{}{} (toks : token array) : ({}, {}) parse_result =", base, params, xparam, ret, d));
             self.out.push_str(ext_let);
-            self.line(format!("  let v, errors, accepted = {} {} {} toks {} in", run_recover, tables, state, xval));
+            self.line(format!("  let v, errors, accepted = {} {} {} toks {}{} in", run_recover, tables, state, limit, xval));
             self.line(format!("  let value : {} option = Option.map Obj.obj v in", ret));
             match r.check {
                 Some(f) => self.line(format!("  let diagnostics = match value with Some v -> {} | None -> [] in", self.run_check(f, "v"))),

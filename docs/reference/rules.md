@@ -521,6 +521,9 @@ $ polyacc run ambiguous.polyacc -e '3 - 2 - 1'
 - A rule that can consist of just itself, in a circle, is an error, as it would have endless
   readings.
 - Actions run after the whole input is read, for the reading that won.
+- Ambiguous parts take time: that of a sum as above grows with the third power of its length. There
+  is a [limit](api.md#the-limit-for-ambiguous-input), which 114 numbers in one sum reach. The
+  parse then fails with a syntax error, `too ambiguous: ...`.
 - A GLR parser stops at the first error: it can neither [recover](#recovery) nor [repair](#repair).
   It has no [checkpoint API](api.md#the-checkpoint-api), and no [effects](effects.md).
 

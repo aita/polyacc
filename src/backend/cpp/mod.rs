@@ -33,6 +33,13 @@ pub mod style;
 const RUNTIME_HPP: &str = include_str!("runtime.hpp");
 const RUNTIME_API_HPP: &str = include_str!("runtime_api.hpp");
 const RUNTIME_CPP: &str = include_str!("runtime.cpp");
+/// With `#[glr]`: members of `Arena`
+const ARENA_GLR: &str = "    /// How much work a parse into this arena may take if the input is ambiguous: this many
+    /// reductions for each token read, and for 1000 more (0: no limit; default 200). An input that
+    /// takes more is an error.
+    void set_glr_limit(size_t reductions) { glr_limit_ = reductions; }
+    size_t glr_limit() const { return glr_limit_; }
+";
 
 /// C++ keywords, standard macros and names the generated code uses unqualified, which generated
 /// identifiers must avoid.
@@ -517,7 +524,7 @@ impl<'a> Emitter<'a> {
         self.hl("");
         self.hl(format!("namespace {} {{", n.ns));
         self.hl("");
-        self.h.push_str(&RUNTIME_HPP.replace("POLYACC_NS", &n.ns));
+        self.h.push_str(&RUNTIME_HPP.replace("POLYACC_NS", &n.ns).replace("    // @GLR@\n", if self.c.glr { ARENA_GLR } else { "" }));
         self.hl("");
         self.token_kinds();
         self.types();
@@ -1434,6 +1441,7 @@ impl<'a> Emitter<'a> {
             cand
         };
         let lex_pass = format!("{}{}", if has_ext { ", x" } else { "" }, if c.tokens_vary { ", features" } else { "" });
+        let limit = if c.glr { ", arena.glr_limit()" } else { "" };
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let r = &c.rules[rule];
             let rt = self.ct(&r.ty);
@@ -1456,7 +1464,7 @@ impl<'a> Emitter<'a> {
             if unused_levels {
                 self.line("    (void)levels;");
             }
-            self.line(format!("    auto r = {}(arena, {}, {}, std::move(tokens), {});", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg));
+            self.line(format!("    auto r = {}(arena, {}, {}, std::move(tokens), {}{});", if c.glr { "ty_glr_run" } else { "ty_run" }, tables, state, ext_arg, limit));
             self.line("    if (!r) return Err<SyntaxError>{r.error()};");
             self.line(format!("    {} v = ty_get<{}>(*r);", rt, rt));
             if let Some(f) = r.check {
@@ -1476,7 +1484,7 @@ impl<'a> Emitter<'a> {
             if unused_levels {
                 self.line("    (void)levels;");
             }
-            self.line(format!("    TyRecovered rec = {}(arena, {}, {}, std::move(tokens), {});", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg));
+            self.line(format!("    TyRecovered rec = {}(arena, {}, {}, std::move(tokens), {}{});", if c.glr { "ty_glr_run_recover" } else { "ty_run_recover" }, tables, state, ext_arg, limit));
             self.line(format!("    {} r;", pres));
             self.line(format!("    if (rec.value) r.value.emplace(ty_get<{}>(*rec.value));", rt));
             self.line("    r.errors = std::move(rec.errors);");

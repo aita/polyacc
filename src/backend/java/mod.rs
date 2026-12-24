@@ -1185,8 +1185,21 @@ impl<'a> Emitter<'a> {
             let state = self.v.tables[0].1.start_states[k];
             let base = camel_case(&r.name);
             let base = if base.is_empty() { "Start".to_string() } else { base };
-            let params = format!("{}{}{}", x_param, f_param, l_param);
-            let pass = format!("{}{}{}", x_pass, f_pass, l_pass);
+            let params = format!("{}{}{}{}", x_param, f_param, l_param, if c.glr { ", int glrLimit" } else { "" });
+            let pass = format!("{}{}{}{}", x_pass, f_pass, l_pass, if c.glr { ", glrLimit" } else { "" });
+            let limit = if c.glr { "glrLimit, " } else { "" };
+            if c.glr {
+                let inputs = [("", "String text", "text"), ("Tokens", "List<Token> tokens", "tokens")];
+                for (suffix, param, arg) in inputs.into_iter().filter(|i| i.0 == "Tokens" || !c.lexers.is_empty()) {
+                    for (f, ret) in [("parse", ret.clone()), ("tryParse", format!("ParseResult<{}>", retb))] {
+                        self.line(format!("/** {}{}{} with the default limit of the work for ambiguous input. */", f, base, suffix));
+                        self.line(format!("public static {} {}{}{}({}{}{}{}) {{", ret, f, base, suffix, param, x_param, f_param, l_param));
+                        self.line(format!("    return {}{}{}({}{}{}{}, TY_GLR_LIMIT);", f, base, suffix, arg, x_pass, f_pass, l_pass));
+                        self.line("}");
+                        self.line("");
+                    }
+                }
+            }
             let run_check = |f: usize, v: &str| format!("tyRunCheck({}, r_ -> tyFn_{}({}, NO_LOC, r_, {}))", level_of, c.funs[f].name, xarg, v);
             if !c.lexers.is_empty() {
                 self.line(format!("/** Parses the whole input as `{}`. Throws ParseError at the first error. */", comment(&r.name)));
@@ -1214,7 +1227,7 @@ impl<'a> Emitter<'a> {
             }
             self.line("/** Parses a token sequence produced by an external lexer; it must end with EOF (kind 0). */");
             self.line(format!("public static {} parse{}Tokens(List<Token> tokens{}) {{", ret, base, params));
-            self.line(format!("    Object v = {}({}, {}, tokens, {});", if c.glr { "tyGlrRun" } else { "tyRun" }, tables, state, xarg));
+            self.line(format!("    Object v = {}({}, {}, tokens, {}{});", if c.glr { "tyGlrRun" } else { "tyRun" }, tables, state, limit, xarg));
             if let Some(f) = r.check {
                 // The first error-level report fails the parse
                 self.line(format!("    SyntaxError err = tyFirstError({});", run_check(f, &format!("({}) v", retb))));
@@ -1227,7 +1240,7 @@ impl<'a> Emitter<'a> {
             self.line("");
             self.line("/** Parses a token sequence with error recovery. ERROR tokens are reported as errors. */");
             self.line(format!("public static ParseResult<{}> tryParse{}Tokens(List<Token> tokens{}) {{", retb, base, params));
-            self.line(format!("    TyRecovered r = {}({}, {}, tokens, {});", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, xarg));
+            self.line(format!("    TyRecovered r = {}({}, {}, tokens, {}{});", if c.glr { "tyGlrRunRecover" } else { "tyRunRecover" }, tables, state, limit, xarg));
             self.line("    List<Report> reports = List.of();");
             if let Some(f) = r.check {
                 self.line("    if (r.accepted()) {");

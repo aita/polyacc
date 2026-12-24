@@ -51,6 +51,9 @@ usage:
                  [--werror]                Report warnings as errors
                  [--init <handler>=<expr>] Start with this state of an effect handler, a Pact
                                            expression, instead of its declared one (repeatable)
+                 [--glr-limit <n>]         With `#[glr]`: how many reductions the parser may make
+                                           for each token, and for 1000 more, before it gives up
+                                           on ambiguous input (default 200; 0: no limit)
   polyacc generate <spec.polyacc>          Print random valid inputs, one per line: test data, or
                                            examples of what the grammar takes. They parse, but an
                                            action may still reject one (`fail`)
@@ -148,7 +151,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     // One pass from the left: an option that takes a value takes the next argument whatever it
     // is (`-e --json` parses the text `--json`); the rest are flags and operands
     const VALUE_OPTS: &[&str] =
-        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--import-root"];
+        &["--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init", "--glr-limit", "--import-root"];
     let mut values: Vec<(String, String)> = Vec::new();
     let mut args: Vec<String> = Vec::new();
     let mut it = all.into_iter();
@@ -215,6 +218,13 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
     let features = all_of(&["-F"]);
     let levels = all_of(&["-W"]);
     let inits = all_of(&["--init"]);
+    let glr_limit = match opt("--glr-limit").map(|n| n.parse::<usize>()) {
+        Some(Err(_)) => {
+            polyacc::report!("error: --glr-limit takes a number");
+            return ExitCode::from(2);
+        }
+        n => n.map(|n| n.unwrap()),
+    };
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => {
@@ -426,6 +436,9 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polyacc::plugin::Backend>]
                     polyacc::report!("error: {}", e);
                     return ExitCode::from(2);
                 }
+            }
+            if let Some(n) = glr_limit {
+                it.set_glr_limit(n);
             }
             for s in &inits {
                 if let Err(e) = it.init(s) {
