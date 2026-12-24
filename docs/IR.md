@@ -44,8 +44,7 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-- **`generate`.** `polyacc build spec.polyacc -t my-target -o dir` checks the spec, applies
-  `--messages`, builds the `Ir` and calls `generate`. It then writes the files under `dir`.
+- **`generate`.** `polyacc build spec.polyacc -t my-target -o dir` checks the spec, builds the `Ir` and calls `generate`. It then writes the files under `dir`.
   - Paths must be relative and must not contain `..`; every path is checked before anything is written.
   - `--opt key=value` (repeatable) is the same mechanism for built-in and added targets
     (`plugin::parse_opts`): each must have the form `key=value` and is checked by the target
@@ -72,7 +71,7 @@ fn main() -> std::process::ExitCode {
   change it. Version 2 added `CtorDef::own_loc`. Version 3 added effects and guarded terminals:
   `Ir::effects`, `Ir::handlers`, `Ir::guards`, `Terminal::guard`, `Alt::effects`,
   `Table::classify` and `Callee::Operation`. A spec without them gives the IR of version 2 with
-  these fields empty.
+  these fields empty. Version 4 removed `ErrorTable::message`, the hand-written messages of states.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -204,11 +203,10 @@ to get wrong; the two Python runtimes named at the top are the precise reference
   - The error message gets ` (repaired by inserting X)`, `deleting X` or `replacing X with Y`
     appended.
 - **Syntax error messages** (§7.4). In order:
-  1. A hand-written message for the state, if there is one.
-  2. Otherwise, if exactly one terminal fits before the lookahead and the state is not a
+  1. If exactly one terminal fits before the lookahead and the state is not a
      single category: `expected X before Y` (`at end of input` at the end).
-  3. Otherwise `expected <desc><ctx>, found Y`, or `unexpected Y<ctx>` when `desc` is empty.
-  4. In every case, an unclosed bracket whose closing token fits adds
+  2. Otherwise `expected <desc><ctx>, found Y`, or `unexpected Y<ctx>` when `desc` is empty.
+  3. In every case, an unclosed bracket whose closing token fits adds
      `; X at l:c has no matching Y`.
 
   `expected` lists the terminals of the state except `error`, in number order.
@@ -318,7 +316,7 @@ Rust types and changes with them, and only `IR_VERSION` says which shape it has.
 
 This prints the actions in the form that the interpreter runs, as text for reading: the *action
 IR* (DESIGN §5.1). In it the order of evaluation is written out, matches are checked and self tail
-calls are jumps. It is **in progress** and not part of `Ir` yet: version 4 will have it in place of
+calls are jumps. It is **in progress** and not part of `Ir` yet: a later version will have it in place of
 the expressions, for all backends, and the helpers of `polyacc::emit` to print it. Until then its
 types may change with any version of the crate, and backends should use the expressions.
 

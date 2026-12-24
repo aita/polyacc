@@ -106,8 +106,6 @@ pub struct Tables {
     pub extra: BTreeMap<(usize, usize), Vec<Action>>,
     /// What to do first with a token that has guarded occurrences, by state and token
     pub steps: Vec<BTreeMap<usize, super::classify::Step>>,
-    /// Hand-written syntax error message of each state (from a `.messages` file; empty: none)
-    pub messages: Vec<String>,
 }
 
 impl Tables {
@@ -237,9 +235,8 @@ fn resolved(g: &Grammar, states: Vec<State>, la: &Lookaheads) -> Tables {
         conflicts.extend(found.into_iter().map(|(_, terminal, kind)| Conflict { state: s, terminal, kind }));
     }
     let start_states = (0..g.starts.len()).collect();
-    let messages = vec![String::new(); states.len()];
     let steps = super::classify::steps(g, &action);
-    Tables { states, action, goto, start_states, conflicts, extra, steps, messages }
+    Tables { states, action, goto, start_states, conflicts, extra, steps }
 }
 
 /// LR(0) automaton. State i (< number of start symbols) is the start state of the i-th start symbol.

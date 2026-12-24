@@ -757,7 +757,7 @@ impl<'a> Emitter<'a> {
         }
         out.push_str("}\n\nvar tyErrors = []tyErrInfo{\n");
         for e in &t.errors {
-            let _ = writeln!(out, "\t{{{}, {}, {}, {}, {}}},", go_str(&e.desc), go_str(&e.ctx), go_str(&e.message), e.single, e.bracket);
+            let _ = writeln!(out, "\t{{{}, {}, {}, {}}},", go_str(&e.desc), go_str(&e.ctx), e.single, e.bracket);
         }
         out.push_str("}\n");
         self.line(out);

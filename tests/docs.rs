@@ -459,11 +459,11 @@ fn links() {
     assert!(bad.is_empty(), "links that lead nowhere:\n{}", bad.join("\n"));
 }
 
-/// The options and commands of `polyacc --help` are in the reference, but for those that are going
-/// away and those of other programs
+/// The options and commands of `polyacc --help` are in the reference, but for those of
+/// other programs
 #[test]
 fn command_line_is_complete() {
-    const LEFT_OUT: &[&str] = &["list-errors", "--messages", "-Tsvg", "-i"];
+    const LEFT_OUT: &[&str] = &["-Tsvg", "-i"];
     let help = Command::new(env!("CARGO_BIN_EXE_polyacc")).arg("--help").output().unwrap();
     let help = String::from_utf8(help.stdout).unwrap();
     let page = std::fs::read_to_string(root().join("docs/reference/cli.md")).unwrap();

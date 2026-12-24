@@ -619,7 +619,7 @@
         final TyKernelOff[] kernelOff;
         final TyKernelItem[] kernelItems;
         // Records for syntax error messages (see tySyntaxError)
-        final String[] errDesc, errCtx, errMessage;
+        final String[] errDesc, errCtx;
         final boolean[] errSingle;
         final int[] errBracket;
         // #[repair]: per terminal -1 (never inserted), -2 (inserted without a value) or the production
@@ -648,7 +648,6 @@
             kernelItems = (TyKernelItem[]) r.next();
             errDesc = r.strs();
             errCtx = r.strs();
-            errMessage = r.strs();
             errSingle = r.bools();
             errBracket = r.ints();
             repairTerms = r.ints();
@@ -1323,10 +1322,6 @@
         int s = env.top.state, r = t.error[s];
         String found = la.kind() == 0 ? "end of input" : t.sh.termNames[la.kind()];
         List<String> expected = env.expectedTokens();
-        String m = t.sh.errMessage[r];
-        if (!m.isEmpty()) {
-            return new SyntaxError(la.loc(), m, expected, found);
-        }
         // Tokens whose insertion would let the parser take the lookahead
         ArrayList<Integer> fits = new ArrayList<>();
         for (int k : t.row(s)) {
@@ -1980,10 +1975,7 @@
                 expected.add(t.sh.termNames[k]);
             }
         }
-        String msg = t.sh.errMessage[r];
-        if (msg.isEmpty()) {
-            msg = !t.sh.errDesc[r].isEmpty() ? "expected " + t.sh.errDesc[r] + t.sh.errCtx[r] + ", found " + found : "unexpected " + found + t.sh.errCtx[r];
-        }
+        String msg = !t.sh.errDesc[r].isEmpty() ? "expected " + t.sh.errDesc[r] + t.sh.errCtx[r] + ", found " + found : "unexpected " + found + t.sh.errCtx[r];
         return new SyntaxError(tok.loc(), msg, Collections.unmodifiableList(expected), found);
     }
 

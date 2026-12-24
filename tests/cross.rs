@@ -1070,8 +1070,6 @@ struct Cx<'a> {
     spec: &'a Spec,
     name: &'a str,
     src: &'a str,
-    /// The spec's `.messages` file, as (name, contents)
-    messages: Option<(&'a str, &'a str)>,
     cases: &'a [(String, String)],
     /// The file of the cases, for the drivers
     inputs: &'a Path,
@@ -1087,9 +1085,7 @@ struct Cx<'a> {
 
 impl Cx<'_> {
     fn gen(&self, target: &str) -> Vec<polyacc::backend::OutputFile> {
-        let (files, warnings) = polyacc::compile_with_messages(target, self.spec.path, self.src, self.messages).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-        assert!(warnings.is_empty(), "{}", warnings.join("\n"));
-        files
+        polyacc::compile_target(target, self.spec.path, self.src).unwrap_or_else(|e| panic!("{}", e.join("\n")))
     }
 
     /// The configurations, in one of the languages of `Spec::features`
@@ -1146,9 +1142,6 @@ fn run_spec(spec: &Spec) {
     } else {
         cases.extend(sentences(spec, &[], &src));
     }
-    // Hand-written syntax error messages, if the spec has a .messages file
-    let messages = std::fs::read_to_string(root.join(spec.path).with_extension("messages")).ok();
-    let messages = messages.as_deref().map(|m| ("messages", m));
     let mut lines = String::new();
     for (s, t) in &cases {
         let _ = writeln!(lines, "[{}, {}]", json_str(s), json_str(t));
@@ -1161,7 +1154,7 @@ fn run_spec(spec: &Spec) {
     // tools, so its output is what the languages are compared with
     let want = std::thread::scope(|s| {
         let t = std::thread::Builder::new().stack_size(1 << 30);
-        t.spawn_scoped(s, || interpret(spec, &src, messages, &cases)).unwrap().join().unwrap()
+        t.spawn_scoped(s, || interpret(spec, &src, &cases)).unwrap().join().unwrap()
     });
     let n = want.lines().filter(|l| l.starts_with("# ")).count();
     assert_eq!(n, cases.len());
@@ -1180,7 +1173,7 @@ fn run_spec(spec: &Spec) {
     // Each language on a thread of its own (`Run` limits how many programs run at a time)
     let vary = polyacc::check(spec.path, &src).checked.is_some_and(|c| c.tokens_vary);
     let diags = polyacc::check(spec.path, &src).checked.is_some_and(|c| !c.diagnostics.is_empty());
-    let cx = Cx { spec, name: &name, src: &src, messages, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary };
+    let cx = Cx { spec, name: &name, src: &src, cases: &cases, inputs: &inputs, want: &want, multi, diags, vary };
     type Check = fn(&Cx);
     let checks: [(&str, Check); 9] = [
         ("cpp", check_cpp),
@@ -1219,13 +1212,9 @@ fn run_spec(spec: &Spec) {
 }
 
 /// The interpreter's output for the cases.
-fn interpret(spec: &Spec, src: &str, messages: Option<(&str, &str)>, cases: &[(String, String)]) -> String {
+fn interpret(spec: &Spec, src: &str, cases: &[(String, String)]) -> String {
     let out = polyacc::check(spec.path, src);
-    let (c, (g, mut v)) = (out.checked.unwrap(), out.grammar.unwrap());
-    if let Some((name, m)) = messages {
-        let (_, errors) = polyacc::apply_messages(&c, &g, &mut v, name, m);
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    }
+    let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
     let it = polyacc::interp::Interp::new(c, g, v);
     // The externs of the specs that have some, as in the drivers' EXTERNS
     polyacc::conformance::set_conformance_externs(&it);
@@ -1416,9 +1405,7 @@ fn check_c(cx: &Cx) {
 /// OCaml with `int64` (bit-identical), or with the default 63-bit `int` (see `compare_native`)
 fn check_ocaml(cx: &Cx, int64: bool) {
     let opts = polyacc::backend::ocaml::OcamlOptions { int64 };
-    let (ml, warnings) = polyacc::compile_ocaml_with_messages(cx.spec.path, cx.src, cx.messages, opts)
-        .unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    assert!(warnings.is_empty(), "{}", warnings.join("\n"));
+    let ml = polyacc::compile_ocaml_with(cx.spec.path, cx.src, opts).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let module = ml.path.trim_end_matches(".ml").to_string();
     let has_ext = !cx.spec.ml_externs.is_empty();
     let xarg = if has_ext { " ~externs:x" } else { "" };

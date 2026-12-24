@@ -1143,8 +1143,6 @@ typedef struct {
     /* what it expects ("": nothing to say) and what was just read */
     const char *desc;
     const char *ctx;
-    /* hand-written message from a .messages file ("": none) */
-    const char *message;
     /* desc is a single category */
     bool single;
     /* +close / -close for bracket states */
@@ -1430,11 +1428,6 @@ static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
     const char *found = la->kind == 0 ? "end of input" : t->term_names[la->kind];
     TyPList_str expected = tyP_env_expected_tokens(env);
     const TyErrInfo *info = &t->errors[t->state_error[s]];
-    if (info->message[0]) {
-        TyPSyntaxError *e = ty_alloc(env->arena, sizeof *e);
-        *e = (TyPSyntaxError){la->loc, info->message, expected, found};
-        return e;
-    }
     /* Tokens whose insertion would let the parser take the lookahead */
     size_t nfits = 0;
     int first_fit = -1;
@@ -2243,9 +2236,7 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyPArena *a, 
         if (seen[k]) items[c++] = t->term_names[k];
     const TyErrInfo *info = &t->errors[t->state_error[s]];
     TyBuf b = {a, NULL, 0, 0};
-    if (info->message[0]) {
-        ty_buf_str(&b, info->message);
-    } else if (info->desc[0]) {
+    if (info->desc[0]) {
         ty_buf_str(&b, "expected ");
         ty_buf_str(&b, info->desc);
         ty_buf_str(&b, info->ctx);

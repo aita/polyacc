@@ -1,7 +1,5 @@
 # The command line
 
-<!-- soon: .messages files (`polyacc list-errors`, `--messages`) are going away, so they are left out here -->
-
 | Command | Does |
 |---|---|
 | [`polyacc check`](#polyacc-check) | Looks for mistakes in a spec |

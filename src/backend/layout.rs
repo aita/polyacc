@@ -208,7 +208,6 @@ pub struct Rows {
 pub struct ErrorRecord {
     pub desc: String,
     pub ctx: String,
-    pub message: String,
     pub single: bool,
     pub bracket: i64,
 }
@@ -297,7 +296,6 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
         let records = (0..t.states.len()).map(|s| ErrorRecord {
             desc: ei.desc[s].clone(),
             ctx: ei.ctx[s].clone(),
-            message: ei.message[s].clone(),
             single: ei.single[s],
             bracket: ei.bracket[s],
         });
@@ -344,12 +342,12 @@ impl ParseLayout {
     }
 
     /// The kernels and the error records, which all configurations share: the tables `kernel_off` and
-    /// `kernel_items`, then an array for each field of the records: `desc`, `ctx` and `message` (as
-    /// numbers that `intern` gives the strings), `single`, `bracket`
+    /// `kernel_items`, then an array for each field of the records: `desc` and `ctx` (as numbers
+    /// that `intern` gives the strings), `single`, `bracket`
     pub fn record_sections(&self, out: &mut Sections, mut intern: impl FnMut(&str) -> usize) {
         out.nums(&self.kernel_off);
         out.nums(&self.kernel_items);
-        let fields: [fn(&ErrorRecord) -> &str; 3] = [|e| &e.desc, |e| &e.ctx, |e| &e.message];
+        let fields: [fn(&ErrorRecord) -> &str; 2] = [|e| &e.desc, |e| &e.ctx];
         for field in fields {
             out.nums(&Nums::of(self.errors.iter().map(|e| intern(field(e)))));
         }
@@ -525,7 +523,7 @@ impl CTables {
     /// The arrays all configurations share
     pub fn shared_arrays(&self, str_lit: &dyn Fn(&str) -> String) -> Vec<CArray> {
         let p = &self.parse;
-        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}, {}, {}}}", str_lit(&e.desc), str_lit(&e.ctx), str_lit(&e.message), e.single, e.bracket));
+        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}, {}}}", str_lit(&e.desc), str_lit(&e.ctx), e.single, e.bracket));
         vec![
             ("TyActCell".into(), "ty_act_cells".into(), p.act.literals()),
             ("TyGotoCell".into(), "ty_goto_cells".into(), p.goto.literals()),

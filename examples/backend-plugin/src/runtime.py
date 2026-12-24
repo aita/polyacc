@@ -850,7 +850,7 @@ class Tables:
         self.state_symbols = ["" if s is None else _sym_name(s) for s in t["state_symbol"]]
         self.state_items = [[tuple(it) for it in items] for items in t["state_items"]]
         e = t["errors"]
-        self.err_desc, self.err_single, self.err_ctx, self.err_bracket, self.err_message = e["desc"], e["single"], e["ctx"], e["bracket"], e["message"]
+        self.err_desc, self.err_single, self.err_ctx, self.err_bracket = e["desc"], e["single"], e["ctx"], e["bracket"]
         self.start_states = t["start_states"]
         self.x = x
 
@@ -1124,8 +1124,6 @@ def _syntax_error(env):
             f = _feed(t, env.top, k)
             if f is not None and _feed(t, f, la.kind) is not None:
                 fits.append(k)
-    if t.err_message[s]:
-        return SyntaxErrorInfo(la.loc, t.err_message[s], expected, found)
     msg = ""
     if not t.err_single[s] and len(fits) == 1:
         where = "at end of input" if la.kind == 0 else "before " + found
@@ -1452,9 +1450,7 @@ def _glr_syntax_error(t, frontier, tok):
     s = dead[0].state
     found = TERM_NAMES[kind]
     kinds = sorted({k for n in dead for k in t.action[n.state] if k != 1})
-    if t.err_message[s]:
-        msg = t.err_message[s]
-    elif t.err_desc[s]:
+    if t.err_desc[s]:
         msg = f"expected {t.err_desc[s]}{t.err_ctx[s]}, found {found}"
     else:
         msg = f"unexpected {found}{t.err_ctx[s]}"

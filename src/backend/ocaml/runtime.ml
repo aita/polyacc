@@ -503,11 +503,10 @@ type ty_tables = {
   kernel_off : string;
   kernel_items : string;
   (* Records for syntax error messages (see ty_syntax_error), and the strings they refer to: what a
-     state expects, what was just read, a hand-written message from a .messages file ("" if none) *)
+     state expects, what was just read *)
   strings : string array;
   err_desc : string;
   err_ctx : string;
-  err_message : string;
   err_single : bool array;
   err_bracket : int array;
   (* Of each state: where its rows are, its most frequent reduction, its kernel, its error record *)
@@ -687,7 +686,6 @@ let ty_token_error (tok : token) : syntax_error =
 (* Of an error record: the strings *)
 let ty_err_desc (t : ty_tables) (r : int) : string = t.strings.(ty_err_string t.err_desc r)
 let ty_err_ctx (t : ty_tables) (r : int) : string = t.strings.(ty_err_string t.err_ctx r)
-let ty_err_message (t : ty_tables) (r : int) : string = t.strings.(ty_err_string t.err_message r)
 
 let ty_syntax_error (env : env) : syntax_error =
   let la = match env.lookahead with Some la -> la | None -> assert false in
@@ -696,42 +694,38 @@ let ty_syntax_error (env : env) : syntax_error =
   let found = if la.kind = 0 then "end of input" else t.term_names.(la.kind) in
   let expected = env_expected_tokens env in
   let r = ty_state_error t.state_error s in
-  let hand = ty_err_message t r in
-  if hand <> "" then { loc = la.loc; message = hand; expected; found }
-  else begin
-    (* Tokens whose insertion would let the parser take the lookahead *)
-    let fits = List.filter (fun k -> k > 1 && match ty_feed t env.top k with Some f -> ty_feed t f la.kind <> None | None -> false) (ty_terms t s) in
-    let msg =
-      match fits with
-      | [ k ] when not t.err_single.(r) ->
-          let place = if la.kind = 0 then "at end of input" else "before " ^ found in
-          "expected " ^ t.term_names.(k) ^ " " ^ place
-      | _ ->
-          if ty_err_desc t r <> "" then "expected " ^ ty_err_desc t r ^ ty_err_ctx t r ^ ", found " ^ found
-          else "unexpected " ^ found ^ ty_err_ctx t r
-    in
-    (* The innermost unclosed bracket, if inserting its closing bracket would fix the error *)
-    let msg = ref msg in
-    let rec scan (fr : ty_frame) pending =
-      match fr.below with
-      | None -> ()
-      | Some below ->
-          let b = t.err_bracket.(ty_state_error t.state_error fr.fstate) in
-          if b < 0 then scan below (-b :: pending)
-          else if b > 0 then begin
-            match pending with
-            | c :: rest -> if c = b then scan below rest
-            | [] ->
-                if List.mem b fits then begin
-                  let p = fr.floc.start in
-                  msg := Printf.sprintf "%s; %s at %d:%d has no matching %s" !msg (ty_symbol t fr.fstate) p.line p.col t.term_names.(b)
-                end
-          end
-          else scan below pending
-    in
-    scan env.top [];
-    { loc = la.loc; message = !msg; expected; found }
-  end
+  (* Tokens whose insertion would let the parser take the lookahead *)
+  let fits = List.filter (fun k -> k > 1 && match ty_feed t env.top k with Some f -> ty_feed t f la.kind <> None | None -> false) (ty_terms t s) in
+  let msg =
+    match fits with
+    | [ k ] when not t.err_single.(r) ->
+        let place = if la.kind = 0 then "at end of input" else "before " ^ found in
+        "expected " ^ t.term_names.(k) ^ " " ^ place
+    | _ ->
+        if ty_err_desc t r <> "" then "expected " ^ ty_err_desc t r ^ ty_err_ctx t r ^ ", found " ^ found
+        else "unexpected " ^ found ^ ty_err_ctx t r
+  in
+  (* The innermost unclosed bracket, if inserting its closing bracket would fix the error *)
+  let msg = ref msg in
+  let rec scan (fr : ty_frame) pending =
+    match fr.below with
+    | None -> ()
+    | Some below ->
+        let b = t.err_bracket.(ty_state_error t.state_error fr.fstate) in
+        if b < 0 then scan below (-b :: pending)
+        else if b > 0 then begin
+          match pending with
+          | c :: rest -> if c = b then scan below rest
+          | [] ->
+              if List.mem b fits then begin
+                let p = fr.floc.start in
+                msg := Printf.sprintf "%s; %s at %d:%d has no matching %s" !msg (ty_symbol t fr.fstate) p.line p.col t.term_names.(b)
+              end
+        end
+        else scan below pending
+  in
+  scan env.top [];
+  { loc = la.loc; message = !msg; expected; found }
 
 let ty_decide (env : env) : 'a checkpoint =
   match env.lookahead with
@@ -1235,8 +1229,7 @@ let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (tok 
   let kinds = List.concat_map (fun n -> List.filter (fun k -> k <> 1) (ty_terms t (ty_node g n).gstate)) dead in
   let expected = List.map (fun k -> t.term_names.(k)) (List.sort_uniq compare kinds) in
   let msg =
-    if ty_err_message t r <> "" then ty_err_message t r
-    else if ty_err_desc t r <> "" then "expected " ^ ty_err_desc t r ^ ty_err_ctx t r ^ ", found " ^ found
+    if ty_err_desc t r <> "" then "expected " ^ ty_err_desc t r ^ ty_err_ctx t r ^ ", found " ^ found
     else "unexpected " ^ found ^ ty_err_ctx t r
   in
   { loc = tok.loc; message = msg; expected; found }

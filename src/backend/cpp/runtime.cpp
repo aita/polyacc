@@ -508,8 +508,6 @@ struct TyErrInfo {
     // what it expects ("": nothing to say) and what was just read
     const char* desc;
     const char* ctx;
-    // hand-written message from a .messages file ("": none)
-    const char* message;
     // desc is a single category
     bool single;
     // +close / -close for bracket states
@@ -748,7 +746,6 @@ static SyntaxError ty_syntax_error(const Env& env) {
     std::string found = la.kind == 0 ? "end of input" : t->term_names[la.kind];
     std::vector<std::string> expected = env.expected_tokens();
     const TyErrInfo& info = t->errors[t->state_error[s]];
-    if (info.message[0]) return SyntaxError{la.loc, info.message, std::move(expected), std::move(found)};
     // Tokens whose insertion would let the parser take the lookahead
     std::vector<int> fits;
     ty_each_action(t, s, [&](int k, int32_t) {
@@ -1394,8 +1391,7 @@ static SyntaxError ty_glr_syntax_error(const TyParseTables* t, const TyGss& g, c
     for (int32_t k : kinds) expected.push_back(t->term_names[k]);
     const TyErrInfo& info = t->errors[t->state_error[s]];
     std::string msg;
-    if (info.message[0]) msg = info.message;
-    else if (info.desc[0]) msg = std::string("expected ") + info.desc + info.ctx + ", found " + found;
+    if (info.desc[0]) msg = std::string("expected ") + info.desc + info.ctx + ", found " + found;
     else msg = "unexpected " + found + info.ctx;
     return SyntaxError{tok.loc, std::move(msg), std::move(expected), std::move(found)};
 }

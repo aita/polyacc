@@ -582,7 +582,6 @@ type tyProd struct {
 type tyErrInfo struct {
 	desc    string // what it expects ("": nothing to say)
 	ctx     string // what was just read
-	message string // hand-written message from a .messages file ("": none)
 	single  bool   // desc is a single category
 	bracket int    // +close / -close for bracket states
 }
@@ -1123,9 +1122,6 @@ func tySyntaxError(env *Env) *SyntaxError {
 	}
 	expected := env.ExpectedTokens()
 	info := t.errInfo(s)
-	if info.message != "" {
-		return &SyntaxError{la.Loc, info.message, expected, found}
-	}
 	// Tokens whose insertion would let the parser take the lookahead
 	var fits []int
 	for k := 2; k < len(t.termNames); k++ {
@@ -1776,9 +1772,7 @@ func tyGlrSyntaxError(t *tyParseTables, frontier []*tyGNode, tok *Token) *Syntax
 	}
 	var msg string
 	info := t.errInfo(s)
-	if info.message != "" {
-		msg = info.message
-	} else if info.desc != "" {
+	if info.desc != "" {
 		msg = "expected " + info.desc + info.ctx + ", found " + found
 	} else {
 		msg = "unexpected " + found + info.ctx
