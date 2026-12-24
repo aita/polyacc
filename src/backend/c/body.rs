@@ -60,7 +60,17 @@ fn shape(x: &Cx, f: &Fun) -> Shape {
     }
 }
 
-/// The call of a `fn`. `loc`: a pointer to the location it is called with; `out`: a pointer for its
+/// What a function that code calls is named
+fn fn_name(x: &Cx, id: FunId) -> String {
+    let f = x.p.code.fun(id);
+    match f.kind {
+        FunKind::Clause { .. } => format!("ty_op_{}", f.name),
+        FunKind::Init { .. } => format!("ty_init_{}", f.name),
+        _ => format!("ty_fn_{}", x.p.code.fun_name(id)),
+    }
+}
+
+/// The call of a function. `loc`: a pointer to the location it is called with; `out`: a pointer for its
 /// value if it can fail
 pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, out: &str) -> String {
     let s = shape(x, x.p.code.fun(f));
@@ -69,17 +79,17 @@ pub fn call(x: &Cx, f: FunId, args: &[String], loc: impl Fn() -> String, out: &s
     all.extend(s.loc.then(loc));
     all.extend(args.iter().cloned());
     all.extend((s.fails && s.ret.is_some()).then(|| out.to_string()));
-    format!("ty_fn_{}({})", x.p.code.fun_name(f), all.join(", "))
+    format!("{}({})", fn_name(x, f), all.join(", "))
 }
 
 pub fn can_fail(x: &Cx, f: FunId) -> bool {
     shape(x, x.p.code.fun(f)).fails
 }
 
-/// The `fn` declarations of the spec, `ty_fn_<name>`
+/// The `fn` declarations of the spec, `ty_fn_<name>`, and the clauses and initial states of the handlers
 pub fn functions(x: &Cx, out: &mut String) {
     let mut defs = String::new();
-    for (f, name) in x.p.code.functions() {
+    for (id, f) in x.p.code.callable() {
         let s = shape(x, f);
         let mut b = Body::new(x, f, if s.fails { How::Out } else { How::Value });
         let mut ps = vec![];
@@ -101,7 +111,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         if ps.is_empty() {
             ps.push("void".into());
         }
-        let head = format!("static TY_UNUSED {}", decl(&ret, &format!("ty_fn_{}({})", name, ps.join(", "))));
+        let head = format!("static TY_UNUSED {}", decl(&ret, &format!("{}({})", fn_name(x, id), ps.join(", "))));
         b.function();
         let mut own = vec![];
         own.extend(s.cx.then_some("cx"));
@@ -169,6 +179,23 @@ fn some_of(x: &Cx, f: &Fun) -> Option<usize> {
         ParamSource::Rhs(j) if xs[..] == [Atom::Var(*var)] && x.nilable(f.vars[of.index()].ty) => Some(j),
         _ => None,
     }
+}
+
+/// `ty_guard`: whether the guard of a hidden terminal holds for a token
+pub fn guards(x: &Cx, out: &mut String) {
+    let camel = &x.s.camel;
+    let mut cases = String::new();
+    for (h, t) in x.p.g.terminals.iter().enumerate() {
+        let Some((_, k)) = t.guarded else { continue };
+        let f = x.p.code.fun(x.p.code.guards[k]);
+        let mut b = Body::new(x, f, How::Out);
+        b.function();
+        let unused = b.unused(&["cx", "v_", "loc_", "out"]);
+        *out += &format!("/* {} */\nstatic bool ty_g{}(TyCtx *cx, void **v_, const {}Loc *loc_, bool *out) {{\n{}{}}}\n\n", comment(&f.name), k, camel, unused, b.out);
+        cases += &format!("    case {}: return ty_g{}(cx, v, loc, out);\n", h, k);
+    }
+    *out += &format!("static bool ty_guard(TyCtx *cx, int kind, void **v, const {}Loc *loc, bool *out) {{\n    (void)cx, (void)v, (void)loc;\n", camel);
+    *out += &format!("    switch (kind) {{\n{}    default: *out = false; return true;\n    }}\n}}\n\n", cases);
 }
 
 fn signature(x: &Cx, name: &str) -> String {
@@ -378,7 +405,10 @@ impl<'a> Body<'a> {
             }
             // An expression does nothing
             Stm::Drop(_) => {}
-            Stm::SetState(..) => unreachable!("refused by `unsupported`"),
+            Stm::SetState(h, a) => {
+                let s = format!("cx->s.{} = {};", self.x.p.names.state[*h], self.atom(a).s);
+                self.line(self.uses("cx", s));
+            }
             Stm::Report { level, diagnostic, body } => {
                 self.reports += 1;
                 let name = if self.reports == 1 { "level_".to_string() } else { format!("level_{}", self.reports) };
@@ -679,7 +709,8 @@ impl<'a> Body<'a> {
                 fun("ty_range_loc".into(), vec!["l_".into(), lo.to_string(), hi.to_string(), "*loc_".into()])
             }
             Op::Checked(..) | Op::Extern { .. } => unreachable!("a statement"),
-            Op::State(_) | Op::Trace(..) => unreachable!("only in the interpreter"),
+            Op::State(h) => e(self.uses("cx", format!("cx->s.{}", self.x.p.names.state[*h])), POSTFIX),
+            Op::Trace(..) => unreachable!("only in the interpreter"),
         }
     }
 

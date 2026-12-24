@@ -389,7 +389,7 @@ impl<'a> Body<'a> {
     fn externs(&self) -> &'static str {
         match self.cy {
             Some(_) => "externs(a)",
-            None if self.x.p.c.has_effects() && !is_function(self.f) => "__x[0]",
+            None if self.x.p.c.has_effects() && matches!(self.f.kind, FunKind::Action | FunKind::Guard) => "__x[0]",
             None => "__x",
         }
     }

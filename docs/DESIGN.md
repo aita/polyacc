@@ -1,7 +1,7 @@
 # polypact design document (v0.4)
 
 > **polypact**: one yacc-style spec, parsers for many (*poly*) target languages. Spec files use the extension `.polypact`.
-> Status: code generation for **Python (also with Cython), Go, Rust, C, C++, OCaml, TypeScript and Java**, with cross-language conformance tests; effects (§3.8) in the interpreter only. See §11. For users there are the [tutorial](tutorial.md) and the [reference](reference/README.md).
+> Status: code generation for **Python (also with Cython), Go, Rust, C, C++, OCaml, TypeScript and Java**, with cross-language conformance tests. See §11. For users there are the [tutorial](tutorial.md) and the [reference](reference/README.md).
 
 ## 1. Goals
 
@@ -463,7 +463,7 @@ rule declarator_varname = | d=declarator -> declare(declared_name(d), typedef_he
 rule type_name = | n=IDENT if is_typedef(n) -> n
 ```
 
-**Implemented so far:** all of this section in the front end, the interpreter (`polypact run`, `polypact test`), the IR (docs/IR.md) and the parsers of all targets but C and C++, with `examples/c/c_effects.polypact`, the C grammar with its typedef scopes and no driver. The other built-in backends refuse specs with effects or guards ("effects are not supported by the C backend yet") before writing any file.
+**Implemented so far:** all of this section in the front end, the interpreter (`polypact run`, `polypact test`), the IR (docs/IR.md) and the parsers of all targets, with `examples/c/c_effects.polypact`, the C grammar with its typedef scopes and no driver. An external backend gets specs with effects or guards only if it says that it supports them (`Backend::supports_effects`).
 
 - **Effects.** `effect E = | op(A, ...) -> B | ...` declares operations with their types. An operation is called like a function, fully applied. Each action's and guard's **effect set** (the effects it may perform, through operations it calls) is inferred; `polypact dump` prints it. Rules need no annotation, as with result types.
 - **Handlers.** `handler H(x: T = initial) : E = | op(a, ...) -> e | ...` declares the one handler of effect E, its state (the initial value is a Pact expression) and one clause per operation. The head is written like that of a function and the body like a `match`. A clause that ends with a `match` needs no parentheses, also on one line: `| op(`, with a small letter, cannot start a pattern, so it is the next clause. A clause's body sees the operation's arguments (`_` for one it does not need) and the state (by its name), and its value is the operation's result. `x := e` changes the state `x`. It is a step like the operations in an action, before others, at the end (the result is then `()`), or as such in a branch of `if` or `match`; what follows sees the new state. It is not a mutable variable but another way to write the pair of the result and the new state, which is what elaboration makes of the clause (`effects::clause_body`): `n := n + 1; n` is `let n = n + 1 in (n, n)`. So handler bodies are pure: they may call functions, built-ins and externs, but no operations. An effect whose operations are called must have exactly one handler.
@@ -1750,7 +1750,7 @@ M0 to M6 are finished: the front end, the lexer, the LR tables, recovery and rep
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6); Menhir's `loop` / `loop_handle`, `watch` removed; `c.polypact` with its typedef scopes in Pact and no driver | in progress: functions, match guards, record updates, sequencing, diagnostics with the report effect, integer operators and `Map` done (all backends, `tests/cross/funs.polypact`, `tests/cross/maps.polypact`); effects, handlers and guarded terminals done in the front end, the interpreter, the IR and `examples/c/c_effects.polypact` (`tests/effects.rs`, `tests/cross/effects*.polypact`), planned in the backends; polymorphic functions and the rest planned |
+| M7 | **Pact**: functions (with structural and mutual recursion), match guards and record updates; sequencing, `Map`, **effects and handlers** (§3.8), **guarded terminals** with deferred classification (§3.6); Menhir's `loop` / `loop_handle`, `watch` removed; `c.polypact` with its typedef scopes in Pact and no driver | in progress: functions, match guards, record updates, sequencing, diagnostics with the report effect, integer operators and `Map` done (all backends, `tests/cross/funs.polypact`, `tests/cross/maps.polypact`); effects, handlers and guarded terminals done in all backends (`tests/effects.rs`, `tests/cross/effects*.polypact`, `tests/cross/guards.polypact`), with `examples/c/c_effects.polypact`; polymorphic functions and the rest planned |
 
 ## 12. Open questions
 

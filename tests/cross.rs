@@ -1416,6 +1416,15 @@ fn init_states(name: &str, lang: &str) -> &'static str {
         options.states->scopes = m::Names{m::List<Scope>::of(arena, {Scope(), Scope().set(arena, "x", true).set(arena, "T", false)}), 7};"#
         }
         ("effects_init", "cpp") => r#"options.states = m::States{m::Map<std::string_view, bool>().set(arena, "z", true)};"#,
+        ("effects", "c") => {
+            r#"static EffectsMap *maps[2];
+        maps[1] = effects_map_str_bool_set(a, effects_map_str_bool_set(a, NULL, effects_str_of("x"), true), effects_str_of("T"), false);
+        initial = effects_initial_states(a);
+        initial.counter = 100;
+        EffectsList_map_str_bool scopes = {2, maps};
+        initial.scopes = effects_names_new(a, scopes, 7);"#
+        }
+        ("effects_init", "c") => r#"initial.seen = effects_init_map_str_bool_set(a, NULL, effects_init_str_of("z"), true);"#,
         ("effects_init", "go") => r#"&m.States{Seen: (*m.Map[string, bool])(nil).Set("z", true)}"#,
         ("effects", "java") => {
             r#"new States().withCounter(100).withScopes(new Names(
@@ -1635,8 +1644,6 @@ fn run_spec(spec: &Spec) {
         ("ocaml", |cx| check_ocaml(cx, false)),
         ("go", check_go),
     ];
-    // Those that have effects and guards so far
-    let ready = ["rust", "go", "ocaml", "java", "ts", "python", "cpp"];
     let mut ran = 0;
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = checks
@@ -1644,7 +1651,7 @@ fn run_spec(spec: &Spec) {
             .map(|(tool, check)| {
                 let cx = &cx;
                 // (Without `py_externs` the spec is not for Python)
-                let skip = *tool == "python" && cx.spec.py_externs.is_empty() || checked.has_effects() && !ready.contains(tool);
+                let skip = *tool == "python" && cx.spec.py_externs.is_empty();
                 s.spawn(move || (!skip && have(tool)).then(|| check(cx)).is_some())
             })
             .collect();
@@ -1940,6 +1947,8 @@ fn check_c(cx: &Cx) {
     let has_ext = !cx.spec.c_externs.is_empty();
     let xarg = if has_ext { ", &X" } else { "" };
     let setup = if cx.multi { " o.features = F;" } else { "" };
+    let fx = !cx.handlers.is_empty();
+    let setup = &if fx { format!("{} o.states = states;", setup) } else { setup.to_string() };
     let ds = if cx.diags { format!("d->diagnostic ? {}sexp_diagnostic(a, d->diagnostic) : \"-\"", lower) } else { "\"-\"".to_string() };
     let mut cases_c = String::new();
     for (rule, _) in cx.spec.starts {
@@ -1952,6 +1961,11 @@ fn check_c(cx: &Cx) {
         let _ = writeln!(cases_c, "        if (ok != (*{}parse_error_string(a, &r) == 0) || (ok && !r.has_value)) abort();", lower);
         let _ = writeln!(cases_c, "        if (r.has_value) printf(\"accepted\\nvalue %s\\n\", {}sexp_start_{}(a, v));", lower, rule);
         let _ = writeln!(cases_c, "        else printf(\"rejected\\n\");");
+        if fx {
+            // The states at the end, from the checkpoint API
+            let args = format!("{}{}, states", xarg, if cx.multi { ", F" } else { "" });
+            let _ = writeln!(cases_c, "        if (r.has_value && (r.errors.len == 0 || {})) states_at_end(a, {}start_{}(a{}), P_tokenize(a, src, len TXARG));", !cx.repair, lower, rule, args);
+        }
         let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.errors.len; i++) {{\n            printf(\"error %s\\n\", {}sexp_syntax_error(a, r.errors.items[i]));", lower);
         let _ = writeln!(cases_c, "/* #if locale */\n            for (const char *const *l = {}locales; *l; l++) printf(\"in %s %s\\n\", *l, {}message_in(a, r.errors.items[i], *l).ptr);\n/* #end */\n        }}", lower, lower);
         let _ = writeln!(cases_c, "        for (size_t i = 0; i < r.diagnostics.len; i++) {{");
@@ -1977,8 +1991,24 @@ fn check_c(cx: &Cx) {
     } else {
         (String::new(), String::new())
     };
+    let (mut fdecl, mut fxsetup) = (fdecl, String::new());
+    if fx {
+        let upper = lower.to_ascii_uppercase();
+        let _ = writeln!(fdecl, "\nstatic void states_at_end(PArena *a, {}Checkpoint cp, PTokens toks) {{\n    size_t i = 0;", camel);
+        let _ = writeln!(fdecl, "    while (cp.kind != {}ACCEPTED) cp = cp.kind == {}INPUT_NEEDED ? P_offer(cp, toks.items[i++]) : P_resume(cp);", upper, upper);
+        let _ = writeln!(fdecl, "    const {}States *s = P_env_states(cp.env);", camel);
+        for h in &cx.handlers {
+            let f = polypact::backend::snake_case(h);
+            let _ = writeln!(fdecl, "    printf(\"state {} %s\\n\", P_sexp_state_{}(a, s->{}));", h, f, f);
+        }
+        fdecl += "}\n";
+        let _ = write!(fxsetup, "\n    char plain[64];\n    size_t end = strlen(start) - 1;\n    {}States initial;\n    const {}States *states = NULL;", camel, camel);
+        fxsetup += "\n    memset(&initial, 0, sizeof initial);\n    if (start[end] == '!') {\n        memcpy(plain, start, end);\n        plain[end] = 0;\n        start = plain;\n";
+        let _ = write!(fxsetup, "        {}\n        states = &initial;\n    }}", init_states(cx.name, "c"));
+    }
     let driver = C_DRIVER
         .replace("FEATSETUP", &fsetup)
+        .replace("    if (0) {\n", &format!("{}\n    if (0) {{\n", fxsetup.trim_start()))
         .replace("FEATS", &fdecl)
         .replace("PFeatures", &format!("{}Features", camel))
         .replace("MODULE", &module)

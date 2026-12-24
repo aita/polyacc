@@ -89,7 +89,7 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
 | `bool notes_parse_notes(arena, text, len[, externs], options, &value, &err)` | True with the value in `value`, or false if something is wrong. What it is goes in `err`, a `NotesParseError` |
 | `bool notes_parse_notes_tokens(arena, tokens[, externs], options, &value, &err)` | The same from `NotesTokens` |
 | `NotesReports notes_check_notes(arena, value[, externs][, levels])` | Reports. Only with `#[check]` |
-| `NotesCheckpoint notes_start_notes(arena[, externs][, features])` | A checkpoint |
+| `NotesCheckpoint notes_start_notes(arena[, externs][, features][, &states])` | A checkpoint |
 | `NotesTokens notes_tokenize(arena, text, len[, externs][, features])` | The tokens |
 | `notes_sexp_start_notes(arena, value)`, `notes_sexp_part(arena, value)`, ... | The [S-expression](cli.md#polypact-run), for each start rule and each type |
 
@@ -117,6 +117,13 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   `notes_levels_set(&levels, "unknown-name", NOTES_LEVEL_NONE)` takes a name or code.
   `notes_diagnostics` lists the diagnostics, and `notes_diagnostic_info(d)` gives the code and name
   of one.
+- With [handlers](effects.md), `NotesStates` has a member for the state of each, `scopes` for `Scopes`.
+  `notes_initial_states(arena[, externs])` gives the initial ones of the spec. (If one can raise an
+  error, it takes `&states, &err` too, and returns false for an error.) `NotesParseOptions` has a member
+  `states`, a pointer to the states at the start, or `NULL` for the initial ones.
+  `notes_env_states(cp.env)` gives those of a checkpoint, `NOTES_ACCEPTED` included, and
+  `notes_sexp_state_scopes(arena, states->scopes)` the S-expression of one. For each type of map
+  there is a function that adds to one, `notes_map_str_bool_set(arena, map, key, value)`.
 - `NotesToken` has the members `kind`, `value`, `loc` and `text`. The kinds are `NOTES_TOK_EOF`,
   `NOTES_TOK_STRING` and so on. `value` points to the value: `*(int64_t *)t.value`.
 

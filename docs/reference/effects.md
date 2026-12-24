@@ -222,12 +222,5 @@ reduce  program -> list(stmt)
 accept  [(Typedef "a") (Declare "a" "b")]
 ```
 
-Some targets have to wait:
-
-```console exit=1
-$ polypact build typedefs.polypact --target c
-error: effects and guarded terminals are not supported by the C backend yet
-```
-
 [`examples/c/c_effects.polypact`](../../examples/c/c_effects.polypact) is a grammar of C that keeps track
 of `typedef` names in this way.

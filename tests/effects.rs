@@ -137,25 +137,15 @@ rule e = | n=NAME if known(n, $loc(n)) -> Name(n)
     }
 }
 
-/// Until these backends support effects and guards, they refuse them and write nothing.
+/// An external backend that does not say that it supports effects and guards gets no spec that has them.
 #[test]
-fn backends_refuse() {
-    let dir = polypact::files::temp_dir(&format!("polypact-effects-test-{}", std::process::id())).unwrap();
-    let guards = dir.join("g.polypact");
-    let effects = dir.join("e.polypact");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(&guards, "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" -> x\n").unwrap();
-    std::fs::write(&effects, "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" -> next()\n").unwrap();
-    let out_dir = dir.join("out");
-    for (target, name) in [("c", "C")] {
-        for (spec, what) in [("tests/cross/effects.polypact", "effects and guarded terminals are"), (guards.to_str().unwrap(), "guarded terminals are"), (effects.to_str().unwrap(), "effects are")] {
-            let (code, _, err) = polypact(&["build", spec, "-t", target, "-o", out_dir.to_str().unwrap()]);
-            assert_eq!((code, err.as_str()), (1, format!("error: {} not supported by the {} backend yet\n", what, name).as_str()), "{} {}", target, spec);
-        }
+fn backends_may_refuse() {
+    let guards = "grammar G\ntoken ID(string) = /[a-z]+/\nstart s\nrule s = | x=ID if x == \"a\" -> x\n";
+    let effects = "grammar E\neffect N = | next() -> int\nhandler H(n: int = 0) : N =\n  | next() -> n := n + 1; n - 1\ntoken \"a\"\nstart s\nrule s = | \"a\" -> next()\n";
+    for (src, what) in [(TYPES, "effects and guarded terminals are"), (guards, "guarded terminals are"), (effects, "effects are")] {
+        let it = interp("g.polypact", src);
+        assert_eq!(polypact::backend::effects_unsupported(it.checked(), "toy"), [format!("{} not supported by the toy backend yet", what)]);
     }
-    let wrote = out_dir.exists();
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(!wrote);
 }
 
 const TYPES: &str = r#"

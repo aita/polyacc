@@ -74,6 +74,9 @@ TyPErrors tyP_env_errors(const TyPEnv *env);
 TyPList_str tyP_env_expected_tokens(const TyPEnv *env);
 /* Whether feeding terminal kind next leads to at least one shift (or accept). True also if that is not
  * known after 1000 reductions. */
+//@fx
+/* Guards are not evaluated: it is true if some guarded or plain occurrence of the token fits. */
+//@end
 bool tyP_env_acceptable(const TyPEnv *env, int kind);
 /* Top of the stack; false if the stack holds only the start state. */
 bool tyP_env_top(const TyPEnv *env, TyPStackElement *out);

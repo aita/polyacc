@@ -586,7 +586,18 @@ typedef struct {
     TyPLoc err_loc;
     /* in a check function, the collector of its reports */
     TyReporter *rep;
+    //@fx
+    /* the states of the handlers, which operations read and change */
+    TyStates s;
+    //@end
 } TyCtx;
+
+//@fx
+/* (By name: no number of braces is right for the first member of every TyStates) */
+#define TY_CTX(a_, x_, l_, r_) {.arena = a_, .x = x_, .err_loc = l_, .rep = r_}
+//@plain
+//- #define TY_CTX(a, x, loc, rep) {a, x, {0}, loc, rep}
+//@end
 
 /* ---------------- Persistent maps ----------------
    Map<K, V>: a hash table of keys (int64_t for int, bool and enum keys; strings) and boxed values,
@@ -1331,7 +1342,7 @@ static void ty_lex_next(TyLexer *lx, TyPToken *out, bool text) {
         out->text = TY_STR("");
         if (text || t->has_value[acc]) out->text = ty_strndup(a, data + start, last - start);
         if (t->has_value[acc]) {
-            TyCtx cx = {a, lx->x, {0}, out->loc, NULL};
+            TyCtx cx = TY_CTX(a, lx->x, out->loc, NULL);
             if (!t->convert(&cx, acc, out->text, out->loc, &out->value)) {
                 out->kind = 1;
                 out->value = ty_failure(a, cx.err_loc, cx.err_msg, ty_py_repr(a, out->text));
@@ -1493,6 +1504,20 @@ typedef struct {
     bool recovers;
     /* For each terminal: 1 an opening bracket, -1 a closing one, 0 none */
     const int8_t *brackets;
+    //@fx
+    /* How a token is read (ty_read_step): for each terminal with guarded occurrences, its column in the
+     * rows, plus 1; the number of columns; for each state and column, where the step starts, or 0; and the
+     * steps */
+    const uint16_t *bases;
+    size_t width;
+    const TyReadRow *reads;
+    const TyReadStep *steps;
+    /* Each hidden terminal, which stands for a guarded occurrence, and the terminal of its token, as pairs */
+    const int32_t *hidden;
+    size_t hidden_len;
+    /* Whether the guard of a hidden terminal holds for a token with the value *v; false if it raised an error */
+    bool (*guard)(TyCtx *cx, int kind, void **v, const TyPLoc *loc, bool *out);
+    //@end
 } TyParseTables;
 
 static bool ty_known(const TyParseTables *t, int kind) { return kind >= 0 && kind < t->num_terms; }
@@ -1527,11 +1552,46 @@ static const char *ty_state_symbol(const TyParseTables *t, int state) {
     return it[1] > 0 ? t->prod_rhs[it[0]][it[1] - 1] : "";
 }
 
+//@fx
+/* What comes first when a token of terminal kind is the lookahead in this state. 0: it is plain. Else a
+ * place in steps: a 0 and the production of a reduction, or the number of guards to try and for each twice
+ * its hidden terminal, plus 1 if it must be shown first that the stack can take it */
+static inline size_t ty_read_step(const TyParseTables *t, int state, int kind) {
+    if (!t->width || !t->bases[kind]) return 0;
+    return t->reads[(size_t)state * t->width + t->bases[kind] - 1];
+}
+
+/* The terminal of the token that kind stands for */
+static int ty_base(const TyParseTables *t, int kind) {
+    for (size_t i = 0; i < t->hidden_len; i++)
+        if (t->hidden[2 * i] == kind) return t->hidden[2 * i + 1];
+    return kind;
+}
+
+/* The terminals that a token may be read as: reading 0 is its own, then come the hidden ones; -1 after them.
+ * *i is the place to go on from, 0 at first */
+static int ty_reading(const TyParseTables *t, int kind, size_t *i) {
+    if (*i == 0) {
+        *i = 1;
+        return kind;
+    }
+    while (*i <= t->hidden_len) {
+        size_t j = (*i)++ - 1;
+        if (t->hidden[2 * j + 1] == kind) return t->hidden[2 * j];
+    }
+    return -1;
+}
+
+//@end
 typedef struct TyFrame {
     int state;
     void *value; /* TY_VOID if there is none */
     TyPLoc loc;
     const struct TyFrame *below;
+    //@fx
+    /* the states of the handlers after the step that made the frame */
+    TyStates states;
+    //@end
 } TyFrame;
 
 /* The value of a phrase that has a token made up to find more errors, or whose action failed. No action
@@ -1561,12 +1621,44 @@ struct TyPEnv {
     /* The brackets opened in the tokens that recovery dropped since the error symbol was shifted */
     size_t nest;
     const TyErrList *errors;
+    //@fx
+    TyStates states;
+    /* The terminal as which the lookahead is read, plus 1 (0: that is not decided yet) */
+    int read;
+    /* The parser before the first reduction that it made only because guarded readings of the lookahead make
+     * it: if the token turns out to be plain, the error is about this state */
+    const TyPEnv *before;
+    //@end
 };
 
 static TyPEnv *ty_env_copy(const TyPEnv *e) {
     TyPEnv *c = ty_alloc(e->arena, sizeof *c);
     *c = *e;
     return c;
+}
+
+/* Put a frame on below, a part of the stack of e */
+static void ty_push(TyPEnv *e, int state, void *value, TyPLoc loc, const TyFrame *below) {
+    TyFrame *f = ty_alloc(e->arena, sizeof *f);
+    f->state = state;
+    f->value = value;
+    f->loc = loc;
+    f->below = below;
+    //@fx
+    f->states = e->states;
+    //@end
+    e->top = f;
+}
+
+/* Make top the stack. (What has been dropped from it has no effects, and nothing is decided about the
+ * lookahead) */
+static void ty_cut(TyPEnv *e, const TyFrame *top) {
+    e->top = top;
+    //@fx
+    e->states = top->states;
+    e->read = 0;
+    e->before = NULL;
+    //@end
 }
 
 static size_t ty_errs_count(const TyErrList *e) { return e ? e->count : 0; }
@@ -1639,10 +1731,10 @@ static void ty_trial_pop(TyTrial *s, size_t n) {
  * must not cost a walk down a stack as deep as the input is long for each terminal. */
 #define TY_TRIAL_STEPS 1000
 
-/* Run the reductions terminal kind causes, at most TY_TRIAL_STEPS, and shift it. False if kind is an
- * error there. */
-static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
-    for (int steps = 0;; steps++) {
+/* Run the reductions terminal kind causes, at most TY_TRIAL_STEPS unless any is true, and shift it. False if
+ * kind is an error there. */
+static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind, bool any) {
+    for (int steps = 0;; steps += !any) {
         int32_t code;
         if (!ty_action(t, ty_rtop(s), kind, &code)) return false;
         if (code == -1) return true;
@@ -1661,14 +1753,25 @@ static bool ty_trial_feed(const TyParseTables *t, TyTrial *s, int kind) {
 static bool ty_acceptable(const TyParseTables *t, const TyFrame *top, int kind, int then) {
     TyTrial s;
     ty_trial_init(&s, top);
-    bool ok = ty_trial_feed(t, &s, kind) && (then < 0 || ty_trial_feed(t, &s, then));
+    bool ok = ty_trial_feed(t, &s, kind, false) && (then < 0 || ty_trial_feed(t, &s, then, false));
     ty_trial_free(&s);
     return ok;
 }
 
+//@fx
+/* (Guards are not evaluated) */
 bool tyP_env_acceptable(const TyPEnv *env, int kind) {
-    return ty_known(env->tables, kind) && ty_acceptable(env->tables, env->top, kind, -1);
+    if (!ty_known(env->tables, kind)) return false;
+    size_t i = 0;
+    for (int k; (k = ty_reading(env->tables, kind, &i)) >= 0;)
+        if (ty_acceptable(env->tables, env->top, k, -1)) return true;
+    return false;
 }
+//@plain
+//- bool tyP_env_acceptable(const TyPEnv *env, int kind) {
+//-     return ty_known(env->tables, kind) && ty_acceptable(env->tables, env->top, kind, -1);
+//- }
+//@end
 
 /* The terminals of the state's row that the parser would take with this stack, but for error, as flags
  * (to be freed): a lookahead of a reduction may be an error after it, since a state serves several
@@ -1680,6 +1783,21 @@ static bool *ty_expected(const TyPEnv *env) {
     return kinds;
 }
 
+//@fx
+/* The terminals of kinds that a message or a list of expected tokens names, as flags (to be freed): a hidden
+ * one adds nothing where its token is expected too, and several may have the same name */
+static bool *ty_named(const TyParseTables *t, const bool *kinds) {
+    bool *named = ty_realloc(NULL, (size_t)t->num_terms, sizeof *named);
+    for (int k = 0; k < t->num_terms; k++) {
+        int base = ty_base(t, k);
+        named[k] = kinds[k] && (base == k || !kinds[base]);
+        for (int j = 0; j < k && named[k]; j++)
+            if (named[j] && !strcmp(t->term_names[j], t->term_names[k])) named[k] = false;
+    }
+    return named;
+}
+
+//@end
 static TyPList_str ty_names_of(const TyParseTables *t, TyPArena *a, const bool *kinds) {
     size_t n = 0;
     for (int k = 0; k < t->num_terms; k++) n += kinds[k];
@@ -1692,7 +1810,13 @@ static TyPList_str ty_names_of(const TyParseTables *t, TyPArena *a, const bool *
 
 TyPList_str tyP_env_expected_tokens(const TyPEnv *env) {
     bool *kinds = ty_expected(env);
-    TyPList_str names = ty_names_of(env->tables, env->arena, kinds);
+    //@fx
+    bool *named = ty_named(env->tables, kinds);
+    TyPList_str names = ty_names_of(env->tables, env->arena, named);
+    free(named);
+    //@plain
+    //- TyPList_str names = ty_names_of(env->tables, env->arena, kinds);
+    //@end
     free(kinds);
     return names;
 }
@@ -1707,7 +1831,7 @@ bool tyP_env_top(const TyPEnv *env, TyPStackElement *out) {
 const TyPEnv *tyP_env_pop(const TyPEnv *env) {
     if (!env->top->below) return NULL;
     TyPEnv *c = ty_env_copy(env);
-    c->top = env->top->below;
+    ty_cut(c, env->top->below);
     return c;
 }
 
@@ -1765,11 +1889,20 @@ static TyPCheckpoint ty_cp(TyPCheckpointKind kind, const TyPEnv *env) {
     return c;
 }
 
-static TyPCheckpoint ty_start(const TyParseTables *t, int state, TyPArena *a, const TyPExterns *x) {
-    TyFrame *f = ty_alloc(a, sizeof *f);
-    *f = (TyFrame){state, NULL, {{0, 1, 1}, {0, 1, 1}}, NULL};
+//@fx
+static TyPCheckpoint ty_start(const TyParseTables *t, int state, TyPArena *a, const TyPExterns *x, TyStates states) {
+//@plain
+//- static TyPCheckpoint ty_start(const TyParseTables *t, int state, TyPArena *a, const TyPExterns *x) {
+//@end
     TyPEnv *e = ty_alloc(a, sizeof *e);
-    *e = (TyPEnv){t, a, x, f, NULL, 0, 0, NULL};
+    memset(e, 0, sizeof *e);
+    e->tables = t;
+    e->arena = a;
+    e->x = x;
+    //@fx
+    e->states = states;
+    //@end
+    ty_push(e, state, NULL, (TyPLoc){{0, 1, 1}, {0, 1, 1}}, NULL);
     return ty_cp(TYP_INPUT_NEEDED, e);
 }
 
@@ -1824,12 +1957,12 @@ static void ty_expects_add(TyExpects *e, const char *name) {
 }
 
 /* What the nat states at expect, whose terminals are kinds. A category stands for its terminals
- * only if all of them are in kinds. */
-static TyExpects ty_describe(const TyParseTables *t, const int *at, size_t nat, const bool *kinds) {
+ * only if all of them are in kinds; the others are named if they are in named. */
+static TyExpects ty_describe(const TyParseTables *t, const int *at, size_t nat, const bool *kinds, const bool *named) {
     TyExpects e = {{NULL}, 0, false};
     /* (Categories may have terminals in common) */
-    bool *rest = ty_realloc(NULL, (size_t)t->num_terms, sizeof *rest);
-    memcpy(rest, kinds, (size_t)t->num_terms * sizeof *rest);
+    bool *covered = ty_realloc(NULL, (size_t)t->num_terms, sizeof *covered);
+    memset(covered, 0, (size_t)t->num_terms * sizeof *covered);
     for (size_t s = 0; s < nat; s++) {
         const TyCat *list = t->cats + t->errors[t->state_error[at[s]]].expects;
         for (size_t i = 1; i <= list[0]; i++) {
@@ -1837,21 +1970,21 @@ static TyExpects ty_describe(const TyParseTables *t, const int *at, size_t nat, 
             bool all = true, more = false, known = false;
             for (size_t j = 0; j < c[1]; j++) {
                 all = all && kinds[c[2 + j]];
-                more = more || rest[c[2 + j]];
+                more = more || !covered[c[2 + j]];
             }
             if (!all || !more) continue;
-            for (size_t j = 0; j < c[1]; j++) rest[c[2 + j]] = false;
+            for (size_t j = 0; j < c[1]; j++) covered[c[2 + j]] = true;
             for (int j = 0; j < e.n && j < TY_MAX_ALTERNATIVES; j++) known = known || !strcmp(e.names[j], t->cat_names[c[0]]);
             if (!known) ty_expects_add(&e, t->cat_names[c[0]]);
         }
     }
     e.single = e.n == 1;
     for (int k = 0; k < t->num_terms; k++)
-        if (rest[k]) {
+        if (named[k] && !covered[k]) {
             ty_expects_add(&e, t->term_names[k]);
             e.single = false;
         }
-    free(rest);
+    free(covered);
     if (e.n > TY_MAX_ALTERNATIVES) e.n = 0;
     return e;
 }
@@ -1866,13 +1999,24 @@ static tyP_str ty_unexpected(TyPArena *a, const TyExpects *e, const char *ctx, c
 }
 
 static TyPSyntaxError *ty_syntax_error(const TyPEnv *env) {
+    //@fx
+    if (env->before) env = env->before;
+    //@end
     const TyPToken *la = env->lookahead;
     const TyParseTables *t = env->tables;
     int s = env->top->state;
     const char *found = la->kind == 0 ? "end of input" : t->term_names[la->kind];
     bool *kinds = ty_expected(env);
-    TyPList_str expected = ty_names_of(t, env->arena, kinds);
-    TyExpects expects = ty_describe(t, &s, 1, kinds);
+    //@fx
+    bool *named = ty_named(t, kinds);
+    //@plain
+    //- const bool *named = kinds;
+    //@end
+    TyPList_str expected = ty_names_of(t, env->arena, named);
+    TyExpects expects = ty_describe(t, &s, 1, kinds, named);
+    //@fx
+    free(named);
+    //@end
     const TyErrInfo *info = &t->errors[t->state_error[s]];
     /* Tokens whose insertion would let the parser take the lookahead */
     size_t nfits = 0;
@@ -1918,6 +2062,59 @@ static TyPCheckpoint ty_handling(const TyPEnv *env, TyPSyntaxError *error, TyPSy
     return c;
 }
 
+//@fx
+/* Decide how to read the lookahead of *env: by the first guard that is true, or plainly. *kind is then the
+ * terminal, and *env the parser after that. False, with *out, if something else comes first: a reduction, which
+ * the token causes whichever way it is read, or the error of a guard */
+static bool ty_read(const TyPEnv **env, int *kind, TyPCheckpoint *out) {
+    const TyPEnv *e = *env;
+    const TyParseTables *t = e->tables;
+    const TyPToken *la = e->lookahead;
+    *kind = e->read - 1;
+    if (e->read) return true;
+    *kind = la->kind;
+    size_t at = ty_read_step(t, e->top->state, la->kind);
+    TyPEnv *c = ty_env_copy(e);
+    if (at) {
+        size_t n = t->steps[at];
+        if (n == 0) {
+            int32_t code;
+            if (!e->before && !ty_action(t, e->top->state, la->kind, &code)) c->before = e;
+            *out = ty_cp(TYP_ABOUT_TO_REDUCE, c);
+            out->production = (int)t->steps[at + 1];
+            return false;
+        }
+        TyCtx cx = TY_CTX(e->arena, e->x, la->loc, NULL);
+        cx.s = e->states;
+        for (size_t i = 1; i <= n; i++) {
+            int k = (int)(t->steps[at + i] / 2);
+            if (t->steps[at + i] % 2) {
+                TyTrial s;
+                ty_trial_init(&s, e->top);
+                bool fits = ty_trial_feed(t, &s, k, true);
+                ty_trial_free(&s);
+                if (!fits) continue;
+            }
+            void *v = la->value;
+            bool holds = false;
+            if (!t->guard(&cx, k, &v, &la->loc, &holds)) {
+                TyPSyntaxError *err = ty_failure(e->arena, cx.err_loc, cx.err_msg, TY_STR(""));
+                *out = ty_handling(e, err, err, -1, false);
+                return false;
+            }
+            if (holds) {
+                *kind = k;
+                break;
+            }
+        }
+        c->states = cx.s;
+    }
+    c->read = *kind + 1;
+    *env = c;
+    return true;
+}
+
+//@end
 static TyPCheckpoint ty_decide(const TyPEnv *env) {
     const TyPToken *la = env->lookahead;
     const TyParseTables *t = env->tables;
@@ -1929,8 +2126,15 @@ static TyPCheckpoint ty_decide(const TyPEnv *env) {
         return c;
     }
     if (!la) return ty_cp(TYP_INPUT_NEEDED, env);
+    //@fx
+    int kind;
+    TyPCheckpoint first;
+    if (!ty_read(&env, &kind, &first)) return first;
+    //@plain
+    //- const int kind = la->kind;
+    //@end
     int32_t code;
-    if (!ty_action(t, env->top->state, la->kind, &code)) {
+    if (!ty_action(t, env->top->state, kind, &code)) {
         if (la->kind == 1) return ty_handling(env, NULL, ty_token_error(env->arena, la), -1, true);
         TyPSyntaxError *info = ty_syntax_error(env);
         if (env->err_shifts == 0) return ty_handling(env, info, info, -1, false);
@@ -1948,10 +2152,8 @@ static TyPCheckpoint ty_decide(const TyPEnv *env) {
             value = la->value;
             n = env->err_shifts > 0 ? env->err_shifts - 1 : 0;
         }
-        TyFrame *f = ty_alloc(env->arena, sizeof *f);
-        *f = (TyFrame){code, value, la->loc, env->top};
         TyPEnv *after = ty_env_copy(env);
-        after->top = f;
+        ty_push(after, code, value, la->loc, env->top);
         after->lookahead = NULL;
         after->err_shifts = n;
         TyPCheckpoint c = ty_cp(TYP_SHIFTING, env);
@@ -1986,16 +2188,20 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
         f = f->below;
     }
     TyPLoc loc = p->n > 0 ? (TyPLoc){l[0].start, l[p->n - 1].end} : (TyPLoc){f->loc.end, f->loc.end};
-    TyCtx cx = {env->arena, env->x, {0}, loc, NULL};
+    TyCtx cx = TY_CTX(env->arena, env->x, loc, NULL);
+    //@fx
+    cx.s = env->states;
+    //@end
     void *value = is_void ? TY_VOID : NULL;
     if (!is_void && !ty_call(p, &cx, v, l, &loc, &value)) {
         *err = ty_failure(env->arena, cx.err_loc, cx.err_msg, TY_STR(""));
         return NULL;
     }
-    TyFrame *nf = ty_alloc(env->arena, sizeof *nf);
-    *nf = (TyFrame){ty_goto(t, f->state, p->lhs), value, loc, f};
     TyPEnv *c = ty_env_copy(env);
-    c->top = nf;
+    //@fx
+    c->states = cx.s;
+    //@end
+    ty_push(c, ty_goto(t, f->state, p->lhs), value, loc, f);
     return c;
 }
 
@@ -2009,10 +2215,11 @@ static const TyPEnv *ty_reduce_void(const TyPCheckpoint *h) {
         loc.start = f->loc.start;
         f = f->below;
     }
-    TyFrame *nf = ty_alloc(env->arena, sizeof *nf);
-    *nf = (TyFrame){ty_goto(env->tables, f->state, p->lhs), TY_VOID, loc, f};
     TyPEnv *c = ty_env_copy(env);
-    c->top = nf;
+    //@fx
+    c->states = c->top->states;
+    //@end
+    ty_push(c, ty_goto(env->tables, f->state, p->lhs), TY_VOID, loc, f);
     if (h->error) c->errors = ty_errs_push(env->arena, h->error, c->errors);
     return c;
 }
@@ -2078,7 +2285,7 @@ static bool ty_try_recover(const TyPCheckpoint *h, TyPCheckpoint *out, const TyE
         if (red >= 0) {
             /* Default reduction: the state can only reduce, so finish that phrase instead of discarding it */
             TyPEnv *env = ty_env_copy(e);
-            env->top = top;
+            ty_cut(env, top);
             TyPSyntaxError *err = NULL;
             const TyPEnv *next = ty_reduce(env, red, &err);
             if (next) {
@@ -2107,10 +2314,9 @@ static bool ty_try_recover(const TyPCheckpoint *h, TyPCheckpoint *out, const TyE
         return false;
     }
     if (!have) lo = hi = top->loc.end;
-    TyFrame *f = ty_alloc(a, sizeof *f);
-    *f = (TyFrame){code, ty_box(a, &h->ty_info, sizeof h->ty_info), (TyPLoc){lo, hi}, top};
     TyPEnv *after = ty_env_copy(e);
-    after->top = f;
+    ty_cut(after, top);
+    ty_push(after, code, ty_box(a, &h->ty_info, sizeof h->ty_info), (TyPLoc){lo, hi}, top);
     after->lookahead = la;
     after->err_shifts = TY_ERR_SHIFTS;
     after->nest = nest;
@@ -2176,7 +2382,7 @@ static const TyPEnv *ty_close(const TyPCheckpoint *h) {
     ty_trial_free(&closed);
     if (!found) return NULL;
     TyPEnv *env = ty_env_copy(e);
-    env->top = top;
+    ty_cut(env, top);
     return env;
 }
 
@@ -2189,8 +2395,23 @@ static TyPCheckpoint ty_offer(const TyPEnv *env, TyPToken tok) {
         e->errors = ty_errs_push(e->arena, ty_token_error(e->arena, t), e->errors);
     }
     e->lookahead = t;
+    //@fx
+    e->read = 0;
+    e->before = NULL;
+    //@end
     return ty_decide(e);
 }
+//@fx
+
+/* Offer a token that a repair makes up: it is plain, whatever its guards say */
+static TyPCheckpoint ty_offer_plain(const TyPEnv *env, TyPToken tok) {
+    TyPEnv *e = ty_env_copy(env);
+    e->lookahead = ty_box(e->arena, &tok, sizeof tok);
+    e->read = tok.kind + 1;
+    e->before = NULL;
+    return ty_decide(e);
+}
+//@end
 
 
 TyPCheckpoint tyP_offer(TyPCheckpoint cp, TyPToken tok) {
@@ -2218,10 +2439,7 @@ TyPCheckpoint tyP_resume(TyPCheckpoint cp) {
     }
 }
 
-/* The parsing loop without checkpoints: the stack is held in growable arrays and no
- * intermediate states are built. Returns true on acceptance (*value set). At the first error it
- * returns false with *cp the checkpoint the checkpoint API would have reached there; *pending is
- * then a lexer error token still to be offered to it (and *cp is TYP_INPUT_NEEDED), or NULL. */
+/* The stack of the parsing loop without checkpoints, in arrays that grow */
 typedef struct {
     size_t n, cap;
     int *states;
@@ -2236,51 +2454,124 @@ static void ty_stack_grow(TyStack *s) {
     s->locs = ty_realloc(s->locs, s->cap, sizeof *s->locs);
 }
 
-static const TyPEnv *ty_env_of(const TyParseTables *t, TyPArena *a, const TyPExterns *x, const TyStack *s, const TyPToken *tok) {
-    const TyFrame *top = NULL;
-    for (size_t k = 0; k < s->n; k++) {
-        TyFrame *f = ty_alloc(a, sizeof *f);
-        *f = (TyFrame){s->states[k], s->vals[k], s->locs[k], top};
-        top = f;
+//@fx
+/* Whether the parser can shift a terminal after the reductions that it causes, on the n states of the stack */
+static bool ty_shiftable(const TyParseTables *t, const int *states, size_t n, int kind) {
+    /* The stack is the first n of states, then more */
+    TyTrial more;
+    ty_trial_init(&more, NULL);
+    bool ok = false;
+    for (;;) {
+        int32_t code;
+        if (!ty_action(t, more.n ? more.st[more.n - 1] : states[n - 1], kind, &code)) break;
+        if (code >= -1) {
+            ok = true;
+            break;
+        }
+        const TyProd *p = &t->prods[-code - 2];
+        size_t above = (size_t)p->n < more.n ? (size_t)p->n : more.n;
+        more.n -= above;
+        n -= (size_t)p->n - above;
+        ty_trial_push(&more, ty_goto(t, more.n ? more.st[more.n - 1] : states[n - 1], p->lhs));
     }
-    TyPToken *la = tok ? ty_box(a, tok, sizeof *tok) : NULL;
-    TyPEnv *e = ty_alloc(a, sizeof *e);
-    *e = (TyPEnv){t, a, x, top, la, 0, 0, NULL};
-    return e;
+    ty_trial_free(&more);
+    return ok;
 }
 
-static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, void **value, TyPCheckpoint *cp,
-                    const TyPToken **pending) {
+/* The parsing loop without checkpoints: no intermediate states are built. Returns true on acceptance (*value
+ * set), and false at the first error. */
+static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, void **value, TyStates states) {
+//@plain
+//- static const TyPEnv *ty_env_of(const TyParseTables *t, TyPArena *a, const TyPExterns *x, const TyStack *s, const TyPToken *tok) {
+//-     const TyFrame *top = NULL;
+//-     for (size_t k = 0; k < s->n; k++) {
+//-         TyFrame *f = ty_alloc(a, sizeof *f);
+//-         *f = (TyFrame){s->states[k], s->vals[k], s->locs[k], top};
+//-         top = f;
+//-     }
+//-     TyPToken *la = tok ? ty_box(a, tok, sizeof *tok) : NULL;
+//-     TyPEnv *e = ty_alloc(a, sizeof *e);
+//-     *e = (TyPEnv){t, a, x, top, la, 0, 0, NULL};
+//-     return e;
+//- }
+//-
+//- /* The parsing loop without checkpoints: no intermediate states are built. Returns true on acceptance
+//-  * (*value set). At the first error it returns false with *cp the checkpoint the checkpoint API would have
+//-  * reached there; *pending is then a lexer error token still to be offered to it (and *cp is
+//-  * TYP_INPUT_NEEDED), or NULL. */
+//- static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, void **value, TyPCheckpoint *cp,
+//-                     const TyPToken **pending) {
+//@end
     TyStack s = {0, 0, NULL, NULL, NULL};
     ty_stack_grow(&s);
     s.states[0] = state;
     s.vals[0] = NULL;
     s.locs[0] = (TyPLoc){{0, 1, 1}, {0, 1, 1}};
     s.n = 1;
-    TyCtx cx = {a, x, {0}, ty_no_loc, NULL};
+    TyCtx cx = TY_CTX(a, x, ty_no_loc, NULL);
+    //@fx
+    cx.s = states;
+    /* The terminal as which the token is read, and whether that is decided */
+    int kind = 0;
+    bool decided = false;
+    //@end
     bool ok = false;
-    *pending = NULL;
+    //@plain
+    //- *pending = NULL;
+    //@end
     const int reducing = t->reducing;
     /* The next token, once it is read */
     const TyPToken *tok = NULL;
     for (;;) {
         int prod;
+        //@fx
+        size_t at = 0;
+        //@end
         if (state >= reducing) {
             prod = (int)t->act_default[state];
         } else {
             if (!tok) {
                 tok = ty_next(src);
-                if (tok->kind == 1) {
-                    *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, &s, NULL));
-                    *pending = tok;
-                    goto done;
-                }
+                //@fx
+                if (tok->kind == 1) goto done;
+                kind = tok->kind;
+                decided = false;
+                //@plain
+                //- if (tok->kind == 1) {
+                //-     *cp = ty_cp(TYP_INPUT_NEEDED, ty_env_of(t, a, x, &s, NULL));
+                //-     *pending = tok;
+                //-     goto done;
+                //- }
+                //@end
             }
             int32_t code;
-            if (!ty_action(t, state, tok->kind, &code)) {
-                *cp = ty_decide(ty_env_of(t, a, x, &s, tok));
-                goto done;
+            //@fx
+            if (!decided && (at = ty_read_step(t, state, kind))) {
+                for (size_t i = 1; i <= t->steps[at]; i++) {
+                    int k = (int)(t->steps[at + i] / 2);
+                    if (t->steps[at + i] % 2 && !ty_shiftable(t, s.states, s.n, k)) continue;
+                    void *v = tok->value;
+                    bool holds = false;
+                    if (!t->guard(&cx, k, &v, &tok->loc, &holds)) goto done;
+                    if (holds) {
+                        kind = k;
+                        break;
+                    }
+                }
             }
+            if (at && t->steps[at] == 0) {
+                /* Whichever way the token is read */
+                code = -(int32_t)t->steps[at + 1] - 2;
+            } else {
+                decided = true;
+                if (!ty_action(t, state, kind, &code)) goto done;
+            }
+            //@plain
+            //- if (!ty_action(t, state, tok->kind, &code)) {
+            //-     *cp = ty_decide(ty_env_of(t, a, x, &s, tok));
+            //-     goto done;
+            //- }
+            //@end
             if (code >= 0) {
                 if (s.n == s.cap) ty_stack_grow(&s);
                 state = code;
@@ -2312,8 +2603,10 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
             TyPLoc loc = p->n > 0 ? (TyPLoc){l->start, l[p->n - 1].end} : (TyPLoc){l[-1].end, l[-1].end};
             void *out = NULL;
             if (!p->fn(&cx, s.vals + base, l, &loc, &out)) {
-                TyPSyntaxError *e = ty_failure(a, cx.err_loc, cx.err_msg, TY_STR(""));
-                *cp = ty_handling(ty_env_of(t, a, x, &s, tok), e, e, prod, false);
+                //@plain
+                //- TyPSyntaxError *e = ty_failure(a, cx.err_loc, cx.err_msg, TY_STR(""));
+                //- *cp = ty_handling(ty_env_of(t, a, x, &s, tok), e, e, prod, false);
+                //@end
                 goto done;
             }
             s.vals[base] = out;
@@ -2382,17 +2675,38 @@ static void ty_rcopy(TyTrial *c, const TyTrial *s) {
     if (s->n) memcpy(c->st, s->st, s->n * sizeof *c->st);
 }
 
+//@fx
+/* The token that the parser gets to from token i, if a token is taken in any reading */
+static size_t ty_reach(TyRepair *r, const TyTrial *st, size_t i) {
+    if (i == r->ntoks) return i;
+    size_t far = i, j = 0;
+    for (int k; far < r->ntoks && (k = ty_reading(r->t, r->toks[i].kind, &j)) >= 0;) {
+        TyTrial s;
+        ty_rcopy(&s, st);
+        int res = ty_repair_step(r->t, &s, k, &r->budget);
+        size_t to = res == 0 ? ty_reach(r, &s, i + 1) : res == 1 ? r->ntoks : i;
+        ty_trial_free(&s);
+        if (to > far) far = to;
+    }
+    return far;
+}
+
+//@end
 /* Look at a repair, whose n insertions are in seq. True if none can be better */
 static bool ty_repair_check(TyRepair *r, const TyTrial *st, int n, size_t d) {
-    TyTrial s;
-    ty_rcopy(&s, st);
-    size_t i = d;
-    while (i < r->ntoks) {
-        int res = ty_repair_step(r->t, &s, r->toks[i].kind, &r->budget);
-        if (res == 2) break;
-        i = res == 1 ? r->ntoks : i + 1;
-    }
-    ty_trial_free(&s);
+    //@fx
+    size_t i = ty_reach(r, st, d);
+    //@plain
+    //- TyTrial s;
+    //- ty_rcopy(&s, st);
+    //- size_t i = d;
+    //- while (i < r->ntoks) {
+    //-     int res = ty_repair_step(r->t, &s, r->toks[i].kind, &r->budget);
+    //-     if (res == 2) break;
+    //-     i = res == 1 ? r->ntoks : i + 1;
+    //- }
+    //- ty_trial_free(&s);
+    //@end
     if ((i >= d + TY_REPAIR_CHECK || i == r->ntoks) && i > r->best) {
         r->best = i;
         r->deleted = d;
@@ -2444,7 +2758,11 @@ static void ty_repair_search(TyRepair *r, const TyFrame *top) {
  * input repairs. */
 static bool ty_unfit(const TyPEnv *env) {
     int32_t code;
-    return env->lookahead && env->top->state < env->tables->reducing && !ty_action(env->tables, env->top->state, env->lookahead->kind, &code);
+    //@fx
+    return env->lookahead && env->read && env->top->state < env->tables->reducing && !ty_action(env->tables, env->top->state, env->read - 1, &code);
+    //@plain
+    //- return env->lookahead && env->top->state < env->tables->reducing && !ty_action(env->tables, env->top->state, env->lookahead->kind, &code);
+    //@end
 }
 
 /* The parser after a repair of the error of h, or NULL (see _try_repair in the Python runtime). keep: the
@@ -2482,7 +2800,7 @@ static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens 
     TyPLoc loc = {at, at};
     for (int k = 0; k < n; k++) {
         int c = r.inserted[k];
-        TyCtx cx = {a, e->x, {0}, loc, NULL};
+        TyCtx cx = TY_CTX(a, e->x, loc, NULL);
         void *value = NULL;
         int prod = -1;
         if (c >= 0) {
@@ -2515,6 +2833,7 @@ static const TyPEnv *ty_try_repair(const TyPCheckpoint *h, bool keep, TyPTokens 
     TyPEnv *c = ty_env_copy(e);
     if (info) c->errors = ty_errs_push(a, info, c->errors);
     c->lookahead = NULL;
+    ty_cut(c, c->top);
     *p = *p - 1 + d;
     return c;
 }
@@ -2570,13 +2889,15 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
                 TyInsert *s = &ins[iins++];
                 if (s->nt >= 0) {
                     TyPEnv *e = ty_env_copy(cp.env);
-                    TyFrame *nf = ty_alloc(a, sizeof *nf);
-                    *nf = (TyFrame){ty_goto(t, e->top->state, s->nt), s->tok.value, s->tok.loc, e->top};
-                    e->top = nf;
+                    ty_push(e, ty_goto(t, e->top->state, s->nt), s->tok.value, s->tok.loc, e->top);
                     cp = ty_decide(e);
                 } else {
                     is_void = lost;
-                    cp = ty_offer(cp.env, s->tok);
+                    //@fx
+                    cp = ty_offer_plain(cp.env, s->tok);
+                    //@plain
+                    //- cp = ty_offer(cp.env, s->tok);
+                    //@end
                 }
                 break;
             }
@@ -2639,14 +2960,27 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
     }
 }
 
-/* Parse, and go on after errors, up to max of them (0: the default). Returns whether there is a value. */
-static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, void **value, TyPErrors *errors) {
-    TyPCheckpoint cp;
-    const TyPToken *pending;
-    if (ty_fast(t, state, a, src, x, value, &cp, &pending)) return true;
-    if (pending) cp = ty_offer(cp.env, *pending);
-    return ty_go_on(cp, src, max ? max : TY_MAX_ERRORS, value, errors);
+//@fx
+/* Parse, and go on after errors, up to max of them (0: the default). Returns whether there is a value.
+ *
+ * In the fast loop there is one version of the states of the handlers, the current one. To go on after an
+ * error takes those there were at every frame of the stack, so the parse starts again, with the loop that
+ * keeps them. (Actions and conversions are pure.) */
+static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, void **value, TyPErrors *errors, TyStates states) {
+    TySource again = *src;
+    if (ty_fast(t, state, a, src, x, value, states)) return true;
+    return ty_go_on(ty_start(t, state, a, x, states), &again, max ? max : TY_MAX_ERRORS, value, errors);
 }
+//@plain
+//- /* Parse, and go on after errors, up to max of them (0: the default). Returns whether there is a value. */
+//- static bool ty_run(const TyParseTables *t, int state, TyPArena *a, TySource *src, const TyPExterns *x, size_t max, void **value, TyPErrors *errors) {
+//-     TyPCheckpoint cp;
+//-     const TyPToken *pending;
+//-     if (ty_fast(t, state, a, src, x, value, &cp, &pending)) return true;
+//-     if (pending) cp = ty_offer(cp.env, *pending);
+//-     return ty_go_on(cp, src, max ? max : TY_MAX_ERRORS, value, errors);
+//- }
+//@end
 
 /* ---------------- GLR ----------------
  *
@@ -2883,7 +3217,7 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyGWalk *w, T
     int *at = ty_realloc(NULL, frontier->len + 1, sizeof *at);
     at[0] = s;
     for (size_t i = 0; i < frontier->len; i++) at[i + 1] = ((TyGNode *)frontier->p[i])->state;
-    TyExpects expects = ty_describe(t, at, frontier->len + 1, kinds);
+    TyExpects expects = ty_describe(t, at, frontier->len + 1, kinds, kinds);
     free(at);
     free(kinds);
     free(dead.p);
@@ -2982,7 +3316,7 @@ static void *ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *
             l[k] = d->kids[k]->loc;
         }
         TyPLoc loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
-        TyCtx cx = {a, x, {0}, loc, NULL};
+        TyCtx cx = TY_CTX(a, x, loc, NULL);
         void *out = NULL;
         if (!ty_call(&t->prods[d->prod], &cx, v, l, &loc, &out)) {
             *err = ty_failure(a, cx.err_loc, cx.err_msg, TY_STR(""));
