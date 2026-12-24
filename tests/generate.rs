@@ -13,13 +13,7 @@ use std::process::Command;
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 fn specs() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python"]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
-        .collect();
-    out.sort();
-    out
+    common::specs(&["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python"])
 }
 
 /// What a run over one spec found

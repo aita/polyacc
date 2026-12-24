@@ -1,6 +1,8 @@
 //! UI tests: check tests/ui/*.polyacc and compare diagnostics against *.stderr.
 //! To update expectations, run `BLESS=1 cargo test --test ui`.
 
+mod common;
+
 use std::fs;
 use std::path::Path;
 
@@ -43,9 +45,7 @@ fn ui() {
 /// All specs in the directories of examples/ must pass without errors.
 #[test]
 fn examples_check() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    let list = |d: &Path| -> Vec<_> { fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).collect() };
-    let specs: Vec<_> = list(&dir).iter().filter(|p| p.is_dir()).flat_map(|d| list(d)).filter(|p| p.extension().is_some_and(|e| e == "polyacc")).collect();
+    let specs = common::specs(&["examples/calc", "examples/c", "examples/cpp17"]);
     assert!(specs.len() >= 5, "{:?}", specs);
     for path in specs {
         let out = polyacc::check(&path.to_string_lossy(), &fs::read_to_string(&path).unwrap());

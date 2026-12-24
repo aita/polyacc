@@ -12,6 +12,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
+/// The specs in these directories of the repository, sorted. A file without a `start` is a part that
+/// others import, such as examples/c/c_checks.polyacc
+pub fn specs(dirs: &[&str]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = dirs
+        .iter()
+        .flat_map(|d| std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(d)).unwrap().map(|e| e.unwrap().path()))
+        .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
+        .filter(|p| std::fs::read_to_string(p).unwrap().lines().any(|l| l.starts_with("start ")))
+        .collect();
+    out.sort();
+    out
+}
+
 // ---------------- Tools ----------------
 
 /// What some tests need, by the name that `POLYACC_REQUIRE` takes, and what is lost without it

@@ -9,12 +9,10 @@ use polyacc::elab::{Checked, LexTarget};
 use polyacc::grammar::errors::Category;
 use polyacc::grammar::{Grammar, Variants, FIRST_TOKEN};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 mod common;
-
-const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The entry of a row, as the runtimes look it up: the biased code
 fn cell(c: &Cells, base: u64, col: usize) -> Option<i64> {
@@ -146,13 +144,7 @@ fn check_lexers(name: &str, c: &Checked, l: &LexLayout) {
 }
 
 fn specs() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python"]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
-        .collect();
-    out.sort();
-    out
+    common::specs(&["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python"])
 }
 
 #[test]

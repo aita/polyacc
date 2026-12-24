@@ -515,12 +515,7 @@ fn specs() {
     if !have("lean") {
         return;
     }
-    let mut paths: Vec<PathBuf> = ["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python", "tests/ui", "tests/ocaml", "tests/c", "tests/ts", "tests/fmt", "tests/run", "docs/tutorial", "docs/reference"]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(Path::new(ROOT).join(d)).unwrap().map(|e| e.unwrap().path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "polyacc"))
-        .collect();
-    paths.sort();
+    let paths = common::specs(&["examples/calc", "examples/c", "examples/cpp17", "tests/cross", "tests/python", "tests/ui", "tests/ocaml", "tests/c", "tests/ts", "tests/fmt", "tests/run", "docs/tutorial", "docs/reference"]);
     // (the two large ones take seconds each)
     std::thread::scope(|s| {
         for part in 0..2 {

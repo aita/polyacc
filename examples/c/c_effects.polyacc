@@ -1501,4 +1501,4 @@ rule kr_declarator =
 
 // `check_unit` and the diagnostics: the constraints that the grammar cannot express
 
-import "parts/checks.polyacc"
+import "c_checks.polyacc"
