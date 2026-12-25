@@ -4519,6 +4519,62 @@ fn ts_calc_api() {
     assert!(r.status.success(), "TypeScript API tests failed:\n{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
 }
 
+/// In TypeScript a value may be `undefined`, which `ParseError.hasValue` tells from none, and reports are readable
+/// strings, with locales too.
+#[test]
+fn ts_values_of_errors() {
+    if !have("ts") {
+        return;
+    }
+    const SPEC: &str = r#"grammar Unit
+LOCALE
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token ";"
+skip / +/
+
+start s
+
+#[check(odd)]
+rule s =
+  | NUM ";"   -> ()
+  | error ";" -> ()
+
+fn odd(u: ()) -> () = warning("always")
+"#;
+    const MAIN: &str = r#"import * as m from "./unit.ts";
+const eq = (got: unknown, want: unknown): void => {
+  if (got !== want) throw new Error(`got ${String(got)}, want ${String(want)}`);
+};
+const errorOf = (text: string): m.ParseError => {
+  try {
+    m.parseS(text);
+  } catch (e) {
+    if (e instanceof m.ParseError) return e;
+  }
+  throw new Error("no ParseError");
+};
+const a = errorOf(";");
+const b = errorOf("1 1");
+eq([a.value, a.hasValue, b.value, b.hasValue].join(), ",true,,false");
+eq(`${a.errors[0]} / ${a.diagnostics[0]}`, '1:1: expected NUM before ";" / 1:1: warning: always');
+const reports: m.Report[] = [];
+eq(m.parseS("1;", { reports }), undefined);
+eq(String(reports[0]), "1:1: warning: always");
+eq(Object.keys(reports[0]!).filter((k) => !k.startsWith("$")).join(), "level,diagnostic,message,loc");
+"#;
+    for locale in ["", "locale ja =\n  \"always\" -> \"常に\"\n"] {
+        let dir = polypact::files::temp_dir(&format!("polypact-ts-{}-unit", std::process::id())).unwrap();
+        let ts = polypact::compile_ts("unit.polypact", &SPEC.replace("LOCALE\n", locale)).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        for (name, text) in [(ts.path.as_str(), ts.contents.as_str()), ("package.json", "{\"type\": \"module\"}\n"), ("node.d.ts", TS_NODE_DECLS), ("main.ts", MAIN)] {
+            std::fs::write(dir.join(name), text).unwrap();
+        }
+        tsc(&dir, &["main.ts", "node.d.ts"]);
+        let r = node_ts(&dir, &["main.ts"]);
+        assert!(r.status.success(), "{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
 /// TypeScript maps whose values are options, key order and persistence (tests/ts/map_options.ts).
 #[test]
 fn ts_map_options() {

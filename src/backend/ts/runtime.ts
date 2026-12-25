@@ -51,6 +51,7 @@ export interface Some<T> {
 /**
  * One lexical, syntax, or semantic-action error. Also the value of the `error` symbol in actions
  * (the spec type `SyntaxError`). `found` is the display name of the offending token ("" for action errors).
+ * As a string, an error of the parser is `"line:col: message"`.
  */
 export interface SyntaxErrorInfo {
   readonly tag: "SyntaxError";
@@ -64,13 +65,31 @@ export interface SyntaxErrorInfo {
   // #end
 }
 
+/**
+ * The plain object with a `toString` that is not one of its fields: `String(x)` is readable, and copies, JSON and
+ * comparisons do not see it.
+ */
+function $shown<T extends object>(x: T, text: (x: T) => string): T {
+  return Object.defineProperty(x, "toString", {
+    value(this: T): string {
+      return text(this);
+    },
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+}
+
+const $showError = (e: SyntaxErrorInfo): string => `${e.loc.start}: ${e.message}`;
+const $showReport = (r: Report): string => `${r.loc.start}: ${r.level}: ${r.message}`;
+
 /** An error with a message that $text or $msg made. */
 function $syntaxError(loc: Loc, message: string, expected: readonly string[], found: string): SyntaxErrorInfo {
   // #if locale
-  return { tag: "SyntaxError", loc, message: $render(message), expected, found, $source: message };
+  return $shown<SyntaxErrorInfo>({ tag: "SyntaxError", loc, message: $render(message), expected, found, $source: message }, $showError);
   // #end
   // #if !locale
-  return { tag: "SyntaxError", loc, message, expected, found };
+  return $shown<SyntaxErrorInfo>({ tag: "SyntaxError", loc, message, expected, found }, $showError);
   // #end
 }
 
@@ -169,12 +188,14 @@ export class ParseError extends Error {
   /** What the start rule's `#[check]` function reported, warnings too, in order. */
   readonly diagnostics: readonly Report[];
   /**
-   * The value beside the errors, undefined if there is none. There is one if only the `#[check]`
+   * The value beside the errors, undefined if there is none (see `hasValue`). There is one if only the `#[check]`
    * function found errors, or if the grammar says how to go on with a value (`error` rules, `#[repair]`).
    */
   readonly value: unknown;
+  /** Whether there is a value. (`undefined` can be one: it is the `()` of the spec) */
+  readonly hasValue: boolean;
 
-  constructor(errors: readonly SyntaxErrorInfo[], diagnostics: readonly Report[] = [], value: unknown = undefined) {
+  constructor(errors: readonly SyntaxErrorInfo[], diagnostics: readonly Report[] = [], value: unknown = undefined, hasValue: boolean = value !== undefined) {
     const reports = diagnostics.filter((r) => r.level === "error");
     const first = errors[0] ?? reports[0];
     const more = errors.length + reports.length - 1;
@@ -184,6 +205,7 @@ export class ParseError extends Error {
     this.errors = errors;
     this.diagnostics = diagnostics;
     this.value = value;
+    this.hasValue = hasValue;
   }
 }
 
@@ -229,7 +251,7 @@ export interface DiagnosticInfo {
 
 /**
  * What a `#[check]` function reported (`error(d, msg, loc: l)`): the level (never "none"), the
- * diagnostic if one was given (else null), the message and where.
+ * diagnostic if one was given (else null), the message and where. As a string, it is `"line:col: level: message"`.
  */
 export interface Report<D = unknown> {
   readonly level: Level;
@@ -262,10 +284,10 @@ class $Reporter {
   /** Record a report at the level `level()` gave (the message is built only then). */
   add(level: Level, d: unknown, message: string, loc: Loc): Unit {
     // #if locale
-    this.out.push({ level, diagnostic: d, message: $render(message), loc, $source: message });
+    this.out.push($shown<Report>({ level, diagnostic: d, message: $render(message), loc, $source: message }, $showReport));
     // #end
     // #if !locale
-    this.out.push({ level, diagnostic: d, message, loc });
+    this.out.push($shown<Report>({ level, diagnostic: d, message, loc }, $showReport));
     // #end
     return undefined;
   }
@@ -316,7 +338,7 @@ function $value<T>(r: $Parsed, reports: Report[] | undefined, check: $CheckFn<T>
     for (const x of found) reports.push(x);
   }
   if (r.errors.length > 0 || found.some((x) => x.level === "error")) {
-    throw new ParseError(r.errors, found, none ? undefined : r.value);
+    throw new ParseError(r.errors, found, none ? undefined : r.value, !none);
   }
   return r.value as T;
 }

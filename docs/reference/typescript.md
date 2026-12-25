@@ -88,7 +88,10 @@ For a start rule `notes`. `externs` is there only if the spec has [externs](#ext
   ` (and 2 more errors)` if there are more. `errors` has the syntax errors, each with `loc`,
   `message`, `expected` and `found`. `diagnostics` has the reports of the `#[check]` function, warnings
   too. `value` is the value beside the errors, or `undefined` if there is none. Its type is `unknown`.
+  `hasValue` tells whether there is one, for rules whose value is `()`, which is `undefined` too.
 - `Report` has `level` (`"warning"` or `"error"`), `diagnostic` (or `null`), `message` and `loc`.
+- Errors and reports are plain objects. As strings they are `1:5: message` and `1:5: warning: message`:
+  `` `${error}` ``.
 - `options` is a `ParseOptions`, an object whose properties can all be left out:
   - `maxErrors`: stop at this many syntax errors. The default is 100. With 1, the parser does nothing to
     go on after an error.

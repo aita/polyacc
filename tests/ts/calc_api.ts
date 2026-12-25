@@ -41,6 +41,12 @@ function eq<T>(got: T, want: T, what: string): void {
     check(e.errors.length === 1 && e.diagnostics.length === 0 && e.value === undefined, "one error, no value");
     eq(e.message, '1:5: expected an expression after `+`, found "*"', "message");
     eq(first!.loc.start.offset, 4, "offset");
+    // As a string, and else a plain object
+    eq(`${first}`, e.message, "an error as a string");
+    eq(String({ ...first }), "[object Object]", "a copy is plain");
+    eq(Object.keys(first!).join(), "tag,loc,message,expected,found", "fields of an error");
+    check(!JSON.stringify(first).includes("toString") && !e.hasValue, "JSON, no value");
+    check(new m.ParseError([first!], [], 1n).hasValue && !new m.ParseError([first!]).hasValue, "hasValue");
   }
   // A parser goes on to find more errors, unless it is told not to
   const errorOf = (options?: m.ParseOptions): m.ParseError => {
