@@ -2228,41 +2228,65 @@ fn ty_end<'a>(last: Option<&Token<'a>>) -> Token<'a> {
 /// tried first. If neither helps, the parser still goes on to find more errors, but there is no value
 /// then: it leaves out a token of a lexical error, does without the value of an action that failed, and
 /// makes up tokens where one is missing. Actions run only where all their values are there.
-fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut dyn Iterator<Item = Token<'a>>, mut last: Option<Token<'a>>, max: usize) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
+fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut dyn Iterator<Item = Token<'a>>, last: Option<Token<'a>>, max: usize) -> (Option<TyV<'a>>, Vec<SyntaxError>) {
     let max = if max == 0 { TY_MAX_ERRORS } else { max };
-    if let (None, Checkpoint::HandlingError(HandlingError { env, .. }) | Checkpoint::Shifting { after: env, .. } | Checkpoint::AboutToReduce { env, .. }) = (&last, &cp) {
-        last = env.lookahead.clone();
-    }
-    let mut next = move || {
-        let tok = tokens.next().unwrap_or_else(|| ty_end(last.as_ref()));
-        last = Some(tok.clone());
-        tok
-    };
-    // Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
-    let mut pending: std::collections::VecDeque<TyInsert<'a>> = Default::default();
-    let mut buf: std::collections::VecDeque<Token<'a>> = Default::default();
-    // The token after a repair is not repaired again: an action may fail there, and the parser would
-    // find the same repair for ever. So this counts the tokens offered since the last repair.
-    let mut since = 2;
-    // The token being shifted is made up
-    let mut void = false;
-    // There is no value at the end
-    let mut lost = false;
+    let mut rest = ty_rest(&cp, tokens, last);
     loop {
         if let Some(errors) = ty_full(&cp, max) {
             return (None, errors);
         }
         cp = match &cp {
+            Checkpoint::Accepted { value, errors, .. } => return ((!rest.lost).then(|| value.clone()), ty_first(errors, max)),
+            Checkpoint::Rejected { errors, .. } => return (None, ty_first(errors, max)),
+            _ => rest.step(t, cp),
+        }
+    }
+}
+
+/// What is to come in a parse that goes on after errors
+struct TyRest<'a, 't> {
+    tokens: &'t mut dyn Iterator<Item = Token<'a>>,
+    /// The last token that `tokens` gave
+    last: Option<Token<'a>>,
+    /// Symbols a repair inserts, then tokens read ahead for repairs: offered before reading on
+    pending: std::collections::VecDeque<TyInsert<'a>>,
+    buf: std::collections::VecDeque<Token<'a>>,
+    /// The token after a repair is not repaired again: an action may fail there, and the parser would
+    /// find the same repair for ever. So this counts the tokens offered since the last repair.
+    since: usize,
+    /// The token being shifted is made up
+    void: bool,
+    /// There is no value at the end
+    lost: bool,
+}
+
+fn ty_rest<'a, 't>(cp: &Checkpoint<'a>, tokens: &'t mut dyn Iterator<Item = Token<'a>>, mut last: Option<Token<'a>>) -> TyRest<'a, 't> {
+    if let (None, Checkpoint::HandlingError(HandlingError { env, .. }) | Checkpoint::Shifting { after: env, .. } | Checkpoint::AboutToReduce { env, .. }) = (&last, cp) {
+        last = env.lookahead.clone();
+    }
+    TyRest { tokens, last, pending: Default::default(), buf: Default::default(), since: 2, void: false, lost: false }
+}
+
+impl<'a> TyRest<'a, '_> {
+    /// The parser after the next step. (It has neither accepted nor rejected the input)
+    fn step(&mut self, t: &'static TyParseTables, cp: Checkpoint<'a>) -> Checkpoint<'a> {
+        let TyRest { tokens, last, pending, buf, since, void, lost } = self;
+        let mut next = || {
+            let tok = tokens.next().unwrap_or_else(|| ty_end(last.as_ref()));
+            *last = Some(tok.clone());
+            tok
+        };
+        match &cp {
             Checkpoint::InputNeeded(env) => match pending.pop_front() {
                 Some(TyInsert { nt: Some(nt), tok }) => {
                     // If an action failed since the repair, the stack may be another one, where the nonterminal has no place
-                    let Some(to) = t.goto_opt(env.top.state, nt) else { continue };
+                    let Some(to) = t.goto_opt(env.top.state, nt) else { return cp };
                     let mut e = env.clone();
                     e.top = ty_push(env, to, tok.value, tok.loc, 0, false, env.top.clone());
                     ty_decide(e)
                 }
                 Some(TyInsert { nt: None, tok }) => {
-                    void = lost;
+                    *void = *lost;
                     //@fx
                     ty_offer_plain(env, tok)
                     //@plain
@@ -2270,7 +2294,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                     //@end
                 }
                 None => {
-                    since += 1;
+                    *since += 1;
                     let tok = match buf.pop_front() {
                         Some(tok) => tok,
                         None => next(),
@@ -2278,44 +2302,39 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                     ty_offer(env, tok)
                 }
             },
-            Checkpoint::Shifting { after, .. } if void => {
-                void = false;
+            Checkpoint::Shifting { after, .. } if *void => {
+                *void = false;
                 let mut e = after.clone();
                 e.top = ty_push(after, e.top.state, ty_unit(), e.top.loc, 0, true, e.top.below.clone().unwrap());
                 ty_decide(e)
             }
             Checkpoint::HandlingError(h) => {
-                let may = !h.consume && since >= 2 && pending.is_empty() && ty_unfit(&h.env);
-                let repaired = if may && t.repair { ty_try_repair(h, true, &mut pending, &mut buf, &mut next) } else { None };
+                let may = !h.consume && *since >= 2 && pending.is_empty() && ty_unfit(&h.env);
+                let repaired = if may && t.repair { ty_try_repair(h, true, pending, buf, &mut next) } else { None };
                 if let Some(env) = repaired {
-                    since = 0;
-                    cp = Checkpoint::InputNeeded(env);
-                    continue;
+                    *since = 0;
+                    return Checkpoint::InputNeeded(env);
                 }
                 if let Some(env) = ty_leave(h) {
-                    cp = ty_decide(env);
-                    continue;
+                    return ty_decide(env);
                 }
                 if t.recovers {
                     if let Ok(r) = ty_try_recover(h) {
-                        cp = r;
-                        continue;
+                        return r;
                     }
                 }
-                lost = true;
+                *lost = true;
                 if h.consume {
                     Checkpoint::InputNeeded(ty_leave_out(&h.env))
                 } else if let Some(p) = h.reduce {
                     ty_decide(ty_reduce_void(h, p))
-                } else if let Some(env) = if may { ty_try_repair(h, false, &mut pending, &mut buf, &mut next) } else { None } {
-                    since = 0;
+                } else if let Some(env) = if may { ty_try_repair(h, false, pending, buf, &mut next) } else { None } {
+                    *since = 0;
                     Checkpoint::InputNeeded(env)
                 } else {
                     ty_recover(h)
                 }
             }
-            Checkpoint::Accepted { value, errors, .. } => return ((!lost).then(|| value.clone()), ty_first(errors, max)),
-            Checkpoint::Rejected { errors, .. } => return (None, ty_first(errors, max)),
             _ => cp.resume(),
         }
     }

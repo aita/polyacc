@@ -87,6 +87,53 @@ fn conformance_of_the_interpreter() {
     assert!(out.ends_with(" passed; 0 failed; 0 skipped\n"), "{}", out);
 }
 
+/// `polypact run --trace` makes the steps of the parse: the value and the errors are the same
+#[test]
+fn trace_parses_alike() {
+    use polypact::conformance as conf;
+    let manifest = std::fs::read_to_string(Path::new(ROOT).join("tests/cross/conformance.manifest")).unwrap();
+    let specs = conf::read_manifest(&manifest, &Path::new(ROOT).join("tests/cross")).unwrap();
+    let [mut values, mut repairs, mut specs_seen] = [0; 3];
+    for e in &specs {
+        let src = std::fs::read_to_string(&e.path).unwrap();
+        let out = polypact::check(e.path.to_str().unwrap(), &src);
+        let (Some(c), Some((g, v))) = (out.checked, out.grammar) else { panic!("{}", e.name) };
+        if c.glr {
+            continue;
+        }
+        specs_seen += 1;
+        let cases = conf::cases(e, &c).unwrap();
+        // The errors of an input in another dialect are made after the parse
+        let dialects = !c.features.is_empty();
+        let it = polypact::interp::Interp::new(c, g, v);
+        conf::set_conformance_externs(&it);
+        for (i, x) in cases.iter().enumerate() {
+            it.reset_states();
+            for s in e.init.iter().filter(|_| x.init) {
+                it.init(s).unwrap();
+            }
+            let max = if i % 5 == 0 { 1 + i % 3 } else { 0 };
+            let want = it.parse(x.config, &x.start, &x.input, max).unwrap();
+            let mut text = String::new();
+            let ok = it.trace_errors(x.config, &x.start, &x.input, false, max, &mut text).unwrap();
+            let what = || format!("{} {:?}\n{}", x.start, x.input, text);
+            assert_eq!(ok, want.ok(), "{}", what());
+            let accepted: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("accept  ")).collect();
+            assert_eq!(accepted, want.value.iter().map(|v| it.to_sexp(v)).collect::<Vec<_>>(), "{}", what());
+            // After `accept` come the reports of the check. An error of the initial states has only `reject`
+            let shown: Vec<&str> = text.lines().take_while(|l| !l.starts_with("accept  ")).filter_map(|l| l.strip_prefix("error   ")).filter(|l| !l.starts_with("(not")).collect();
+            if !dialects && !text.starts_with("reject") {
+                let messages: Vec<String> = want.errors.iter().map(|e| e.to_string()).collect();
+                assert_eq!(shown.len(), messages.len(), "{:?}\n{}", messages, what());
+                assert!(shown.iter().zip(&messages).all(|(a, b)| b.starts_with(a)), "{:?}\n{}", messages, what());
+            }
+            values += (!accepted.is_empty() && !want.errors.is_empty()) as usize;
+            repairs += text.lines().any(|l| l.starts_with("repair  ")) as usize;
+        }
+    }
+    assert!(specs_seen > 30 && values > 300 && repairs > 1000, "{} {} {}", specs_seen, values, repairs);
+}
+
 #[test]
 fn conformance_reports_differences() {
     // A spec whose expected output is wrong fails with the first differing case

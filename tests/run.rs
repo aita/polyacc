@@ -476,7 +476,16 @@ fn trace_shows_every_error() {
     assert!(out.contains("read    error \"$\" at 1:9-1:10\nerror   1:9: unexpected character '$'\nrecover\n"), "{}", out);
     assert!(!out.contains("error   1:9: unexpected character '$'\nerror"), "{}", out);
     let (_, out, _) = polypact(&["run", "examples/calc/calc.polypact", "-e", "x ↑", "--trace"], None);
-    assert!(out.contains("read    error \"↑\" at 1:3-1:4\nerror   1:3: unexpected character '↑'\nrecover\nreject"), "{}", out);
+    assert!(out.contains("read    error \"↑\" at 1:3-1:4\nerror   1:3: unexpected character '↑'\nskip    error\nread    end of input"), "{}", out);
+    assert!(out.ends_with("\nreject  1:3: unexpected character '↑'\n"), "{}", out);
+    // Repairs, `--max-errors`, and tokens made up only to go on
+    let run = |spec: &str, input: &str, more: &[&str]| polypact(&[&["run", spec, "-e", input, "--trace"][..], more].concat(), None).1;
+    let out = run("tests/cross/repair.polypact", "let x = 1 2;", &["--max-errors=1"]);
+    assert!(out.contains("\nerror   ") && out.ends_with("\nstop    after 1 error\n") && !out.contains("repair "), "{}", out);
+    let out = run("tests/cross/repair.polypact", "let x = 1 2;", &[]);
+    assert!(out.contains("\nrepair  inserting \"+\"\ninsert  \"+\"\nshift") && out.contains("\naccept  "), "{}", out);
+    let out = run("examples/calc/calc.polypact", "(1 + ) * 2", &[]);
+    assert!(out.contains(", to find more errors\ninsert  ") && out.contains("  (no value)\n") && out.contains("\nreject  1:6: "), "{}", out);
     // An action error comes before one at the next token
     let input = "check 0 ; ( ;";
     let (_, _, err) = polypact(&["run", "tests/python/recover.polypact", "-e", input], None);

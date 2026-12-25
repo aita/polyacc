@@ -256,7 +256,38 @@ reduce  sums -> list(line)
 accept  [(Add (Num 1) (Num 2))]
 ```
 
-It does not make [repairs](rules.md#repair), and GLR parsers cannot be traced.
+After an error, the trace shows how the parser goes on:
+
+| | |
+|---|---|
+| `recover` | It leaves what has the error, and shifts `error` if the grammar has a place for it |
+| `repair  inserting ";"` | It makes a [repair](rules.md#repair). The symbols that it makes up follow as `insert`, and the token that did not fit is read once more |
+| `repair  inserting ";", to find more errors` | The same where the grammar has no way to go on. There is no value then, and actions that would need what is missing do not run: `reduce` says `(no value)` |
+| `skip    error` | It leaves out what the lexer could not read |
+| `stop    after 3 errors` | There are as many as `--max-errors` allows |
+
+```console
+$ polypact run sums.polypact -e '1 + ;' --trace | tail -n 17
+  state 6
+read    ";" ";" at 1:5-1:6
+error   1:5: expected NUM before ";"
+recover
+shift   error
+  state 4
+shift   ";"
+  state 10
+reduce  line -> error ";"  => (Num 0)
+  state 9
+reduce  list_rev(line) -> list_rev(line) line  => [(Num 0)]
+  state 2
+read    end of input "" at 1:6-1:6
+reduce  list(line) -> list_rev(line)  => [(Num 0)]
+  state 7
+reduce  sums -> list(line)
+accept  [(Num 0)]
+```
+
+GLR parsers cannot be traced.
 
 ## `polypact locale`
 

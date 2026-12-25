@@ -1145,23 +1145,32 @@ impl Interp {
         out
     }
 
-    /// Parse step by step with the checkpoint API, writing one line per step: tokens read,
-    /// shifts, reductions with the value they compute, errors and recovery. With `items`, the
+    /// `trace_errors` with the default of 100 errors
+    pub fn trace(&self, config: usize, start: &str, text: &str, items: bool, out: &mut String) -> Result<bool, String> {
+        self.trace_errors(config, start, text, items, 0, out)
+    }
+
+    /// Parse step by step, writing one line per step: tokens read, shifts, reductions with the value they
+    /// compute, errors and how the parser goes on after them, repairs too. The steps are those of `parse`, up to
+    /// `max_errors` errors (0: the default). With `items`, the
     /// LR(0) kernel items of each state entered are written too. Returns whether the input was
     /// accepted without errors. Not available for GLR parsers.
-    pub fn trace(&self, config: usize, start: &str, text: &str, items: bool, out: &mut String) -> Result<bool, String> {
+    pub fn trace_errors(&self, config: usize, start: &str, text: &str, items: bool, max_errors: usize, out: &mut String) -> Result<bool, String> {
         *self.m.log.borrow_mut() = Some(Vec::new());
-        let r = self.trace_steps(config, start, text, items, out);
+        let r = self.trace_steps(config, start, text, items, max_errors, out);
         *self.m.log.borrow_mut() = None;
         r
     }
 
-    fn trace_steps(&self, config: usize, start: &str, text: &str, items: bool, out: &mut String) -> Result<bool, String> {
+    fn trace_steps(&self, config: usize, start: &str, text: &str, items: bool, max_errors: usize, out: &mut String) -> Result<bool, String> {
         if self.m.c.glr {
             return Err("tracing is not available for GLR parsers".into());
         }
         let (t, state) = self.start(config, start)?;
-        let mut toks = self.tokenize(config, text)?.into_iter();
+        let toks = self.tokenize(config, text)?;
+        // How many tokens the parser has read, those that it only looked at for a repair too
+        let read = std::cell::Cell::new(0);
+        let mut tokens = toks.iter().cloned().inspect(|_| read.set(read.get() + 1));
         let mut last = match self.initial_states() {
             Ok(s) => s,
             Err(e) => {
@@ -1170,6 +1179,7 @@ impl Interp {
             }
         };
         let mut cp = rt::start(t, state, rt::value(last.clone())).with_max_depth(self.max_depth.get());
+        let mut steps = rt::Steps::new(t, &cp, &mut tokens, max_errors);
         self.m.tried.borrow_mut().clear();
         let show_state = |env: &rt::Env<'_>, out: &mut String| {
             let _ = writeln!(out, "  state {}", env.state());
@@ -1202,25 +1212,54 @@ impl Interp {
             for (k, taken) in self.m.tried.take() {
                 let _ = writeln!(out, "guard   {} => {}", self.m.g.terminals[k].name, taken);
             }
+            if let Some(n) = steps.full(&cp) {
+                if let Checkpoint::HandlingError(rt::HandlingError { error: Some(e), .. }) = &cp {
+                    let _ = writeln!(out, "error   {}", e);
+                }
+                let _ = writeln!(out, "stop    after {} error{}", n, if n == 1 { "" } else { "s" });
+                return Ok(false);
+            }
+            // The next token to offer is that at this place
+            let at = read.get() - steps.ahead();
             cp = match &cp {
-                Checkpoint::InputNeeded(_) => {
-                    let Some(tok) = toks.next() else { return Err("the input ended before the parser finished".into()) };
+                Checkpoint::InputNeeded(env) => {
+                    if let rt::Next::Insert(name, nonterminal) = steps.next() {
+                        let next = steps.step(&cp);
+                        let after = match &next {
+                            Checkpoint::InputNeeded(e) | Checkpoint::Shifting { before: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e),
+                            Checkpoint::HandlingError(h) => Some(&h.env),
+                            _ => None,
+                        };
+                        // (After an action that failed, a nonterminal may have no place any more)
+                        match after {
+                            Some(e) if nonterminal && rt::same_stack(env, e) => {}
+                            _ => {
+                                let _ = writeln!(out, "insert  {}", name);
+                                if let Some(e) = after.filter(|_| nonterminal) {
+                                    show_state(e, out);
+                                }
+                            }
+                        }
+                        cp = next;
+                        continue;
+                    }
+                    let Some(tok) = toks.get(at) else { return Err("the input ended before the parser finished".into()) };
                     let _ = writeln!(out, "read    {} {} at {}", self.token_name(tok.kind), rt::sexp_str(tok.text), tok.loc);
                     // A lexer error token: `offer` records its error, which no `HandlingError` reports
                     if let Some(e) = tok.value.0.downcast_ref::<SyntaxError>() {
                         let _ = writeln!(out, "error   {}", e);
                     }
-                    cp.offer(tok)
+                    steps.step(&cp)
                 }
                 Checkpoint::Shifting { after, .. } => {
                     let sym = after.top().map(|e| e.symbol).unwrap_or("");
                     let _ = writeln!(out, "shift   {}", sym);
                     show_state(after, out);
-                    cp.resume()
+                    steps.step(&cp)
                 }
                 Checkpoint::AboutToReduce { env, production } => {
                     let item = env.production(*production);
-                    let next = cp.resume();
+                    let next = steps.step(&cp);
                     // `trace(e)` in the action
                     for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
                         let _ = writeln!(out, "trace   {}", line);
@@ -1232,7 +1271,8 @@ impl Interp {
                     let rhs = item.rhs.join(" ");
                     match after.and_then(|e| e.top()) {
                         Some(top) if !matches!(next, Checkpoint::HandlingError(_)) => {
-                            let _ = writeln!(out, "reduce  {} -> {}  => {}", item.lhs, rhs, self.stack_sexp(&top.value.0));
+                            let value = if rt::void(after.unwrap()) { "(no value)".into() } else { format!("=> {}", self.stack_sexp(&top.value.0)) };
+                            let _ = writeln!(out, "reduce  {} -> {}  {}", item.lhs, rhs, value);
                             show_state(after.unwrap(), out);
                         }
                         _ => {
@@ -1252,11 +1292,40 @@ impl Interp {
                             let _ = writeln!(out, "error   (not reported: too close to the previous error)");
                         }
                     }
-                    let _ = writeln!(out, "recover");
                     // Recovery first finishes a phrase the state can only reduce (default
                     // reductions), running its action: show what it logs and the errors it raises
                     let known = h.env.errors().len() + usize::from(h.error.is_some());
-                    let next = cp.resume();
+                    let (went, next) = steps.go_on(h);
+                    let after = match &next {
+                        Checkpoint::InputNeeded(e) | Checkpoint::Shifting { before: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e),
+                        Checkpoint::HandlingError(h) => Some(&h.env),
+                        _ => None,
+                    };
+                    match went {
+                        rt::Went::Repaired(inserted, kept) => {
+                            // The token that did not fit is before `at`; it is offered again unless it was deleted
+                            let deleted: Vec<&str> = toks[at - 1..read.get() - steps.ahead()].iter().map(|t| self.token_name(t.kind)).collect();
+                            let how = match (deleted.is_empty(), inserted.is_empty()) {
+                                (true, _) => format!("inserting {}", inserted.join(" ")),
+                                (_, true) => format!("deleting {}", deleted.join(" ")),
+                                _ => format!("replacing {} with {}", deleted.join(" "), inserted.join(" ")),
+                            };
+                            let _ = writeln!(out, "repair  {}{}", how, if kept { "" } else { ", to find more errors" });
+                        }
+                        rt::Went::LeftOut => {
+                            let _ = writeln!(out, "skip    {}", h.env.lookahead().map_or("", |t| self.token_name(t.kind)));
+                        }
+                        rt::Went::Void(p) => {
+                            let item = h.env.production(p);
+                            let _ = writeln!(out, "reduce  {} -> {}  (no value)", item.lhs, item.rhs.join(" "));
+                            if let Some(e) = after {
+                                show_state(e, out);
+                            }
+                        }
+                        rt::Went::Recovered => {
+                            let _ = writeln!(out, "recover");
+                        }
+                    }
                     for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
                         let _ = writeln!(out, "trace   {}", line);
                     }
@@ -1269,6 +1338,10 @@ impl Interp {
                         let _ = writeln!(out, "error   {}", e);
                     }
                     next
+                }
+                Checkpoint::Accepted { errors, .. } if steps.lost() => {
+                    let _ = writeln!(out, "reject  {}", errors.first().map_or_else(String::new, |e| e.to_string()));
+                    return Ok(false);
                 }
                 Checkpoint::Accepted { value, errors, .. } => {
                     let v = self.m.val(&value.0);

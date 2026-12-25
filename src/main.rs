@@ -45,7 +45,7 @@ usage:
                                            (location, kind, text)
                  [--skipped]               With --tokens: also the texts of the skips with names
                  [--trace]                 Print each step: tokens read, shifts, reductions with
-                                           the values they compute, errors and recovery, the
+                                           the values they compute, errors and repairs, the
                                            guards evaluated and the handlers' states they change
                  [--trace-items]           Also print the LR(0) items of each state entered
                  [--compact]               Print the value on one line
@@ -1202,7 +1202,7 @@ fn run(it: &polypact::interp::Interp, (name, text): &(String, String), start: Op
     }
     if f.trace || f.trace_items {
         let mut out = String::new();
-        let r = it.trace(config, &start, text, f.trace_items, &mut out);
+        let r = it.trace_errors(config, &start, text, f.trace_items, f.max_errors, &mut out);
         print!("{}", out);
         return match r {
             Ok(true) => ExitCode::SUCCESS,

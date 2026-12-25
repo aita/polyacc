@@ -418,6 +418,94 @@ pub fn start<'a>(t: ParseTables, state: usize, states: Value) -> Checkpoint<'a> 
     ty_start(t.0, state, TyCx { x: &NO_EXTERNS, s: t.1 }, states)
 }
 
+/// What a step of a parse that goes on after errors is going to do, or has done
+pub enum Next {
+    /// Offer the next token
+    Read,
+    /// Offer a symbol that a repair made up: its name, and whether it is a nonterminal
+    Insert(String, bool),
+}
+
+/// How a parse went on after an error
+pub enum Went {
+    /// The names of what is inserted, and whether the parse keeps its value
+    Repaired(Vec<String>, bool),
+    /// Without the lexical error
+    LeftOut,
+    /// Without the value of the action that failed, of this production
+    Void(usize),
+    /// By popping the stack, or not at all
+    Recovered,
+}
+
+/// The parse of `run` in single steps
+pub struct Steps<'a, 't> {
+    t: ParseTables,
+    rest: TyRest<'a, 't>,
+    max: usize,
+}
+
+impl<'a, 't> Steps<'a, 't> {
+    pub fn new(t: ParseTables, cp: &Checkpoint<'a>, tokens: &'t mut dyn Iterator<Item = Token<'a>>, max: usize) -> Self {
+        Steps { t, rest: ty_rest(cp, tokens, None), max: if max == 0 { TY_MAX_ERRORS } else { max } }
+    }
+
+    /// The number of the errors, if there are as many as the caller wants
+    pub fn full(&self, cp: &Checkpoint<'a>) -> Option<usize> {
+        ty_full(cp, self.max).map(|e| e.len())
+    }
+
+    /// The tokens that were read, but not offered yet
+    pub fn ahead(&self) -> usize {
+        self.rest.buf.len()
+    }
+
+    /// There is no value at the end
+    pub fn lost(&self) -> bool {
+        self.rest.lost
+    }
+
+    fn name(&self, x: &TyInsert<'a>) -> String {
+        x.nt.map_or_else(|| self.t.0.term_names[x.tok.kind], |nt| self.t.0.nt_names[nt]).to_string()
+    }
+
+    pub fn next(&self) -> Next {
+        self.rest.pending.front().map_or(Next::Read, |x| Next::Insert(self.name(x), x.nt.is_some()))
+    }
+
+    pub fn step(&mut self, cp: &Checkpoint<'a>) -> Checkpoint<'a> {
+        self.rest.step(self.t.0, cp.clone())
+    }
+
+    pub fn go_on(&mut self, h: &HandlingError<'a>) -> (Went, Checkpoint<'a>) {
+        let before = self.rest.since;
+        let lost = std::mem::take(&mut self.rest.lost);
+        let cp = self.step(&Checkpoint::HandlingError(h.clone()));
+        let now = self.rest.lost;
+        self.rest.lost |= lost;
+        let went = if self.rest.since == 0 && before > 0 {
+            Went::Repaired(self.rest.pending.iter().map(|x| self.name(x)).collect(), !now)
+        } else if now && h.consume {
+            Went::LeftOut
+        } else if let (true, Some(p)) = (now, h.reduce) {
+            Went::Void(p)
+        } else {
+            Went::Recovered
+        };
+        (went, cp)
+    }
+}
+
+/// Whether the symbol on top of the stack has no value
+pub fn void(env: &Env<'_>) -> bool {
+    env.top.void
+}
+
+/// Whether both have the same stack
+pub fn same_stack(a: &Env<'_>, b: &Env<'_>) -> bool {
+    TyRc::ptr_eq(&a.top, &b.top)
+}
+
 pub fn value<T: 'static>(v: T) -> Value {
     Rc::new(v)
 }
