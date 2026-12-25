@@ -36,8 +36,14 @@
    declarations and statements: a `#` line is a token (DIRECTIVE) that may stand where an external
    declaration, a block item or a struct member may, and linemarkers (`# 12 "file.h"`) are
    skipped. Macros are not expanded. c_pp.polypact parses the directives themselves.
+
+   Syntax errors. The parser goes on after one: it repairs the text by a small change if one lets it
+   read on (`#[repair]`; an expression that is not there becomes `Missing`), or else skips to the end
+   of the declaration or statement, which becomes `ErrorDecl` or `BError`. Only a tree that is
+   returned with syntax errors has these.
 */
 
+#[repair]
 grammar C
 
 feature std = | c89 | c99 | c11 | c17 | c23
@@ -63,6 +69,7 @@ type Expr =
   | CharConst(string)
   | StringLit(List<string>)                 // adjacent string literals, each still quoted
   | BoolConst(bool)                         // C23 true / false
+  | Missing                                 // an expression that is not there: a syntax error
   | Nullptr                                 // C23
   | FuncName                                // __func__
   | Generic { control: Expr, assocs: List<GenericAssoc> }
@@ -248,6 +255,7 @@ type BlockItem =
   | BLabel { attrs: List<Attribute>, label: Label }
   | BFunc(FunctionDef)  // GNU nested function
   | BDirective(Directive)
+  | BError(string)      // skipped text with a syntax error, and its message
 
 type ForInit = ForExpr(Option<Expr>) | ForDecl(Decl)
 
@@ -279,6 +287,7 @@ type External =
   | TopAsm(List<string>)  // GNU `asm("...");`
   | TopDirective(Directive)
   | EmptyDecl             // GNU stray `;`
+  | ErrorDecl(string)     // skipped text with a syntax error, and its message
 
 // The dialect the unit was parsed in (from the features `std` and `gnu`), for the semantic checks
 type Edition = C89 | C99 | C11 | C17 | C23
@@ -456,6 +465,7 @@ start translation_unit
 // ---------- A.2.1 Expressions ----------
 
 #[name = "an expression"]
+#[missing = Missing]
 rule primary_expression =
   | x=IDENT                      -> Ident(x)
   | n=I_CONSTANT                 -> IntConst(n)
@@ -1337,6 +1347,7 @@ rule c89_items =
 rule block_item =
   | d=declaration                                          -> BDecl(d)
   | d=directive                                            -> BDirective(d)
+  | e=error ";"                                            -> BError(e.message)
   | #[when(std <= c17 && !gnu)]
     s=statement                                            -> BStmt(s)
   | #[when(std <= c17 && !gnu)]
@@ -1424,6 +1435,8 @@ rule external_declaration =
       TopDecl(Declaration { attrs: a, specs: [], inits: is, extension: false, loc: $loc })
   | d=directive                        -> TopDirective(d)
   | asm_keyword "(" ss=strings ")" ";" -> TopAsm(ss)
+  | e=error ";"                        -> ErrorDecl(e.message)
+  | e=error "}"                        -> ErrorDecl(e.message)
   | #[when(std >= c23 || gnu)]  // C23 attribute declaration; GNU stray `;`
     a=leading ";"                      -> match a with [] -> EmptyDecl | _ -> TopDecl(AttrDecl(a))
 

@@ -1848,6 +1848,7 @@ impl Cx<'_> {
         let out = String::from_utf8(r.stdout).unwrap();
         let cases: Vec<_> = self.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, "\u{fffd}"))).collect();
         let want = big_stack(&|| interpret(self.spec, self.src, &cases));
+        let want = if self.repair && !self.handlers.is_empty() { without_repaired_states(&want) } else { want };
         compare(self.name, &format!("{} (surrogates)", lang), &cases, &want, &out);
     }
 }
@@ -2121,6 +2122,7 @@ fn check_python_plain(cx: &Cx, dir: &Path, driver: &str) {
     if !cx.surrogates_cases.is_empty() {
         let cases: Vec<_> = cx.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, "\u{fffd}"))).collect();
         let want = big_stack(&|| interpret(cx.spec, cx.src, &cases));
+        let want = if cx.repair && !cx.handlers.is_empty() { without_repaired_states(&want) } else { want };
         compare(cx.name, "plain Python (surrogates)", &cases, &part(&want), &run(cx.surrogates));
     }
     // (Names of that spec are any of the host's)

@@ -2739,7 +2739,7 @@ fn item_list(items: List<BlockItem>, st: CkState) -> CkState =
   | [BStmt(s), ..rest] -> item_list(rest, stmt(s, st))
   | [BLabel { label, .. }, ..rest] -> item_list(rest, label_def(label, st))
   | [BFunc(f), ..rest] -> item_list(rest, function_def(f, st))
-  | [BDirective(_), ..rest] -> item_list(rest, st)
+  | [BDirective(_) | BError(_), ..rest] -> item_list(rest, st)
 
 fn label_def(l: Label, st: CkState) -> CkState =
   match l with
