@@ -1,0 +1,20 @@
+// See tests/ocaml/host.polypact
+extern ts "./host_ast.ts"
+
+type loc as Span = { line, column as col, end_line as endLine, end_column as endCol }
+
+// Without a location, and fields that have names here but not in the spec
+type Lit { kind as type } = Int(value) as int | Str(value) as str | Null as null
+
+type Expr { kind as type, loc as span } =
+  | Const(value) as const | Name(id) as "name-expr"
+  | Bin { op, left as lhs, right as rhs } as binary
+  | Call(callee, args) as call
+
+type Arg = { name, value, at as where }
+
+extern ts "./host_stmts.ts"
+
+type Op as Sign = Add as "+" | Sub as "-"
+
+type Stmt { kind, loc } = Let(name, value) | Eval(value) | Block(body)

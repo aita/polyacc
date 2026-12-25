@@ -575,12 +575,12 @@ impl<'a> Body<'a> {
                 let v = self.open(std::slice::from_ref(*on), v, ty);
                 let v = if v.narrow { v.cast(&self.tested_type(&cases[0].0[0])) } else { v };
                 let key = v.key();
-                let ctors = matches!(cases[0].0[0], Test::Ctor { .. });
-                self.line(format!("switch ({}) {{", if ctors { v.dot("tag").s } else { v.s }));
+                let tag = if let Test::Ctor { ty, .. } = cases[0].0[0] { v.dot(self.x.tag_field(ty)).s } else { v.s };
+                self.line(format!("switch ({}) {{", tag));
                 self.indent += 1;
                 for (tests, b) in cases {
                     let head = |t: &Test| match t {
-                        Test::Ctor { ty, ctor } | Test::Enum { ty, ctor } => ts_str(&self.x.types().ctors(*ty)[*ctor].name),
+                        Test::Ctor { ty, ctor } | Test::Enum { ty, ctor } => self.x.tag(*ty, *ctor),
                         Test::Str(s) => ts_str(s),
                         Test::Int(n) => integer(*n).s,
                         t => unreachable!("no switch on {:?}", t),
@@ -695,7 +695,7 @@ impl<'a> Body<'a> {
             Lit::Bool(b) => constant(b.to_string(), POSTFIX),
             Lit::Str(s) => constant(ts_str(s), POSTFIX),
             Lit::Unit => constant("undefined", POSTFIX),
-            Lit::Enum { ty, ctor } => constant(ts_str(&self.x.types().ctors(*ty)[*ctor].name), POSTFIX),
+            Lit::Enum { ty, ctor } => constant(self.x.tag(*ty, *ctor), POSTFIX),
             Lit::None(_) => constant("null", POSTFIX),
             Lit::Nil(t) if self.x.linked(*t) => constant("$nil", POSTFIX),
             Lit::Nil(_) => array(String::new()),
@@ -760,7 +760,26 @@ impl<'a> Body<'a> {
             let all: Vec<String> = std::iter::once(format!("tag: {}", ts_str(tag))).chain(each).collect();
             constant(format!("{{ {} }}", all.join(", ")), POSTFIX)
         };
+        // A part of a value of the host
+        let given = |f: &Field, a: &Atom| match x.types().get(f.ty) {
+            Type::Loc => format!("$toHost({})", self.atom(a).s),
+            _ => x.mutable(f.ty).map_or_else(|| self.atom(a).s, |t| self.atom(a).cast(&t).s),
+        };
         match op {
+            Op::Ctor { ty, ctor, args, loc } if x.hosts.get(*ty).is_some() => {
+                let n = &x.p.names.types[*ty].ctors[*ctor];
+                let mut all = vec![format!("{}: {}", x.tag_field(*ty), x.tag(*ty, *ctor))];
+                all.extend(n.fields.iter().zip(&x.types().ctors(*ty)[*ctor].fields).zip(args).map(|((n, f), a)| format!("{}: {}", n, given(f, a))));
+                if let (Some(n), Some(l)) = (&n.auto_loc, loc) {
+                    all.push(format!("{}: $toHost({})", n, self.atom(l).s));
+                }
+                constant(format!("{{ {} }}", all.join(", ")), POSTFIX)
+            }
+            Op::Record { ty, fields } if x.hosts.get(*ty).is_some() => {
+                let names = x.p.names.types[*ty].record.fields.iter().zip(x.types().fields(*ty));
+                let all: Vec<String> = names.zip(fields).map(|((n, f), a)| format!("{}: {}", n, given(f, a))).collect();
+                constant(format!("{{ {} }}", all.join(", ")), POSTFIX)
+            }
             Op::Prim(p, xs) => self.prim(*p, xs, ty),
             Op::Arith(a, xs, _) => {
                 let (sign, p) = match a {
@@ -794,7 +813,7 @@ impl<'a> Body<'a> {
             Op::Field { of, ty, field } => {
                 let v = self.atom(of);
                 let v = if v.narrow { v.cast(x.name(*ty)) } else { v };
-                v.dot(&x.p.names.types[*ty].record.fields[*field])
+                self.taken(v.dot(&x.p.names.types[*ty].record.fields[*field]), *ty, x.types().fields(*ty)[*field].ty)
             }
             Op::Tuple(xs) => constant(format!("[{}]", self.atoms(xs).join(", ")), POSTFIX),
             Op::List(xs) => {
@@ -829,6 +848,11 @@ impl<'a> Body<'a> {
             Op::State(h) => e(format!("$x.s.{}", x.p.names.state[*h]), POSTFIX),
             Op::Trace(..) => unreachable!("only in the interpreter"),
         }
+    }
+
+    /// A field of type `field` of a value of type `ty`: a location that the host has is changed to the parser's
+    fn taken(&self, x: E, ty: usize, field: TyId) -> E {
+        if self.x.hosts.get(ty).is_some() && *self.x.types().get(field) == Type::Loc { call_of("$ofHost", &[x.s]) } else { x }
     }
 
     /// Whether this is the array that a comprehension is being put in
@@ -947,6 +971,8 @@ impl<'a> Body<'a> {
                 Type::Named(d) => call_of(format!("$at_{}", d), &self.atoms(xs)),
                 t => unreachable!("{:?} at a location", t),
             },
+            // (A location that was the host's has no offset)
+            Prim::SameStart if x.hosts.loc.is_some() => fun("$sameLine"),
             Prim::SameStart => fun("$sameStart"),
             Prim::MapGet => fun(if x.wrapped(x.elem(ty)) { "$mapGetW" } else { "$mapGet" }),
             Prim::MapSet | Prim::MapRemove => {
@@ -1073,15 +1099,16 @@ impl<'a> Body<'a> {
                 }
                 Step::Arg { ty, ctor, arg } => {
                     let field = &x.p.names.types[*ty].ctors[*ctor].fields[*arg];
-                    if self.knows(&at.e, Is::Ctor(*ty, *ctor)) {
+                    let v = if self.knows(&at.e, Is::Ctor(*ty, *ctor)) {
                         at.e.dot(field)
                     } else {
                         let v = self.again(self.open(on, at.e, Some(of)), &Test::Ctor { ty: *ty, ctor: *ctor }, &x.ts(of));
                         let single = x.types().ctors(*ty).len() == 1;
                         if single { v.dot(field) } else { e(format!("({} as {})", v.at(OR), x.ctor(*ty, *ctor)), POSTFIX).dot(field) }
-                    }
+                    };
+                    self.taken(v, *ty, to)
                 }
-                Step::Field { ty, field } => self.typed(at.e, of).dot(&x.p.names.types[*ty].record.fields[*field]),
+                Step::Field { ty, field } => self.taken(self.typed(at.e, of).dot(&x.p.names.types[*ty].record.fields[*field]), *ty, to),
                 Step::Part(k) => e(format!("{}[{}]", self.typed(at.e, of).at(POSTFIX), k), POSTFIX),
                 // (After a test that fails. TypeScript finds `null` through `!` and `as`)
                 Step::Inner if at.e.s == "null" => e("$unreachable()", POSTFIX).cast(&x.ts(to)),
@@ -1145,12 +1172,12 @@ impl<'a> Body<'a> {
         match test {
             Test::Ctor { ty, ctor } => {
                 learn(Is::Ctor(*ty, *ctor));
-                same(v.dot("tag").s, &ts_str(&self.x.types().ctors(*ty)[*ctor].name))
+                same(v.dot(self.x.tag_field(*ty)).s, &self.x.tag(*ty, *ctor))
             }
             Test::Enum { .. } | Test::Int(_) | Test::Str(_) => {
                 learn(Is::Among(vec![wanted(test)]));
                 let value = match test {
-                    Test::Enum { ty, ctor } => ts_str(&self.x.types().ctors(*ty)[*ctor].name),
+                    Test::Enum { ty, ctor } => self.x.tag(*ty, *ctor),
                     Test::Int(n) => integer(*n).s,
                     Test::Str(s) => ts_str(s),
                     t => unreachable!("{:?}", t),

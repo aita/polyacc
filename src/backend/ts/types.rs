@@ -20,6 +20,8 @@ pub enum Kind {
 /// What the parts of the backend read
 pub struct Cx<'a> {
     pub p: &'a Program<'a>,
+    /// The types that the host has already
+    pub hosts: crate::backend::host::Hosts,
 }
 
 impl<'a> Cx<'a> {
@@ -39,6 +41,31 @@ impl<'a> Cx<'a> {
 
     pub fn name(&self, def: usize) -> &'a str {
         &self.p.names.types[def].name
+    }
+
+    /// The string that says which constructor it is
+    pub fn tag(&self, def: usize, ctor: usize) -> String {
+        ts_str(self.hosts.get(def).map_or_else(|| self.types().ctors(def)[ctor].name.as_str(), |h| &h.ctors[ctor].0))
+    }
+
+    /// The property with that string
+    pub fn tag_field(&self, def: usize) -> &str {
+        self.hosts.get(def).map_or("tag", |h| &h.tag)
+    }
+
+    /// The type of this without `readonly`, which the host's types may not have. None: it has none
+    pub fn mutable(&self, t: TyId) -> Option<String> {
+        let of = |t: TyId| self.mutable(t).unwrap_or_else(|| self.ts(t));
+        Some(match self.types().get(t) {
+            Type::List(x) => match self.types().get(*x) {
+                Type::Option(_) => format!("({})[]", of(*x)),
+                _ => format!("{}[]", of(*x)),
+            },
+            Type::Tuple(ts) => format!("[{}]", ts.iter().map(|t| of(*t)).collect::<Vec<_>>().join(", ")),
+            Type::Option(x) if self.wrapped(*x) => return None,
+            Type::Option(x) => format!("{} | null", self.mutable(*x)?),
+            _ => return None,
+        })
     }
 
     /// The interface of a constructor, and the function that makes its values
@@ -191,11 +218,14 @@ impl Emitter<'_> {
         let x = self.x;
         for (i, d) in x.types().defs.iter().enumerate() {
             let (name, names) = (x.name(i), &x.p.names.types[i]);
+            let host = x.hosts.get(i).is_some();
             match (x.kind(i), &d.kind) {
                 (Kind::Enum, TypeDefKind::Variant(cs)) => {
-                    let vs: Vec<String> = cs.iter().map(|c| ts_str(&c.name)).collect();
-                    self.line(format!("/** The enum `{}`. */", d.name));
-                    self.line(format!("export type {} = {};", name, vs.join(" | ")));
+                    let vs: Vec<String> = (0..cs.len()).map(|k| x.tag(i, k)).collect();
+                    if !host {
+                        self.line(format!("/** The enum `{}`. */", d.name));
+                        self.line(format!("export type {} = {};", name, vs.join(" | ")));
+                    }
                     let ord: Vec<String> = vs.iter().enumerate().map(|(k, v)| format!("{}: {}", v, k)).collect();
                     self.line(format!("const $ORD_{}: {{ readonly [k in {}]: number }} = {{ {} }};", i, name, ord.join(", ")));
                     self.line(format!("function $cmpEnum_{}(a: {}, b: {}): number {{", i, name, name));
@@ -203,6 +233,7 @@ impl Emitter<'_> {
                     self.line("}");
                     self.line("");
                 }
+                _ if host => {}
                 (Kind::Variant, TypeDefKind::Variant(cs)) => {
                     let alts: Vec<&str> = (0..cs.len()).map(|k| x.ctor(i, k)).collect();
                     self.line(format!("/** The variant type `{}` (discriminated by `tag`). */", d.name));
@@ -228,6 +259,19 @@ impl Emitter<'_> {
         for (i, d) in x.types().defs.iter().enumerate() {
             let (Kind::Variant, TypeDefKind::Variant(cs)) = (x.kind(i), &d.kind) else { continue };
             let name = x.name(i);
+            if let Some(h) = x.hosts.get(i) {
+                if let Some(l) = &h.loc {
+                    self.line(format!("function $loc_{}(x: {}): Loc {{", i, name));
+                    self.line(format!("  return $ofHost(x.{});", l));
+                    self.line("}");
+                    self.line("");
+                }
+                self.line(format!("function $at_{}({}: Loc, x: {}): {} {{", i, if h.loc.is_some() { "l" } else { "_l" }, name, name));
+                self.line(h.loc.as_ref().map_or("  return x;".into(), |l| format!("  return {{ ...x, {}: $toHost(l) }};", l)));
+                self.line("}");
+                self.line("");
+                continue;
+            }
             // The field with the location: the automatic one, or the user's
             let locs: Vec<&str> = cs.iter().zip(&x.p.names.types[i].ctors).map(|(c, n)| n.auto_loc.as_deref().unwrap_or_else(|| &n.fields[c.own_loc.expect("a location")])).collect();
             let of = |what: &dyn Fn(&str) -> String| {
@@ -250,9 +294,11 @@ impl Emitter<'_> {
 
     pub(super) fn sexp(&mut self) {
         let x = self.x;
-        let parts = |tag: &str, names: &CtorNames, fields: &[Field]| {
+        let parts = |tag: &str, names: &CtorNames, fields: &[Field], host: bool| {
             let each = names.fields.iter().zip(fields).map(|(n, f)| {
-                let s = x.sexp(f.ty, &format!("v.{}", n), 0);
+                let v = format!("v.{}", n);
+                let v = if host && *x.types().get(f.ty) == Type::Loc { format!("$ofHost({})", v) } else { v };
+                let s = x.sexp(f.ty, &v, 0);
                 f.name.as_ref().map_or(s.clone(), |label| format!("{} + {}", ts_str(&format!(":{} ", label)), s))
             });
             std::iter::once(ts_str(tag)).chain(each).collect::<Vec<_>>().join(", ")
@@ -260,24 +306,31 @@ impl Emitter<'_> {
         let mut by_tag: Vec<String> = vec![];
         for (i, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[i];
-            let mut tag = |t: &str| by_tag.push(format!("  {}: $sx_{} as (v: never) => string,", ts_str(t), i));
+            let host = x.hosts.get(i).is_some();
+            // (`toSexp` cannot tell the host's from others)
+            let mut tag = |t: &str| if !host { by_tag.push(format!("  {}: $sx_{} as (v: never) => string,", ts_str(t), i)) };
             if x.kind(i) == Kind::SyntaxError {
                 continue;
             }
             self.line(format!("function $sx_{}(v: {}): string {{", i, names.name));
             match &d.kind {
+                TypeDefKind::Variant(cs) if d.is_enum && host => {
+                    let all: Vec<String> = cs.iter().enumerate().map(|(k, c)| format!("{}: {}", x.tag(i, k), ts_str(&c.name))).collect();
+                    self.line(format!("  const names: {{ readonly [k in {}]: string }} = {{ {} }};", names.name, all.join(", ")));
+                    self.line("  return names[v];");
+                }
                 TypeDefKind::Variant(_) if d.is_enum => self.line("  return v;"),
                 TypeDefKind::Variant(cs) => {
-                    self.line("  switch (v.tag) {");
-                    for (c, n) in cs.iter().zip(&names.ctors) {
-                        self.line(format!("    case {}:", ts_str(&c.name)));
-                        self.line(format!("      return $sexpNode([{}], \"(\", \")\");", parts(&c.name, n, &c.fields)));
+                    self.line(format!("  switch (v.{}) {{", x.tag_field(i)));
+                    for (k, (c, n)) in cs.iter().zip(&names.ctors).enumerate() {
+                        self.line(format!("    case {}:", x.tag(i, k)));
+                        self.line(format!("      return $sexpNode([{}], \"(\", \")\");", parts(&c.name, n, &c.fields, host)));
                         tag(&c.name);
                     }
                     self.line("  }");
                 }
                 TypeDefKind::Record(fs) => {
-                    self.line(format!("  return $sexpNode([{}], \"{{\", \"}}\");", parts(&d.name, &names.record, fs)));
+                    self.line(format!("  return $sexpNode([{}], \"{{\", \"}}\");", parts(&d.name, &names.record, fs, host)));
                     tag(&d.name);
                 }
             }

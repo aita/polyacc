@@ -54,3 +54,17 @@ fn python() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn typescript() {
+    if !have("ts") {
+        return;
+    }
+    let files = &[("host_ast.ts", "host_ast.ts"), ("host_stmts.ts", "host_stmts.ts"), ("host_test.ts", "host_test.ts")];
+    let commands = &[
+        "tsc --strict --noUncheckedIndexedAccess --erasableSyntaxOnly --noEmit --allowImportingTsExtensions --target es2022 --module nodenext --lib es2022 host_test.ts",
+        "node --experimental-strip-types --no-warnings host_test.ts",
+    ];
+    let dir = run("ts", &Build { target: "ts", files, commands });
+    let _ = std::fs::remove_dir_all(&dir);
+}

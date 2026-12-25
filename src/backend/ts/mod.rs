@@ -23,10 +23,12 @@ use std::fmt::Write as _;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod style;
 mod types;
 
 pub use body::POLICY;
+pub use host::problems as host_problems;
 
 const RUNTIME: &str = include_str!("runtime.ts");
 const STRINGS: &str = include_str!("strings.ts");
@@ -54,9 +56,12 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let p = Program::new(c, g, &style::TsStyle);
+    let mut p = Program::new(c, g, &style::TsStyle);
+    let hosts = host::hosts(c);
+    host::apply(&hosts, &mut p.names);
+    hosts.publish(&mut p);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
-    let mut e = Emitter { dialects, x: &Cx { p: &p }, c, g, v, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
+    let mut e = Emitter { dialects, x: &Cx { p: &p, hosts }, c, g, v, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
     OutputFile { path: format!("{}.ts", c.output.module.clone().unwrap_or_else(|| super::snake_case(&c.name))), contents: e.out }
 }
@@ -151,6 +156,7 @@ impl<'a> Emitter<'a> {
         self.line(crate::emit::line_header(&c.name, "// "));
         self.line("/* eslint-disable */");
         self.line("");
+        self.host_imports();
         self.out.push_str(&super::runtime_for(RUNTIME, self.c, self.dialects.is_some()));
         self.locales();
         self.line("");
@@ -160,6 +166,7 @@ impl<'a> Emitter<'a> {
         }
         self.token_kinds();
         self.types();
+        self.host_locations();
         self.externs();
         self.features();
         self.states();

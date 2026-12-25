@@ -24,7 +24,7 @@ use crate::span::Span;
 use std::collections::HashSet;
 
 /// The targets that take tables so far
-pub const TARGETS: [&str; 2] = ["ocaml", "python"];
+pub const TARGETS: [&str; 3] = ["ocaml", "python", "ts"];
 
 /// The name of the target in tables, if it takes them
 pub fn target(name: &str) -> Option<&'static str> {
@@ -247,8 +247,8 @@ impl Parser<'_> {
             let (ok, what) = match self.target {
                 "ocaml" => (names == ["kind", "loc"], "these are the fields with the constructor and the location: `{ kind, loc }`, with `as` if they have other names"),
                 "ts" => (
-                    [&["kind"][..], &["loc"], &["kind", "loc"]].contains(&&names[..]),
-                    "these are the fields with the name of the constructor and the location: `{ kind, loc }`, or one of the two, with `as` if they have other names",
+                    [&["kind"][..], &["kind", "loc"]].contains(&&names[..]),
+                    "these are the fields with the name of the constructor and the location: `{ kind, loc }`, or `{ kind }` if there is no location, with `as` if they have other names",
                 ),
                 _ => (names == ["loc"], "this is the field with the location: `{ loc }`, with `as` if it has another name"),
             };
@@ -349,6 +349,9 @@ pub fn load(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics)
                         }
                         _ => {}
                     }
+                }
+                if target == "ts" && t.tag.is_none() && is_node(d) {
+                    diags.error(span, format!("the table does not say which field of `{0}` has the name of the constructor: write `type {0} {{ kind }} =`, with `as` if it has another name", name));
                 }
                 if let (Some(k), false) = (t.tag.as_ref().or(t.loc.as_ref()), is_node(d)) {
                     diags.error(k.span, format!("no constructor of `{}` has fields, so its values have no location", name));

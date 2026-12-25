@@ -5,7 +5,7 @@ use crate::elab::types::{Payload, Ty, TypeKind};
 use crate::elab::Checked;
 use crate::emit::names::{Kind, Names, Style, What};
 use crate::host::{HostKind, HostTypes, Name, LOC_PARTS};
-use crate::ir::code::{Atom, Code, Op, Prim, Stmt, Type, Visit};
+use crate::ir::code::{Atom, Code, Op, Prim, Stmt, TyId, Type, TypeDefKind, Visit};
 
 /// A type of the host. The names have no module
 #[derive(Clone, Debug)]
@@ -139,6 +139,27 @@ impl Hosts {
                 n.name = ctor(h, name);
                 n.fields = fields.clone();
                 n.auto_loc = h.loc.clone();
+            }
+        }
+    }
+
+    /// The parts of the host's values are seen outside the parser, although no rule may give them to its user
+    pub fn publish(&self, p: &mut crate::emit::Program) {
+        let types = &p.code.types;
+        let mut todo: Vec<TyId> = vec![];
+        for (d, _) in types.defs.iter().zip(&self.types).filter(|(_, h)| h.is_some()) {
+            match &d.kind {
+                TypeDefKind::Variant(cs) => todo.extend(cs.iter().flat_map(|c| &c.fields).map(|f| f.ty)),
+                TypeDefKind::Record(fs) => todo.extend(fs.iter().map(|f| f.ty)),
+            }
+        }
+        while let Some(t) = todo.pop() {
+            p.facts[t.index()].public = true;
+            match types.get(t) {
+                Type::List(x) | Type::Option(x) => todo.push(*x),
+                Type::Map(k, v) => todo.extend([*k, *v]),
+                Type::Tuple(xs) => todo.extend(xs),
+                _ => {}
             }
         }
     }

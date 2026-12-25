@@ -132,6 +132,119 @@ For a start rule `notes`. `externs` is there only if the spec has [externs](#ext
 - A name that is taken, such as a type and a constructor that are both called `Binop`, gets a `_` at
   the end.
 
+## Types that you have already
+
+If your program has types for the tree, the parser can make values of those, and nothing has to be converted. The spec still
+says what the tree looks like, as for any target. A table says which types your modules have, and what is
+called otherwise there. With this spec
+
+```pact file=arith.polypact
+grammar Arith
+
+type Expr =
+  | Num(int)
+  | Bin { left: Expr, op: Op, right: Expr }
+
+type Op = Add | Sub
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "-"
+skip /[ \n]+/
+
+start expr
+
+rule expr =
+  | n=NUM             -> Num(n)
+  | a=expr o=op n=NUM -> Bin { left: a, op: o, right: Num(n) }
+
+rule op =
+  | "+" -> Add
+  | "-" -> Sub
+```
+
+and these types
+
+```ts file=ast.ts
+export interface Location {
+  line: number;
+  column: number;
+  end_line: number;
+  end_column: number;
+}
+
+export type Op = "+" | "-";
+
+export type Expr =
+  | { type: "number"; value: bigint; loc: Location }
+  | { type: "binary"; left: Expr; op: Op; right: Expr; loc: Location };
+```
+
+begin with the table that `polypact types` makes from the spec, which says that the module has all types, with the names of
+the parser's own types:
+
+```console
+$ polypact types arith.polypact --target ts --module ./ast.ts -o arith.types
+```
+
+Then give the names of your module with `as`, where they are others, and take out the types that it does not have:
+
+```text file=arith.types
+extern ts "./ast.ts"
+
+type loc as Location
+type Expr { kind as type, loc } = Num(value) as number | Bin as binary
+type Op = Add as "+" | Sub as "-"
+```
+
+- `extern ts "./ast.ts"` names the module of the types after it, up to the next `extern`. The parser imports this path, and
+  only types.
+- What has the same name in your module can be left out, as the fields of `Bin` here. The names are those of the
+  spec, and `as` gives yours: `Bin { left as lhs } as binary`. A type without other names is just `type Op`.
+- `type loc` is the type of locations. It has the properties `line`, `column`, `end_line` and `end_column`, which count from 1.
+  Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
+- `{ kind as type, loc }` after the name of a variant type: the property whose string says which constructor it is, and that
+  with the location, which all its constructors have. With `{ kind as type }`, they have none.
+- The name of a constructor is this string: `Num as number` is `{ type: "number", .. }`. That of a constant of an enumeration is
+  the string that it is.
+- `Num(value)` names fields that have no names in the spec, in their order.
+- Your types need every field of the spec, with the same type. If one is missing or of another type, or if there is one that the
+  spec does not have, `tsc` says so in the generated module. Node.js does not check it.
+- A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
+
+With the table, `parseExpr` returns an `Expr` of `ast.ts`:
+
+```ts file=evaluate.ts
+import { parseExpr } from "./arith.ts";
+import type { Expr } from "./ast.ts";
+
+function evaluate(e: Expr): bigint {
+  switch (e.type) {
+    case "number":
+      return e.value;
+    case "binary":
+      return e.op === "+" ? evaluate(e.left) + evaluate(e.right) : evaluate(e.left) - evaluate(e.right);
+  }
+}
+
+const e = parseExpr("10 - 4 + 1");
+console.log(`${evaluate(e)}, up to column ${e.loc.end_column}`);
+```
+
+```console
+$ polypact build arith.polypact --target ts --types arith.types
+wrote ./arith.ts (8 states, 5 productions)
+$ node evaluate.ts
+7, up to column 11
+```
+
+The values are plain objects, with these properties and no others, so a class cannot be one of the types. A record has no
+property with its name. The types of the properties are those of the [table above](#types): `bigint` for `int`. `readonly` makes
+no difference.
+The generic `toSexp` does not know your types, but `toSexpExpr` does.
+
+A location cannot be inside a list, an option, a map or a tuple of such a type, nor in a field `loc: loc` of one of its
+constructors.
+
 ## Externs
 
 `Externs` is an interface with a method for each `extern`. A method throws `ActionError(message)` to
