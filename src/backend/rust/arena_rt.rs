@@ -1072,8 +1072,8 @@ fn ty_m_unit<'a>(_v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) ->
 }
 
 /// The value of a symbol, as it is
-fn ty_m_pick<'a, const I: usize>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
-    Ok(v[I])
+fn ty_m_pick<'a, const TY_I: usize>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, _cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
+    Ok(v[TY_I])
 }
 
 fn ty_m_nil<'a>(_v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
@@ -1085,9 +1085,9 @@ fn ty_m_single<'a>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) ->
     Ok(StackValue::new(cx.a, Some(b)))
 }
 
-fn ty_m_cons<'a, const LI: usize, const EI: usize>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
-    let tail = ty_get::<Option<&'a TyBuilder<'a>>>(&v[LI]);
-    let b: &'a TyBuilder<'a> = cx.a.alloc(TyBuilder { head: v[EI], tail, len: tail.map_or(0, |t| t.len) + 1 });
+fn ty_m_cons<'a, const TY_L: usize, const TY_E: usize>(v: &[StackValue<'a>], _l: &[Loc], _loc: Loc, cx: TyCx<'a>) -> TyResult<StackValue<'a>> {
+    let tail = ty_get::<Option<&'a TyBuilder<'a>>>(&v[TY_L]);
+    let b: &'a TyBuilder<'a> = cx.a.alloc(TyBuilder { head: v[TY_E], tail, len: tail.map_or(0, |t| t.len) + 1 });
     Ok(StackValue::new(cx.a, Some(b)))
 }
 

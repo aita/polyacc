@@ -533,17 +533,17 @@ fn ty_range_loc(locs: &[Loc], lo: usize, hi: usize, loc: Loc) -> Loc {
 
 // TyConvertFn (the lexer's conversion of a token's text to its value) is defined by the includer.
 
-/// The byte string `b` as items of `W` bytes. The tables are byte strings because these compile much
+/// The byte string `b` as items of `TY_W` bytes. The tables are byte strings because these compile much
 /// faster than arrays of numbers; all their numbers are little-endian.
-const fn ty_items<const W: usize>(b: &'static [u8]) -> &'static [[u8; W]] {
-    // SAFETY: a [u8; W] has the size of W bytes and the alignment of a byte, and b holds len / W of them
-    unsafe { std::slice::from_raw_parts(b.as_ptr() as *const [u8; W], b.len() / W) }
+const fn ty_items<const TY_W: usize>(b: &'static [u8]) -> &'static [[u8; TY_W]] {
+    // SAFETY: a [u8; TY_W] has the size of TY_W bytes and the alignment of a byte, and b holds len / TY_W of them
+    unsafe { std::slice::from_raw_parts(b.as_ptr() as *const [u8; TY_W], b.len() / TY_W) }
 }
 
-/// A table of unsigned numbers of `W` bytes: 1, 2 or 4.
-struct TyNums<const W: usize>(&'static [[u8; W]]);
+/// A table of unsigned numbers of `TY_W` bytes: 1, 2 or 4.
+struct TyNums<const TY_W: usize>(&'static [[u8; TY_W]]);
 
-impl<const W: usize> TyNums<W> {
+impl<const TY_W: usize> TyNums<TY_W> {
     // #if dialects
     const fn len(&self) -> usize {
         self.0.len()
@@ -555,7 +555,7 @@ impl<const W: usize> TyNums<W> {
     #[inline(always)]
     fn at(&self, i: usize) -> usize {
         let b = &self.0[i];
-        match W {
+        match TY_W {
             1 => b[0] as usize,
             2 => u16::from_le_bytes([b[0], b[1]]) as usize,
             _ => u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize,
@@ -565,11 +565,11 @@ impl<const W: usize> TyNums<W> {
 
 /// Rows packed by row displacement: the entry of the row at `base`, column `col` is in cell
 /// `base + col` if the first field of that cell is `col`. The second is the code plus a bias of half
-/// its range. A cell has `W` bytes, 4 or 8: two fields of the same size.
-struct TyCells<const W: usize>(&'static [[u8; W]]);
+/// its range. A cell has `TY_W` bytes, 4 or 8: two fields of the same size.
+struct TyCells<const TY_W: usize>(&'static [[u8; TY_W]]);
 
-impl<const W: usize> TyCells<W> {
-    const BIAS: i64 = 1 << (4 * W - 1);
+impl<const TY_W: usize> TyCells<TY_W> {
+    const BIAS: i64 = 1 << (4 * TY_W - 1);
     const fn new(b: &'static [u8]) -> Self {
         TyCells(ty_items(b))
     }
@@ -577,7 +577,7 @@ impl<const W: usize> TyCells<W> {
     #[inline(always)]
     fn at(&self, base: usize, col: usize) -> Option<i64> {
         let b = &self.0[base + col];
-        let (c, code) = match W {
+        let (c, code) = match TY_W {
             4 => (u16::from_le_bytes([b[0], b[1]]) as usize, u16::from_le_bytes([b[2], b[3]]) as i64),
             _ => (u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize, u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as i64),
         };

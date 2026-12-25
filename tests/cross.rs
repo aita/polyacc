@@ -3779,6 +3779,23 @@ fn cross_ints() {
     });
 }
 
+/// Types that are called as type parameters of the runtimes
+#[test]
+fn cross_letters() {
+    run_spec(&Spec {
+        path: "tests/cross/letters.polypact",
+        starts: &[("top", "Top")],
+        vocab: &["[", "]", ",", "-", "1", "23"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 /// Names that a target's renaming makes the same
 #[test]
 fn cross_samenames() {

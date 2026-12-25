@@ -1,0 +1,106 @@
+// Types with names of one or two letters, which are those of type parameters in the runtimes
+grammar Letters
+
+type A = AA | AB
+type B = { v: int, w: List<int> }
+type C = CN(int) | CS { s: string, o: Option<int> }
+type D = DA | DB
+type E = { v: int, w: List<int> }
+type F = FN(int) | FS { s: string, o: Option<int> }
+type G = GA | GB
+type H = { v: int, w: List<int> }
+type I = IN(int) | IS { s: string, o: Option<int> }
+type J = JA | JB
+type K = { v: int, w: List<int> }
+type L = LN(int) | LS { s: string, o: Option<int> }
+type M = MA | MB
+type N = { v: int, w: List<int> }
+type O = ON(int) | OS { s: string, o: Option<int> }
+type P = PA | PB
+type Q = { v: int, w: List<int> }
+type R = RN(int) | RS { s: string, o: Option<int> }
+type S = SA | SB
+type T = { v: int, w: List<int> }
+type U = UN(int) | US { s: string, o: Option<int> }
+type V = VA | VB
+type W = { v: int, w: List<int> }
+type X = XN(int) | XS { s: string, o: Option<int> }
+type Y = YA | YB
+type Z = { v: int, w: List<int> }
+type EI = { v: int }
+type LI = { v: int }
+type Ty = { v: int }
+type Top = {
+  fa: A,
+  fb: B,
+  fc: C,
+  fd: D,
+  fe: E,
+  ff: F,
+  fg: G,
+  fh: H,
+  fi: I,
+  fj: J,
+  fk: K,
+  fl: L,
+  fm: M,
+  fn: N,
+  fo: O,
+  fp: P,
+  fq: Q,
+  fr: R,
+  fs: S,
+  ft: T,
+  fu: U,
+  fv: V,
+  fw: W,
+  fx: X,
+  fy: Y,
+  fz: Z,
+  ei: List<EI>,
+  li: Option<LI>,
+  ty: Ty,
+}
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "[" "]" "," "-"
+skip / +/
+
+start top
+
+rule top =
+  | xs=delimited("[", separated_list(",", ei), "]") l=option(li) n=NUM ->
+      Top {
+        fa: AA,
+        fb: B { v: n, w: [n] },
+        fc: CN(n),
+        fd: DA,
+        fe: E { v: n, w: [n] },
+        ff: FN(n),
+        fg: GA,
+        fh: H { v: n, w: [n] },
+        fi: IN(n),
+        fj: JA,
+        fk: K { v: n, w: [n] },
+        fl: LN(n),
+        fm: MA,
+        fn: N { v: n, w: [n] },
+        fo: ON(n),
+        fp: PA,
+        fq: Q { v: n, w: [n] },
+        fr: RN(n),
+        fs: SA,
+        ft: T { v: n, w: [n] },
+        fu: UN(n),
+        fv: VA,
+        fw: W { v: n, w: [n] },
+        fx: XN(n),
+        fy: YA,
+        fz: Z { v: n, w: [n] },
+        ei: xs,
+        li: l,
+        ty: Ty { v: n },
+      }
+
+rule ei = | n=NUM -> EI { v: n }
+rule li = | "-" n=NUM -> LI { v: n }

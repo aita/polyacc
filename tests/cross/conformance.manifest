@@ -278,6 +278,14 @@ starts = ["checked", "unchecked"]
 vocab = ["123", "1a", "é", "日本", "class", "Class", "CLASS", "error", "eof", "None", "a b", "A_U20_B", "_x", "_x_", "__y__", "__z", "__", "/*", "*/", "*)", "\\", "\"", "yes", "no", "num", "NUM!", "add", "+"]
 configs = []
 
+[letters]
+path = tests/cross/letters.polypact
+inputs = tests/cross/letters.inputs
+expected = tests/cross/letters.expected
+starts = ["top"]
+vocab = ["[", "]", ",", "-", "1", "23"]
+configs = []
+
 [optstart]
 path = tests/cross/optstart.polypact
 inputs = tests/cross/optstart.inputs
