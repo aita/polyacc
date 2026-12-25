@@ -30,9 +30,6 @@ pub fn imports(hosts: &Hosts) -> String {
     if hosts.loc.is_some() {
         out += "import copy as _copy\n";
     }
-    if !hosts.modules.is_empty() {
-        out += "import inspect as _inspect\n";
-    }
     for (k, m) in hosts.modules.iter().enumerate() {
         let dots = m.len() - m.trim_start_matches('.').len();
         let _ = match m[dots..].rsplit_once('.') {
@@ -58,63 +55,12 @@ pub fn runtime(hosts: &Hosts, runtime: String) -> String {
     out
 }
 
-/// Checked when the parser is imported: without a type checker, a class that does not take the fields of the table would be
-/// found only when the parser first makes a value of it
-const CHECK: &str = r#"def _check_host(*names: tuple[_t.Any, str, tuple[str, ...] | None]) -> None:
-    """The modules have what the table says: members of enumerations, and classes that are called with these names."""
-    wrong = []
-    for module, name, fields in names:
-        x = module
-        try:
-            for part in name.split("."):
-                x = getattr(x, part)
-            if fields is not None:
-                _inspect.signature(x).bind(**dict.fromkeys(fields))
-        except AttributeError:
-            wrong.append(f"{module.__name__} has no {name}")
-        except TypeError as e:
-            wrong.append(f"{module.__name__}.{name}({', '.join(fields or ())}): {e}")
-        except ValueError:
-            pass  # A class in C can have no signature
-    if wrong:
-        raise TypeError("the types are not those of the table (polypact build --types):\n  " + "\n  ".join(wrong))
-
-
-"#;
-
-/// The calls of `CHECK` for the classes and members that the parser uses
-fn checks(hosts: &Hosts, c: &Checked) -> String {
-    let mut out = format!("{}_check_host(\n", CHECK);
-    let mut add = |m: usize, name: &str, fields: Option<Vec<&String>>| {
-        let fields = fields.map_or("None".into(), |fs| format!("({})", fs.iter().map(|f| py_str(f) + ",").collect::<Vec<_>>().join(" ")));
-        let _ = writeln!(out, "    ({}, {}, {}),", alias(m), py_str(name), fields);
-    };
-    if let Some(l) = &hosts.loc {
-        add(l.module, &l.name, Some(l.fields.iter().collect()));
-    }
-    for (h, d) in hosts.types.iter().zip(&c.types.decls) {
-        let Some(h) = h else { continue };
-        for (n, fields) in &h.ctors {
-            if h.is_enum {
-                add(h.module, &format!("{}.{}", h.name, n), None);
-            } else {
-                add(h.module, n, Some(fields.iter().chain(&h.loc).collect()));
-            }
-        }
-        if matches!(d.kind, crate::elab::types::TypeKind::Record(_)) {
-            add(h.module, &h.name, Some(h.fields.iter().collect()));
-        }
-    }
-    out + ")\n\n"
-}
-
-/// The check of the types, the names of members, and the change of locations
+/// The names of members, and the change of locations
 pub fn conversions(hosts: &Hosts, c: &Checked) -> String {
     let mut out = String::new();
     if hosts.modules.is_empty() {
         return out;
     }
-    out += &checks(hosts, c);
     out += "_HOST_NAMES: dict[object, str] = {\n";
     for (h, d) in hosts.types.iter().zip(&c.types.decls) {
         let (Some(h), crate::elab::types::TypeKind::Variant(cs)) = (h, &d.kind) else { continue };

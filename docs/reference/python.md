@@ -208,8 +208,8 @@ type Op = Add as ADD | Sub as SUB
 - `{ loc as where }` after the name of a variant type is the attribute with the location, which all its constructors have.
   Without it, they have none.
 - `Num(value)` names fields that have no names in the spec, in their order.
-- Your classes take every field of the spec, and others only with a default value. The parser checks that when it is
-  imported, and lists in a `TypeError` what does not fit. The types of the fields are checked by `mypy` or `pyright`, in the generated module.
+- Your classes need every field of the spec. If one is missing, `mypy` says so in the generated module, and without it
+  the call of the class fails with a `TypeError`. Fields that the spec does not have need a default value.
 - The parser imports your module, so that can import the parser only inside a function.
 - A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
 
