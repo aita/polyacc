@@ -4557,6 +4557,30 @@ fn c_calc_api() {
     c_test("examples/calc/calc.polypact", "tests/c/calc_api.c");
 }
 
+/// The header can be included in C++, whatever the names of the spec.
+#[test]
+fn c_header_in_cpp() {
+    if !have("cpp") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("polypact-c-{}-header_in_cpp", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for spec in ["tests/cross/reserved.polypact", "examples/c/c.polypact"] {
+        let src = std::fs::read_to_string(root.join(spec)).unwrap();
+        for f in polypact::compile_c(&root.join(spec).to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n"))) {
+            std::fs::write(dir.join(&f.path), &f.contents).unwrap();
+            if f.path.ends_with(".h") {
+                std::fs::write(dir.join("main.cpp"), format!("#include \"{}\"\n", f.path)).unwrap();
+            }
+        }
+        let r = Command::new("g++").args(["-std=c++20", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "main.cpp"]).current_dir(&dir).run();
+        assert!(r.status.success(), "{}:\n{}", spec, String::from_utf8_lossy(&r.stderr));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The lifetime rule in C: AddressSanitizer reports a value read after its arena was reset or freed.
 #[test]
 fn c_misuse() {

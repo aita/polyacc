@@ -40,6 +40,12 @@ const KEYWORDS: &[&str] = &[
     "assert", "offsetof", "alignas", "alignof", "static_assert", "noreturn", "thread_local", "complex", "imaginary", "stdin",
     "stdout", "stderr", "isnan", "isinf", "INFINITY", "NAN", "int64_t", "uint64_t", "int32_t", "uint32_t", "uint16_t", "size_t",
     "max_align_t", "PRId64", "INT64_C", "INT64_MAX", "INT64_MIN", "SIZE_MAX", "main", "TY_UNUSED", "abort",
+    // Of C23 and C++: the header can be included in C++ too
+    "constexpr", "nullptr", "typeof", "typeof_unqual", "and", "and_eq", "asm", "bitand", "bitor", "catch", "char16_t",
+    "char32_t", "char8_t", "class", "co_await", "co_return", "co_yield", "compl", "concept", "const_cast", "consteval",
+    "constinit", "decltype", "delete", "dynamic_cast", "explicit", "export", "friend", "mutable", "namespace", "new",
+    "noexcept", "not", "not_eq", "operator", "or", "or_eq", "private", "protected", "public", "reinterpret_cast", "requires",
+    "static_cast", "template", "this", "throw", "try", "typeid", "typename", "using", "virtual", "wchar_t", "xor", "xor_eq",
 ];
 
 /// Constructs that cannot be represented in C. Everything is supported.
