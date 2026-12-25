@@ -52,9 +52,11 @@ jobs:
           npm install -g --silent typescript@5.9
       - name: Install Lean
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+          curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh
+          # The tests ask for the version of lake outside of proofs/ too, so it is the default
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain "$(cat proofs/lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          cd proofs && "$HOME/.elan/bin/lake" --version
+          "$HOME/.elan/bin/lake" --version
       - name: Versions
         run: |
           rustc --version; python3 --version; go version; gcc --version | head -1; g++ --version | head -1
