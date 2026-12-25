@@ -24,11 +24,24 @@ pub fn visible(s: &str) -> Cow<'_, str> {
     Cow::Owned(s.chars().map(|c| escape(c).unwrap_or_else(|| c.to_string())).collect())
 }
 
+/// Write to standard output or standard error, for the command line. `println!` and `eprintln!`
+/// panic if the reader has gone away (`polypact ir x | head`). On Unix a signal ends the program
+/// before that; on Windows the write fails: end as quietly then, but not as a success.
+#[doc(hidden)]
+pub fn write_to(mut to: impl std::io::Write, text: std::fmt::Arguments) {
+    if let Err(e) = to.write_fmt(text) {
+        if e.kind() == std::io::ErrorKind::BrokenPipe {
+            std::process::exit(1);
+        }
+        panic!("cannot write the output: {}", e);
+    }
+}
+
 /// `eprintln!` for the messages of the command line, with text from specs and inputs in them
 #[doc(hidden)]
 #[macro_export]
 macro_rules! report {
-    ($($arg:tt)*) => { eprintln!("{}", $crate::diag::visible(&format!($($arg)*))) };
+    ($($arg:tt)*) => { $crate::diag::write_to(std::io::stderr(), format_args!("{}\n", $crate::diag::visible(&format!($($arg)*)))) };
 }
 
 /// The columns a character takes in a terminal

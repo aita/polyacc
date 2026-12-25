@@ -10,6 +10,19 @@ use polypact::elab::types::TypeKind;
 use polypact::elab::types::Payload;
 use polypact::span::SourceFile;
 
+/// The standard macros panic if the reader of our output has gone away: see [`diag::write_to`]
+macro_rules! print {
+    ($($arg:tt)*) => { diag::write_to(std::io::stdout(), format_args!($($arg)*)) };
+}
+
+macro_rules! println {
+    ($($arg:tt)*) => { diag::write_to(std::io::stdout(), format_args!("{}\n", format_args!($($arg)*))) };
+}
+
+macro_rules! eprintln {
+    ($($arg:tt)*) => { diag::write_to(std::io::stderr(), format_args!("{}\n", format_args!($($arg)*))) };
+}
+
 const USAGE: &str = "\
 usage:
   polypact check  <spec>                   Check a spec
