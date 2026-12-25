@@ -70,7 +70,7 @@ fn trace_shows_guards_and_states() {
 fn json_output() {
     let (code, out, _) = polypact(&["run", "examples/c/c.polypact", "-e", "typedef int T; T x;", "--json", "--compact"]);
     assert_eq!(code, 0);
-    assert!(out.contains("{\"ctor\":\"TypedefName\",\"args\":[\"T\"]"), "{}", out);
+    assert!(out.contains("{\"ctor\":\"TypedefName\",\"fields\":{\"name\":\"T\"}"), "{}", out);
 }
 
 /// `fail` with a location in an action, the clause of a handler and a guard

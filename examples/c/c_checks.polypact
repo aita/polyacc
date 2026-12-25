@@ -26,23 +26,23 @@
 
 // 01 Storage classes
 diagnostic(PC0101) MultipleStorageClasses
-diagnostic(PC0102) DuplicateStorageClass(string)          // the storage class
+diagnostic(PC0102) DuplicateStorageClass { storage: string }  // the storage class
 diagnostic(PC0103) DuplicateThreadLocal
-diagnostic(PC0104) StorageClassUsedWith(string, string)   // `_Thread_local` used with `auto`, ...
-diagnostic(PC0105) ThreadBefore(string)                   // `__thread static`
-diagnostic(PC0106) FileScopeAuto(string)                  // the declared name, here and below
-diagnostic(PC0107) PedanticFileScopeRegister(string)
-diagnostic(PC0108) RegisterNameMissing(string)
-diagnostic(PC0109) ParameterStorageClass(Option<string>)
-diagnostic(PC0110) FunctionStorageClass(string)
-diagnostic(PC0111) PedanticAutoFunction(string)
-diagnostic(PC0112) DefinitionStorageClass(string)         // the storage class
+diagnostic(PC0104) StorageClassUsedWith { storage: string, other: string }  // `_Thread_local` used with `auto`, ...
+diagnostic(PC0105) ThreadBefore { storage: string }  // `__thread static`
+diagnostic(PC0106) FileScopeAuto { name: string }    // the declared name, here and below
+diagnostic(PC0107) PedanticFileScopeRegister { name: string }
+diagnostic(PC0108) RegisterNameMissing { name: string }
+diagnostic(PC0109) ParameterStorageClass { name: Option<string> }
+diagnostic(PC0110) FunctionStorageClass { name: string }
+diagnostic(PC0111) PedanticAutoFunction { name: string }
+diagnostic(PC0112) DefinitionStorageClass { storage: string }  // the storage class
 diagnostic(PC0113) PedanticAutoDefinition
-diagnostic(PC0114) NestedFunctionExtern(string)
-diagnostic(PC0115) BlockScopeThreadLocal(string, string)  // the name, `_Thread_local` or `__thread`
-diagnostic(PC0116) ExternInitialized(string)
-diagnostic(PC0117) StaticInForLoop(string)
-diagnostic(PC0118) ExternInForLoop(string)
+diagnostic(PC0114) NestedFunctionExtern { name: string }
+diagnostic(PC0115) BlockScopeThreadLocal { name: string, storage: string }  // the name, `_Thread_local` or `__thread`
+diagnostic(PC0116) ExternInitialized { name: string }
+diagnostic(PC0117) StaticInForLoop { name: string }
+diagnostic(PC0118) ExternInForLoop { name: string }
 diagnostic(PC0119) ConstexprNotInitialized
 
 // 02 Function specifiers and alignment
@@ -57,39 +57,39 @@ diagnostic(PC0206) AlignmentSpecified { what: string, name: Option<string> }
 // 03 Type specifiers and qualifiers
 diagnostic(PC0301) TwoOrMoreDataTypes
 diagnostic(PC0302) LongLongLong
-diagnostic(PC0303) BothSpecifiers(string, string)
-diagnostic(PC0304) DuplicateSpecifier(string)
+diagnostic(PC0303) BothSpecifiers { first: string, second: string }
+diagnostic(PC0304) DuplicateSpecifier { specifier: string }
 diagnostic(PC0305) ImaginaryUnsupported
 diagnostic(PC0306) PedanticLongLong
 diagnostic(PC0307) PedanticPlainComplex
 diagnostic(PC0308) PedanticComplexInteger
-diagnostic(PC0309) PedanticDuplicateQualifier(string)
+diagnostic(PC0309) PedanticDuplicateQualifier { qualifier: string }
 diagnostic(PC0310) InvalidRestrict
 diagnostic(PC0311) VoidNotOnlyParameter
 diagnostic(PC0312) QualifiedVoidParameter
 
 // 04 Declarators and parameters
-diagnostic(PC0401) ArrayOfFunctions(string)
-diagnostic(PC0402) ArrayOfVoids(string)
-diagnostic(PC0403) FunctionReturningFunction(string)
-diagnostic(PC0404) FunctionReturningArray(string)
-diagnostic(PC0405) DeclaredVoid(string)
-diagnostic(PC0406) StorageSizeUnknown(string)
-diagnostic(PC0407) ArraySizeMissing(string)
-diagnostic(PC0408) TypedefInitialized(string)
-diagnostic(PC0409) FunctionInitialized(string)
+diagnostic(PC0401) ArrayOfFunctions { name: string }
+diagnostic(PC0402) ArrayOfVoids { name: string }
+diagnostic(PC0403) FunctionReturningFunction { name: string }
+diagnostic(PC0404) FunctionReturningArray { name: string }
+diagnostic(PC0405) DeclaredVoid { name: string }
+diagnostic(PC0406) StorageSizeUnknown { name: string }
+diagnostic(PC0407) ArraySizeMissing { name: string }
+diagnostic(PC0408) TypedefInitialized { name: string }
+diagnostic(PC0409) FunctionInitialized { name: string }
 diagnostic(PC0410) DefinitionNotFunction
 diagnostic(PC0411) PedanticParameterNamesOnly
 diagnostic(PC0412) OldStyleInPrototype
-diagnostic(PC0413) DuplicateParameterName(string)
-diagnostic(PC0414) NoSuchParameter(string)
-diagnostic(PC0415) PedanticImplicitIntParameter(string)
-diagnostic(PC0416) ParameterRedefinition(string)
+diagnostic(PC0413) DuplicateParameterName { name: string }
+diagnostic(PC0414) NoSuchParameter { name: string }
+diagnostic(PC0415) PedanticImplicitIntParameter { name: string }
+diagnostic(PC0416) ParameterRedefinition { name: string }
 
 // 05 Struct and union members
-diagnostic(PC0501) DuplicateMember(string)
-diagnostic(PC0502) FieldIsFunction(string)
-diagnostic(PC0503) PedanticUnnamedMember(string)  // the edition: C90 or C99
+diagnostic(PC0501) DuplicateMember { name: string }
+diagnostic(PC0502) FieldIsFunction { name: string }
+diagnostic(PC0503) PedanticUnnamedMember { edition: string }  // the edition: C90 or C99
 diagnostic(PC0504) FlexibleArrayInUnion
 diagnostic(PC0505) FlexibleArrayNotAtEnd
 diagnostic(PC0506) FlexibleArrayAlone
@@ -98,24 +98,24 @@ diagnostic(PC0507) PedanticFlexibleArray
 // 06 Empty declarations
 diagnostic(PC0601) PedanticUnnamedNoInstances
 diagnostic(PC0602) PedanticUselessTypeName
-diagnostic(PC0603) SpecifierInEmptyDeclaration(string)  // inline, _Noreturn, constexpr
-diagnostic(PC0604) StorageInFileScopeEmpty(string)      // auto, register
+diagnostic(PC0603) SpecifierInEmptyDeclaration { specifier: string }  // inline, _Noreturn, constexpr
+diagnostic(PC0604) StorageInFileScopeEmpty { storage: string }  // auto, register
 diagnostic(PC0605) PedanticEmptyDeclaration
 
 // 07 Scopes, redeclarations and tags
-diagnostic(PC0701) DifferentKindOfSymbol(string)
-diagnostic(PC0702) EnumeratorRedeclared(string)
-diagnostic(PC0703) PedanticTypedefRedefined(string)
-diagnostic(PC0704) StaticFollowsNonStatic(string)
-diagnostic(PC0705) NonStaticFollowsStatic(string)
-diagnostic(PC0706) Redefinition(string)
-diagnostic(PC0707) NoLinkageRedeclared(string)
-diagnostic(PC0708) ExternFollowsNoLinkage(string)
-diagnostic(PC0709) NoLinkageFollowsExtern(string)
-diagnostic(PC0710) NestedFunctionNeverDefined(string)
-diagnostic(PC0711) WrongKindOfTag(string)
-diagnostic(PC0712) TagRedefined(string, string)  // struct or union, the tag
-diagnostic(PC0713) EnumRedeclared(string)
+diagnostic(PC0701) DifferentKindOfSymbol { name: string }
+diagnostic(PC0702) EnumeratorRedeclared { name: string }
+diagnostic(PC0703) PedanticTypedefRedefined { name: string }
+diagnostic(PC0704) StaticFollowsNonStatic { name: string }
+diagnostic(PC0705) NonStaticFollowsStatic { name: string }
+diagnostic(PC0706) Redefinition { name: string }
+diagnostic(PC0707) NoLinkageRedeclared { name: string }
+diagnostic(PC0708) ExternFollowsNoLinkage { name: string }
+diagnostic(PC0709) NoLinkageFollowsExtern { name: string }
+diagnostic(PC0710) NestedFunctionNeverDefined { name: string }
+diagnostic(PC0711) WrongKindOfTag { tag: string }
+diagnostic(PC0712) TagRedefined { kind: string, tag: string }  // struct or union, the tag
+diagnostic(PC0713) EnumRedeclared { tag: string }
 
 // 08 Statements, labels and `for` declarations
 diagnostic(PC0801) BreakOutside
@@ -123,25 +123,25 @@ diagnostic(PC0802) ContinueOutside
 diagnostic(PC0803) CaseOutside
 diagnostic(PC0804) DefaultOutside
 diagnostic(PC0805) MultipleDefaults
-diagnostic(PC0806) DuplicateLabel(string)
-diagnostic(PC0807) UndefinedLabel(string)
+diagnostic(PC0806) DuplicateLabel { label: string }
+diagnostic(PC0807) UndefinedLabel { label: string }
 diagnostic(PC0808) JumpIntoStatementExpression
 diagnostic(PC0809) SwitchIntoStatementExpression
-diagnostic(PC0810) NonVariableInForLoop(string)
-diagnostic(PC0811) TagInForLoop(string)  // e.g. "struct s"
+diagnostic(PC0810) NonVariableInForLoop { name: string }
+diagnostic(PC0811) TagInForLoop { tag: string }  // e.g. "struct s"
 
 // 09 Constant expressions (warnings)
-diagnostic(PC0901) DuplicateCase(int)
-diagnostic(PC0902) OverlappingCase(int, int)
+diagnostic(PC0901) DuplicateCase { value: int }
+diagnostic(PC0902) OverlappingCase { first: int, last: int }
 diagnostic(PC0903) CaseNotInteger
-diagnostic(PC0904) ArraySizeNotInteger(Option<string>)
-diagnostic(PC0905) ArraySizeNegative(Option<string>)
-diagnostic(PC0906) PedanticZeroSizeArray(Option<string>)
-diagnostic(PC0907) BitFieldNotInteger(string)          // the member, or <anonymous>
-diagnostic(PC0908) BitFieldNegative(string)
-diagnostic(PC0909) BitFieldZero(string)
-diagnostic(PC0910) BitFieldTooWide(string)
-diagnostic(PC0911) StaticAssertFailed(Option<string>)  // the message
+diagnostic(PC0904) ArraySizeNotInteger { name: Option<string> }
+diagnostic(PC0905) ArraySizeNegative { name: Option<string> }
+diagnostic(PC0906) PedanticZeroSizeArray { name: Option<string> }
+diagnostic(PC0907) BitFieldNotInteger { name: string }  // the member, or <anonymous>
+diagnostic(PC0908) BitFieldNegative { name: string }
+diagnostic(PC0909) BitFieldZero { name: string }
+diagnostic(PC0910) BitFieldTooWide { name: string }
+diagnostic(PC0911) StaticAssertFailed { message: Option<string> }  // the message
 diagnostic(PC0912) AlignmentNotPowerOfTwo(int)
 diagnostic(PC0913) EnumeratorNotInteger(string)
 
@@ -342,13 +342,13 @@ fn truth(b: bool) -> CkVal = if b then CInt(1) else CInt(0)
 // the range of a 32-bit int, ...
 fn fold(e: Expr) -> CkVal =
   match e with
-  | IntConst(s) -> int_literal(s)
-  | CharConst(s) -> char_constant(s)
-  | BoolConst(b) -> truth(b)
-  | FloatConst(_) -> CFloat
-  | Unary(op, x) -> fold_unary(op, fold(x))
-  | Binary(op, a, b) -> fold_binary(op, fold(a), fold(b))
-  | Cond(c, a, b) -> fold_cond(fold(c), fold(a), fold(b))
+  | IntConst { text: s } -> int_literal(s)
+  | CharConst { text: s } -> char_constant(s)
+  | BoolConst { value: b } -> truth(b)
+  | FloatConst { .. } -> CFloat
+  | Unary { op, arg: x } -> fold_unary(op, fold(x))
+  | Binary { op, left: a, right: b } -> fold_binary(op, fold(a), fold(b))
+  | Cond { cond: c, if_true: a, if_false: b } -> fold_cond(fold(c), fold(a), fold(b))
   | _ -> CUnknown
 
 fn fold_unary(op: UnOp, v: CkVal) -> CkVal =
@@ -634,18 +634,20 @@ fn dname(d: Declarator) -> Option<string> =
 
 fn direct_name(dd: Direct) -> Option<string> =
   match dd with
-  | DName(n) -> Some(n)
-  | DParen(d) -> dname(d)
-  | DArray(inner, _) | DFunc(inner, _) | DOldFunc(inner, _) | DAttrs(inner, _) -> direct_name(inner)
+  | DName { name: n } -> Some(n)
+  | DParen { decl: d } -> dname(d)
+  | DArray { inner, .. } | DFunc { inner, .. } | DOldFunc { inner, .. } | DAttrs { inner, .. } ->
+      direct_name(inner)
   | DAbstract -> None
 
 fn dpos(d: Declarator) -> Option<loc> = match d with Declarator { direct, .. } -> direct_pos(direct)
 
 fn direct_pos(dd: Direct) -> Option<loc> =
   match dd with
-  | DName(_) -> Some(loc_of(dd))
-  | DParen(d) -> dpos(d)
-  | DArray(inner, _) | DFunc(inner, _) | DOldFunc(inner, _) | DAttrs(inner, _) -> direct_pos(inner)
+  | DName { .. } -> Some(loc_of(dd))
+  | DParen { decl: d } -> dpos(d)
+  | DArray { inner, .. } | DFunc { inner, .. } | DOldFunc { inner, .. } | DAttrs { inner, .. } ->
+      direct_pos(inner)
   | DAbstract -> None
 
 fn odname(o: Option<Declarator>) -> Option<string> = match o with Some(d) -> dname(d) | None -> None
@@ -663,13 +665,13 @@ fn deriv(d: Declarator) -> (CkDeriv, bool) =
 
 fn direct_deriv(dd: Direct) -> (CkDeriv, bool) =
   match dd with
-  | DParen(d) -> deriv(d)
-  | DAttrs(inner, _) -> direct_deriv(inner)
-  | DArray(inner, ArrayBound { size, .. }) ->
+  | DParen { decl: d } -> deriv(d)
+  | DAttrs { inner, .. } -> direct_deriv(inner)
+  | DArray { inner, bound: ArrayBound { size, .. } } ->
       match direct_deriv(inner) with
       | (DvNone, _) -> (DvArray, (match size with NoSize -> true | _ -> false))
       | r -> r
-  | DFunc(inner, _) | DOldFunc(inner, _) ->
+  | DFunc { inner, .. } | DOldFunc { inner, .. } ->
       match direct_deriv(inner) with
       | (DvNone, _) -> (DvFunc, false)
       | r -> r
@@ -681,9 +683,9 @@ fn oderiv(o: Option<Declarator>) -> (CkDeriv, bool) =
 // Whether a direct declarator is the name itself (in parentheses, with attributes)
 fn names_directly(dd: Direct) -> bool =
   match dd with
-  | DAttrs(inner, _) -> names_directly(inner)
-  | DParen(Declarator { pointers: [], direct }) -> names_directly(direct)
-  | DName(_) -> true
+  | DAttrs { inner, .. } -> names_directly(inner)
+  | DParen { decl: Declarator { pointers: [], direct } } -> names_directly(direct)
+  | DName { .. } -> true
   | _ -> false
 
 // The parameter list applied directly to the name a declarator declares
@@ -691,10 +693,11 @@ fn own_of(d: Declarator) -> CkOwn = match d with Declarator { direct, .. } -> ow
 
 fn own_direct(dd: Direct) -> CkOwn =
   match dd with
-  | DFunc(inner, _) if names_directly(inner) -> OwnProto
-  | DOldFunc(inner, ids) if names_directly(inner) -> OwnOld(ids)
-  | DParen(Declarator { direct, .. }) -> own_direct(direct)
-  | DArray(inner, _) | DFunc(inner, _) | DOldFunc(inner, _) | DAttrs(inner, _) -> own_direct(inner)
+  | DFunc { inner, .. } if names_directly(inner) -> OwnProto
+  | DOldFunc { inner, names: ids } if names_directly(inner) -> OwnOld(ids)
+  | DParen { decl: Declarator { direct, .. } } -> own_direct(direct)
+  | DArray { inner, .. } | DFunc { inner, .. } | DOldFunc { inner, .. } | DAttrs { inner, .. } ->
+      own_direct(inner)
   | _ -> OwnNone
 
 fn walk_of(
@@ -789,14 +792,14 @@ fn first_spec_pos(ss: List<Spec>) -> Option<loc> =
 fn has_real_qual(ss: List<Spec>) -> bool =
   match ss with
   | [] -> false
-  | [SQual(QAttr(_)), ..rest] -> has_real_qual(rest)
-  | [SQual(_), .._] -> true
+  | [SQual { qual: QAttr { .. } }, ..rest] -> has_real_qual(rest)
+  | [SQual { .. }, .._] -> true
   | [_, ..rest] -> has_real_qual(rest)
 
 fn struct_specs(ss: List<Spec>) -> List<TypeSpec> =
   match ss with
   | [] -> []
-  | [SType(ts @ StructSpec { .. }), ..rest] -> [ts, ..struct_specs(rest)]
+  | [SType { spec: ts @ StructSpec { .. } }, ..rest] -> [ts, ..struct_specs(rest)]
   | [_, ..rest] -> struct_specs(rest)
 
 fn enumerator_names(o: Option<List<Enumerator>>) -> List<string> =
@@ -812,7 +815,7 @@ fn enumerator_names_of(es: List<Enumerator>) -> List<string> =
 fn gnu_inline(attrs: List<Attribute>) -> bool =
   match attrs with
   | [] -> false
-  | [GnuAttribute(items), ..rest] | [StdAttribute(items), ..rest] ->
+  | [GnuAttribute { items }, ..rest] | [StdAttribute { items }, ..rest] ->
       gnu_inline_items(items) || gnu_inline(rest)
 
 fn gnu_inline_items(items: List<AttrItem>) -> bool =
@@ -833,30 +836,34 @@ fn storage_class(info: CkInfo, sc: Storage, pos: loc, st: CkState) -> CkInfo =
         || has_storage(info, Register)
         || has_storage(info, Typedef) then
         error(
-          StorageClassUsedWith(sp, storage_of(info)),
+          StorageClassUsedWith { storage: sp, other: storage_of(info) },
           q(sp) ++ " used with " ++ q(storage_of(info)),
           loc: pos
         )
         info
       else if info.is_constexpr then
-        error(StorageClassUsedWith(sp, "constexpr"), q(sp) ++ " used with 'constexpr'", loc: pos)
+        error(
+          StorageClassUsedWith { storage: sp, other: "constexpr" },
+          q(sp) ++ " used with 'constexpr'",
+          loc: pos
+        )
         info
       else
         { info with thread: sp }
   | Constexpr ->
       if info.is_constexpr then
-        error(DuplicateStorageClass("constexpr"), "duplicate 'constexpr'", loc: pos)
+        error(DuplicateStorageClass { storage: "constexpr" }, "duplicate 'constexpr'", loc: pos)
         info
       else if has_storage(info, Extern) || has_storage(info, Typedef) then
         error(
-          StorageClassUsedWith("constexpr", storage_of(info)),
+          StorageClassUsedWith { storage: "constexpr", other: storage_of(info) },
           "'constexpr' used with " ++ q(storage_of(info)),
           loc: pos
         )
         info
       else if info.thread != "" then
         error(
-          StorageClassUsedWith("constexpr", info.thread),
+          StorageClassUsedWith { storage: "constexpr", other: info.thread },
           "'constexpr' used with " ++ q(info.thread),
           loc: pos
         )
@@ -866,17 +873,17 @@ fn storage_class(info: CkInfo, sc: Storage, pos: loc, st: CkState) -> CkInfo =
   // C23: `auto` before any type specifier may mean an inferred type (decided at the end)
   | Auto if std_of(st) >= 123 && !any_type(info) && !has_storage(info, Typedef) ->
       match info.c23_auto with
-      | Some(_) -> error(DuplicateStorageClass("auto"), "duplicate 'auto'", loc: pos)
+      | Some(_) -> error(DuplicateStorageClass { storage: "auto" }, "duplicate 'auto'", loc: pos)
       | None -> ()
       { info with c23_auto: Some(pos) }
   | _ ->
       let n = storage_name(sc)
       if (sc == Extern || sc == Static) && info.thread == "__thread" then
-        error(ThreadBefore(n), "'__thread' before " ++ q(n), loc: pos)
+        error(ThreadBefore { storage: n }, "'__thread' before " ++ q(n), loc: pos)
       else
         ()
       if has_storage(info, sc) then
-        error(DuplicateStorageClass(n), "duplicate " ++ q(n), loc: pos)
+        error(DuplicateStorageClass { storage: n }, "duplicate " ++ q(n), loc: pos)
         info
       else
         match info.storage with
@@ -892,7 +899,7 @@ fn storage_class(info: CkInfo, sc: Storage, pos: loc, st: CkState) -> CkInfo =
             let i2 =
               if sc != Extern && sc != Static && info.thread != "" then
                 error(
-                  StorageClassUsedWith(info.thread, n),
+                  StorageClassUsedWith { storage: info.thread, other: n },
                   q(info.thread) ++ " used with " ++ q(n),
                   loc: pos
                 )
@@ -901,7 +908,7 @@ fn storage_class(info: CkInfo, sc: Storage, pos: loc, st: CkState) -> CkInfo =
                 i1
             if sc != Auto && sc != Register && sc != Static && info.is_constexpr then
               error(
-                StorageClassUsedWith("constexpr", n),
+                StorageClassUsedWith { storage: "constexpr", other: n },
                 "'constexpr' used with " ++ q(n),
                 loc: pos
               )
@@ -915,7 +922,7 @@ fn qual_name(qu: Qual) -> string =
   | Volatile -> "volatile"
   | Restrict -> "restrict"
   | Atomic -> "_Atomic"
-  | QAttr(_) -> ""
+  | QAttr { .. } -> ""
 
 fn qualifier(info: CkInfo, qu: Qual, st: CkState) -> CkInfo =
   let n = qual_name(qu)
@@ -925,7 +932,7 @@ fn qualifier(info: CkInfo, qu: Qual, st: CkState) -> CkInfo =
     if mem(info.quals, n) && st.dialect.std == C89 then
       pedantic(
         st,
-        PedanticDuplicateQualifier(n),
+        PedanticDuplicateQualifier { qualifier: n },
         "duplicate " ++ q(n) ++ " declaration specifier",
         Some(loc_of(qu)),
         true
@@ -942,7 +949,7 @@ fn qualifier(info: CkInfo, qu: Qual, st: CkState) -> CkInfo =
 
 fn both(a: string, b: string, pos: loc) -> () =
   error(
-    BothSpecifiers(a, b),
+    BothSpecifiers { first: a, second: b },
     "both " ++ q(a) ++ " and " ++ q(b) ++ " in declaration specifiers",
     loc: pos
   )
@@ -974,7 +981,7 @@ fn sign(is_signed: bool, pos: loc, info: CkInfo) -> CkInfo =
       || w == "double"
       || float_word(w)
   if other then both("signed", "unsigned", pos) else if bad then both(n, w, pos) else ()
-  if dupe then error(DuplicateSpecifier(n), "duplicate " ++ q(n), loc: pos) else ()
+  if dupe then error(DuplicateSpecifier { specifier: n }, "duplicate " ++ q(n), loc: pos) else ()
   if other || bad then
     info
   else if is_signed then { info with is_signed: true } else { info with is_unsigned: true }
@@ -1036,7 +1043,7 @@ fn type_word(ts: TypeSpec, pos: loc, ctx: CkCtx, info: CkInfo, st: CkState) -> C
           both("long", "short", pos)
         else if bad then both("short", w, pos) else ()
         if info.is_short then
-          error(DuplicateSpecifier("short"), "duplicate 'short'", loc: pos)
+          error(DuplicateSpecifier { specifier: "short" }, "duplicate 'short'", loc: pos)
         else
           ()
         if info.longs > 0 || bad then info else { info with is_short: true }
@@ -1050,7 +1057,7 @@ fn type_word(ts: TypeSpec, pos: loc, ctx: CkCtx, info: CkInfo, st: CkState) -> C
             || starts_with(w, "_Decimal")
         if bad then both("complex", w, pos) else ()
         if info.is_complex then
-          error(DuplicateSpecifier("_Complex"), "duplicate '_Complex'", loc: pos)
+          error(DuplicateSpecifier { specifier: "_Complex" }, "duplicate '_Complex'", loc: pos)
         else
           ()
         let i1 = { info with complex_pos: keep(info.complex_pos, pos) }
@@ -1062,10 +1069,10 @@ fn type_word(ts: TypeSpec, pos: loc, ctx: CkCtx, info: CkInfo, st: CkState) -> C
     | StructSpec { .. } | EnumSpec { .. } ->
         if w != "" || modifiers(info) then two_types(pos) else ()
         { info with base: "tag" }
-    | Typeof { .. } | TypedefName(_) | AtomicType(_) ->
+    | Typeof { .. } | TypedefName { .. } | AtomicType { .. } ->
         if w != "" || modifiers(info) then two_types(pos) else ()
         { info with base: "other" }
-    | ExtFloat(n) if starts_with(n, "__") ->
+    | ExtFloat { name: n } if starts_with(n, "__") ->
         if w != "" || modifiers(info) then two_types(pos) else ()
         { info with base: "other" }
     | _ -> if w != "" then two_types(pos); info else base_word(ts, pos, info)
@@ -1084,8 +1091,8 @@ fn base_word(ts: TypeSpec, pos: loc, info: CkInfo) -> CkInfo =
           if info.longs == 2 then "long long" else first_bad(info, true, false, false, true)
         )
     | Int128 -> ("__int128", first_bad(info, false, false, true, true))
-    | ExtFloat(n) -> (n, first_bad(info, false, false, false, starts_with(n, "_Float")))
-    | BitInt(_) -> ("_BitInt", first_bad(info, false, false, true, false))
+    | ExtFloat { name: n } -> (n, first_bad(info, false, false, false, starts_with(n, "_Float")))
+    | BitInt { .. } -> ("_BitInt", first_bad(info, false, false, true, false))
     | AutoType -> ("__auto_type", first_bad(info, false, false, false, false))
     | _ -> ("other", "")
   if bad == "" then
@@ -1101,7 +1108,11 @@ fn c23_auto_storage(info: CkInfo, p: loc) -> CkInfo =
       info
   | None ->
       if info.is_constexpr then
-        error(StorageClassUsedWith("auto", "constexpr"), "'auto' used with 'constexpr'", loc: p)
+        error(
+          StorageClassUsedWith { storage: "auto", other: "constexpr" },
+          "'auto' used with 'constexpr'",
+          loc: p
+        )
         info
       else
         { info with storage: Some(Auto), storage_pos: Some(p) }
@@ -1161,7 +1172,7 @@ fn report_autos(xs: List<(string, loc)>) -> () =
   | [] -> ()
   | [(n, p), ..rest] ->
       error(
-        NestedFunctionNeverDefined(n),
+        NestedFunctionNeverDefined { name: n },
         "nested function " ++ q(n) ++ " declared but never defined",
         loc: p
       )
@@ -1225,13 +1236,17 @@ fn tag_declared(
       let tags1 =
         match visible with
         | Some(v) if v.tkind != tk ->
-            error(WrongKindOfTag(n), q(n) ++ " defined as wrong kind of tag", loc: pos)
+            error(WrongKindOfTag { tag: n }, q(n) ++ " defined as wrong kind of tag", loc: pos)
             sc.tags
         | Some(_) if defines && tag_defined(here) ->
             if tk == "enum" then
-              error(EnumRedeclared(n), "redeclaration of 'enum " ++ n ++ "'", loc: pos)
+              error(EnumRedeclared { tag: n }, "redeclaration of 'enum " ++ n ++ "'", loc: pos)
             else
-              error(TagRedefined(tk, n), "redefinition of '" ++ tk ++ " " ++ n ++ "'", loc: pos)
+              error(
+                TagRedefined { kind: tk, tag: n },
+                "redefinition of '" ++ tk ++ " " ++ n ++ "'",
+                loc: pos
+              )
             sc.tags
         | None -> map_set(sc.tags, n, fresh)
         | Some(_) ->
@@ -1252,26 +1267,48 @@ fn declare(st: CkState, n: string, npos: Option<loc>, e: CkEntry) -> CkState =
   | Some(prev) ->
       let qn = q(n)
       if prev.ekind == EkParam then
-        err(DifferentKindOfSymbol(n), qn ++ " redeclared as different kind of symbol", npos)
+        err(
+          DifferentKindOfSymbol { name: n },
+          qn ++ " redeclared as different kind of symbol",
+          npos
+        )
         st
       else if prev.ekind == EkEnumerator || e.ekind == EkEnumerator then
         if prev.ekind == EkEnumerator && e.ekind == EkEnumerator then
-          err(EnumeratorRedeclared(n), "redeclaration of enumerator " ++ qn, npos)
+          err(EnumeratorRedeclared { name: n }, "redeclaration of enumerator " ++ qn, npos)
         else
-          err(DifferentKindOfSymbol(n), qn ++ " redeclared as different kind of symbol", npos)
+          err(
+            DifferentKindOfSymbol { name: n },
+            qn ++ " redeclared as different kind of symbol",
+            npos
+          )
         st
       else if (prev.ekind == EkTypedef) != (e.ekind == EkTypedef) then
-        err(DifferentKindOfSymbol(n), qn ++ " redeclared as different kind of symbol", npos)
+        err(
+          DifferentKindOfSymbol { name: n },
+          qn ++ " redeclared as different kind of symbol",
+          npos
+        )
         st
       else if prev.ekind == EkTypedef then
         if std_of(st) <= 99 then
-          pedantic(st, PedanticTypedefRedefined(n), "redefinition of typedef " ++ qn, npos, true)
+          pedantic(
+            st,
+            PedanticTypedefRedefined { name: n },
+            "redefinition of typedef " ++ qn,
+            npos,
+            true
+          )
         else
           ()
         st
       else if (prev.ekind == EkObject && e.ekind == EkFunction)
         || (prev.ekind == EkFunction && e.ekind == EkObject) then
-        err(DifferentKindOfSymbol(n), qn ++ " redeclared as different kind of symbol", npos)
+        err(
+          DifferentKindOfSymbol { name: n },
+          qn ++ " redeclared as different kind of symbol",
+          npos
+        )
         st
       else if sc.skind == ScFile then
         redeclare_file(st, n, npos, prev, e)
@@ -1282,18 +1319,18 @@ fn redeclare_file(st: CkState, n: string, npos: Option<loc>, prev: CkEntry, e: C
   let qn = q(n)
   if e.linkage == LkInternal && prev.linkage == LkExternal && !(prev.is_inline || e.is_inline) then
     err(
-      StaticFollowsNonStatic(n),
+      StaticFollowsNonStatic { name: n },
       "static declaration of " ++ qn ++ " follows non-static declaration",
       npos
     )
   else if e.linkage == LkExternal && e.ekind == EkObject && prev.linkage == LkInternal then
     err(
-      NonStaticFollowsStatic(n),
+      NonStaticFollowsStatic { name: n },
       "non-static declaration of " ++ qn ++ " follows static declaration",
       npos
     )
   else if prev.defined && e.defined && !(prev.is_inline || e.is_inline) then
-    err(Redefinition(n), "redefinition of " ++ qn, npos)
+    err(Redefinition { name: n }, "redefinition of " ++ qn, npos)
   else
     ()
   add_name(
@@ -1324,16 +1361,16 @@ fn redeclare_block(
     || e.linkage == LkUnknown then
     ()
   else if prev.linkage == LkNone && e.linkage == LkNone then
-    err(NoLinkageRedeclared(n), "redeclaration of " ++ qn ++ " with no linkage", npos)
+    err(NoLinkageRedeclared { name: n }, "redeclaration of " ++ qn ++ " with no linkage", npos)
   else if prev.linkage == LkNone then
     err(
-      ExternFollowsNoLinkage(n),
+      ExternFollowsNoLinkage { name: n },
       "extern declaration of " ++ qn ++ " follows declaration with no linkage",
       npos
     )
   else if e.linkage == LkNone then
     err(
-      NoLinkageFollowsExtern(n),
+      NoLinkageFollowsExtern { name: n },
       "declaration of " ++ qn ++ " with no linkage follows extern declaration",
       npos
     )
@@ -1398,7 +1435,7 @@ fn param_checks(name: Option<string>, npos: Option<loc>, info: CkInfo, st: CkSta
   let nm = name_or(name, "({anonymous})")
   if info.any_storage && !has_storage(info, Register) then
     err(
-      ParameterStorageClass(name),
+      ParameterStorageClass { name },
       (match name with
        | Some(n) -> "storage class specified for parameter " ++ q(n)
        | None -> "storage class specified for unnamed parameter"),
@@ -1441,9 +1478,9 @@ fn param_checks(name: Option<string>, npos: Option<loc>, info: CkInfo, st: CkSta
 fn field_checks(name: Option<string>, npos: Option<loc>, info: CkInfo, dk: CkDeriv) -> () =
   let nm = name_or(name, "")
   if dk == DvFunc then
-    err(FieldIsFunction(nm), "field " ++ q(nm) ++ " declared as a function", npos)
+    err(FieldIsFunction { name: nm }, "field " ++ q(nm) ++ " declared as a function", npos)
   else if dk == DvNone && is_void(info) then
-    err(DeclaredVoid(nm), "variable or field " ++ q(nm) ++ " declared void", npos)
+    err(DeclaredVoid { name: nm }, "variable or field " ++ q(nm) ++ " declared void", npos)
   else
     ()
 
@@ -1467,7 +1504,7 @@ fn decl_checks(
   if typedef then
     if has_init then
       err(
-        TypedefInitialized(n),
+        TypedefInitialized { name: n },
         "typedef " ++ qn ++ " is initialized (use '__typeof__' instead)",
         npos
       )
@@ -1526,7 +1563,11 @@ fn decl_checks(
     ()
   if function then
     if has_init then
-      err(FunctionInitialized(n), "function " ++ qn ++ " is initialized like a variable", npos)
+      err(
+        FunctionInitialized { name: n },
+        "function " ++ qn ++ " is initialized like a variable",
+        npos
+      )
     else
       ()
     if some_pos(info.align_pos) then
@@ -1548,25 +1589,29 @@ fn decl_checks(
     ()
   if ctx == CtxFile then
     if has_storage(info, Auto) then
-      err(FileScopeAuto(n), "file-scope declaration of " ++ qn ++ " specifies 'auto'", npos)
+      err(
+        FileScopeAuto { name: n },
+        "file-scope declaration of " ++ qn ++ " specifies 'auto'",
+        npos
+      )
     else if has_storage(info, Register) then
       pedantic(
         st,
-        PedanticFileScopeRegister(n),
+        PedanticFileScopeRegister { name: n },
         "file-scope declaration of " ++ qn ++ " specifies 'register'",
         npos,
         true
       )
       if function then
-        err(FunctionStorageClass(n), "invalid storage class for function " ++ qn, npos)
+        err(FunctionStorageClass { name: n }, "invalid storage class for function " ++ qn, npos)
       else if !asm_name then
-        err(RegisterNameMissing(n), "register name not specified for " ++ qn, npos)
+        err(RegisterNameMissing { name: n }, "register name not specified for " ++ qn, npos)
       else
         ()
     else
       ()
     if function && info.thread != "" then
-      err(FunctionStorageClass(n), "invalid storage class for function " ++ qn, npos)
+      err(FunctionStorageClass { name: n }, "invalid storage class for function " ++ qn, npos)
     else
       ()
     if n == "main" && obj && dk == DvNone then
@@ -1578,12 +1623,12 @@ fn decl_checks(
     let st1 =
       if function then
         if has_storage(info, Static) || has_storage(info, Register) || info.thread != "" then
-          err(FunctionStorageClass(n), "invalid storage class for function " ++ qn, npos)
+          err(FunctionStorageClass { name: n }, "invalid storage class for function " ++ qn, npos)
           st
         else if has_storage(info, Auto) then
           pedantic(
             st,
-            PedanticAutoFunction(n),
+            PedanticAutoFunction { name: n },
             "invalid storage class for function " ++ qn,
             npos,
             true
@@ -1599,24 +1644,24 @@ fn decl_checks(
           && !has_storage(info, Extern)
           && !typedef then
           err(
-            BlockScopeThreadLocal(n, info.thread),
+            BlockScopeThreadLocal { name: n, storage: info.thread },
             "function-scope " ++ qn ++ " implicitly auto and declared " ++ q(info.thread),
             npos
           )
         else
           ()
         if has_storage(info, Extern) && has_init then
-          err(ExternInitialized(n), qn ++ " has both 'extern' and initializer", npos)
+          err(ExternInitialized { name: n }, qn ++ " has both 'extern' and initializer", npos)
         else
           ()
         if obj && !has_storage(info, Extern) then
           if dk == DvNone && is_void(info) then
-            err(DeclaredVoid(n), "variable or field " ++ qn ++ " declared void", npos)
+            err(DeclaredVoid { name: n }, "variable or field " ++ qn ++ " declared void", npos)
           else if dk == DvArray && !has_init && nosize then
             if has_storage(info, Static) && st.dialect.gnu then
-              err(StorageSizeUnknown(n), "storage size of " ++ qn ++ " isn't known", npos)
+              err(StorageSizeUnknown { name: n }, "storage size of " ++ qn ++ " isn't known", npos)
             else
-              err(ArraySizeMissing(n), "array size missing in " ++ qn, npos)
+              err(ArraySizeMissing { name: n }, "array size missing in " ++ qn, npos)
           else
             ()
         else
@@ -1633,19 +1678,19 @@ fn decl_checks(
     if ctx == CtxFor then
       if typedef || function then
         err(
-          NonVariableInForLoop(n),
+          NonVariableInForLoop { name: n },
           "declaration of non-variable " ++ qn ++ " in 'for' loop initial declaration",
           for_pos
         )
       else if has_storage(info, Static) then
         err(
-          StaticInForLoop(n),
+          StaticInForLoop { name: n },
           "declaration of static variable " ++ qn ++ " in 'for' loop initial declaration",
           npos
         )
       else if has_storage(info, Extern) then
         err(
-          ExternInForLoop(n),
+          ExternInForLoop { name: n },
           "declaration of 'extern' variable " ++ qn ++ " in 'for' loop initial declaration",
           npos
         )
@@ -1661,7 +1706,7 @@ fn for_items(xs: List<string>, for_pos: Option<loc>) -> () =
   | [] -> ()
   | [x, ..rest] ->
       err(
-        NonVariableInForLoop(x),
+        NonVariableInForLoop { name: x },
         "declaration of non-variable " ++ q(x) ++ " in 'for' loop initial declaration",
         for_pos
       )
@@ -1674,7 +1719,7 @@ fn for_tags(ts: List<CkTagInfo>, for_pos: Option<loc>, st: CkState) -> () =
       match t.ti_name with
       | Some(n) if t.ti_defines || !in_set(st.before_for, t.ti_kind ++ " " ++ n) ->
           err(
-            TagInForLoop(t.ti_kind ++ " " ++ n),
+            TagInForLoop { tag: t.ti_kind ++ " " ++ n },
             "'" ++ t.ti_kind ++ " " ++ n ++ "' declared in 'for' loop initial declaration",
             for_pos
           )
@@ -1714,25 +1759,37 @@ fn empty_declaration(ss: List<Spec>, dpos: loc, info: CkInfo, ctx: CkCtx, st: Ck
   let w2 =
     match info.inline_pos with
     | Some(p) ->
-        error(SpecifierInEmptyDeclaration("inline"), "'inline' in empty declaration", loc: p)
+        error(
+          SpecifierInEmptyDeclaration { specifier: "inline" },
+          "'inline' in empty declaration",
+          loc: p
+        )
         true
     | None -> false
   let w3 =
     match info.noreturn_pos with
     | Some(p) ->
-        error(SpecifierInEmptyDeclaration("_Noreturn"), "'_Noreturn' in empty declaration", loc: p)
+        error(
+          SpecifierInEmptyDeclaration { specifier: "_Noreturn" },
+          "'_Noreturn' in empty declaration",
+          loc: p
+        )
         true
     | None -> false
   let w4 =
     if info.is_constexpr then
-      err(SpecifierInEmptyDeclaration("constexpr"), "'constexpr' in empty declaration", pos)
+      err(
+        SpecifierInEmptyDeclaration { specifier: "constexpr" },
+        "'constexpr' in empty declaration",
+        pos
+      )
       true
     else
       false
   let w5 =
     if ctx == CtxFile && has_storage(info, Auto) then
       err(
-        StorageInFileScopeEmpty("auto"),
+        StorageInFileScopeEmpty { storage: "auto" },
         "'auto' in file-scope empty declaration",
         info.storage_pos
       )
@@ -1742,7 +1799,7 @@ fn empty_declaration(ss: List<Spec>, dpos: loc, info: CkInfo, ctx: CkCtx, st: Ck
   let w6 =
     if ctx == CtxFile && has_storage(info, Register) then
       err(
-        StorageInFileScopeEmpty("register"),
+        StorageInFileScopeEmpty { storage: "register" },
         "'register' in file-scope empty declaration",
         info.storage_pos
       )
@@ -1771,17 +1828,17 @@ fn bit_field(width: Expr, name: Option<string>, dk: CkDeriv, info: CkInfo, pos: 
   match fold(width) with
   | CFloat ->
       warning(
-        BitFieldNotInteger(nm),
+        BitFieldNotInteger { name: nm },
         "bit-field " ++ qn ++ " width not an integer constant",
         loc: pos
       )
   | CInt(v) ->
       if v < 0 then
-        warning(BitFieldNegative(nm), "negative width in bit-field " ++ qn, loc: pos)
+        warning(BitFieldNegative { name: nm }, "negative width in bit-field " ++ qn, loc: pos)
       else if v == 0 && some_name(name) then
-        warning(BitFieldZero(nm), "zero width for bit-field " ++ qn, loc: pos)
+        warning(BitFieldZero { name: nm }, "zero width for bit-field " ++ qn, loc: pos)
       else if dk == DvNone && int_width(info) > 0 && v > int_width(info) then
-        warning(BitFieldTooWide(nm), "width of " ++ qn ++ " exceeds its type", loc: pos)
+        warning(BitFieldTooWide { name: nm }, "width of " ++ qn ++ " exceeds its type", loc: pos)
       else
         ()
   | CUnknown -> ()
@@ -1833,7 +1890,7 @@ fn member_names(fs: List<FieldDecl>) -> List<string> =
 fn spec_member_names(ss: List<Spec>) -> List<string> =
   match ss with
   | [] -> []
-  | [SType(StructSpec { tag: None, fields: Some(inner), .. }), ..rest] ->
+  | [SType { spec: StructSpec { tag: None, fields: Some(inner), .. } }, ..rest] ->
       member_names(inner) ++ spec_member_names(rest)
   | [_, ..rest] -> spec_member_names(rest)
 
@@ -1848,7 +1905,7 @@ fn add_members(ns: List<string>, pos: loc, acc: CkFields) -> CkFields =
   | [] -> acc
   | [n, ..rest] ->
       if in_set(acc.members, n) then
-        error(DuplicateMember(n), "duplicate member " ++ q(n), loc: pos)
+        error(DuplicateMember { name: n }, "duplicate member " ++ q(n), loc: pos)
       else
         ()
       add_members(rest, pos, { acc with members: map_set(acc.members, n, true) })
@@ -1862,7 +1919,7 @@ fn anonymous_member(ss: List<Spec>, fpos: loc, acc0: CkFields, st: CkState) -> C
         let ed = if st.dialect.std == C89 then "C90" else "C99"
         pedantic(
           st,
-          PedanticUnnamedMember(ed),
+          PedanticUnnamedMember { edition: ed },
           "ISO " ++ ed ++ " doesn't support unnamed structs/unions",
           Some(loc_of(ts)),
           true
@@ -1904,7 +1961,7 @@ fn set_fun_labels(st: CkState, ls: List<CkLabels>) -> CkState =
 fn local_labels(items: List<BlockItem>) -> List<string> =
   match items with
   | [] -> []
-  | [BDecl(LocalLabels(ns)), ..rest] -> ns ++ local_labels(rest)
+  | [BDecl { decl: LocalLabels { names: ns } }, ..rest] -> ns ++ local_labels(rest)
   | [_, ..rest] -> local_labels(rest)
 
 // A block: its scope, and its labels if it declares some with __label__ (the outermost block of a
@@ -1929,7 +1986,7 @@ fn name_label(n: string, pos: loc, st: CkState) -> CkState =
   | Some(f) ->
       let key = label_key(owner(f.labels, n, st.labels_defined, -1), n)
       match map_get(st.labels_defined, key) with
-      | Some(_) -> error(DuplicateLabel(n), "duplicate label " ++ q(n), loc: pos); st
+      | Some(_) -> error(DuplicateLabel { label: n }, "duplicate label " ++ q(n), loc: pos); st
       | None -> { st with labels_defined: map_set(st.labels_defined, key, f.sxs) }
 
 fn label_use(n: string, pos: loc, goto: bool, st: CkState) -> CkState =
@@ -1960,7 +2017,7 @@ fn resolve(us: List<CkUse>, defined: Map<string, List<int>>) -> () =
       match map_get(defined, label_key(owner(u.use_labels, u.uname, defined, -1), u.uname)) with
       | None ->
           error(
-            UndefinedLabel(u.uname),
+            UndefinedLabel { label: u.uname },
             "label " ++ q(u.uname) ++ " used but not defined",
             loc: u.upos
           )
@@ -2042,9 +2099,13 @@ fn case_values(lo: CkVal, hi: CkVal, range: bool, pos: loc, st: CkState) -> CkSt
       | Some(f @ CkFn { switches: [sw, ..sws], .. }) ->
           if taken(sw, a, b, range) then
             if range then
-              warning(OverlappingCase(a, b), "duplicate (or overlapping) case value", loc: pos)
+              warning(
+                OverlappingCase { first: a, last: b },
+                "duplicate (or overlapping) case value",
+                loc: pos
+              )
             else
-              warning(DuplicateCase(a), "duplicate case value", loc: pos)
+              warning(DuplicateCase { value: a }, "duplicate case value", loc: pos)
             st
           else
             set_fun(st, { f with switches: [add_case(sw, a, b, range), ..sws] })
@@ -2111,7 +2172,7 @@ fn duplicate_idents(ids: List<string>, seen: Map<string, bool>, npos: Option<loc
   | [] -> ()
   | [n, ..rest] ->
       if in_set(seen, n) then
-        err(DuplicateParameterName(n), "multiple parameters named " ++ q(n), npos)
+        err(DuplicateParameterName { name: n }, "multiple parameters named " ++ q(n), npos)
       else
         ()
       duplicate_idents(rest, map_set(seen, n, true), npos)
@@ -2128,7 +2189,7 @@ fn kr_idents(
       if !in_set(declared, n) && std_of(st) >= 99 then
         pedantic(
           st,
-          PedanticImplicitIntParameter(n),
+          PedanticImplicitIntParameter { name: n },
           "type of " ++ q(n) ++ " defaults to 'int'",
           npos,
           true
@@ -2160,11 +2221,12 @@ fn spec_list(
 
 fn spec(s: Spec, ctx: CkCtx, bare: bool, info: CkInfo, st: CkState) -> (CkInfo, CkState) =
   match s with
-  | SStorage(sc) -> (storage_class({ info with any_storage: true }, sc, loc_of(s), st), st)
-  | SFunc(Inline) -> ({ info with inline_pos: keep(info.inline_pos, loc_of(s)) }, st)
-  | SFunc(Noreturn) -> ({ info with noreturn_pos: keep(info.noreturn_pos, loc_of(s)) }, st)
-  | SQual(qu) -> (qualifier(info, qu, st), st)
-  | SAlignExpr(e) ->
+  | SStorage { storage: sc } ->
+      (storage_class({ info with any_storage: true }, sc, loc_of(s), st), st)
+  | SFunc { spec: Inline } -> ({ info with inline_pos: keep(info.inline_pos, loc_of(s)) }, st)
+  | SFunc { spec: Noreturn } -> ({ info with noreturn_pos: keep(info.noreturn_pos, loc_of(s)) }, st)
+  | SQual { qual: qu } -> (qualifier(info, qu, st), st)
+  | SAlignExpr { arg: e } ->
       let st1 = expr(e, st)
       match fold(e) with
       | CInt(v) if v != 0 && (v < 0 || (v & (v - 1)) != 0) ->
@@ -2175,9 +2237,10 @@ fn spec(s: Spec, ctx: CkCtx, bare: bool, info: CkInfo, st: CkState) -> (CkInfo, 
           )
       | _ -> ()
       ({ info with align_pos: keep(info.align_pos, loc_of(s)) }, st1)
-  | SAlignType(tn) -> ({ info with align_pos: keep(info.align_pos, loc_of(s)) }, type_name(tn, st))
-  | SType(ts) -> type_specifier(ts, loc_of(s), ctx, bare, info, st)
-  | SAttr(_) -> (info, st)
+  | SAlignType { ty: tn } ->
+      ({ info with align_pos: keep(info.align_pos, loc_of(s)) }, type_name(tn, st))
+  | SType { spec: ts } -> type_specifier(ts, loc_of(s), ctx, bare, info, st)
+  | SAttr { .. } -> (info, st)
 
 // A type specifier: the checks of the specifier list, then its parts (struct members, enumerators,
 // typeof, ...)
@@ -2220,10 +2283,10 @@ fn type_specifier(
             s
         | _ -> st1
       ({ i1 with tags: [ti, ..i1.tags] }, enum_body(items, loc_of(ts), st2))
-  | Typeof { arg: TypeofExpr(e), .. } -> (i1, expr(e, st))
-  | Typeof { arg: TypeofType(tn), .. } -> (i1, type_name(tn, st))
-  | AtomicType(tn) -> (i1, type_name(tn, st))
-  | BitInt(e) -> (i1, expr(e, st))
+  | Typeof { arg: TypeofExpr { arg: e }, .. } -> (i1, expr(e, st))
+  | Typeof { arg: TypeofType { ty: tn }, .. } -> (i1, type_name(tn, st))
+  | AtomicType { ty: tn } -> (i1, type_name(tn, st))
+  | BitInt { width: e } -> (i1, expr(e, st))
   | _ -> (i1, st)
 
 fn enum_body(items: Option<List<Enumerator>>, pos: loc, st: CkState) -> CkState =
@@ -2279,8 +2342,9 @@ fn field_list(fs: List<FieldDecl>, acc: CkFields, st: CkState) -> (CkFields, CkS
             restrict_check(info)
             field_declarators(declarators, info, !more_fields(rest), loc_of(f), acc, st1)
       field_list(rest, acc1, { st2 with ext: outer })
-  | [fa @ FieldAssert(sa), ..rest] -> field_list(rest, acc, static_assert(sa, loc_of(fa), st))
-  | [FieldDirective(_), ..rest] -> field_list(rest, acc, st)
+  | [fa @ FieldAssert { assertion: sa }, ..rest] ->
+      field_list(rest, acc, static_assert(sa, loc_of(fa), st))
+  | [FieldDirective { .. }, ..rest] -> field_list(rest, acc, st)
 
 fn field_declarators(
   fds: List<FieldDeclarator>,
@@ -2300,7 +2364,7 @@ fn field_declarators(
         match name with
         | Some(n) ->
             if in_set(acc.members, n) then
-              err(DuplicateMember(n), "duplicate member " ++ q(n), npos)
+              err(DuplicateMember { name: n }, "duplicate member " ++ q(n), npos)
             else
               ()
             { acc with named: acc.named + 1, members: map_set(acc.members, n, true) }
@@ -2334,10 +2398,10 @@ fn dtor(d: Declarator, next: CkDeriv, w: CkWalk, st: CkState) -> CkState =
 
 fn direct_walk(dd: Direct, next: CkDeriv, w: CkWalk, st: CkState) -> CkState =
   match dd with
-  | DName(_) | DAbstract -> st
-  | DParen(d) -> dtor(d, next, w, st)
-  | DAttrs(inner, _) -> direct_walk(inner, next, w, st)
-  | DArray(inner, ArrayBound { size, .. }) ->
+  | DName { .. } | DAbstract -> st
+  | DParen { decl: d } -> dtor(d, next, w, st)
+  | DAttrs { inner, .. } -> direct_walk(inner, next, w, st)
+  | DArray { inner, bound: ArrayBound { size, .. } } ->
       let st1 = direct_walk(inner, DvArray, w, st)
       if !w.wderive then
         st1
@@ -2345,19 +2409,27 @@ fn direct_walk(dd: Direct, next: CkDeriv, w: CkWalk, st: CkState) -> CkState =
         let n = name_or(w.wname, "")
         match next with
         | DvFunc ->
-            err(ArrayOfFunctions(n), "declaration of " ++ q(n) ++ " as array of functions", w.wpos)
+            err(
+              ArrayOfFunctions { name: n },
+              "declaration of " ++ q(n) ++ " as array of functions",
+              w.wpos
+            )
         | DvNone ->
             if w.wvoid then
-              err(ArrayOfVoids(n), "declaration of " ++ q(n) ++ " as array of voids", w.wpos)
+              err(
+                ArrayOfVoids { name: n },
+                "declaration of " ++ q(n) ++ " as array of voids",
+                w.wpos
+              )
             else
               ()
         | _ -> ()
         array_size(size, w, st1)
-  | DFunc(inner, ps) ->
+  | DFunc { inner, params: ps } ->
       let st1 = direct_walk(inner, DvFunc, w, st)
       if w.wderive then returning(next, w) else ()
       if w.wparams then params(ps, w.wown && names_directly(inner), st1) else st1
-  | DOldFunc(inner, ids) ->
+  | DOldFunc { inner, names: ids } ->
       let st1 = direct_walk(inner, DvFunc, w, st)
       if w.wderive then returning(next, w) else ()
       if w.wparams && !(w.wown && names_directly(inner)) && len(ids) > 0 then
@@ -2377,23 +2449,27 @@ fn returning(next: CkDeriv, w: CkWalk) -> () =
   match next with
   | DvFunc ->
       err(
-        FunctionReturningFunction(n),
+        FunctionReturningFunction { name: n },
         q(n) ++ " declared as function returning a function",
         w.wpos
       )
   | DvArray ->
-      err(FunctionReturningArray(n), q(n) ++ " declared as function returning an array", w.wpos)
+      err(
+        FunctionReturningArray { name: n },
+        q(n) ++ " declared as function returning an array",
+        w.wpos
+      )
   | _ -> ()
 
 fn array_size(size: ArraySize, w: CkWalk, st: CkState) -> CkState =
   match size with
-  | Size(e) ->
+  | Size { value: e } ->
       let st1 = expr(e, st)
       let pos = match w.wpos with Some(p) -> p | None -> loc_of(e)
       match fold(e) with
       | CFloat ->
           warning(
-            ArraySizeNotInteger(w.wname),
+            ArraySizeNotInteger { name: w.wname },
             (match w.wname with
              | Some(n) -> "size of array " ++ q(n) ++ " has non-integer type"
              | None -> "size of unnamed array has non-integer type"),
@@ -2401,7 +2477,7 @@ fn array_size(size: ArraySize, w: CkWalk, st: CkState) -> CkState =
           )
       | CInt(v) if v < 0 ->
           warning(
-            ArraySizeNegative(w.wname),
+            ArraySizeNegative { name: w.wname },
             (match w.wname with
              | Some(n) -> "size of array " ++ q(n) ++ " is negative"
              | None -> "size of unnamed array is negative"),
@@ -2410,7 +2486,7 @@ fn array_size(size: ArraySize, w: CkWalk, st: CkState) -> CkState =
       | CInt(0) ->
           pedantic_warning(
             st1,
-            PedanticZeroSizeArray(w.wname),
+            PedanticZeroSizeArray { name: w.wname },
             (match w.wname with
              | Some(n) -> "ISO C forbids zero-size array " ++ q(n)
              | None -> "ISO C forbids zero-size array"),
@@ -2463,7 +2539,7 @@ fn param_list(ps: List<Param>, multi: bool, names: Map<string, bool>, st: CkStat
       match name with
       | Some(n) ->
           if in_set(names, n) then
-            err(ParameterRedefinition(n), "redefinition of parameter " ++ q(n), npos)
+            err(ParameterRedefinition { name: n }, "redefinition of parameter " ++ q(n), npos)
           else
             ()
           param_list(rest, multi, map_set(names, n, true), add_name(st2, n, param_entry()))
@@ -2482,7 +2558,7 @@ fn type_name(tn: TypeName, st: CkState) -> CkState =
 
 fn decl(d: Decl, ctx: CkCtx, for_pos: Option<loc>, st: CkState) -> CkState =
   match d with
-  | StaticAssertDecl(sa) -> static_assert(sa, loc_of(d), st)
+  | StaticAssertDecl { assertion: sa } -> static_assert(sa, loc_of(d), st)
   | Declaration { specs: ss, inits, extension, loc: dpos, .. } ->
       let outer = st.ext
       let (info, st1) = spec_list(
@@ -2540,8 +2616,8 @@ fn init_declarators(
 
 fn initializer(i: Initializer, st: CkState) -> CkState =
   match i with
-  | IExpr(e) -> expr(e, st)
-  | IList(xs) -> init_list(xs, st)
+  | IExpr { value: e } -> expr(e, st)
+  | IList { items: xs } -> init_list(xs, st)
 
 fn init_list(xs: List<Init>, st: CkState) -> CkState =
   match xs with
@@ -2552,8 +2628,8 @@ fn init_list(xs: List<Init>, st: CkState) -> CkState =
 fn designator_list(ds: List<Designator>, st: CkState) -> CkState =
   match ds with
   | [] -> st
-  | [DIndex(e), ..rest] -> designator_list(rest, expr(e, st))
-  | [DRange(a, b), ..rest] -> designator_list(rest, expr(b, expr(a, st)))
+  | [DIndex { index: e }, ..rest] -> designator_list(rest, expr(e, st))
+  | [DRange { first: a, last: b }, ..rest] -> designator_list(rest, expr(b, expr(a, st)))
   | [_, ..rest] -> designator_list(rest, st)
 
 fn static_assert(sa: StaticAssert, pos: loc, st: CkState) -> CkState =
@@ -2563,11 +2639,12 @@ fn static_assert(sa: StaticAssert, pos: loc, st: CkState) -> CkState =
       match fold(cond) with
       | CInt(0) ->
           match message with
-          | None -> warning(StaticAssertFailed(None), "static assertion failed", loc: pos)
+          | None ->
+              warning(StaticAssertFailed { message: None }, "static assertion failed", loc: pos)
           | Some(ss) ->
               let t = assert_text(ss)
               warning(
-                StaticAssertFailed(Some(t)),
+                StaticAssertFailed { message: Some(t) },
                 "static assertion failed: \"" ++ t ++ "\"",
                 loc: pos
               )
@@ -2602,20 +2679,32 @@ fn function_def(f: FunctionDef, st0: CkState) -> CkState =
       else
         ()
       if has_storage(info, Typedef) then
-        err(DefinitionStorageClass("typedef"), "function definition declared 'typedef'", npos)
+        err(
+          DefinitionStorageClass { storage: "typedef" },
+          "function definition declared 'typedef'",
+          npos
+        )
       else if has_storage(info, Register) then
-        err(DefinitionStorageClass("register"), "function definition declared 'register'", npos)
+        err(
+          DefinitionStorageClass { storage: "register" },
+          "function definition declared 'register'",
+          npos
+        )
       else if has_storage(info, Auto) && !nested then
         pedantic(st, PedanticAutoDefinition, "function definition declared 'auto'", npos, false)
       else if nested && has_storage(info, Static) then
-        err(FunctionStorageClass(nm), "invalid storage class for function " ++ qn, npos)
+        err(FunctionStorageClass { name: nm }, "invalid storage class for function " ++ qn, npos)
       else if nested && has_storage(info, Extern) then
-        err(NestedFunctionExtern(nm), "nested function " ++ qn ++ " declared 'extern'", npos)
+        err(
+          NestedFunctionExtern { name: nm },
+          "nested function " ++ qn ++ " declared 'extern'",
+          npos
+        )
       else
         ()
       if info.thread != "" then
         err(
-          DefinitionStorageClass(info.thread),
+          DefinitionStorageClass { storage: info.thread },
           "function definition declared " ++ q(info.thread),
           npos
         )
@@ -2719,10 +2808,10 @@ fn kr_inits(
       | None -> kr_inits(rest, info, seen, declared, st1)
       | Some(n) ->
           if in_set(declared, n) then
-            err(ParameterRedefinition(n), "redefinition of parameter " ++ q(n), npos)
+            err(ParameterRedefinition { name: n }, "redefinition of parameter " ++ q(n), npos)
           else if !in_set(seen, n) then
             err(
-              NoSuchParameter(n),
+              NoSuchParameter { name: n },
               "declaration for parameter " ++ q(n) ++ " but no such parameter",
               npos
             )
@@ -2735,22 +2824,22 @@ fn kr_inits(
 fn item_list(items: List<BlockItem>, st: CkState) -> CkState =
   match items with
   | [] -> st
-  | [BDecl(d), ..rest] -> item_list(rest, decl(d, CtxBlock, None, st))
-  | [BStmt(s), ..rest] -> item_list(rest, stmt(s, st))
+  | [BDecl { decl: d }, ..rest] -> item_list(rest, decl(d, CtxBlock, None, st))
+  | [BStmt { stmt: s }, ..rest] -> item_list(rest, stmt(s, st))
   | [BLabel { label, .. }, ..rest] -> item_list(rest, label_def(label, st))
-  | [BFunc(f), ..rest] -> item_list(rest, function_def(f, st))
-  | [BDirective(_) | BError(_), ..rest] -> item_list(rest, st)
+  | [BFunc { function: f }, ..rest] -> item_list(rest, function_def(f, st))
+  | [BDirective { .. } | BError { .. }, ..rest] -> item_list(rest, st)
 
 fn label_def(l: Label, st: CkState) -> CkState =
   match l with
-  | LName(n) -> name_label(n, loc_of(l), st)
+  | LName { name: n } -> name_label(n, loc_of(l), st)
   | LDefault -> default_label(loc_of(l), st)
-  | LCase(e) ->
+  | LCase { value: e } ->
       if in_switch(st, loc_of(l), false) then
         case_values(fold(e), fold(e), false, loc_of(l), expr(e, st))
       else
         st
-  | LCaseRange(a, b) ->
+  | LCaseRange { first: a, last: b } ->
       if in_switch(st, loc_of(l), false) then
         case_values(fold(a), fold(b), true, loc_of(l), expr(b, expr(a, st)))
       else
@@ -2758,28 +2847,28 @@ fn label_def(l: Label, st: CkState) -> CkState =
 
 fn stmt(s: Stmt, st: CkState) -> CkState =
   match s with
-  | Labeled(l, body) -> stmt(body, label_def(l, st))
-  | Compound(items) -> close_block(fun_labels(st), item_list(items, open_block(items, st)))
-  | ExprStmt(Some(e)) -> expr(e, st)
-  | ExprStmt(None) -> st
-  | If(c, a, b) ->
+  | Labeled { label: l, body } -> stmt(body, label_def(l, st))
+  | Compound { body: items } -> close_block(fun_labels(st), item_list(items, open_block(items, st)))
+  | ExprStmt { expr: Some(e) } -> expr(e, st)
+  | ExprStmt { expr: None } -> st
+  | If { cond: c, if_true: a, if_false: b } ->
       let st1 = stmt(a, expr(c, st))
       match b with Some(x) -> stmt(x, st1) | None -> st1
-  | Switch(c, body) -> pop_switch(stmt(body, push_switch(expr(c, st))))
-  | While(c, body) -> pop_loop(stmt(body, push_loop(expr(c, st))))
-  | DoWhile(body, c) -> pop_loop(stmt(body, push_loop(expr(c, st))))
+  | Switch { cond: c, body } -> pop_switch(stmt(body, push_switch(expr(c, st))))
+  | While { cond: c, body } -> pop_loop(stmt(body, push_loop(expr(c, st))))
+  | DoWhile { body, cond: c } -> pop_loop(stmt(body, push_loop(expr(c, st))))
   | For { init, cond, step, body } ->
       let st1 = push(st, ScFor)
       let st2 =
         match init with
-        | ForDecl(d) -> decl(d, CtxFor, Some(loc_of(s)), { st1 with before_for: st1.seen })
-        | ForExpr(Some(e)) -> expr(e, st1)
-        | ForExpr(None) -> st1
+        | ForDecl { decl: d } -> decl(d, CtxFor, Some(loc_of(s)), { st1 with before_for: st1.seen })
+        | ForExpr { expr: Some(e) } -> expr(e, st1)
+        | ForExpr { expr: None } -> st1
       let st3 = match cond with Some(e) -> expr(e, st2) | None -> st2
       let st4 = match step with Some(e) -> expr(e, st3) | None -> st3
       pop(pop_loop(stmt(body, push_loop(st4))))
-  | Goto(n) -> label_use(n, loc_of(s), true, st)
-  | GotoPtr(e) -> expr(e, st)
+  | Goto { label: n } -> label_use(n, loc_of(s), true, st)
+  | GotoPtr { target: e } -> expr(e, st)
   | Continue ->
       if in_loop(breakable(st)) then
         ()
@@ -2792,11 +2881,11 @@ fn stmt(s: Stmt, st: CkState) -> CkState =
       else
         ()
       st
-  | Return(Some(e)) -> expr(e, st)
-  | Return(None) -> st
-  | AsmStmt(Asm { quals, sections, .. }) ->
+  | Return { value: Some(e) } -> expr(e, st)
+  | Return { value: None } -> st
+  | AsmStmt { code: Asm { quals, sections, .. } } ->
       asm_sections(sections, 0, has_goto(quals), loc_of(s), st)
-  | Attributed(_, x) -> stmt(x, st)
+  | Attributed { body: x, .. } -> stmt(x, st)
 
 fn asm_sections(ss: List<List<AsmItem>>, i: int, goto: bool, pos: loc, st: CkState) -> CkState =
   match ss with
@@ -2808,7 +2897,7 @@ fn asm_items(items: List<AsmItem>, labels: bool, pos: loc, st: CkState) -> CkSta
   match items with
   | [] -> st
   | [AsmOperand { value, .. }, ..rest] -> asm_items(rest, labels, pos, expr(value, st))
-  | [AsmLabel(n), ..rest] ->
+  | [AsmLabel { name: n }, ..rest] ->
       asm_items(rest, labels, pos, (if labels then label_use(n, pos, false, st) else st))
   | [_, ..rest] -> asm_items(rest, labels, pos, st)
 
@@ -2816,31 +2905,34 @@ fn asm_items(items: List<AsmItem>, labels: bool, pos: loc, st: CkState) -> CkSta
 
 fn expr(e: Expr, st: CkState) -> CkState =
   match e with
-  | Binary(_, a, b) | AssignExpr(_, a, b) | Comma(a, b) | Index(a, b) | Elvis(a, b) ->
-      expr(b, expr(a, st))
-  | Cond(a, b, c) -> expr(c, expr(b, expr(a, st)))
-  | Unary(_, a)
-  | PostInc(a)
-  | PostDec(a)
-  | PreInc(a)
-  | PreDec(a)
-  | SizeofExpr(a)
-  | AlignofExpr(a)
-  | Member(a, _)
-  | PtrMember(a, _) -> expr(a, st)
-  | Call(f, args) -> expr(f, expr_list(args, st))
-  | Cast(tn, a) -> expr(a, type_name(tn, st))
-  | SizeofType(tn) | AlignofType(tn) -> type_name(tn, st)
+  | Binary { left: a, right: b, .. }
+  | AssignExpr { target: a, value: b, .. }
+  | Comma { left: a, right: b }
+  | Index { base: a, index: b }
+  | Elvis { cond: a, if_false: b } -> expr(b, expr(a, st))
+  | Cond { cond: a, if_true: b, if_false: c } -> expr(c, expr(b, expr(a, st)))
+  | Unary { arg: a, .. }
+  | PostInc { arg: a }
+  | PostDec { arg: a }
+  | PreInc { arg: a }
+  | PreDec { arg: a }
+  | SizeofExpr { arg: a }
+  | AlignofExpr { arg: a }
+  | Member { base: a, .. }
+  | PtrMember { base: a, .. } -> expr(a, st)
+  | Call { callee: f, args } -> expr(f, expr_list(args, st))
+  | Cast { ty: tn, arg: a } -> expr(a, type_name(tn, st))
+  | SizeofType { ty: tn } | AlignofType { ty: tn } -> type_name(tn, st)
   | CompoundLit { ty, inits, .. } -> init_list(inits, type_name(ty, st))
-  | StmtExpr(items) ->
+  | StmtExpr { body: items } ->
       match st.fun with
       | None -> st  // at file scope: GCC rejects it ("braced-group within expression allowed only inside a function")
       | Some(_) ->
           pop_sx(close_block(fun_labels(st), item_list(items, open_block(items, push_sx(st)))))
-  | LabelAddr(n) -> label_use(n, loc_of(e), false, st)
-  | VaArg(a, tn) | ConvertVector(a, tn) -> expr(a, type_name(tn, st))
-  | Offsetof(tn, parts) -> offsetof_parts(parts, type_name(tn, st))
-  | TypesCompatible(a, b) -> type_name(b, type_name(a, st))
+  | LabelAddr { label: n } -> label_use(n, loc_of(e), false, st)
+  | VaArg { arg: a, ty: tn } | ConvertVector { arg: a, ty: tn } -> expr(a, type_name(tn, st))
+  | Offsetof { ty: tn, path: parts } -> offsetof_parts(parts, type_name(tn, st))
+  | TypesCompatible { left: a, right: b } -> type_name(b, type_name(a, st))
   | Generic { control, assocs } -> expr(control, generic_assocs(assocs, st))
   | _ -> st
 
@@ -2852,22 +2944,22 @@ fn expr_list(es: List<Expr>, st: CkState) -> CkState =
 fn offsetof_parts(ps: List<OffsetofPart>, st: CkState) -> CkState =
   match ps with
   | [] -> st
-  | [OIndex(e), ..rest] -> offsetof_parts(rest, expr(e, st))
+  | [OIndex { index: e }, ..rest] -> offsetof_parts(rest, expr(e, st))
   | [_, ..rest] -> offsetof_parts(rest, st)
 
 fn generic_assocs(xs: List<GenericAssoc>, st: CkState) -> CkState =
   match xs with
   | [] -> st
-  | [AssocType(tn, e), ..rest] -> generic_assocs(rest, expr(e, type_name(tn, st)))
-  | [AssocDefault(e), ..rest] -> generic_assocs(rest, expr(e, st))
+  | [AssocType { ty: tn, value: e }, ..rest] -> generic_assocs(rest, expr(e, type_name(tn, st)))
+  | [AssocDefault { value: e }, ..rest] -> generic_assocs(rest, expr(e, st))
 
 // ---- The translation unit
 
 fn externals(ds: List<External>, st: CkState) -> CkState =
   match ds with
   | [] -> st
-  | [FuncDef(f), ..rest] -> externals(rest, function_def(f, st))
-  | [TopDecl(d), ..rest] -> externals(rest, decl(d, CtxFile, None, st))
+  | [FuncDef { function: f }, ..rest] -> externals(rest, function_def(f, st))
+  | [TopDecl { decl: d }, ..rest] -> externals(rest, decl(d, CtxFile, None, st))
   | [_, ..rest] -> externals(rest, st)
 
 fn check_unit(u: TranslationUnit) -> () =

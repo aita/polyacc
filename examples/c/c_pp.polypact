@@ -50,38 +50,38 @@ type MacroParams = MacroParams { names: List<string>, variadic: Variadic }
 
 type Variadic =
   | Fixed
-  | Anonymous      // `...`, used as __VA_ARGS__
-  | Named(string)  // GNU `args...`
+  | Anonymous               // `...`, used as __VA_ARGS__
+  | Named { name: string }  // GNU `args...`
 
 type IncludeKind = IncludeFile | IncludeNext | Import
 
 type Header =
-  | System(string)          // <stdio.h>
-  | Quoted(string)          // "file.h", with the quotes
-  | Computed(List<string>)  // macros that expand to a header name
+  | System { text: string }            // <stdio.h>
+  | Quoted { text: string }            // "file.h", with the quotes
+  | Computed { tokens: List<string> }  // macros that expand to a header name
 
 type Branch = Branch { cond: Condition, body: List<Part>, loc: loc }
 
 type Condition =
-  | If(PExpr)
-  | Ifdef(string)
-  | Ifndef(string)
+  | If { cond: PExpr }
+  | Ifdef { name: string }
+  | Ifndef { name: string }
 
 type DiagnosticKind = Error | Warning
 
 // `#if` expressions, unevaluated
 type PExpr =
-  | Number(string)
-  | CharLit(string)
-  | Name(string)                                           // a macro, or an identifier that becomes 0
-  | Defined(string)
+  | Number { text: string }
+  | CharLit { text: string }
+  | Name { name: string }                                  // a macro, or an identifier that becomes 0
+  | Defined { name: string }
   | HasInclude { next: bool, header: Header }
   | HasFeature { operator: string, tokens: List<string> }  // __has_c_attribute(...), __has_builtin(...), ...
   | MacroCall { name: string, args: List<List<string>> }   // expanded before evaluation
   | AssertionTest { predicate: string, answer: List<string> }  // GNU `#machine(x86)`
-  | Unary(string, PExpr)
-  | Binary(string, PExpr, PExpr)
-  | Cond(PExpr, PExpr, PExpr)
+  | Unary { op: string, arg: PExpr }
+  | Binary { op: string, left: PExpr, right: PExpr }
+  | Cond { cond: PExpr, if_true: PExpr, if_false: PExpr }
 
 // ---------- Tokens ----------
 
@@ -177,14 +177,14 @@ rule conditional =
       Conditional { branches: [b, ..bs], otherwise: e, loc: $loc }
 
 rule if_group =
-  | HASH_IF e=if_condition NL g=group   -> Branch { cond: If(e), body: g, loc: $loc }
-  | HASH_IFDEF x=macro_name NL g=group  -> Branch { cond: Ifdef(x), body: g, loc: $loc }
-  | HASH_IFNDEF x=macro_name NL g=group -> Branch { cond: Ifndef(x), body: g, loc: $loc }
+  | HASH_IF e=if_condition NL g=group   -> Branch { cond: If { cond: e }, body: g, loc: $loc }
+  | HASH_IFDEF x=macro_name NL g=group  -> Branch { cond: Ifdef { name: x }, body: g, loc: $loc }
+  | HASH_IFNDEF x=macro_name NL g=group -> Branch { cond: Ifndef { name: x }, body: g, loc: $loc }
 
 rule elif_group =
-  | HASH_ELIF e=if_condition NL g=group   -> Branch { cond: If(e), body: g, loc: $loc }
-  | HASH_ELIFDEF x=macro_name NL g=group  -> Branch { cond: Ifdef(x), body: g, loc: $loc }
-  | HASH_ELIFNDEF x=macro_name NL g=group -> Branch { cond: Ifndef(x), body: g, loc: $loc }
+  | HASH_ELIF e=if_condition NL g=group   -> Branch { cond: If { cond: e }, body: g, loc: $loc }
+  | HASH_ELIFDEF x=macro_name NL g=group  -> Branch { cond: Ifdef { name: x }, body: g, loc: $loc }
+  | HASH_ELIFNDEF x=macro_name NL g=group -> Branch { cond: Ifndef { name: x }, body: g, loc: $loc }
 
 // Tokens after `#else` and `#endif` are ignored (GCC warns about them)
 rule else_group = | HASH_ELSE pp_token* NL g=group -> g
@@ -225,7 +225,7 @@ rule macro_params =
   | xs=param_names "," "..." -> MacroParams { names: reverse(xs), variadic: Anonymous }
   | xs=param_names "..." ->
       match xs with
-      | [x, ..rest] -> MacroParams { names: reverse(rest), variadic: Named(x) }
+      | [x, ..rest] -> MacroParams { names: reverse(rest), variadic: Named { name: x } }
       | [] -> MacroParams { names: [], variadic: Fixed }
 
 rule param_names =
@@ -235,13 +235,13 @@ rule param_names =
 #[name = "a header name"]
 rule header =
   | h=literal_header              -> h
-  | t=computed_first ts=pp_token* -> Computed([t, ..ts])
+  | t=computed_first ts=pp_token* -> Computed { tokens: [t, ..ts] }
 
 // `#embed` takes parameters after the header name, so its header name must be literal
 #[name = "a header name"]
 rule literal_header =
-  | s=STRING_LITERAL         -> Quoted(s)
-  | "<" ts=header_token* ">" -> System(concat(ts))
+  | s=STRING_LITERAL         -> Quoted { text: s }
+  | "<" ts=header_token* ">" -> System { text: concat(ts) }
 
 // The first token of a computed include: not a string and not `<`
 rule computed_first =
@@ -325,30 +325,30 @@ rule if_expression = | e=if_condition -> e
 #[name = "an expression"]
 rule if_condition =
   | e=pexpr                    -> e
-  | a=if_condition "," b=pexpr -> Binary(",", a, b)
+  | a=if_condition "," b=pexpr -> Binary { op: ",", left: a, right: b }
 
 #[inline]
 rule lparen = | "(" -> () | LPAREN_SPACED -> ()
 
 #[name = "an expression"]
 rule pexpr =
-  | n=NUMBER                                      -> Number(n)
-  | c=CHAR_CONSTANT                               -> CharLit(c)
-  | x=IDENT                                       -> Name(x)
+  | n=NUMBER                                      -> Number { text: n }
+  | c=CHAR_CONSTANT                               -> CharLit { text: c }
+  | x=IDENT                                       -> Name { name: x }
   | x=IDENT lparen args=separated_nonempty_list(",", macro_arg) ")" ->
       MacroCall { name: x, args: args }
   | lparen e=if_condition ")"                     -> e
-  | "defined" x=macro_name                        -> Defined(x)
-  | "defined" lparen x=macro_name ")"             -> Defined(x)
+  | "defined" x=macro_name                        -> Defined { name: x }
+  | "defined" lparen x=macro_name ")"             -> Defined { name: x }
   | "__has_include" lparen h=header_arg ")"       -> HasInclude { next: false, header: h }
   | "__has_include_next" lparen h=header_arg ")"  -> HasInclude { next: true, header: h }
   | "__has_embed" lparen ts=balanced_rev ")" ->
       HasFeature { operator: "__has_embed", tokens: reverse(ts) }
   | o=feature_operator lparen ts=balanced_rev ")" -> HasFeature { operator: o, tokens: reverse(ts) }
   | "#" x=IDENT lparen ts=balanced_rev ")" -> AssertionTest { predicate: x, answer: reverse(ts) }
-  | #[prec(UNARY)] o=unary_op e=pexpr             -> Unary(o, e)
-  | a=pexpr o=binary_op b=pexpr                   -> Binary(o, a, b)
-  | c=pexpr "?" a=if_condition ":" b=pexpr        -> Cond(c, a, b)
+  | #[prec(UNARY)] o=unary_op e=pexpr             -> Unary { op: o, arg: e }
+  | a=pexpr o=binary_op b=pexpr                   -> Binary { op: o, left: a, right: b }
+  | c=pexpr "?" a=if_condition ":" b=pexpr        -> Cond { cond: c, if_true: a, if_false: b }
 
 #[inline]
 rule unary_op = | "!" -> "!" | "~" -> "~" | "-" -> "-" | "+" -> "+"
@@ -362,7 +362,7 @@ rule binary_op =
 // The header name of `__has_include(...)`
 rule header_arg =
   | h=literal_header            -> h
-  | t=computed_first ts=arg_rev -> Computed([t, ..reverse(ts)])
+  | t=computed_first ts=arg_rev -> Computed { tokens: [t, ..reverse(ts)] }
 
 // One argument of a macro call: tokens with balanced parentheses, without a top-level comma
 rule macro_arg = | ts=arg_rev -> reverse(ts)

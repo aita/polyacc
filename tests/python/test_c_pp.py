@@ -32,7 +32,7 @@ assert list(fn.body) == ["(", "(", "a", ")", "+", "(", "b", ")", ")"], fn.body
 # A space before `(` makes an object-like macro
 assert isinstance(spaced, Define) and spaced.params is None and list(spaced.body) == ["(", "x", ")", "-", "1"]
 assert c_pp.to_sexp(va).startswith('(Define :name "V" :params (Some (MacroParams :names ["fmt"] :variadic Anonymous))')
-assert c_pp.to_sexp(named).startswith('(Define :name "W" :params (Some (MacroParams :names [] :variadic (Named "args")))')
+assert c_pp.to_sexp(named).startswith('(Define :name "W" :params (Some (MacroParams :names [] :variadic (Named :name "args")))')
 assert c_pp.to_sexp(empty).startswith('(Define :name "E" :params (Some (MacroParams :names [] :variadic Fixed)) :body []')
 assert isinstance(hashes, Define) and list(hashes.body) == ["#", "x", "x", "##", "y"]
 # Continuation lines and comments
@@ -45,11 +45,11 @@ assert isinstance(d, Define) and "#undef" in list(d.body)
 # ---------------- Includes and other directives ----------------
 
 assert parts('#include <sys/stat.h>\n#include "a b.h"\n#include_next <x.h>\n#import <y.h>\n#include CONFIG(h)\n') == [
-    '(Include :kind IncludeFile :header (System "sys/stat.h") :loc @1:1-2:1)',
-    '(Include :kind IncludeFile :header (Quoted "\\"a b.h\\"") :loc @2:1-3:1)',
-    '(Include :kind IncludeNext :header (System "x.h") :loc @3:1-4:1)',
-    '(Include :kind Import :header (System "y.h") :loc @4:1-5:1)',
-    '(Include :kind IncludeFile :header (Computed ["CONFIG" "(" "h" ")"]) :loc @5:1-6:1)',
+    '(Include :kind IncludeFile :header (System :text "sys/stat.h") :loc @1:1-2:1)',
+    '(Include :kind IncludeFile :header (Quoted :text "\\"a b.h\\"") :loc @2:1-3:1)',
+    '(Include :kind IncludeNext :header (System :text "x.h") :loc @3:1-4:1)',
+    '(Include :kind Import :header (System :text "y.h") :loc @4:1-5:1)',
+    '(Include :kind IncludeFile :header (Computed :tokens ["CONFIG" "(" "h" ")"]) :loc @5:1-6:1)',
 ]
 p = parts("#line 10 \"f.c\"\n#error don't\n#warning w\n#pragma GCC poison x\n#ident \"v\"\n#sccs \"w\"\n"
           "#assert machine(x86)\n#unassert machine\n#\n# 12 \"f.h\" 2\n#embed <data.bin> limit(4)\n%:define D 1\n")
@@ -59,7 +59,7 @@ assert [x.split(" ")[0] for x in p] == [
 ], p
 assert p[1].startswith('(Diagnostic :kind Error :message ["don" "\'" "t"]'), p[1]
 assert p[9].startswith('(NonDirective :tokens ["12" "\\"f.h\\"" "2"]'), p[9]
-assert p[10].startswith('(Embed :header (System "data.bin") :params ["limit" "(" "4" ")"]'), p[10]
+assert p[10].startswith('(Embed :header (System :text "data.bin") :params ["limit" "(" "4" ")"]'), p[10]
 
 # ---------------- Conditional groups ----------------
 
@@ -80,32 +80,30 @@ int e;
 [c1, text] = c_pp.parse_source(src).parts
 assert isinstance(c1, Conditional) and len(c1.branches) == 3
 assert c_pp.to_sexp(c1.branches[0].cond) == \
-    '(If (Binary "&&" (Defined "A") (Binary ">" (Name "A") (Number "1"))))'
+    '(If :cond (Binary :op "&&" :left (Defined :name "A") :right (Binary :op ">" :left (Name :name "A") :right (Number :text "1"))))'
 assert [c_pp.to_sexp(p).split(" ")[0] for p in c1.branches[0].body] == ["(Text", "(Conditional"]
-assert c_pp.to_sexp(c1.branches[1].cond) == '(If (HasInclude :next false :header (System "stdint.h")))'
-assert c_pp.to_sexp(c1.branches[2].cond) == '(Ifndef "C")'
+assert c_pp.to_sexp(c1.branches[1].cond) == '(If :cond (HasInclude :next false :header (System :text "stdint.h")))'
+assert c_pp.to_sexp(c1.branches[2].cond) == '(Ifndef :name "C")'
 assert c1.otherwise is not None and len(c1.otherwise) == 1
 assert c_pp.to_sexp(text) == '(Text :tokens ["int" "e" ";"] :loc @12:1-12:7)'
 
 # ---------------- #if expressions ----------------
 
-assert cond("1 + 2 * 3") == '(Binary "+" (Number "1") (Binary "*" (Number "2") (Number "3")))'
+assert cond("1 + 2 * 3") == '(Binary :op "+" :left (Number :text "1") :right (Binary :op "*" :left (Number :text "2") :right (Number :text "3")))'
 assert cond("a || b && c | d ^ e & f == g < h << i") == (
-    '(Binary "||" (Name "a") (Binary "&&" (Name "b") (Binary "|" (Name "c") (Binary "^" (Name "d") '
-    '(Binary "&" (Name "e") (Binary "==" (Name "f") (Binary "<" (Name "g") (Binary "<<" (Name "h") (Name "i")))))))))'
+    '(Binary :op "||" :left (Name :name "a") :right (Binary :op "&&" :left (Name :name "b") :right (Binary :op "|" :left (Name :name "c") :right (Binary :op "^" :left (Name :name "d") :right (Binary :op "&" :left (Name :name "e") :right (Binary :op "==" :left (Name :name "f") :right (Binary :op "<" :left (Name :name "g") :right (Binary :op "<<" :left (Name :name "h") :right (Name :name "i")))))))))'
 )
-assert cond("a ? b : c ? d : e") == '(Cond (Name "a") (Name "b") (Cond (Name "c") (Name "d") (Name "e")))'
+assert cond("a ? b : c ? d : e") == '(Cond :cond (Name :name "a") :if_true (Name :name "b") :if_false (Cond :cond (Name :name "c") :if_true (Name :name "d") :if_false (Name :name "e")))'
 assert cond("!defined X && -1 < 'a'") == \
-    '(Binary "&&" (Unary "!" (Defined "X")) (Binary "<" (Unary "-" (Number "1")) (CharLit "\'a\'")))'
+    '(Binary :op "&&" :left (Unary :op "!" :arg (Defined :name "X")) :right (Binary :op "<" :left (Unary :op "-" :arg (Number :text "1")) :right (CharLit :text "\'a\'")))'
 assert cond("VERSION(1, (2, 3), ) >= 0x10L") == \
-    '(Binary ">=" (MacroCall :name "VERSION" :args [["1"] ["(" "2" "," "3" ")"] []]) (Number "0x10L"))'
+    '(Binary :op ">=" :left (MacroCall :name "VERSION" :args [["1"] ["(" "2" "," "3" ")"] []]) :right (Number :text "0x10L"))'
 assert cond("__has_c_attribute(gnu::cold) && __has_builtin(__builtin_expect)") == (
-    '(Binary "&&" (HasFeature :operator "__has_c_attribute" :tokens ["gnu" "::" "cold"]) '
-    '(HasFeature :operator "__has_builtin" :tokens ["__builtin_expect"]))'
+    '(Binary :op "&&" :left (HasFeature :operator "__has_c_attribute" :tokens ["gnu" "::" "cold"]) :right (HasFeature :operator "__has_builtin" :tokens ["__builtin_expect"]))'
 )
-assert cond("__has_include_next(\"x.h\")") == '(HasInclude :next true :header (Quoted "\\"x.h\\""))'
+assert cond("__has_include_next(\"x.h\")") == '(HasInclude :next true :header (Quoted :text "\\"x.h\\""))'
 assert cond("#machine(x86_64)") == '(AssertionTest :predicate "machine" :answer ["x86_64"])'
-assert cond("defined __has_include") == '(Defined "__has_include")'
+assert cond("defined __has_include") == '(Defined :name "__has_include")'
 
 # ---------------- Errors ----------------
 
