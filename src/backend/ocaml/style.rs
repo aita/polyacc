@@ -26,7 +26,7 @@ impl Style for OcamlStyle {
             What::Features => (Scope::Free, "features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, ty(snake_case(f))),
-            What::FeatureValue { value, .. } => (Scope::Values, format!("`{}", camel_case(value))),
+            What::FeatureValue { value, .. } => (Scope::Values, format!("`{}", crate::backend::value_name(value))),
             What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
             What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Scope::Free, "levels".into()),

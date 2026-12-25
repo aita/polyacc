@@ -1,0 +1,15 @@
+// Names that are taken in the targets: the grammar's, that of a function in C, C++ and of a module in Python, and
+// values of a feature that are no names in CamelCase.
+grammar Time
+
+feature mode = | _0 | _12 | full
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token ":"
+skip /[ \n]+/
+
+start time
+
+rule time =
+  | #[when(mode != full)] h=NUM ":" m=NUM -> [h, m]
+  | #[when(mode != _0)] h=NUM             -> [h]

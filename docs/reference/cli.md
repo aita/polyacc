@@ -331,6 +331,10 @@ $ polypact build sums.polypact --target java --opt package=com.example.adder --o
 wrote src/com/example/adder/Adder.java (28 states in 2 tables, 10 productions)
 ```
 
+A name that the target cannot have gets a `_` at the end: a keyword, for C++ also what the C library has (the grammar
+`Random` makes the namespace `random_`), and for Python the modules that the parser itself needs (`Token` makes
+`token_.py`). As the value of an option, such a name is an error.
+
 ## `polypact fmt`
 
 `polypact fmt <spec>...` formats specs in place. There is one style, and nothing to configure but the

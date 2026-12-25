@@ -301,19 +301,19 @@ pub enum ProdAction {
     Accept,
     /// `option(X) -> ε`: None
     OptNone,
-    /// `option(X) -> X`: Some(v[0])
+    /// `option(X) -> X`: `Some(v[0])`
     OptSome,
     /// An empty list
     ListEmpty,
-    /// `list(X) -> B`: the list of the builder v[0], in order
+    /// `list(X) -> B`: the list of the builder `v[0]`, in order
     ListFreeze,
-    /// v[0]
+    /// `v[0]`
     Identity,
     /// An empty builder
     BuilderNil,
-    /// A builder holding v[0]
+    /// A builder holding `v[0]`
     BuilderSingle,
-    /// The builder v[list] with v[elem] added at the end
+    /// The builder `v[list]` with `v[elem]` added at the end
     BuilderCons { list: usize, elem: usize },
     User(UserAction),
 }

@@ -2807,7 +2807,7 @@ fn check_cpp(cx: &Cx) {
         .replace("FEATSETUP", &fsetup)
         .replace("FEATS", &fdecl)
         .replace("MODULE", &module)
-        .replace("NAMESPACE", &module)
+        .replace("NAMESPACE", files[0].contents.lines().find_map(|l| l.strip_prefix("namespace ")?.strip_suffix(" {")).unwrap())
         .replace("EXTERNS", cpp_x)
         .replace("CASES\n", &cases_cpp)
         .replace(" TXARG", &format!("{}{}{}", xarg, if cx.vary { ", F" } else { "" }, if cx.kept { ", &skipped" } else { "" }));
@@ -3715,14 +3715,33 @@ fn cross_optstart() {
         path: "tests/cross/optstart.polypact",
         starts: &[("number", "Number"), ("deep", "Deep"), ("units", "Units"), ("depth", "Depth")],
         vocab: &["none", "7", "a", "b"],
-        // Python's `to_sexp` does not know the type: it shows `Some(None)` as `(Some None)`
-        py_externs: "",
+        py_externs: "X: tuple[object, ...] = ()",
         go_externs: "",
         rs_externs: "",
         c_externs: "",
         ml_externs: "",
         ml_features: &[],
         features: &[],
+    });
+}
+
+/// Names that are taken, and values of features that start with a digit in CamelCase
+#[test]
+fn cross_time() {
+    run_spec(&Spec {
+        path: "tests/cross/time.polypact",
+        starts: &[("time", "Time")],
+        vocab: &["12", "7", ":"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &["default_features", "{ mode = `Full }"],
+        features: &[
+            ["m.Features()", "m.Features{}", "m::Features::default()", "{0}"],
+            ["m.Features(mode=m.Mode.FULL)", "m.Features{Mode: m.ModeFull}", "m::Features { mode: m::Mode::Full }", "{.mode = TIME_MODE_FULL}"],
+        ],
     });
 }
 

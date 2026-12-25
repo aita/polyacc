@@ -159,6 +159,9 @@ The parser sees what the grammar nests, but not what is in a value: a function t
 (`fn sum(a: Expr, bs: List<Expr>) -> Expr = match bs with [] -> a | [b, ..r] -> sum(Add(a, b), r)`)
 makes one that the limit does not know of. Let the grammar do that, with `| a=e "+" b=t -> Add(a, b)`.
 
+[Lexical contexts](spec.md#lexical-contexts) are nested in the lexer, which makes no values of them. They have a limit of
+their own, 10000, that `max_depth` does not change.
+
 ### Other dialects
 
 If the text is of [another dialect](spec.md#input-of-another-dialect) than the features choose, the errors say what it

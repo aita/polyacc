@@ -385,7 +385,7 @@ $ polypact run lexemes.polypact -e '1_000 0xff_ff 0b101 1.5e3 0x1.8p3 "a\"b\u304
 
 `unescape` knows `\n`, `\t`, `\r`, `\0`, `\a`, `\b`, `\f`, `\v`, `\\`, `\"`, `\'`, `` \` `` and `\/`, and
 characters by their code point in hexadecimal: `\x41`, `\u3042` and `\u{1F600}`. Two `\u` with a
-surrogate pair, as in JSON, are one character. `\0` is the character 0 and takes no digits after it.
+surrogate pair, as in JSON, are one character, and one half of a pair alone is an error. `\0` is the character 0 and takes no digits after it.
 For other rules, write a function on the characters:
 
 ```pact file=strings.polypact

@@ -82,6 +82,12 @@ fn py_str(s: &str) -> String {
     out
 }
 
+/// The name of the module, with a `_` at the end if Python itself needs a module of that name
+fn module_name(opts: &Options) -> String {
+    let name = opts.get("module").unwrap_or(&opts.module);
+    if polypact::backend::python::module_ok(name) { name.to_string() } else { format!("{}_", name) }
+}
+
 impl Backend for PyRef {
     fn name(&self) -> &str {
         "pyref"
@@ -141,7 +147,7 @@ impl Backend for PyRef {
             py_str(&json),
             RUNTIME
         );
-        let name = opts.get("module").unwrap_or(&opts.module);
+        let name = module_name(opts);
         Ok(Generated { files: vec![OutputFile { path: format!("{}.py", name), contents: module }], warnings: vec![] })
     }
 
@@ -151,7 +157,7 @@ impl Backend for PyRef {
         if let Some(e) = ir.externs.iter().find(|e| !known.contains(&e.name.as_str())) {
             return Err(NoDriver::Skip(format!("no implementation of extern `{}` for spec {}", e.name, spec)));
         }
-        let name = opts.get("module").unwrap_or(&opts.module).to_string();
+        let name = module_name(opts);
         Ok(Driver {
             files: vec![OutputFile { path: "driver.py".into(), contents: DRIVER.replace("MODULE", &name) }],
             build: vec![],

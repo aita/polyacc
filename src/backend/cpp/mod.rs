@@ -79,13 +79,22 @@ pub fn file_base(grammar: &str) -> String {
     crate::backend::c::file_base(grammar)
 }
 
+/// What the headers of the standard library declare in the global namespace besides `std` (with GCC 13 on Linux, but for
+/// names with a `_` in them), and `main`: no namespace can have such a name
+const GLOBALS: &str = include_str!("globals.txt");
+
+/// Whether a namespace outside of others cannot have the name
+pub(super) fn is_global(name: &str) -> bool {
+    GLOBALS.split_whitespace().any(|g| g == name)
+}
+
 /// The name of the namespace
 fn namespace(c: &Checked) -> String {
     if let Some(ns) = &c.output.namespace {
         return ns.clone();
     }
     let mut ns = ident(&super::c::base(c));
-    if KEYWORDS.contains(&ns.as_str()) || ns.starts_with("ty_") {
+    if KEYWORDS.contains(&ns.as_str()) || ns.starts_with("ty_") || is_global(&ns) {
         ns.push('_');
     }
     ns

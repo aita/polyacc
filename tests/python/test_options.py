@@ -63,7 +63,7 @@ assert Num(Some(None)) != Num(None)
 assert "Some" in m.__all__ and "Some_" in dir(m)
 some: Some[int | None] = Some(3)
 assert repr(some) == "Some(value=3)" and some == Some(3) and hash(some) == hash(Some(3)) and some != Some(None)
-assert not hasattr(some, "__dict__") and m.to_sexp(some) == "(Some 3)" and m.to_sexp(Some(None)) == "(Some None)"
+assert not hasattr(some, "__dict__") and m.to_sexp(some) == "(Some 3)" and m.to_sexp(Some(None)) == "None"
 try:
     some.value = 4  # type: ignore[misc]
     raise AssertionError("a Some can be changed")

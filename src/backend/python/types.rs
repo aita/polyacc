@@ -346,6 +346,14 @@ impl Emitter<'_> {
         self.line("");
         self.line("    A top-level option is inferred from the runtime value, so `Just x` is shown as `x`.");
         self.line("    \"\"\"");
+        if x.has_some {
+            // The options in `Some` are options at the top too, which it shows for their type but not here
+            self.line("    inner = value");
+            self.line("    while type(inner) is Some:");
+            self.line("        inner = inner.value");
+            self.line("        if inner is None:");
+            self.line("            value = _t.cast(\"Some[object]\", value).value");
+        }
         self.line("    return _sexp(value, \"?\", _SEXP_INFO)");
         self.line("");
         self.line("");

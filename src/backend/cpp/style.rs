@@ -29,10 +29,7 @@ impl Style for CppStyle {
             What::Features => (Scope::Free, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, camel_case(&ident(f))),
-            What::FeatureValue { value, .. } => {
-                let v = camel_case(&ident(value));
-                (Scope::Values, if v.is_empty() || v.starts_with(|c: char| c.is_ascii_digit()) { format!("V{}", v) } else { v })
-            }
+            What::FeatureValue { value, .. } => (Scope::Values, crate::backend::value_name(&ident(value))),
             What::TypePart { .. } | What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
             What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Scope::Free, "Levels".into()),

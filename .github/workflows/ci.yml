@@ -78,6 +78,7 @@ jobs:
               status=0
               cargo test --locked --no-fail-fast --lib --bins "${tests[@]}" || status=1
               cargo test --locked --doc || status=1
+              RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps || status=1
               # Without debug assertions: it also lowers specs that polypact rejects, whose code is not valid
               cargo test --locked --release --test lean || status=1
               exit $status ;;

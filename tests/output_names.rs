@@ -50,7 +50,7 @@ fn names_of_the_output() {
     }
     let bad = [
         ("python", "module=class"), ("python", "module=../x"), ("go", "package=func"), ("java", "package=java.x"), ("java", "package=a..b"), ("java", "class=String"),
-        ("rust", "module=mod"), ("ocaml", "module=List"), ("ts", "module=../x"), ("c", "prefix=A_"), ("cpp", "namespace=std::x"), ("cpp", "module=a/b"), ("go", "module=x"),
+        ("rust", "module=mod"), ("ocaml", "module=List"), ("ts", "module=../x"), ("c", "prefix=A_"), ("cpp", "namespace=std::x"), ("cpp", "namespace=random"), ("cpp", "namespace=time::x"), ("python", "module=re"), ("cpp", "module=a/b"), ("go", "module=x"),
     ];
     for (target, opt) in bad {
         let r = build(target, &[opt]);

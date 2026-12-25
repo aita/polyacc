@@ -83,7 +83,25 @@ fn program<'a>(c: &'a Checked, g: &'a Grammar) -> Program<'a> {
 
 /// The module
 fn module(c: &Checked) -> String {
-    c.output.module.clone().unwrap_or_else(|| snake_case(&c.name))
+    c.output.module.clone().unwrap_or_else(|| {
+        let name = snake_case(&c.name);
+        if module_ok(&name) { name } else { format!("{}_", name) }
+    })
+}
+
+/// The modules that the parser needs, those that these need, and those built into the interpreter, which it finds
+/// before any file. A parser with such a name is not found, or keeps itself from being imported
+const NEEDED_MODULES: &[&str] = &[
+    "abc", "array", "ast", "atexit", "binascii", "builtins", "cmath", "codecs", "collections", "contextlib", "copy", "copyreg", "dataclasses",
+    "dis", "encodings", "enum", "errno", "faulthandler", "fcntl", "functools", "gc", "genericpath", "grp", "importlib", "inspect", "io",
+    "itertools", "keyword", "linecache", "marshal", "math", "mmap", "msvcrt", "nt", "ntpath", "opcode", "operator", "os", "posix", "posixpath",
+    "pwd", "pyexpat", "re", "reprlib", "select", "site", "stat", "sys", "syslog", "time", "token", "tokenize", "types", "typing", "unicodedata",
+    "warnings", "weakref", "winreg", "zipimport", "zlib",
+];
+
+/// Whether the module of a parser can have the name: no keyword, and no module that Python or the parser needs
+pub fn module_ok(name: &str) -> bool {
+    !KEYWORDS.contains(&name) && !NEEDED_MODULES.contains(&name)
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {

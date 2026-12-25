@@ -22,7 +22,7 @@ impl OutputNames {
     pub fn set(&mut self, target: &str, key: &str, value: &str) -> Option<Result<(), String>> {
         let keyword = |words: &[&str], s: &str| words.contains(&s);
         let (slot, ok, what) = match (target, key) {
-            ("python" | "py", "module") => (&mut self.module, ident(value) && !keyword(python::KEYWORDS, value), "a Python name that is no keyword"),
+            ("python" | "py", "module") => (&mut self.module, ident(value) && python::module_ok(value), "a Python name that is no keyword nor a module that Python itself needs"),
             ("rust" | "rs", "module") => (&mut self.module, ident(value) && !keyword(rust::KEYWORDS, value), "a Rust name that is no keyword"),
             ("ocaml" | "ml", "module") => (
                 &mut self.module,
@@ -43,8 +43,8 @@ impl OutputNames {
             ),
             ("cpp" | "c++", "namespace") => (
                 &mut self.namespace,
-                !value.starts_with("std::") && value.split("::").all(|s| ident(s) && s != "std" && !s.starts_with("ty_") && !keyword(cpp::KEYWORDS, s)),
-                "a namespace such as `acme::notes`",
+                !value.starts_with("std::") && !cpp::is_global(value.split("::").next().unwrap_or("")) && value.split("::").all(|s| ident(s) && s != "std" && !s.starts_with("ty_") && !keyword(cpp::KEYWORDS, s)),
+                "a namespace such as `acme::notes`, not a name that the C library has",
             ),
             ("go", "package") => (&mut self.package, ident(value) && value != "_" && !keyword(go::KEYWORDS, value), "a Go name that is no keyword"),
             ("java", "package") => (

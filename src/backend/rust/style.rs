@@ -23,7 +23,10 @@ impl Style for RustStyle {
             What::Features => (Module, "Features".into()),
             What::FeatureField(f) => (Scope::FeatureFields, field(f)),
             What::Feature(f) => (Module, or_t(camel_case(f))),
-            What::FeatureValue { value, .. } => (Scope::Values, camel_case(value)),
+            What::FeatureValue { value, .. } => {
+                let v = crate::backend::value_name(value);
+                (Scope::Values, if KEYWORDS.contains(&v.as_str()) { format!("{}_", v) } else { v })
+            }
             What::CtorPart { .. } | What::DiagnosticPart(_) | What::Fun(_) => return None,
             What::Extern(x) => (Scope::Externs, field(x)),
             What::Levels => (Module, "Levels".into()),

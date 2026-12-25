@@ -2,11 +2,11 @@
 //! [`Doc`]. The style rules are described in docs/DESIGN.md §3.10.
 //!
 //! Adding syntax:
-//! - a declaration: a case in [`Printer::top_item`] (and [`Printer::keyword_of`], which finds
+//! - a declaration: a case in `Printer::top_item` (and `Printer::keyword_of`, which finds
 //!   where it starts);
 //! - a binary operator: its spelling in [`binop_str`] (precedence is not needed: parentheses are
 //!   kept as written, so the printed tokens parse as the source did);
-//! - an expression: a case in [`Printer::expr_kind`].
+//! - an expression: a case in `Printer::expr_kind`.
 
 use std::collections::HashMap;
 

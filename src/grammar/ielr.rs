@@ -13,7 +13,7 @@
 //!
 //! 1. **Requirements.** For every state and token with several contributions, which contributions
 //!    does a canonical state with this core have? That depends on the lookaheads of its kernel
-//!    items: a reduction contributes if the token follows one of some kernel items ([`Part`]). The
+//!    items: a reduction contributes if the token follows one of some kernel items (`Part`). The
 //!    question is then carried back along the transitions: in a predecessor, the same reduction
 //!    contributes if the token follows one of other kernel items, or always, when the
 //!    predecessor's own items put it there. A requirement whose outcome no longer depends on
@@ -21,7 +21,7 @@
 //! 2. **Splitting.** The automaton is built again from the start states, with the lookaheads that
 //!    the requirements ask about. A state reached with new lookaheads joins one with the same core
 //!    if every requirement of the core then has the same outcome for both and for their union
-//!    ([`Splitter::compatible`]); otherwise it becomes a state of its own.
+//!    (`Splitter::compatible`); otherwise it becomes a state of its own.
 //!
 //! Without requirements to meet, nothing is split and the LALR automaton stays as it is, state
 //! numbers included. The lookaheads of the result are computed as for LALR (`lalr::Lookaheads`

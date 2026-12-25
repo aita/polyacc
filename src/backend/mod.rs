@@ -251,7 +251,12 @@ pub fn camel_case(s: &str) -> String {
         .collect()
 }
 
-/// Multiplier of each feature's value in the configuration number (the first feature is most significant)
+/// The name of a feature's value in CamelCase, `V0` for `_0`
+pub fn value_name(s: &str) -> String {
+    let v = camel_case(s);
+    if v.is_empty() || v.starts_with(|c: char| c.is_ascii_digit()) { format!("V{}", v) } else { v }
+}
+
 /// A sparse table packed by row displacement: row `r`, column `c` is at `base[r] + c` if
 /// `check[base[r] + c] == r`. The arrays are long enough for every column of every row, so a
 /// lookup needs no bounds check of its own.

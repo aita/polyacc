@@ -286,6 +286,14 @@ starts = ["number", "deep", "units", "depth"]
 vocab = ["none", "7", "a", "b"]
 configs = []
 
+[time]
+path = tests/cross/time.polypact
+inputs = tests/cross/time.inputs
+expected = tests/cross/time.expected
+starts = ["time"]
+vocab = ["12", "7", ":"]
+configs = [[], ["mode=full"]]
+
 [lr1]
 path = tests/cross/lr1.polypact
 inputs = tests/cross/lr1.inputs

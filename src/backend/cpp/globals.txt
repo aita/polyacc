@@ -1,0 +1,50 @@
+a64l abort abs acos acosf acosh acoshf acoshl acosl alloca asctime asin asinf asinh asinhf asinhl asinl
+asprintf atan atan2 atan2f atan2l atanf atanh atanhf atanhl atanl atexit atof atoi atol atoll basename bcmp
+bcopy blkcnt_t blksize_t bsearch btowc bzero caddr_t calloc canonicalize canonicalizef canonicalizel cbrt
+cbrtf cbrtl ceil ceilf ceill clearenv clearerr clock clock_t clockid_t clone copysign copysignf copysignl cos
+cosf cosh coshf coshl cosl ctermid ctime cuserid daddl daddr_t daylight ddivl dev_t dfmal difftime div div_t
+dmull double_t dprintf drand48 drem dremf dreml dsqrtl dsubl duplocale dysize ecvt erand48 erf erfc erfcf
+erfcl erff erfl error_t exit exp exp10 exp10f exp10l exp2 exp2f exp2l expf expl expm1 expm1f expm1l fabs fabsf
+fabsl fadd faddl fclose fcloseall fcvt fdim fdimf fdiml fdiv fdivl fdopen feof ferror fflush ffma ffmal ffs
+ffsl ffsll fgetc fgetpos fgetpos64 fgets fgetwc fgetws fileno finite finitef finitel float_t flockfile floor
+floorf floorl fma fmaf fmal fmaxf fmaximum fmaximumf fmaximuml fmaxl fmaxmag fmaxmagf fmaxmagl fmemopen fmin
+fminf fminimum fminimumf fminimuml fminl fminmag fminmagf fminmagl fmod fmodf fmodl fmul fmull fopen fopen64
+fopencookie fpos_t fprintf fputc fputs fputwc fputws fread free freelocale freopen freopen64 frexp frexpf
+frexpl fromfp fromfpf fromfpl fromfpxf fromfpxl fsblkcnt_t fscanf fseek fseeko fseeko64 fsetpos fsetpos64
+fsfilcnt_t fsid_t fsqrt fsqrtl fsub fsubl ftell ftello ftello64 ftrylockfile funlockfile fwide fwprintf fwrite
+fwscanf gamma gammaf gammal gcvt getc getchar getcpu getdate getdelim getenv getline getloadavg getpayload
+getpayloadf getpayloadl getpt getsubopt getw getwc getwchar gid_t gmtime grantpt hypot hypotf hypotl id_t
+ilogb ilogbf ilogbl index initstate ino_t intmax_t intptr_t isalnum isalpha isascii isblank iscanonical
+iscntrl isctype isdigit iseqsig isgraph isinff isinfl islower isnanf isnanl isprint ispunct issignaling
+isspace isupper iswalnum iswalpha iswblank iswcntrl iswctype iswdigit iswgraph iswlower iswprint iswpunct
+iswspace iswupper iswxdigit isxdigit iszero itimerspec j0 j0f j0l j1 j1f j1l jn jnf jnl jrand48 key_t l64a
+labs lcong48 lconv ldexp ldexpf ldexpl ldiv ldiv_t lgamma lgammaf lgammal llabs lldiv lldiv_t llogb llogbf
+llogbl llrint llrintf llrintl llround llroundf llroundl locale_t localeconv localtime loff_t log log10 log10f
+log10l log1p log2 log2f log2l logb logbf logbl logf logl lrand48 lrint lrintf lrintl lround lroundf lroundl
+main malloc mblen mbrlen mbrtowc mbsinit mbsnrtowcs mbsrtowcs mbstate_t mbstowcs mbtowc memccpy memchr memcmp
+memcpy memfrob memmem memmove mempcpy memrchr memset mkdtemp mkostemp mkostemp64 mkostemps mkostemps64 mkstemp
+mkstemp64 mkstemps mkstemps64 mktemp mktime mode_t modf modff modfl mrand48 nan nanf nanl nanosleep nearbyint
+nearbyintf nearbyintl newlocale nextafter nextafterf nextafterl nextdown nextdownf nextdownl nexttoward
+nexttowardf nexttowardl nextup nextupf nextupl nlink_t nrand48 nullptr_t obstack off_t pclose perror pid_t
+popen pow powf powl printf pselect pthread_t ptrdiff_t ptsname putc putchar putenv puts putw putwc putwchar
+qecvt qfcvt qgcvt qsort quad_t rand random rawmemchr realloc reallocarray realpath register_t remainder
+remainderf remainderl remove remquo remquof remquol rename renameat renameat2 rewind rint rintf rintl round
+roundeven roundevenf roundevenl roundf roundl rpmatch scalb scalbf scalbl scalbln scalblnf scalblnl scalbn
+scalbnf scalbnl scanf seed48 select setbuf setbuffer setenv setlinebuf setlocale setns setpayload setpayloadf
+setpayloadl setpayloadsig setpayloadsigf setpayloadsigl setstate setvbuf sigevent signgam significand
+significandf significandl sigset_t sin sincos sincosf sincosl sinf sinh sinhf sinhl sinl snprintf sprintf sqrt
+sqrtf sqrtl srand srand48 srandom sscanf ssize_t stpcpy stpncpy strcasecmp strcasestr strcat strchr strchrnul
+strcmp strcoll strcpy strcspn strdup strerror strfromd strfromf strfroml strfry strftime strlcat strlcpy
+strlen strncasecmp strncat strncmp strncpy strndup strnlen strpbrk strptime strrchr strsep strsignal strspn
+strstr strtod strtof strtok strtol strtold strtoll strtoq strtoul strtoull strtouq strverscmp strxfrm
+suseconds_t swprintf swscanf system tan tanf tanh tanhf tanhl tanl tempnam tgamma tgammaf tgammal time time_t
+timegm timelocal timer_t timespec timeval timezone tm tmpfile tmpfile64 tmpnam toascii tolower totalorder
+totalorderf totalorderl totalordermag totalordermagf totalordermagl toupper towctrans towlower towupper trunc
+truncf truncl tzname tzset ufromfp ufromfpf ufromfpl ufromfpxf ufromfpxl uid_t uint uintmax_t uintptr_t ulong
+ungetc ungetwc unlockpt unsetenv unshare useconds_t uselocale ushort valloc vasprintf vdprintf vfprintf
+vfscanf vfwprintf vfwscanf vprintf vscanf vsnprintf vsprintf vsscanf vswprintf vswscanf vwprintf vwscanf
+wcpcpy wcpncpy wcrtomb wcscasecmp wcscat wcschr wcschrnul wcscmp wcscoll wcscpy wcscspn wcsdup wcsftime
+wcslcat wcslcpy wcslen wcsncasecmp wcsncat wcsncmp wcsncpy wcsnlen wcsnrtombs wcspbrk wcsrchr wcsrtombs wcsspn
+wcsstr wcstod wcstof wcstok wcstol wcstold wcstoll wcstombs wcstoq wcstoul wcstoull wcstouq wcswcs wcswidth
+wcsxfrm wctob wctomb wctrans wctrans_t wctype wctype_t wcwidth wint_t wmemchr wmemcmp wmemcpy wmemmove
+wmempcpy wmemset wprintf wscanf y0 y0f y0l y1 y1f y1l yn ynf ynl
