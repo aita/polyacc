@@ -583,13 +583,11 @@ fn closed_output_pipe_is_quiet() {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_polypact"));
         cmd.args(args).current_dir(env!("CARGO_MANIFEST_DIR"));
         cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        let mut child = cmd.spawn().unwrap();
-        if stderr {
-            drop(child.stderr.take());
-        } else {
-            drop(child.stdout.take());
-        }
-        let out = child.wait_with_output().unwrap();
+        // The reader has left before the command starts, which could be done with its output otherwise
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        if stderr { cmd.stderr(writer) } else { cmd.stdout(writer) };
+        let out = cmd.spawn().unwrap().wait_with_output().unwrap();
         assert_eq!(String::from_utf8(out.stderr).unwrap(), "", "{:?}", args);
         assert!(!out.status.success() && out.status.code() != Some(101), "{:?}: {}", args, out.status);
     }
