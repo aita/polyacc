@@ -1,4 +1,5 @@
 """Runtime tests for the parser generated from calc.polypact (parsing and the checkpoint API)."""
+import copy as copying
 import pickle
 import sys
 import threading
@@ -152,3 +153,33 @@ for _ in range(100):
     assert got == [want] * 4, got
 sys.setswitchinterval(interval)
 print("calc: ok")
+
+# Locations: a Loc is a named tuple, and with the extension module a smaller object that behaves as one
+P, L = calc.Pos, calc.Loc
+l = L(P(3, 1, 4), P(9, 2, 1))
+assert type(l) is type(p.defs[0].loc) and type(p.defs[0].loc.start) is P
+assert (l.start, l.end) == (P(3, 1, 4), P(9, 2, 1)) and str(l) == "1:4-2:1"
+assert repr(l) == "Loc(start=Pos(offset=3, line=1, col=4), end=Pos(offset=9, line=2, col=1))", repr(l)
+start, end = l
+assert start == l[0] and end == l[-1] and len(l) == 2 and tuple(l) == (start, end) and list(l[:1]) == [start]
+assert l == L(start, end) and not l != L(start, end) and l == (start, end) and (start, end) == l
+assert l != L(start, start) and l != 1 and l != (1, 2, 3)
+assert hash(l) == hash(L(start, end)) and len({l, L(start, end), L(end, end)}) == 2
+assert l < L(start, P(10, 2, 2)) and sorted([L(end, end), l])[0] == l and l >= l
+assert l._replace(end=start) == L(start, start) and L(start=start, end=end) == l == L._make([start, end])
+assert l._asdict() == {"start": start, "end": end} and l._fields == ("start", "end")
+for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+    assert pickle.loads(pickle.dumps(l, proto)) == l
+assert copying.copy(l) == l and copying.deepcopy([l]) == [l]
+match l:
+    case L(a, end=b):
+        assert (a, b) == (start, end)
+    case _:
+        raise AssertionError
+for bad in (lambda: L(start), lambda: L(), lambda: l._replace(x=1), lambda: setattr(l, "start", end)):
+    try:
+        bad()
+    except (TypeError, ValueError, AttributeError):
+        pass
+    else:
+        raise AssertionError

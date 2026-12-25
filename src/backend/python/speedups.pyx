@@ -65,7 +65,7 @@ cdef extern from *:
     static ty_slot *ty_types;
     static size_t ty_types_mask;
 
-    static PyTypeObject *ty_Pos, *ty_Loc, *ty_List;
+    static PyTypeObject *ty_Loc, *ty_List;
 
     /* The struct of FrozenList below (its layout is checked at import), in one of two forms:
        - flat, with head NULL: the elements are items[off:], items being a tuple that tails share;
@@ -74,13 +74,17 @@ cdef extern from *:
        Patterns, length and tails work on cells; what needs a tuple makes the cell flat (ty_flatten). */
     typedef struct { PyObject_HEAD PyObject *items; Py_ssize_t off; Py_hash_t hash; PyObject *head; } ty_list;
 
-    /* A symbol on the parser's stack: the LR state it was entered in, its value, and its location: the
-       Pos of its start and end, and the Loc of both once something needed it (or NULL) */
-    typedef struct { PyObject *value, *start, *end, *loc; int state, nested; } ty_entry;
+    /* A position, and the struct of Loc below (its layout is checked at import) */
+    typedef struct { long long offset; int line, col; } ty_pos;
+    typedef struct { PyObject_HEAD ty_pos start, end; } ty_loc;
+
+    /* A symbol on the parser's stack: the LR state it was entered in, its value, and its location: its
+       start and end, and the Loc of both once something needed it (or NULL) */
+    typedef struct { PyObject *value, *loc; ty_pos start, end; int state, nested; } ty_entry;
 
     /* The reduction an action runs for: the n symbols of the right-hand side, the location (loc is made
        when needed), the externs, whether values can be settled, and how deep functions have recursed */
-    typedef struct { ty_entry *rhs; int n, settle, depth; PyObject *start, *end, *loc, *externs; } ty_act;
+    typedef struct { ty_entry *rhs; int n, settle, depth; ty_pos start, end; PyObject *loc, *externs; } ty_act;
 
     /* How deep the value of production p is nested, whose symbols are in rhs */
     static CYTHON_INLINE int ty_nested(int p, const ty_entry *rhs) {
@@ -136,42 +140,12 @@ cdef extern from *:
 
     /* The functions below that make an object take over the references to its parts, also on failure */
 
-    static CYTHON_INLINE PyObject *ty_tuple_of(PyTypeObject *tp, int n, PyObject **parts) {
-        PyObject *o = (PyObject *)PyObject_GC_NewVar(PyTupleObject, tp, n);
-        int i;
-        if (!o) {
-            for (i = 0; i < n; i++) Py_XDECREF(parts[i]);
-            return NULL;
-        }
-    #if PY_VERSION_HEX >= 0x030E0000
-        ((PyTupleObject *)o)->ob_hash = -1;
-    #endif
-        for (i = 0; i < n; i++) PyTuple_SET_ITEM(o, i, parts[i]);
-        return o;
-    }
-
-    /* A Loc: it holds only ints (through Pos), so it is never tracked, like the tuples of ints */
-    static CYTHON_INLINE PyObject *ty_new_loc(PyObject *start, PyObject *end) {
-        PyObject *parts[2];
-        Py_INCREF(start);
-        Py_INCREF(end);
-        parts[0] = start;
-        parts[1] = end;
-        return ty_tuple_of(ty_Loc, 2, parts);
-    }
-
-    static CYTHON_INLINE PyObject *ty_new_pos(Py_ssize_t off, PyObject *line, Py_ssize_t col) {
-        PyObject *parts[3];
-        parts[0] = PyLong_FromSsize_t(off);
-        parts[2] = PyLong_FromSsize_t(col);
-        if (!parts[0] || !parts[2]) {
-            Py_XDECREF(parts[0]);
-            Py_XDECREF(parts[2]);
-            return NULL;
-        }
-        Py_INCREF(line);
-        parts[1] = line;
-        return ty_tuple_of(ty_Pos, 3, parts);
+    static CYTHON_INLINE PyObject *ty_new_loc(ty_pos start, ty_pos end) {
+        ty_loc *o = PyObject_New(ty_loc, ty_Loc);
+        if (!o) return NULL;
+        o->start = start;
+        o->end = end;
+        return (PyObject *)o;
     }
 
     static PyObject *ty_tuple(int n, PyObject **parts, int settle) {
@@ -190,10 +164,18 @@ cdef extern from *:
         return o;
     }
 
+    /* The one list without elements that actions give (it refers to nothing that is tracked) */
+    static PyObject *ty_no_items;
+
     /* A list of items[off:], which must be untracked only if settled */
     static PyObject *ty_new_list(PyObject *items, Py_ssize_t off, int settle) {
         ty_list *o;
         if (!items) return NULL;
+        if (PyTuple_GET_SIZE(items) == off && ty_no_items) {
+            Py_DECREF(items);
+            Py_INCREF(ty_no_items);
+            return ty_no_items;
+        }
         o = PyObject_GC_New(ty_list, ty_List);
         if (!o) {
             Py_DECREF(items);
@@ -347,24 +329,20 @@ cdef extern from *:
         return ty_list_of(t, settle);
     }
 
-    /* Whether two Pos are the same. (Tokens from outside may have only lines and columns, or only offsets.) */
-    static CYTHON_INLINE int ty_same_pos(PyObject *a, PyObject *b) {
-        int i;
-        if (a == b) return 1;
-        for (i = 0; i < 3; i++)
-            if (PyLong_AsSsize_t(PyTuple_GET_ITEM(a, i)) != PyLong_AsSsize_t(PyTuple_GET_ITEM(b, i))) return 0;
-        return 1;
+    /* Whether two positions are the same. (Tokens from outside may have only lines and columns, or only offsets.) */
+    static CYTHON_INLINE int ty_same_pos(ty_pos a, ty_pos b) {
+        return a.offset == b.offset && a.line == b.line && a.col == b.col;
     }
 
-    /* Where n > 0 symbols start: the first one that is not empty, or else the end of the last (borrowed) */
-    static CYTHON_INLINE PyObject *ty_start_of(ty_entry *e, int n) {
+    /* Where n > 0 symbols start: the first one that is not empty, or else the end of the last */
+    static CYTHON_INLINE ty_pos ty_start_of(const ty_entry *e, int n) {
         int i;
         for (i = 0; i < n; i++)
             if (!ty_same_pos(e[i].start, e[i].end)) return e[i].start;
         return e[n - 1].end;
     }
 
-    /* The location of a reduction (borrowed) */
+    /* The location of the reduction */
     static CYTHON_INLINE PyObject *ty_act_loc(ty_act *a) {
         if (!a->loc) a->loc = ty_new_loc(a->start, a->end);
         return a->loc;
@@ -380,7 +358,7 @@ cdef extern from *:
     /* The location of its symbols lo to hi - 1, those of an inlined rule; if there are none, the end of
        the symbol before them (as _range_loc in the module) */
     static PyObject *ty_range_loc(ty_act *a, int lo, int hi) {
-        PyObject *p;
+        ty_pos p;
         if (lo < hi) return ty_new_loc(ty_start_of(a->rhs + lo, hi - lo), a->rhs[hi - 1].end);
         p = lo > 0 ? a->rhs[lo - 1].end : a->start;
         return ty_new_loc(p, p);
@@ -463,8 +441,6 @@ cdef extern from *:
 
     static CYTHON_INLINE void ty_free_entry(ty_entry *e) {
         Py_DECREF(e->value);
-        Py_DECREF(e->start);
-        Py_DECREF(e->end);
         Py_XDECREF(e->loc);
     }
 
@@ -534,6 +510,8 @@ cdef extern from *:
     /* Cython sets the fields of a new object to None: make head NULL */
     static void ty_no_head(PyObject *o) { Py_CLEAR(((ty_list *)o)->head); }
 
+    static int ty_loc_layout_ok(PyTypeObject *t) { return t->tp_basicsize == sizeof(ty_loc); }
+
     static int ty_list_layout_ok(PyTypeObject *t) { return t->tp_basicsize == sizeof(ty_list); }
 
     /* Replace field i of a node */
@@ -588,11 +566,15 @@ cdef extern from *:
         int fields
         int shown
         int closed
+    ctypedef struct ty_pos:
+        long long offset
+        int line
+        int col
     ctypedef struct ty_entry:
         PyObject* value
-        PyObject* start
-        PyObject* end
         PyObject* loc
+        ty_pos start
+        ty_pos end
         int state
         # How deep the value is nested, if that is known to matter
         int nested
@@ -601,8 +583,8 @@ cdef extern from *:
         int n
         int settle
         int depth
-        PyObject* start
-        PyObject* end
+        ty_pos start
+        ty_pos end
         PyObject* loc
         PyObject* externs
     ty_slot* ty_types
@@ -615,12 +597,13 @@ cdef extern from *:
     const int ty_prod_kind[]
     const int ty_prod_arg[]
     const int ty_prod_settle[]
-    PyTypeObject* ty_Pos
     PyTypeObject* ty_Loc
     PyTypeObject* ty_List
+    PyObject* ty_no_items
     ty_slot* ty_find(PyTypeObject*)
-    PyObject* ty_new_loc_ "ty_new_loc"(PyObject*, PyObject*) except NULL
-    object ty_new_pos(Py_ssize_t, object, Py_ssize_t)
+    PyObject* ty_new_loc_ "ty_new_loc"(ty_pos, ty_pos) except NULL
+    object ty_new_loc(ty_pos, ty_pos)
+    bint ty_same_pos(ty_pos, ty_pos)
     object ty_tuple(int, PyObject**, int)
     object ty_new_list(PyObject*, Py_ssize_t, int)
     object ty_list_of(PyObject*, int)
@@ -635,7 +618,7 @@ cdef extern from *:
     PyObject* ty_act_loc(ty_act*) except NULL
     PyObject* ty_sym_loc(ty_act*, int) except NULL
     object ty_range_loc(ty_act*, int, int)
-    PyObject* ty_start_of(ty_entry*, int)
+    ty_pos ty_start_of(ty_entry*, int)
     PyObject* ty_simple(int, ty_act*) except NULL
     void ty_free_entry(ty_entry*)
     int ty_fits(object) except -1
@@ -645,6 +628,7 @@ cdef extern from *:
     int ty_add_field(PyTypeObject*, object, int) except -1
     bint ty_layout_ok(PyTypeObject*, int)
     bint ty_list_layout_ok(PyTypeObject*)
+    bint ty_loc_layout_ok(PyTypeObject*)
     PyObject** TY_FIELDS(object)
     void ty_set_field(object, int, object)
     int ty_class_of(PyTypeObject*)
@@ -657,13 +641,14 @@ cdef extern from "Python.h":
     void Py_LeaveRecursiveCall()
     PyTypeObject* Py_TYPE(object)
     int PyObject_GenericSetAttr(object, object, PyObject*) except -1
+    object PyObject_RichCompare(object, object, int)
 
 
 # The runtime of the module (its globals), and what is used of it here
 # False, but not to the compiler
 cdef bint NO = False
 cdef dict NS = None
-cdef object NO_LOC, START_POS, FrozenInstanceError, newobj
+cdef object NO_LOC, Pos, FrozenInstanceError, newobj
 cdef object host_error, action_error, char_error, quote
 cdef object ActionError, ActionError_, Unreachable, Level, Map, SyntaxErrorInfo
 cdef object Some, map_some
@@ -761,6 +746,99 @@ cdef class Node:
 
     def __reduce_ex__(self, protocol):
         return newobj, (type(self),), self.__getstate__(), None, None
+
+
+cdef ty_pos pos_of(object p) except *:
+    """A Pos (or a tuple of its fields)."""
+    cdef ty_pos r
+    r.offset, r.line, r.col = p
+    return r
+
+
+cdef inline object pos_obj(ty_pos p):
+    return Pos(p.offset, p.line, p.col)
+
+
+# A quarter of the size of a tuple with two of three integers. It is made for most nodes of an AST
+cdef class Loc:
+    # The struct ty_loc
+    cdef ty_pos a, b
+
+    # (Not __init__: a pickle of the module's named tuple only calls __new__)
+    def __cinit__(self, start, end):
+        self.a = pos_of(start)
+        self.b = pos_of(end)
+
+    @property
+    def start(self):
+        return pos_obj(self.a)
+
+    @property
+    def end(self):
+        return pos_obj(self.b)
+
+    def __str__(self):
+        return f"{self.a.line}:{self.a.col}-{self.b.line}:{self.b.col}"
+
+    # The rest is as for the named tuple that this class stands for
+    _fields = ("start", "end")
+    __match_args__ = _fields
+
+    @classmethod
+    def _make(cls, iterable):
+        return cls(*iterable)
+
+    def _asdict(self):
+        return {"start": self.start, "end": self.end}
+
+    def _replace(self, **kwargs):
+        start, end = kwargs.pop("start", self.start), kwargs.pop("end", self.end)
+        if kwargs:
+            raise TypeError(f"Got unexpected field names: {list(kwargs)!r}")
+        return type(self)(start, end)
+
+    def __repr__(self):
+        return f"{type(self).__name__}(start={self.start!r}, end={self.end!r})"
+
+    def __len__(self):
+        return 2
+
+    def __iter__(self):
+        return iter((self.start, self.end))
+
+    def __getitem__(self, i):
+        return (self.start, self.end)[i]
+
+    def __hash__(self):
+        return hash((self.start, self.end))
+
+    def __richcmp__(self, other, int op):
+        if isinstance(other, Loc):
+            if op == 2 or op == 3:
+                same = ty_same_pos(self.a, (<Loc>other).a) and ty_same_pos(self.b, (<Loc>other).b)
+                return same if op == 2 else not same
+            other = ((<Loc>other).start, (<Loc>other).end)
+        elif not isinstance(other, tuple):
+            return NotImplemented
+        return PyObject_RichCompare((self.start, self.end), other, op)
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        return type(self), (self.start, self.end)
+
+
+def covered(list locs not None):
+    """The module's _covered."""
+    cdef Loc l, last = locs[len(locs) - 1]
+    for l in locs:
+        if not ty_same_pos(l.a, l.b):
+            return ty_new_loc(l.a, last.b)
+    return ty_new_loc(last.b, last.b)
 
 
 cdef inline tuple elems(FrozenList l):
@@ -1233,7 +1311,7 @@ cdef class Runtime:
     cdef object types
 
     def __init__(self):
-        global ty_types_mask, ty_types, ty_Pos, ty_Loc, ty_List, NO_LOC, START_POS, FrozenInstanceError, newobj, Map
+        global ty_types_mask, ty_types, ty_Loc, ty_List, ty_no_items, NO_LOC, Pos, FrozenInstanceError, newobj, Map
         import collections.abc
         import copyreg
         import dataclasses
@@ -1250,15 +1328,26 @@ cdef class Runtime:
         ty_types_mask = size - 1
         FrozenInstanceError = dataclasses.FrozenInstanceError
         newobj = copyreg.__newobj__
-        NO_LOC = ns["NO_LOC"]
-        START_POS = ns["START_POS"]
         Map = ns["Map"]
-        self.types = (ns["Pos"], ns["Loc"], FrozenList)
-        ty_Pos = <PyTypeObject*>ns["Pos"]
-        ty_Loc = <PyTypeObject*>ns["Loc"]
+        Pos = ns["Pos"]
+        self.types = (Pos, FrozenList)
+        # The module's Loc from here on
+        ty_Loc = <PyTypeObject*>Loc
+        if not ty_loc_layout_ok(ty_Loc):
+            raise ImportError("unexpected layout of Loc")
+        ty_name_type(ty_Loc, f"{ns['__name__']}.Loc".encode(), 0)
+        ty_set_attr(ty_Loc, "__doc__", ns["Loc"].__doc__)
+        ns["Loc"] = Loc
+        NO_LOC = ns["NO_LOC"] = Loc(ns["START_POS"], ns["START_POS"])
         ty_List = <PyTypeObject*>FrozenList
         if not ty_list_layout_ok(ty_List):
             raise ImportError("unexpected layout of FrozenList")
+        empty = ()
+        Py_INCREF(empty)
+        ty_no_items = NULL
+        empty = ty_new_list(<PyObject*>empty, 0, 1)
+        Py_INCREF(empty)
+        ty_no_items = <PyObject*>empty
         for t in self.types:
             add_type(t, TY_OWNED, -1)
         # The module's FrozenList from here on
@@ -1313,6 +1402,7 @@ cdef class Runtime:
         global str_lower, str_upper, str_join, str_split, int_of_base, hex_float, unescape
         cdef int i
         ns = NS
+        ns["_covered"] = covered
         host_error = ns["_host_error"]
         action_error = ns["_action_error"]
         char_error = ns["_char_error"]
@@ -1466,12 +1556,12 @@ cdef inline PyObject* run_action(int p, ty_act* a) except NULL:
 
 cdef int fill(ty_entry* e, object value, object loc) except -1:
     """Set an entry that borrows its references from a value and a Loc."""
-    if not isinstance(loc, tuple) or len(loc) != 2:
+    if not isinstance(loc, Loc):
         raise TypeError(f"expected a Loc, got {type(loc).__name__}")
     e.value = <PyObject*>value
     e.loc = <PyObject*>loc
-    e.start = <PyObject*>(<tuple>loc)[0]
-    e.end = <PyObject*>(<tuple>loc)[1]
+    e.start = (<Loc>loc).a
+    e.end = (<Loc>loc).b
     return 0
 
 
@@ -1546,13 +1636,12 @@ cdef class Lexer:
     cdef Py_ssize_t n
     cdef LexData d
     cdef object externs
-    # Where reading continues (off counts bytes, chars characters), and the Pos of byte pos_off (built
-    # when a token starts or ends there)
-    cdef Py_ssize_t off, chars, line, col, pos_off, line_of
-    cdef object pos, line_obj
-    # The token read last: kind, value, the Pos of its start and end, and the byte range of its text
+    # Where reading continues (off counts bytes, chars characters)
+    cdef Py_ssize_t off, chars, line, col
+    # The token read last: kind, value, its start and end, and the byte range of its text
     cdef int kind
-    cdef object value, first, last
+    cdef object value
+    cdef ty_pos first, last
     cdef Py_ssize_t start, end
     cdef bint done
     # What lexing remembers (see _Far in the module), and up to where
@@ -1568,10 +1657,10 @@ cdef class Lexer:
     #@end
     #@if pieces
     # Of the kept skip that is being read: its kind (0: none), how many contexts are around it, and where it
-    # starts, as a byte and a Pos
+    # starts, as a byte and a position
     cdef int piece
     cdef Py_ssize_t piece_depth, piece_from
-    cdef object piece_start
+    cdef ty_pos piece_start
     #@end
 
     #@if kept
@@ -1589,26 +1678,23 @@ cdef class Lexer:
         #@if pieces
         self.piece = 0
         self.piece_depth = self.piece_from = 0
-        self.piece_start = START_POS
         #@end
         # (raw differs from data only where text has surrogates: see _encode in the module)
         self.data, self.raw = NS["_encode"](text)
         self.p = self.data
         self.r = self.raw
         self.n = len(self.data)
+        if self.n >= 2**31 - 1:
+            raise OverflowError("the text is too long")
         self.d = d
         self.externs = externs
         self.off = 0
         self.chars = 0
         self.line = 1
         self.col = 1
-        self.pos = START_POS
-        self.pos_off = 0
-        self.line_of = 1
-        self.line_obj = 1
         self.kind = 0
         self.value = None
-        self.first = self.last = START_POS
+        self.first = self.last = self.here()
         self.start = 0
         self.end = 0
         self.done = False
@@ -1625,10 +1711,7 @@ cdef class Lexer:
         return self.token()
 
     cdef object loc(self):
-        cdef PyObject* l = ty_new_loc_(<PyObject*>self.first, <PyObject*>self.last)
-        o = <object>l
-        Py_XDECREF(l)
-        return o
+        return ty_new_loc(self.first, self.last)
 
     cdef object text(self):
         """The text of the token read last."""
@@ -1640,20 +1723,18 @@ cdef class Lexer:
     cdef object token(self):
         """The token read last."""
         tok = tuple.__new__(Token, (self.kind, self.value, self.loc(), self.text()))
-        # As for the values of actions: its Loc is untracked
+        # As for the values of actions: its Loc is not tracked
         if not PyObject_IS_GC(<PyObject*>self.value):
             PyObject_GC_UnTrack(<void*>tok)
         return tok
 
-    cdef inline object here(self):
+    cdef inline ty_pos here(self) noexcept:
         """The position of self.off."""
-        if self.pos_off != self.off:
-            if self.line_of != self.line:
-                self.line_of = self.line
-                self.line_obj = self.line
-            self.pos = ty_new_pos(self.chars, self.line_obj, self.col)
-            self.pos_off = self.off
-        return self.pos
+        cdef ty_pos p
+        p.offset = self.chars
+        p.line = <int>self.line
+        p.col = <int>self.col
+        return p
 
     cdef inline void move(self, Py_ssize_t end) noexcept:
         """Move self.off to end, counting lines and characters (bytes that do not continue a UTF-8 sequence)."""
@@ -1741,7 +1822,7 @@ cdef class Lexer:
                 self.stack.clear()
                 self.move(self.n)
                 return 2
-            self.stack.append((step - 2, self.first))
+            self.stack.append((step - 2, pos_obj(self.first)))
         elif step and self.stack:
             self.stack.pop()
         self.first_state = self.d.t.starts[self.stack[len(self.stack) - 1][0]] if self.stack else self.d.start
@@ -1775,7 +1856,7 @@ cdef class Lexer:
             if start >= n:
                 #@if contexts
                 if self.stack:
-                    unclosed = NS["_unclosed"](self.d.t, self.stack, self.here())
+                    unclosed = NS["_unclosed"](self.d.t, self.stack, pos_obj(self.here()))
                     self.stack.clear()
                     if unclosed is not None:
                         self.kind = 1
@@ -2006,11 +2087,9 @@ cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
     s.e[0].state = state
     s.e[0].nested = 0
     s.e[0].value = <PyObject*>None
-    s.e[0].start = s.e[0].end = <PyObject*>START_POS
+    s.e[0].start = s.e[0].end = (<Loc>NO_LOC).a
     s.e[0].loc = <PyObject*>NO_LOC
     Py_INCREF(None)
-    Py_INCREF(START_POS)
-    Py_INCREF(START_POS)
     Py_INCREF(NO_LOC)
     s.sp = 0
     a.externs = <PyObject*>externs
@@ -2048,8 +2127,8 @@ cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
                         continue
                     if lx is not None:
                         g.value = <PyObject*>lx.value
-                        g.start = <PyObject*>lx.first
-                        g.end = <PyObject*>lx.last
+                        g.start = lx.first
+                        g.end = lx.last
                         g.loc = NULL
                     else:
                         value = tok.value
@@ -2129,8 +2208,6 @@ cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
             new_.loc = a.loc
             new_.start = a.start
             new_.end = a.end
-            Py_INCREF(<object>a.start)
-            Py_INCREF(<object>a.end)
             s.sp -= n
             e = a.rhs
             while e <= top:
@@ -2152,8 +2229,8 @@ cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
             e = &s.e[s.sp + 1]
             if lx is not None:
                 e.value = <PyObject*>lx.value
-                e.start = <PyObject*>lx.first
-                e.end = <PyObject*>lx.last
+                e.start = lx.first
+                e.end = lx.last
                 e.loc = NULL
             else:
                 value = tok.value
@@ -2163,8 +2240,6 @@ cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
             e.state = code
             e.nested = 0
             Py_INCREF(<object>e.value)
-            Py_INCREF(<object>e.start)
-            Py_INCREF(<object>e.end)
             s.sp += 1
             held = False
         elif code == -1:

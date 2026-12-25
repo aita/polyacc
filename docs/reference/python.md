@@ -187,6 +187,8 @@ $ python3 main.py
 - After each change of the spec, build both again. An extension that does not fit is left alone,
   with a `RuntimeWarning`.
 - With `POLYPACT_NO_SPEEDUPS=1` in the environment, the extension is not used.
+- With the extension, an AST also takes much less memory. A `Loc` is then no instance of `tuple`, but unpacks and
+  compares like one.
 
 ## A module for compilers of typed Python
 

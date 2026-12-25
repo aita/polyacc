@@ -181,6 +181,11 @@ def values() -> None:
         each(lambda: repr(x.__new__(x)))
         each(lambda: hash(x.__new__(x)))
         each(lambda: x.__new__(x) == x.__new__(x))
+    for w in WRONG:
+        each(lambda: m.Loc(w, w))
+        each(lambda: m.Loc(m.Pos(w, w, w), m.Pos(1, w, 2)))
+        each(lambda: m.Loc(m.Pos(0, 1, 1), m.Pos(2**70, 2**40, -(2**40))) == w)
+        each(lambda: m.Loc(m.Pos(0, 1, 1), m.Pos(0, 1, 1)) < w)
     v = m.parse_program(TEXT)
     assert pickle.loads(pickle.dumps(v)) == v and copy.deepcopy(v) == v
     for w in WRONG:
