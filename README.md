@@ -39,6 +39,21 @@ cargo install polypact
 
 This puts the command `polypact` in Cargo's directory for programs, usually `~/.cargo/bin`.
 
+## Supported versions
+
+The generated code needs these versions, and nothing but the standard library:
+
+| Language | Version | `--target` |
+|---|---|---|
+| [Python](docs/reference/python.md) | Python 3.10 or later | `python` |
+| [Go](docs/reference/go.md) | Go 1.21 or later | `go` |
+| [Rust](docs/reference/rust.md) | Rust 2021 edition | `rust` |
+| [C](docs/reference/c.md) | C11 | `c` |
+| [C++](docs/reference/cpp.md) | C++17 | `cpp` |
+| [OCaml](docs/reference/ocaml.md) | OCaml 4.14 or later | `ocaml` |
+| [TypeScript](docs/reference/typescript.md) | Node.js 22.18 or later runs it as it is; `tsc` can compile it for others | `ts` |
+| [Java](docs/reference/java.md) | Java 21 or later | `java` |
+
 ## An example
 
 This spec, `config.polypact`, describes a simple configuration language:
