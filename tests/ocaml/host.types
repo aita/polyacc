@@ -7,7 +7,7 @@ type loc = { column as col, end_column as end_col }
 type Lit as constant = Str as String
 
 // Names that are the same can be left out, or not
-type Expr { kind as desc, loc } =
+type Expr by desc at loc =
   | Const | Name as Ident
   | Bin { left as lhs, right as rhs } as Binary
 type Arg = { at as where }
@@ -15,4 +15,4 @@ type Arg = { at as where }
 extern ocaml "Host_ast.Stmts"
 
 type Op as sign = Add as Plus | Sub as Minus
-type Stmt { kind as desc, loc }
+type Stmt by desc at loc

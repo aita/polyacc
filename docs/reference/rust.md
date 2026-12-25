@@ -202,7 +202,7 @@ Then give the names of your module with `as`, where they are others, and take ou
 extern rust "crate::ast"
 
 type loc as Span
-type Expr { kind as desc: Desc, loc as span } = Bin as Binary
+type Expr by desc: Desc at span = Bin as Binary
 type Op = Add as Plus | Sub as Minus
 ```
 
@@ -211,9 +211,9 @@ type Op = Add as Plus | Sub as Minus
   and `as` gives yours: `Bin { left as lhs } as Binary`. A type without other names is just `type Op`.
 - `type loc` is the struct of locations. Its fields are `line`, `column`, `end_line` and `end_column`, which count from 1, of any
   type of integers. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ kind as desc: Desc, loc as span }` after the name of a variant type says that it is a struct with these two fields: one with
-  the constructor, whose type is the enum `Desc`, and one with the location. Without `: Desc`, the enum is `ExprKind`. With
-  `{ kind }`, there is no location, and without the braces, the type itself is the enum.
+- `by desc: Desc at span` says that the type is a struct with the constructor in the field `desc`, whose type is the enum `Desc`,
+  and the location in `span`. Without `: Desc`, the enum is `ExprKind`. Without `at span`, there is no location, and without all
+  of this, the type itself is the enum.
 - Fields without names in the spec have none here either: `Num(i64)`. With `Num(value)`, it is `Num { value: i64 }`.
 - Your types need exactly the fields of the spec. If one is missing, `rustc` says so in the generated module: `struct ast::Expr
   has no field named span`. It also does if there is one that the spec does not have: `missing field`.

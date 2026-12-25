@@ -132,13 +132,13 @@ fn rust() {
 fn rust_mistakes() {
     let all = |module: &str, expr: &str, op: &str| {
         let loc = "type loc = { line, column, end_line, end_column }";
-        let types = "type Lit = Int | Str | Null\ntype Arg = { name, value, at }\ntype Stmt { kind, loc } = Let | Eval | Block";
+        let types = "type Lit = Int | Str | Null\ntype Arg = { name, value, at }\ntype Stmt by kind at loc = Let | Eval | Block";
         refused("rust", &format!("extern rust \"{}\"\n{}\n{}\ntype Expr{} = Const | Name | Bin | Call\ntype Op{} = Add | Sub\n", module, loc, types, expr, op))
     };
-    assert_eq!(all("crate:ast", " { kind, loc }", ""), "`crate:ast` is not the path of a Rust module\n");
-    assert_eq!(all("crate::ast", " { kind, loc }", " as fn"), "`fn` cannot be the name of a type in Rust\n");
-    assert_eq!(all("ast", " { kind }", " as Lit"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, loc } =`\n`Lit` and `Op` are the same type in the table, which they cannot be in Rust\n");
-    assert!(all("ast", " { loc }", "").contains("error: these are the fields with the constructor and the location: `{ kind, loc }` or `{ kind }`"));
+    assert_eq!(all("crate:ast", " by kind at loc", ""), "`crate:ast` is not the path of a Rust module\n");
+    assert_eq!(all("crate::ast", " by kind at loc", " as fn"), "`fn` cannot be the name of a type in Rust\n");
+    assert_eq!(all("ast", " by kind", " as Lit"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr by kind at loc`\n`Lit` and `Op` are the same type in the table, which they cannot be in Rust\n");
+    assert!(all("ast", " at loc", "").contains("error: `by` is missing before `at`"));
 }
 
 #[test]
@@ -154,12 +154,12 @@ fn cpp() {
 #[test]
 fn cpp_mistakes() {
     let loc = "type loc = { line, column, end_line, end_column }";
-    let types = "type Lit = Int | Str | Null\ntype Arg = { name, value, at }\ntype Stmt { kind, loc } = Let | Eval | Block";
+    let types = "type Lit = Int | Str | Null\ntype Arg = { name, value, at }\ntype Stmt by kind at loc = Let | Eval | Block";
     let all = |header: &str, expr: &str, op: &str| {
         refused("cpp", &format!("extern cpp {}\n{}\n{}\ntype Expr{} = Const | Name | Bin | Call\ntype Op{} = Add | Sub\n", header, loc, types, expr, op))
     };
-    assert_eq!(all("\"ast.hpp\" as int", " { kind, loc }", " as \"A::B\""), "`int` cannot be the name of a namespace in C++\n");
-    assert_eq!(all("\"\"", " { kind }", " as int"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, loc } =`\n`` is not the name of a header\n`int` cannot be the name of a type in C++\n");
+    assert_eq!(all("\"ast.hpp\" as int", " by kind at loc", " as \"A::B\""), "`int` cannot be the name of a namespace in C++\n");
+    assert_eq!(all("\"\"", " by kind", " as int"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr by kind at loc`\n`` is not the name of a header\n`int` cannot be the name of a type in C++\n");
 }
 
 #[test]
@@ -174,8 +174,35 @@ fn c() {
 
 #[test]
 fn c_mistakes() {
-    let all = |header: &str, expr: &str, op: &str| refused("c", &format!("extern c {}\ntype loc type Lit type Arg type Stmt {{ kind, loc }}\ntype Expr{}\ntype Op{}\n", header, expr, op));
-    assert_eq!(all("\"ast.h\" as int", " { kind, loc }", " as \"struct op\""), "`int` cannot be the prefix of names in C\n");
-    assert_eq!(all("\"a\"", " as \"A::B\" { kind, u as union, loc }", " = Add as ADD.add"), "`A::B` cannot be the name of a type in C\n`union` cannot be the name of a field in C\n");
-    assert_eq!(all("\"a\"", " { kind }", ""), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, u, loc } =`\n");
+    let all = |header: &str, expr: &str, op: &str| refused("c", &format!("extern c {}\ntype loc type Lit by kind type Arg type Stmt by kind at loc\ntype Expr{}\ntype Op{}\n", header, expr, op));
+    assert_eq!(all("\"ast.h\" prefix int", " by kind at loc", " as \"struct op\""), "`int` cannot be the prefix of names in C\n");
+    assert_eq!(all("\"a\"", " as \"A::B\" by kind in union at loc", " = Add as ADD"), "`A::B` cannot be the name of a type in C\n`union` cannot be the name of a field in C\n");
+    assert_eq!(all("\"a\"", " by kind", ""), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr by kind at loc`\n");
+}
+
+/// Names that the target cannot have, after `by` and `at` too
+#[test]
+fn names_that_are_keywords() {
+    let dir = polypact::files::temp_dir(&format!("polypact-host-keywords-{}", std::process::id())).unwrap();
+    for (target, module, clauses, bad) in [
+        ("rust", "crate::a", "by type at loc", "type"),
+        ("rust", "crate::a", "by kind at type", "type"),
+        ("rust", "crate::a", "by kind: type at loc", "type"),
+        ("cpp", "a.hpp", "by class at loc", "class"),
+        ("c", "a.h", "by int in u at loc", "int"),
+        ("c", "a.h", "by kind in union at loc", "union"),
+        ("ocaml", "A", "by type at loc", "type"),
+        ("python", "a", "at class", "class"),
+        ("java", "a", "at class", "class"),
+        ("go", "a", "at type", "type"),
+        ("ts", "./a.ts", "by __proto__ at loc", "__proto__"),
+    ] {
+        let table = dir.join("a.types");
+        std::fs::write(&table, format!("extern {} \"{}\"\ntype loc\ntype Lit {}\n", target, module, clauses)).unwrap();
+        let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ocaml/host.polypact");
+        let r = Command::new(env!("CARGO_BIN_EXE_polypact")).arg("build").arg(spec).args(["--target", target, "--types"]).arg(&table).arg("-o").arg(&dir).run();
+        let err = String::from_utf8(r.stderr).unwrap();
+        assert!(!r.status.success() && err.contains(&format!("`{}` cannot be the name of", bad)), "{} {}: {}", target, clauses, err);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

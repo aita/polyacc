@@ -7,7 +7,7 @@ type loc as Span = { end_line, end_column as endCol, line, column as col }
 type Lit = Int(value) as IntLit | Str(value) as StrLit | Null as NullLit
 
 // Not sealed, with a constructor that is no record and another outside of the type
-type Expr { loc as span } =
+type Expr at span =
   | Const(value) | Name(getId)
   | Bin { left as lhs, op, right as rhs } as Binary
   | Call(func, args) as ".Call"
@@ -19,4 +19,4 @@ extern java "com.example.stmts"
 
 type Op as Sign = Add as PLUS | Sub as MINUS
 
-type Stmt { loc } = Let(name, value) | Eval(value) | Block(body)
+type Stmt at loc = Let(name, value) | Eval(value) | Block(body)

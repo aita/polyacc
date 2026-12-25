@@ -13,7 +13,7 @@ use crate::elab::types::{Payload, Ty, TypeKind};
 use crate::elab::Checked;
 use crate::emit::names::Names;
 use crate::grammar::Grammar;
-use crate::host::HostTypes;
+use crate::host::{HostKind, HostTypes};
 use crate::ir::code::*;
 
 #[derive(Default)]
@@ -82,18 +82,14 @@ fn names(table: &HostTypes, c: &Checked) -> Hosts {
 impl CHosts {
     pub fn new(c: &Checked) -> CHosts {
         let Some(table) = &c.output.types else { return CHosts::default() };
-        let mut all = names(table, c);
-        let unions = table.types.iter().map(|t| t.as_ref().and_then(|t| t.union.as_ref()).map_or(String::new(), |u| u.host(|n| n.into()) + ".")).collect();
-        // `EXPR_BIN.bin`, or else the usual member
-        let members = all.types.iter_mut().zip(&c.types.decls).map(|(h, d)| {
-            let (Some(h), TypeKind::Variant(cs)) = (h, &d.kind) else { return vec![] };
-            h.ctors.iter_mut().zip(cs).map(|((n, _), c)| match n.split_once('.') {
-                Some((name, m)) => {
-                    let m = m.to_string();
-                    *n = name.into();
-                    m
-                }
-                None => super::c_field(&snake_case(&super::c_ident(&c.name))),
+        let all = names(table, c);
+        let unions = table.types.iter().map(|t| t.as_ref().and_then(|t| t.union.as_ref()).map_or(String::new(), |u| format!("{}.", u))).collect();
+        // `EXPR_BIN in bin`, or else the usual member
+        let members = table.types.iter().zip(&c.types.decls).map(|(t, d)| {
+            let (Some(HostKind::Variant(hs)), TypeKind::Variant(cs)) = (t.as_ref().map(|t| &t.kind), &d.kind) else { return vec![] };
+            cs.iter().map(|c| {
+                let given = hs.iter().find(|h| h.name.name == c.name).and_then(|h| h.member.clone());
+                given.unwrap_or_else(|| super::c_field(&snake_case(&super::c_ident(&c.name))))
             }).collect()
         }).collect();
         CHosts { all, unions, members }
@@ -326,7 +322,7 @@ fn unknown(table: &HostTypes, c: &Checked) -> Vec<String> {
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "C", "{ kind, u, loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "C", "by kind at loc");
     out.extend(crate::backend::host::generated_only(table, c, "C"));
     out.extend(unknown(table, c));
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !KEYWORDS.contains(&s);

@@ -212,7 +212,7 @@ pub fn problems(table: &HostTypes, c: &Checked, code: &Code, lang: &str, loc: &s
         f.body.visit(&mut reads);
     }
     for k in reads.found {
-        out.push(format!("the actions read the location of a `{0}`, which it does not have in the table: write `type {0} {1} =`", c.types.decls[k].name, loc));
+        out.push(format!("the actions read the location of a `{0}`, which it does not have in the table: write `type {0} {1}`", c.types.decls[k].name, loc));
     }
     out
 }

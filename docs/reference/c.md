@@ -239,20 +239,22 @@ Then give the names of your header with `as`, where they are others, and take ou
 extern c "ast.h"
 
 type loc as Span
-type Expr { kind, u, loc as span } = Num(value) | Bin as EXPR_BINARY.binary
+type Expr by kind in u at span = Num(value) | Bin as EXPR_BINARY in binary
 type Op = Add as OP_PLUS | Sub as OP_MINUS
 ```
 
 - `extern c "ast.h"` names the header of the types after it, up to the next `extern`. The usual names are `Expr` for a type,
-  `EXPR_BIN` for the constant of a constructor and `bin` for its member of the union. With `extern c "ast.h" as my`, they start
+  `EXPR_BIN` for the constant of a constructor and `bin` for its member of the union. With `extern c "ast.h" prefix my`, they start
   with a prefix: `myExpr` and `MY_EXPR_BIN`. A type without a `typedef` is written in quotes: `type Expr as "struct expr"`.
 - What has the same name in your header can be left out, as the fields of `Bin` here. The names are those of the spec,
-  and `as` gives yours: `Bin { left as lhs } as EXPR_BINARY.binary`. A type without other names is just `type Op`.
+  and `as` gives yours: `Bin { left as lhs } as EXPR_BINARY in binary`. A type without other names is just `type Op`.
 - `type loc` is the struct of locations. Its fields are `line`, `column`, `end_line` and `end_column`, which count from 1, of any
   type of integers. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ kind, u, loc as span }` after the name of a variant type gives the members with the constant of the constructor, the
-  union and the location. Without `u`, the union has no name (`e->num.value`), and without `loc`, there is no location.
-- `EXPR_BINARY.binary` is a constant and the member of the union that goes with it. The order of the constants does not matter.
+- `by kind in u at span` says that the constant in `kind` tells the constructors of the type apart, that their fields are in the
+  union `u`, and that the location is in `span`. Without `in u`, the union has no name (`e->num.value`), and without `at span`,
+  there is no location.
+- `Bin as EXPR_BINARY in binary` is a constant, and the member of the union that goes with it. The order of the constants does
+  not matter.
 - `Num(value)` names fields that have no names in the spec, in their order.
 - Your structs need every field of the spec. If one is missing, the compiler says so in the generated file: `has no member named
   'value'`. Members that the spec does not have are zero.

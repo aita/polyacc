@@ -1,15 +1,15 @@
 // See tests/ocaml/host.polypact
-extern c "host_ast.h" as Syntax
+extern c "host_ast.h" prefix Syntax
 
 type loc as Span = { column as col, end_column as end_col }
 
 // Without a location. The strings are pointers to characters
-type Lit { kind } = Int(value) | Str(value) | Null
+type Lit by kind = Int(value) | Str(value) | Null
 
 // Names that are not made from those of the spec, and a union with a name
-type Expr as "struct expr" { kind as tag, u, loc as span } =
-  | Const(value) as EXPR_CONST.lit | Name(id) as EXPR_VAR.var
-  | Bin { left as lhs, right as rhs } as EXPR_BINARY.binary
+type Expr as "struct expr" by tag in u at span =
+  | Const(value) as EXPR_CONST in lit | Name(id) as EXPR_VAR in var
+  | Bin { left as lhs, right as rhs } as EXPR_BINARY in binary
   | Call(callee, args) as EXPR_CALL
 
 type Arg = { at as where }
@@ -17,4 +17,4 @@ type Op as sign = Add as PLUS | Sub as MINUS
 
 extern c "host_stmts.h"
 
-type Stmt as stmt { kind, loc } = Let(name, value) | Eval(value) | Block(body)
+type Stmt as stmt by kind at loc = Let(name, value) | Eval(value) | Block(body)

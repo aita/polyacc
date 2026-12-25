@@ -58,7 +58,7 @@ impl Emitter<'_> {
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "TypeScript", "{ kind, loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "TypeScript", "by kind at loc");
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || "_$".contains(c)) && s.chars().all(|c| c.is_ascii_alphanumeric() || "_$".contains(c));
     let hosts = hosts(c);
     let tags = hosts.types.iter().flatten().filter(|h| !h.ctors.is_empty() && !h.is_enum).map(|h| ("field", h.tag.as_str(), h.module));

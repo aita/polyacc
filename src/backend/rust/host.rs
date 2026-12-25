@@ -174,7 +174,7 @@ impl Emitter<'_> {
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "Rust", "{ kind, loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "Rust", "by kind at loc");
     out.extend(crate::backend::host::generated_only(table, c, "Rust"));
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s != "_" && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !KEYWORDS.contains(&s);
     let raw = |s: &str| ident(s.strip_prefix("r#").unwrap_or(s));
@@ -187,7 +187,8 @@ pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
         out.push(format!("`{}` is not the path of a Rust module", m));
     }
     let kinds = table.types.iter().flatten().filter_map(|t| t.tag_type.as_deref()).map(|n| ("type", n));
-    for (what, n) in hosts.all.names().into_iter().map(|(what, n, _)| (what, n)).chain(kinds) {
+    let tags = table.types.iter().flatten().filter_map(|t| t.tag.as_ref()?.host.as_deref()).map(|n| ("field", n));
+    for (what, n) in hosts.all.names().into_iter().map(|(what, n, _)| (what, n)).chain(kinds).chain(tags) {
         if !(raw(n) || what == "type" && path(n)) {
             out.push(format!("`{}` cannot be the name of a {} in Rust", n, what));
         }

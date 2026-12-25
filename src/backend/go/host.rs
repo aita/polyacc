@@ -122,7 +122,7 @@ impl Emitter<'_> {
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "Go", "{ loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "Go", "at Loc");
     let hosts = hosts(c, g);
     for m in &hosts.modules {
         if m.is_empty() || !m.chars().all(|c| c.is_ascii_alphanumeric() || "._~/-".contains(c)) {

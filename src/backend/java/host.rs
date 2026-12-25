@@ -123,7 +123,7 @@ impl Emitter<'_> {
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "Java", "{ loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "Java", "at loc");
     // (The last ones are keywords only in some places)
     let words = &KEYWORDS[..KEYWORDS.iter().position(|k| *k == "var").expect("a keyword")];
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || "_$".contains(c)) && s.chars().all(|c| c.is_ascii_alphanumeric() || "_$".contains(c)) && s != "_" && !words.contains(&s);

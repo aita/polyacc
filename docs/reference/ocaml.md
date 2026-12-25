@@ -179,7 +179,7 @@ Then give the names of your module with `as`, where they are others, and take ou
 extern ocaml "Ast"
 
 type loc
-type Expr { kind as desc, loc } = Bin { left as lhs, right as rhs } as Binary
+type Expr by desc at loc = Bin { left as lhs, right as rhs } as Binary
 type Op
 ```
 
@@ -189,8 +189,8 @@ type Op
   spec, and `as` gives yours.
 - `type loc` is the type of locations. It is a record of `line`, `column`, `end_line` and `end_column`, of type `int`, which count
   from 1. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ kind as desc, loc }` after the name of a variant type is for one whose values are records of what they are and where.
-  Without it, the constructors are the type itself, and have no location.
+- `by desc at loc` says that the values of a variant type are records with the constructor in the field `desc` and the location
+  in `loc`. These are the names of your fields. Without this, the constructors are the type itself, and have no location.
 - A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
 - "The same name" is the one that the parser would use itself: types in small letters, so `Expr` is `expr`.
 - Your types need every field and constructor of the spec, with the same types. The OCaml compiler says what is missing.

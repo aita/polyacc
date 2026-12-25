@@ -221,7 +221,7 @@ Then give the names of your header with `as`, where they are others, and take ou
 extern cpp "ast.hpp" as ast
 
 type loc as Span
-type Expr { kind as desc, loc as span } = Num(value) | Bin as Binary
+type Expr by desc at span = Num(value) | Bin as Binary
 type Op = Add as Plus | Sub as Minus
 ```
 
@@ -231,9 +231,9 @@ type Op = Add as Plus | Sub as Minus
   and `as` gives yours: `Bin { left as lhs } as Binary`. A type without other names is just `type Op`.
 - `type loc` is the struct of locations. Its fields are `line`, `column`, `end_line` and `end_column`, which count from 1, of any
   type of integers. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ kind as desc, loc as span }` after the name of a variant type says that it is a struct with these two fields: a
-  `std::variant` of the constructors, and the location. With `{ kind }`, there is no location, and without the braces, the
-  type itself is the `std::variant`, or a struct derived from one.
+- `by desc at span` says that the type is a struct with a `std::variant` of the constructors in the field `desc`, and the
+  location in `span`. Without `at span`, there is no location, and without all of this, the type itself is the `std::variant`, or
+  a struct derived from one.
 - Each constructor is a struct in the namespace. For one that is in another struct, write `Num(value) as "Expr::Num"`. The order
   in the `std::variant` does not matter.
 - `Num(value)` names fields that have no names in the spec, in their order.

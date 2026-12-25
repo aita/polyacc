@@ -6,7 +6,7 @@ type loc as Span = { line, column as col, end_line, end_column as end_col }
 // The type itself is the variant, without a location. A field has a name here but not in the spec
 type Lit as Literal = Int(value) as IntLit | Str(value) as StrLit | Null as NullLit
 
-type Expr { kind as desc, loc as span } =
+type Expr by desc at span =
   | Const(value) | Name(id) as Variable
   | Bin { op, left as lhs, right as rhs } as "Expr::Binary"
   | Call(callee, args)
@@ -17,4 +17,4 @@ extern cpp "host_stmts.hpp" as "syntax::stmts"
 
 type Op as Sign = Add as Plus | Sub as Minus
 
-type Stmt { kind, loc } = Let(name, value) | Eval(value) | Block(body)
+type Stmt by kind at loc = Let(name, value) | Eval(value) | Block(body)

@@ -1,7 +1,7 @@
 //! Tables of the host's types as text: their format (`polypact fmt`), and what changes in one when the spec does
 //! (`polypact types --update`). Both keep the comments.
 
-use super::{decl, is_node, HostKind, Name, LOC_PARTS};
+use super::{decl, is_node, marks, node, HostKind, Name, LOC_PARTS};
 use crate::diag::Diagnostics;
 use crate::elab::types::{Payload, Ty, TypeDecl, TypeId, TypeKind, TypeTable};
 use crate::fmt::comments::{collect, Comment};
@@ -25,6 +25,8 @@ struct Item {
     all: Range<usize>,
     /// Up to `=` and, for a record, the brace after it. All if there is no `=`
     head: Range<usize>,
+    /// `by .. at ..`
+    clauses: Range<usize>,
     eq: Option<usize>,
     record: bool,
     /// Fields or constructors
@@ -33,60 +35,37 @@ struct Item {
 
 /// The items of a table that `host::parse` accepts
 fn items(toks: &[Token]) -> Vec<Item> {
-    let n = toks.len() - 1; // without the end of the file
+    let marks = marks(toks);
     let mut out = vec![];
-    let mut i = 0;
-    while i < n {
-        let start = i;
-        if word(&toks[i], "extern") {
-            i += 3;
-            if i < n && word(&toks[i], "as") {
-                i += 2;
-            }
-            out.push(Item { all: start..i, head: start..i, eq: None, record: false, parts: vec![] });
+    for (k, m) in marks.iter().enumerate() {
+        // (Without the end of the file)
+        let all = m.start..marks.get(k + 1).map_or(toks.len() - 1, |m| m.start);
+        let clauses = m.clauses.clone();
+        let Some(eq) = all.clone().find(|&i| toks[i].tok == Tok::Eq) else {
+            out.push(Item { head: all.clone(), all, clauses, eq: None, record: false, parts: vec![] });
             continue;
-        }
-        let first = |i: usize| !word(&toks[i - 1], "as") && (word(&toks[i], "type") || word(&toks[i], "extern"));
-        let mut inside = false;
-        i += 2;
-        while i < n && toks[i].tok != Tok::Eq && (inside || !first(i)) {
-            inside = toks[i].tok == Tok::LBrace || inside && toks[i].tok != Tok::RBrace;
-            i += 1;
-        }
-        if i == n || toks[i].tok != Tok::Eq {
-            out.push(Item { all: start..i, head: start..i, eq: None, record: false, parts: vec![] });
-            continue;
-        }
-        let eq = Some(i);
-        i += 1;
-        let record = toks[i].tok == Tok::LBrace;
-        if record || toks[i].tok == Tok::Bar {
-            i += 1;
-        }
-        let head = start..if record { i } else { i - usize::from(toks[i - 1].tok == Tok::Bar) };
-        let (sep, mut depth, mut parts, mut from) = (if record { Tok::Comma } else { Tok::Bar }, 0, vec![], i);
-        while i < n {
-            let t = &toks[i];
-            let next = i > from && first(i);
-            if depth == 0 && (t.tok == sep || !record && next || record && t.tok == Tok::RBrace) {
-                if i > from {
-                    parts.push(from..i);
-                }
-                if t.tok != sep {
-                    break;
-                }
-                from = i + 1;
-            }
-            depth += i32::from(t.tok == Tok::LBrace) - i32::from(t.tok == Tok::RBrace);
-            i += 1;
-        }
-        if record {
-            i += 1;
-        } else if i == n && n > from {
-            parts.push(from..n);
-        }
-        out.push(Item { all: start..i, head, eq, record, parts });
+        };
+        let record = toks[eq + 1].tok == Tok::LBrace;
+        let from = eq + 1 + usize::from(record || toks[eq + 1].tok == Tok::Bar);
+        let head = all.start..if record { from } else { eq + 1 };
+        let parts = split(toks, from..all.end - usize::from(record), if record { Tok::Comma } else { Tok::Bar });
+        out.push(Item { all, head, clauses, eq: Some(eq), record, parts });
     }
+    out
+}
+
+/// Split a range at the tokens `sep` outside of braces, without what is empty
+fn split(toks: &[Token], r: Range<usize>, sep: Tok) -> Vec<Range<usize>> {
+    let (mut out, mut from, mut depth) = (vec![], r.start, 0);
+    for i in r.clone() {
+        if depth == 0 && toks[i].tok == sep {
+            out.push(from..i);
+            from = i + 1;
+        }
+        depth += i32::from(toks[i].tok == Tok::LBrace) - i32::from(toks[i].tok == Tok::RBrace);
+    }
+    out.push(from..r.end);
+    out.retain(|r| !r.is_empty());
     out
 }
 
@@ -154,7 +133,7 @@ impl<'a> Printer<'a> {
         for i in r.clone() {
             let t = &self.toks[i];
             let after = (i > r.start).then(|| &self.toks[i - 1].tok);
-            if !(after.is_none() || matches!(t.tok, Tok::Comma | Tok::LParen | Tok::RParen | Tok::Colon | Tok::Dot) || matches!(after, Some(Tok::LParen | Tok::Dot)) || t.tok == Tok::RBrace && (after == Some(&Tok::LBrace) || after == Some(&Tok::Comma))) {
+            if !(after.is_none() || matches!(t.tok, Tok::Comma | Tok::LParen | Tok::RParen | Tok::Colon) || after == Some(&Tok::LParen) || t.tok == Tok::RBrace && (after == Some(&Tok::LBrace) || after == Some(&Tok::Comma))) {
                 out.push(' ');
             }
             if matches!(t.tok, Tok::RBrace | Tok::RParen) && out.ends_with(',') {
@@ -355,7 +334,12 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
         loc |= t.loc.is_some() && is_node(d);
         if (t.tag.is_some() || t.loc.is_some()) && !is_node(d) {
             changes.push(format!("`{}` has no location of its own any more", name));
-            e.delete(between(&toks, item.head.clone(), Tok::LBrace, Tok::RBrace));
+            e.delete(item.clauses.clone());
+        } else if t.tag.is_none() && is_node(d) && matches!(target, "ts" | "c") {
+            // An enumeration before, which needs none
+            changes.push(format!("`{}` needs a field that tells its constructors apart", name));
+            loc = true;
+            e.edits.push((end(item.clauses.start)..end(item.clauses.start), node(target).into()));
         }
         let stays = match (&t.kind, &d.kind) {
             _ if item.eq.is_none() => true,
@@ -380,17 +364,7 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
                     }
                     if !c.fields.is_empty() {
                         let old = between(&toks, r.clone(), Tok::LBrace, Tok::RBrace);
-                        // `a, b as c`, split at the commas
-                        let mut parts = vec![];
-                        let mut from = old.start + 1;
-                        for (i, x) in toks.iter().enumerate().take(old.end).skip(old.start + 1) {
-                            if matches!(x.tok, Tok::Comma | Tok::RBrace) {
-                                if i > from {
-                                    parts.push(from..i);
-                                }
-                                from = i + 1;
-                            }
-                        }
+                        let parts = split(&toks, old.start + 1..old.end - 1, Tok::Comma);
                         let fields: Vec<&str> = match &w.payload {
                             Payload::Record(fs) => fs.iter().map(|f| f.name.as_str()).collect(),
                             _ => vec![],
@@ -483,9 +457,9 @@ mod tests {
     #[test]
     fn style() {
         assert_eq!(
-            fmt("extern ocaml   \"A\" // The tree\n// Places\ntype loc={line,column as col,end_line,}\n\n\n\ntype   Op as op_type=|Add as Plus|Sub\ntype Expr{kind as desc,loc}=\n Bin{left,right as \"r\"}as Binary|Name|Num|Const|Call|Attribute\n// The end"),
+            fmt("extern ocaml   \"A\" // The tree\n// Places\ntype loc={line,column as col,end_line,}\n\n\n\ntype   Op as op_type=|Add as Plus|Sub\ntype Expr by   desc at loc=\n Bin{left,right as \"r\"}as Binary|Name|Num|Const|Call|Attribute\n// The end"),
             "extern ocaml \"A\"  // The tree\n// Places\ntype loc = { line, column as col, end_line }\n\ntype Op as op_type = Add as Plus | Sub\n\
-             type Expr { kind as desc, loc } =\n  | Bin { left, right as \"r\" } as Binary\n  | Name | Num | Const | Call | Attribute\n// The end\n"
+             type Expr by desc at loc =\n  | Bin { left, right as \"r\" } as Binary\n  | Name | Num | Const | Call | Attribute\n// The end\n"
         );
         // Comments in a type: a line for each part
         assert_eq!(
@@ -527,13 +501,13 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
     fn updates() {
         let u = updated(
             "// Mine\nextern ocaml \"Ast\"\n\ntype loc = { line, column as col, end_line, end_column }\n\n// Gone\ntype Old = { a }\n\n\
-             type Op as op_type = Div | Sub as Minus  // Of two\n\ntype Expr { kind as desc, loc } =\n  | Bin { op, x as y, left as lhs } as Binary\n  // A constant\n  | Const as K\n  | Gone { a }\n",
+             type Op as op_type = Div | Sub as Minus  // Of two\n\ntype Expr by desc at loc =\n  | Bin { op, x as y, left as lhs } as Binary\n  // A constant\n  | Const as K\n  | Gone { a }\n",
         );
         assert_eq!(
             u.table,
             "// Mine\nextern ocaml \"Ast\"\n\ntype loc = { line, column as col, end_line, end_column }\n\n// Gone\n\n\
-             type Op as op_type = Sub as Minus  // Of two\n\ntype Expr { kind as desc, loc } =\n  | Bin { op, left as lhs } as Binary\n  // A constant\n  | Const as K\n\n\
-             type Lit { kind, loc }\n"
+             type Op as op_type = Sub as Minus  // Of two\n\ntype Expr by desc at loc =\n  | Bin { op, left as lhs } as Binary\n  // A constant\n  | Const as K\n\n\
+             type Lit by kind at loc\n"
         );
         assert_eq!(
             u.changes,
@@ -550,35 +524,54 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
 
     #[test]
     fn fields_by_position() {
-        assert_eq!(fmt("extern python \"a\"\ntype E{loc}=Num ( a,b , )as N|K(x)"), "extern python \"a\"\ntype E { loc } = Num(a, b) as N | K(x)\n");
+        assert_eq!(fmt("extern python \"a\"\ntype E at  loc=Num ( a,b , )as N|K(x)"), "extern python \"a\"\ntype E at loc = Num(a, b) as N | K(x)\n");
         let u = updated_for("python", "extern python \"a\"\ntype Expr = Bin(a) as B | Const(x, y) as K\ntype Lit = Int(value) | None_\n");
         assert_eq!(
             u.table,
             "extern python \"a\"\ntype Expr = Bin as B | Const(_0) as K | Many(_0)\ntype Lit = Int(value) | None_\n\ntype Op\n"
         );
-        let u = updated_for("python", "extern python \"a\"\ntype loc type Expr { loc } type Lit as L = {}type Op as type");
-        assert_eq!(u.table, "extern python \"a\"\ntype loc\ntype Expr { loc } = Const(_0) | Many(_0)\ntype Lit as L = Int(_0)\ntype Op as type\n");
+        let u = updated_for("python", "extern python \"a\"\ntype loc type Expr at loc type Lit as L = {}type Op as type");
+        assert_eq!(u.table, "extern python \"a\"\ntype loc\ntype Expr at loc = Const(_0) | Many(_0)\ntype Lit as L = Int(_0)\ntype Op as type\n");
         assert_eq!(u.changes.len(), 4);
     }
 
     #[test]
     fn names_of_c_cpp_and_rust() {
         for t in [
-            "extern cpp \"ast.hpp\" as ast\n\ntype Lit { kind, loc } = Int(num) | None_\n",
-            "extern c \"ast.h\" as My\ntype Lit { kind, u, loc } = Int(n) as LIT_INT.num | None_\n",
-            "extern rust \"crate::ast\"\ntype Lit { kind as desc: Desc, loc } = Int | None_\n",
+            "extern cpp \"ast.hpp\" as ast\n\ntype Lit by kind at loc = Int(num) | None_\n",
+            "extern c \"ast.h\" prefix My\ntype Lit by kind in u at loc = Int(n) as INT in num | None_\n",
+            "extern rust \"crate::ast\"\ntype Lit by desc: Desc at loc = Int | None_\n",
         ] {
-            assert_eq!(fmt(&t.replace(": Desc", ":Desc").replace(".num", " . num").replace(", ", " ,")), t);
+            assert_eq!(fmt(&t.replace(": Desc", " :Desc").replace(" in u", "\n in  u").replace(" at ", " at\n")), t);
         }
+    }
+
+    #[test]
+    fn words_that_are_names_too() {
+        let t = "extern go \"a\"\ntype loc as type = { line as at, column as by }\ntype Lit as extern at at\ntype Op as as\ntype Expr at type = Const(type) as type\ntype Arg\n";
+        assert_eq!(fmt(&t.replace('\n', " ")), t);
+        let t = "extern c \"a.h\" prefix type\ntype Lit by type in extern at type\ntype Op as in = Add as by | Sub as at\n";
+        assert_eq!(fmt(&t.replace('\n', " ")), t);
+    }
+
+    #[test]
+    fn updates_of_clauses() {
+        // `Lit` was an enumeration, and `Other` was none
+        let u = updated_for("c", "extern c \"a.h\"\ntype Lit as lit = None_\ntype Other as other by kind in u at loc = A\n");
+        assert_eq!(u.table, "extern c \"a.h\"\ntype Lit as lit by kind in u at loc = None_ | Int(f0)\ntype Other as other = A\n\ntype loc\n");
+        assert_eq!(
+            u.changes,
+            ["`Lit` needs a field that tells its constructors apart", "added the constructor `Int` to `Lit`", "`Other` has no location of its own any more", "added the type `loc`"]
+        );
     }
 
     #[test]
     fn updates_of_whole_types() {
         // Another kind of type, or nothing in common; a location that is needed now
-        let u = updated("extern ocaml \"Ast\"\ntype Op = { a }\ntype Lit { kind, loc } = X | Y { a, }\ntype Arg = { value }\ntype Other { kind, loc } = B | C { x }\n");
+        let u = updated("extern ocaml \"Ast\"\ntype Op = { a }\ntype Lit by kind at loc = X | Y { a, }\ntype Arg = { value }\ntype Other by kind at loc = B | C { x }\n");
         assert_eq!(
             u.table,
-            "extern ocaml \"Ast\"\ntype Op\ntype Lit { kind, loc }\ntype Arg = { value }\ntype Other = B\n\ntype loc\ntype Expr { kind, loc }\n"
+            "extern ocaml \"Ast\"\ntype Op\ntype Lit by kind at loc\ntype Arg = { value }\ntype Other = B\n\ntype loc\ntype Expr by kind at loc\n"
         );
         // Fields that have no names any more, and no change
         assert!(updated("extern ocaml \"Ast\"\ntype loc = { line, column, end_line, end_column }\ntype Lit = Int { a } as I | None_\n").table.ends_with("type Lit = Int as I | None_\n"));

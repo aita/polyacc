@@ -195,7 +195,7 @@ Then give the names of your module with `as`, where they are others, and take ou
 extern python "ast_types"
 
 type loc as Location
-type Expr { loc as where } = Num(value) | Bin as Binary
+type Expr at where = Num(value) | Bin as Binary
 type Op = Add as ADD | Sub as SUB
 ```
 
@@ -205,8 +205,7 @@ type Op = Add as ADD | Sub as SUB
   spec, and `as` gives yours: `Bin { left as lhs } as Binary`. A type without other names is just `type Op`.
 - `type loc` is the class of locations. It takes `line`, `column`, `end_line` and `end_column`, which count from 1. Other names go
   as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ loc as where }` after the name of a variant type is the attribute with the location, which all its constructors have.
-  Without it, they have none.
+- `at where` says that all constructors of the type have the location in the attribute `where`. Without this, they have none.
 - `Num(value)` names fields that have no names in the spec, in their order.
 - Your classes need every field of the spec. Fields that the spec does not have need a default value.
 - The parser imports the module of your types, so that must not import the parser. Code that uses both goes in another module, as

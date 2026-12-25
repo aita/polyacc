@@ -348,7 +348,7 @@ fn unknown(table: &HostTypes, c: &Checked) -> Vec<String> {
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "C++", "{ kind, loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "C++", "by kind at loc");
     out.extend(crate::backend::host::generated_only(table, c, "C++"));
     out.extend(unknown(table, c));
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !KEYWORDS.contains(&s);
@@ -361,7 +361,8 @@ pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     for s in spaces.into_iter().filter(|s| !s.split("::").all(ident)) {
         out.push(format!("`{}` cannot be the name of a namespace in C++", s));
     }
-    for (what, n, _) in hosts.names() {
+    let tags = table.types.iter().flatten().filter_map(|t| t.tag.as_ref()?.host.as_deref()).map(|n| ("field", n));
+    for (what, n) in hosts.names().into_iter().map(|(what, n, _)| (what, n)).chain(tags) {
         // (A type can be in a class: `Expr::Num`)
         if !(ident(n) || what != "field" && n.split("::").all(ident)) {
             out.push(format!("`{}` cannot be the name of a {} in C++", n, what));

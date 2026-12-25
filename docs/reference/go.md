@@ -222,7 +222,7 @@ Then give the names of your package with `as`, where they are others, and take o
 extern go "example/ast"
 
 type loc as Pos
-type Expr { loc as Pos } = Num(Value) | Bin as Binary
+type Expr at Pos = Num(Value) | Bin as Binary
 type Op = Add as Plus | Sub as Minus
 ```
 
@@ -233,8 +233,7 @@ type Op = Add as Plus | Sub as Minus
   `Left` for `left`, and `EndLine` for `end_line`. In another package, all names must start with a capital letter.
 - `type loc` is the struct of locations. Its fields are `Line`, `Column`, `EndLine` and `EndColumn`, of type `int`, which count
   from 1. Other names go as in a record: `type loc = { column as Col }`. It is needed if some type has a location.
-- `{ loc as Pos }` after the name of a variant type is the field with the location, which all its constructors have.
-  Without it, they have none.
+- `at Pos` says that all constructors of the type have the location in the field `Pos`. Without this, they have none.
 - `Num(Value)` names fields that have no names in the spec, in their order.
 - A variant type is an interface, and may have any methods or none. Its values are pointers to the structs of the
   constructors, so `*Num` must implement it. A record is a pointer to a struct. An enumeration can have any type that

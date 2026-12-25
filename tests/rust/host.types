@@ -6,7 +6,7 @@ type loc as Span = { line, column as col, end_line, end_column as end_col }
 // The constructors are those of the type itself, without a location. A field has a name here but not in the spec
 type Lit as Literal = Int as IntLit | Str(value) as StrLit | Null as NullLit
 
-type Expr { kind as desc: Desc, loc as span } =
+type Expr by desc: Desc at span =
   | Const | Name
   | Bin { op, left as lhs, right as rhs } as Binary
   | Call(func, args)
@@ -17,4 +17,4 @@ extern rust "crate::host_ast::stmts"
 
 type Op as Sign = Add as Plus | Sub as Minus
 
-type Stmt { kind, loc } = Let(name, value) | Eval | Block
+type Stmt by kind at loc = Let(name, value) | Eval | Block

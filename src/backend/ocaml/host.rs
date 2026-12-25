@@ -120,7 +120,7 @@ pub fn problems(table: &HostTypes, c: &Checked, code: &Code) -> Vec<String> {
             out.push(format!("`{}` cannot be the name of `{}` in OCaml: not one of {}", n.host.as_ref().unwrap(), n.name, what));
         }
     }
-    out.extend(crate::backend::host::problems(table, c, code, "OCaml", "{ kind, loc }"));
+    out.extend(crate::backend::host::problems(table, c, code, "OCaml", "by kind at loc"));
     out.dedup();
     out
 }

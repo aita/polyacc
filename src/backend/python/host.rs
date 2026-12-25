@@ -102,7 +102,7 @@ def _host_at(x: _t.Any, field: str, loc: Loc) -> _t.Any:
 pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let Some(table) = &c.output.types else { return vec![] };
     let code = crate::lower::lower(c, g, false);
-    let mut out = crate::backend::host::problems(table, c, &code, "Python", "{ loc }");
+    let mut out = crate::backend::host::problems(table, c, &code, "Python", "at loc");
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !KEYWORDS.contains(&s);
     let hosts = hosts(c);
     for m in &hosts.modules {

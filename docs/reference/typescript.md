@@ -192,7 +192,7 @@ Then give the names of your module with `as`, where they are others, and take ou
 extern ts "./ast.ts"
 
 type loc as Location
-type Expr { kind as type, loc } = Num(value) as number | Bin as binary
+type Expr by type at loc = Num(value) as number | Bin as binary
 type Op = Add as "+" | Sub as "-"
 ```
 
@@ -202,8 +202,8 @@ type Op = Add as "+" | Sub as "-"
   spec, and `as` gives yours: `Bin { left as lhs } as binary`. A type without other names is just `type Op`.
 - `type loc` is the type of locations. It has the properties `line`, `column`, `end_line` and `end_column`, which count from 1.
   Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ kind as type, loc }` after the name of a variant type: the property whose string says which constructor it is, and that
-  with the location, which all its constructors have. With `{ kind as type }`, they have none.
+- `by type at loc` says that the string in the property `type` tells the constructors of the type apart, and that all have the
+  location in `loc`. Without `at`, they have none.
 - The name of a constructor is this string: `Num as number` is `{ type: "number", .. }`. That of a constant of an enumeration is
   the string that it is.
 - `Num(value)` names fields that have no names in the spec, in their order.

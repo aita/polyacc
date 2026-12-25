@@ -178,7 +178,7 @@ Then give the names of your package with `as`, where they are others, and take o
 extern java "ast"
 
 type loc as "Expr.Location"
-type Expr { loc as where } = Num(value) | Bin as Binary
+type Expr at where = Num(value) | Bin as Binary
 type Op as "Expr.Op"
 ```
 
@@ -189,8 +189,7 @@ type Op as "Expr.Op"
   `ADD` for `Add`, and `endLine` for `end_line`.
 - `type loc` is the class of locations. Its fields are `line`, `column`, `endLine` and `endColumn`, of type `int`, which count
   from 1. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
-- `{ loc as where }` after the name of a variant type is the location, which all its constructors have. Without it, they
-  have none.
+- `at where` says that all constructors of the type have a location, which is called `where`. Without this, they have none.
 - The class of a constructor is in its type, as `Expr.Num` here. One that is beside the type has a dot before its name:
   `Num as ".Num"`.
 - `Num(value)` names fields that have no names in the spec, in their order.

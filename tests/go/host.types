@@ -5,7 +5,7 @@ type loc as Span = { column as Col, end_column as EndCol }
 
 // Without a location, and fields that have names here but not in the spec
 type Lit = Int(Value) as IntLit | Str(Value) as StrLit | Null as NullLit
-type Expr { loc as At } =
+type Expr at At =
   | Const(Value) | Name(Id)
   | Bin { left as X, right as Y } as Binary
   | Call(Func, Args)
@@ -18,4 +18,4 @@ type Op as Sign = Add as Plus | Sub as Minus
 // The package of the parser
 extern go "."
 
-type Stmt { loc as at } = Let(name, value) | Eval(value) as eval | Block(body)
+type Stmt at at = Let(name, value) | Eval(value) as eval | Block(body)
