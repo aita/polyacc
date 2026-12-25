@@ -1199,7 +1199,7 @@ fn write_out(text: &str, out: Option<&str>) -> std::process::ExitCode {
     use std::process::ExitCode;
     match out {
         None | Some("-") => {
-            print!("{}", text);
+            crate::diag::write_to(std::io::stdout(), format_args!("{}", text));
             ExitCode::SUCCESS
         }
         Some(path) => match crate::files::write_named(std::path::Path::new(path), text) {

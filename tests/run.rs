@@ -566,6 +566,24 @@ fn closed_output_pipe_is_quiet() {
     drop(child.stdout.take());
     let out = child.wait_with_output().unwrap();
     assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+    assert!(!out.status.success());
+
+    // The other commands, and the messages on standard error. A panic would exit with 101
+    let calc = "examples/calc/calc.polypact";
+    for (args, stderr) in [(&["dump", calc][..], false), (&["graph", calc], false), (&["check", "no-such.polypact"], true)] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_polypact"));
+        cmd.args(args).current_dir(env!("CARGO_MANIFEST_DIR"));
+        cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        if stderr {
+            drop(child.stderr.take());
+        } else {
+            drop(child.stdout.take());
+        }
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(String::from_utf8(out.stderr).unwrap(), "", "{:?}", args);
+        assert!(!out.status.success() && out.status.code() != Some(101), "{:?}: {}", args, out.status);
+    }
 }
 
 /// Control and bidirectional characters of an input or a spec do not reach the terminal: they are
