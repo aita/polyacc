@@ -710,10 +710,27 @@
         return b.toString();
     }
 
-    /** The location covered by right-hand side [lo, hi) (from base). If empty, the end of the preceding symbol. */
+    /** Whether a location is empty. (Tokens from outside may have only lines and columns, or only offsets.) */
+    static boolean tyIsEmpty(Loc l) {
+        Pos a = l.start(), b = l.end();
+        return a == b || a.offset() == b.offset() && a.line() == b.line() && a.col() == b.col();
+    }
+
+    /** The location of the symbols from (inclusive) to (exclusive): from the first that is not empty to the last. */
+    static Loc tyCovered(Loc[] locs, int from, int to) {
+        Pos end = locs[to - 1].end();
+        for (int i = from; i < to; i++) {
+            Loc l = locs[i];
+            if (!tyIsEmpty(l)) {
+                return new Loc(l.start(), end);
+            }
+        }
+        return new Loc(end, end);
+    }
+
     static Loc tyRangeLoc(Loc[] locs, int base, int lo, int hi, Loc loc) {
         if (lo < hi) {
-            return new Loc(locs[base + lo].start(), locs[base + hi - 1].end());
+            return tyCovered(locs, base + lo, base + hi);
         }
         Pos p = lo > 0 ? locs[base + lo - 1].end() : loc.start();
         return new Loc(p, p);
@@ -2318,16 +2335,16 @@
     }
 
     static Loc tyRhsLoc(Env env, int prod) {
-        int n = env.tables.prodLen(prod);
         TyFrame f = env.top;
-        if (n == 0) {
-            return new Loc(f.loc.end(), f.loc.end());
-        }
         Pos end = f.loc.end();
-        for (int i = 1; i < n; i++) {
+        Pos start = end;
+        for (int i = env.tables.prodLen(prod); i > 0; i--) {
+            if (!tyIsEmpty(f.loc)) {
+                start = f.loc.start();
+            }
             f = f.below;
         }
-        return new Loc(f.loc.start(), end);
+        return new Loc(start, end);
     }
 
     static Env tyReduce(Env env, int prod) {
@@ -2345,7 +2362,7 @@
             isVoid |= f.isVoid;
             f = f.below;
         }
-        Loc loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(f.loc.end(), f.loc.end());
+        Loc loc = n > 0 ? tyCovered(locs, 0, n) : new Loc(f.loc.end(), f.loc.end());
         // The action does not run without the values
         int depth = isVoid ? 0 : tyDepth(t, prod, depths, 0);
         if (depth > env.maxDepth) {
@@ -2704,7 +2721,7 @@
             }
             int n = t.prodLen(p);
             int base = sp - n;
-            Loc loc = n > 0 ? new Loc(locs[base].start(), locs[sp - 1].end()) : new Loc(locs[base - 1].end(), locs[base - 1].end());
+            Loc loc = n > 0 ? tyCovered(locs, base, sp) : new Loc(locs[base - 1].end(), locs[base - 1].end());
             Object value;
             int depth = tyDepth(t, p, depths, base);
             try {
@@ -3619,17 +3636,28 @@
         return tyError(tok.loc(), tyUnexpected(desc, t.sh.errCtx[r], tyText(found)), tyNames(t, kinds), found);
     }
 
-    static Pos tyGlrSpanEnd(TyGEdge e, boolean last) {
-        while (true) {
-            if (e.leaf != null) {
-                return last ? e.leaf.loc().end() : e.leaf.loc().start();
-            }
-            TyGDeriv d = e.derivs.get(0);
-            if (d.kids().length == 0) {
-                return d.end();
-            }
-            e = last ? d.kids()[d.kids().length - 1] : d.kids()[0];
+    static Loc tyGlrSpan(TyGEdge e) {
+        TyGEdge last = e;
+        while (last.leaf == null && last.derivs.get(0).kids().length > 0) {
+            TyGEdge[] kids = last.derivs.get(0).kids();
+            last = kids[kids.length - 1];
         }
+        Pos end = last.leaf != null ? last.leaf.loc().end() : last.derivs.get(0).end();
+        // The first token that is not empty
+        ArrayDeque<TyGEdge> todo = new ArrayDeque<>();
+        todo.push(e);
+        while (!todo.isEmpty()) {
+            TyGEdge at = todo.pop();
+            if (at.leaf == null) {
+                TyGEdge[] kids = at.derivs.get(0).kids();
+                for (int k = kids.length - 1; k >= 0; k--) {
+                    todo.push(kids[k]);
+                }
+            } else if (!tyIsEmpty(at.leaf.loc())) {
+                return new Loc(at.leaf.loc().start(), end);
+            }
+        }
+        return new Loc(end, end);
     }
 
     /**
@@ -3715,7 +3743,7 @@
             TyGDeriv d = e.best;
             SyntaxError info = null;
             if (e.ties > 1 && !first) {
-                e.loc = new Loc(tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true));
+                e.loc = tyGlrSpan(e);
                 String name = t.sh.ntNames[t.prodLhs(d.prod())];
                 info = tyError(e.loc, tyMsg("ambiguous input: {0} ways to read this as {1}", String.valueOf(e.ties), tyText(name)), List.of(), "");
             } else {
@@ -3739,7 +3767,7 @@
                     depths[k] = d.kids()[k].depth;
                     e.isVoid |= d.kids()[k].isVoid;
                 }
-                e.loc = n > 0 ? new Loc(locs[0].start(), locs[n - 1].end()) : new Loc(d.end(), d.end());
+                e.loc = n > 0 ? tyCovered(locs, 0, n) : new Loc(d.end(), d.end());
                 if (seen != null) {
                     seen.see(false, d.prod(), e.loc);
                 }

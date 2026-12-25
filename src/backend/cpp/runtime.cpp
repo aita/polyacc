@@ -541,9 +541,25 @@ static bool ty_is_float_syntax(std::string_view s) {
     return true;
 }
 
+/// Whether a location is empty. (Tokens from outside may have only lines and columns, or only offsets.)
+[[maybe_unused]] static inline bool ty_is_empty(const Loc& l) {
+    return l.start.offset == l.end.offset && l.start.line == l.end.line && l.start.col == l.end.col;
+}
+
+/// The location of the n > 0 symbols of a right-hand side: from the first that is not empty to the last.
+[[maybe_unused]] static inline Loc ty_covered(const Loc* l, size_t n) {
+    Loc loc{l[n - 1].end, l[n - 1].end};
+    for (size_t i = 0; i < n; i++)
+        if (!ty_is_empty(l[i])) {
+            loc.start = l[i].start;
+            break;
+        }
+    return loc;
+}
+
 /// Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol.
 [[maybe_unused]] static Loc ty_range_loc(const Loc* locs, size_t lo, size_t hi, Loc loc) {
-    if (lo < hi) return Loc{locs[lo].start, locs[hi - 1].end};
+    if (lo < hi) return ty_covered(locs + lo, hi - lo);
     Pos p = lo > 0 ? locs[lo - 1].end : loc.start;
     return Loc{p, p};
 }
@@ -1575,7 +1591,7 @@ static std::optional<Env> ty_reduce(const Env& env, size_t prod, SyntaxError& er
         fp = fp->below;
     }
     f = fp.get();
-    Loc loc = p->n > 0 ? Loc{l[0].start, l[(size_t)p->n - 1].end} : Loc{f->loc.end, f->loc.end};
+    Loc loc = p->n > 0 ? ty_covered(l.data(), (size_t)p->n) : Loc{f->loc.end, f->loc.end};
     TyCtx cx{env.ty_arena, env.ty_externs, {}, NO_LOC};
     //@fx
     cx.s = env.ty_states;
@@ -1601,7 +1617,7 @@ static Env ty_reduce_void(const HandlingError& h) {
     TyFramePtr f = e.ty_top;
     Loc loc{f->loc.end, f->loc.end};
     for (int i = 0; i < p->n; i++) {
-        loc.start = f->loc.start;
+        if (!ty_is_empty(f->loc)) loc.start = f->loc.start;
         f = f->below;
     }
     //@fx
@@ -2017,7 +2033,7 @@ static bool ty_fast(Arena& arena, const TyParseTables* t, size_t state, Src& tok
         size_t n = (size_t)p->n;
         size_t base = st.size() - n;
         const Loc* l = st.locs.data() + base;
-        Loc loc = n > 0 ? Loc{l[0].start, l[n - 1].end} : Loc{st.locs[base - 1].end, st.locs[base - 1].end};
+        Loc loc = n > 0 ? ty_covered(l, n) : Loc{st.locs[base - 1].end, st.locs[base - 1].end};
         StackValue out;
         // The action reads its arguments in place; it moves out of them only when it cannot
         // fail (the EBNF actions), so on failure the stack is intact
@@ -2731,14 +2747,22 @@ static SyntaxError ty_glr_syntax_error(const TyParseTables* t, TyGss& g, const s
     return ty_error(tok.loc, std::move(msg), ty_names_of(t, kinds), std::move(found));
 }
 
-static Pos ty_glr_span_end(const TyGss& g, size_t e, bool last) {
-    for (;;) {
-        const TyGEdge& ed = g.edges[e];
-        if (ed.leaf) return last ? ed.leaf->loc.end : ed.leaf->loc.start;
-        const TyGDeriv& d = ed.derivs[0];
-        if (d.kids.empty()) return d.end;
-        e = last ? d.kids.back() : d.kids[0];
+static Loc ty_glr_span(const TyGss& g, size_t e) {
+    size_t last = e;
+    while (!g.edges[last].leaf && !g.edges[last].derivs[0].kids.empty()) last = g.edges[last].derivs[0].kids.back();
+    Pos end = g.edges[last].leaf ? g.edges[last].leaf->loc.end : g.edges[last].derivs[0].end;
+    // The first token that is not empty
+    std::vector<size_t> todo{e};
+    while (!todo.empty()) {
+        const TyGEdge& ed = g.edges[todo.back()];
+        todo.pop_back();
+        if (!ed.leaf) {
+            todo.insert(todo.end(), ed.derivs[0].kids.rbegin(), ed.derivs[0].kids.rend());
+        } else if (!ty_is_empty(ed.leaf->loc)) {
+            return Loc{ed.leaf->loc.start, end};
+        }
     }
+    return Loc{end, end};
 }
 
 /// Find the best readings of every edge below `root`, and score it by them: the number of #[prefer]
@@ -2812,7 +2836,7 @@ static std::optional<StackValue> ty_glr_eval(Arena& arena, const TyParseTables* 
         }
         const TyGDeriv& d = e.derivs[e.best];
         if (e.ties > 1 && !first) {
-            e.loc = Loc{ty_glr_span_end(g, stack.back(), false), ty_glr_span_end(g, stack.back(), true)};
+            e.loc = ty_glr_span(g, stack.back());
             const char* name = t->nt_names[t->prods[d.prod].lhs];
             errors.push_back(ty_error(e.loc, ty_msg("ambiguous input: {0} ways to read this as {1}", {std::to_string(e.ties), ty_text(name)}), {}, ""));
             e.is_void = true;
@@ -2834,7 +2858,7 @@ static std::optional<StackValue> ty_glr_eval(Arena& arena, const TyParseTables* 
                 locs[k] = kid.loc;
                 e.is_void = e.is_void || kid.is_void;
             }
-            e.loc = n == 0 ? Loc{d.end, d.end} : Loc{locs[0].start, locs[n - 1].end};
+            e.loc = n == 0 ? Loc{d.end, d.end} : ty_covered(locs.data(), n);
             if (seen) seen->see(false, d.prod, e.loc);
             const TyProd& p = t->prods[d.prod];
             if (!e.is_void) e.depth = ty_depth(p, [&](size_t i) { return g.edges[d.kids[i]].depth; });

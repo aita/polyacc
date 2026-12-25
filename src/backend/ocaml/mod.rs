@@ -833,7 +833,7 @@ impl<'a> Emitter<'a> {
             let (loc, at) = match len {
                 0 => ("loc", "ty_empty_loc l.end_".to_string()),
                 1 => ("l", String::new()),
-                _ => ("loc", format!("ty_range_loc {}.ty_l l", cell(len - 1))),
+                _ => ("loc", format!("if ty_is_empty {0}.ty_l then ty_stack_loc below {1} l else ty_range_loc {0}.ty_l l", cell(len - 1), len - 1)),
             };
             if !at.is_empty() {
                 let _ = writeln!(arm, "    let loc = {} in", at);

@@ -472,3 +472,19 @@ expected = tests/cross/glr_locale.expected
 starts = ["program"]
 vocab = ["x", "1", "+", "-", "(", ")", ";", "$"]
 configs = []
+
+[starts]
+path = tests/cross/starts.polypact
+inputs = tests/cross/starts.inputs
+expected = tests/cross/starts.expected
+starts = ["items"]
+vocab = ["1", "22", "a", "b", "!", "!c", ";", ";", ";", "-", "=", "<", ">", "?"]
+configs = []
+
+[starts_glr]
+path = tests/cross/starts_glr.polypact
+inputs = tests/cross/starts_glr.inputs
+expected = tests/cross/starts_glr.expected
+starts = ["items"]
+vocab = ["1", "22", "a", "b", "!", "!c", ";", ";", ";", "-", "=", "<", ">", "?"]
+configs = []

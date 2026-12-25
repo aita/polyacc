@@ -134,7 +134,9 @@ fn main() -> std::process::ExitCode {
     shifts can fail with the errors `division by zero`, `integer overflow in division` and
     `shift count out of range: N`.
   - `Fail(msg, loc)` is an action error at `loc`: evaluate `msg`, then `loc`. A spec's `fail(msg)` has
-    the location `Loc(None)`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`.
+    the location `Loc(None)`. `Loc(None)` is `$loc`; `Loc(Some(i))` is `$loc(slot)`. A reduction's
+    location is from the start of its first symbol whose location is not empty to the end of its last
+    symbol; if there is none, it is empty, at the end of the symbol before.
 - **Calls** (`Callee`):
   - `Builtin(name)`. Their semantics are in DESIGN §3.5 and their error messages in the runtimes.
     - `trace` (the identity), `loc_of`, `at`, `same_start` (whether two locations have equal starts),

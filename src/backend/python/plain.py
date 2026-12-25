@@ -258,7 +258,7 @@ def _parse(tokens: list[Token], state: int, max_depth: int, externs: Externs) ->
         n = _PROD_LEN[p]
         base = len(states) - n
         if n > 0:
-            loc = Loc(locs[base].start, locs[-1].end)
+            loc = _covered(locs[base:])
         else:
             loc = Loc(locs[-1].end, locs[-1].end)
         depth = 0

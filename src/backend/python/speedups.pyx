@@ -347,6 +347,23 @@ cdef extern from *:
         return ty_list_of(t, settle);
     }
 
+    /* Whether two Pos are the same. (Tokens from outside may have only lines and columns, or only offsets.) */
+    static CYTHON_INLINE int ty_same_pos(PyObject *a, PyObject *b) {
+        int i;
+        if (a == b) return 1;
+        for (i = 0; i < 3; i++)
+            if (PyLong_AsSsize_t(PyTuple_GET_ITEM(a, i)) != PyLong_AsSsize_t(PyTuple_GET_ITEM(b, i))) return 0;
+        return 1;
+    }
+
+    /* Where n > 0 symbols start: the first one that is not empty, or else the end of the last (borrowed) */
+    static CYTHON_INLINE PyObject *ty_start_of(ty_entry *e, int n) {
+        int i;
+        for (i = 0; i < n; i++)
+            if (!ty_same_pos(e[i].start, e[i].end)) return e[i].start;
+        return e[n - 1].end;
+    }
+
     /* The location of a reduction (borrowed) */
     static CYTHON_INLINE PyObject *ty_act_loc(ty_act *a) {
         if (!a->loc) a->loc = ty_new_loc(a->start, a->end);
@@ -364,7 +381,7 @@ cdef extern from *:
        the symbol before them (as _range_loc in the module) */
     static PyObject *ty_range_loc(ty_act *a, int lo, int hi) {
         PyObject *p;
-        if (lo < hi) return ty_new_loc(a->rhs[lo].start, a->rhs[hi - 1].end);
+        if (lo < hi) return ty_new_loc(ty_start_of(a->rhs + lo, hi - lo), a->rhs[hi - 1].end);
         p = lo > 0 ? a->rhs[lo - 1].end : a->start;
         return ty_new_loc(p, p);
     }
@@ -618,6 +635,7 @@ cdef extern from *:
     PyObject* ty_act_loc(ty_act*) except NULL
     PyObject* ty_sym_loc(ty_act*, int) except NULL
     object ty_range_loc(ty_act*, int, int)
+    PyObject* ty_start_of(ty_entry*, int)
     PyObject* ty_simple(int, ty_act*) except NULL
     void ty_free_entry(ty_entry*)
     int ty_fits(object) except -1
@@ -2080,7 +2098,7 @@ cdef tuple parse(tables, ParseData d, int state, it, externs, max_depth):
             a.settle = ty_prod_settle[p]
             a.depth = 0
             a.end = top.end
-            a.start = a.rhs.start if n else top.end
+            a.start = ty_start_of(a.rhs, n) if n else top.end
             a.loc = NULL
             new_.nested = ty_nested(p, a.rhs)
             if ty_prod_kind[p] == TY_FUNC or new_.nested > limit:

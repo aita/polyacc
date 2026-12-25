@@ -91,8 +91,9 @@ const GLR_KINDS: &[Kind] = &[
     kind("list", "turned", ["", "x; ", "x", "", ""]),
     kind("brackets", "letters", ["", "(", "", ")", ""]),
     kind("errors", "items", ["", "t(x; 1 1; 1; 1; ", "", "", ""]),
-    // (Right after an error, others are not reported, so nothing limits their number)
-    kind("errors that are not reported", "items", [") ", "; ) ", "", "", ""]),
+    // (Right after an error, others are not reported, so nothing limits their number. As below, a repetition is
+    // long enough for the time of an error to stop growing in the first measurement)
+    kind("errors that are not reported", "items", [") ", "; ) ; ) ; ) ; ) ; ) ; ) ; ) ; ) ", "", "", ""]),
     kind("dropped tokens", "items", ["", ") ", "", "", ";"]),
     kind("error after a long phrase", "items", ["", "1+1 1", "", "", ";"]),
     kind("lexical errors", "items", ["", "$; ", "", "", ""]),

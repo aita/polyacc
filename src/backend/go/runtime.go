@@ -676,10 +676,21 @@ func tyHex2(n int) string {
 	return string([]byte{h[n>>4], h[n&15]})
 }
 
+// tyCovered is the location of the symbols of a right-hand side: from the first that is not empty to the last.
+func tyCovered(locs []Loc) Loc {
+	end := locs[len(locs)-1].End
+	for i := range locs {
+		if locs[i].Start != locs[i].End {
+			return Loc{locs[i].Start, end}
+		}
+	}
+	return Loc{end, end}
+}
+
 // tyRangeLoc is the location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol.
 func tyRangeLoc(locs []Loc, lo, hi int, loc Loc) Loc {
 	if lo < hi {
-		return Loc{locs[lo].Start, locs[hi-1].End}
+		return tyCovered(locs[lo:hi])
 	}
 	p := loc.Start
 	if lo > 0 {
@@ -1983,16 +1994,15 @@ func tyTryReduce(env *Env, prod int) (next *Env, info *SyntaxError) {
 }
 
 func tyRhsLoc(env *Env, prod int) Loc {
-	n := env.tables.prods[prod].n
 	f := env.top
-	if n == 0 {
-		return Loc{f.loc.End, f.loc.End}
-	}
-	end := f.loc.End
-	for i := 1; i < n; i++ {
+	loc := Loc{f.loc.End, f.loc.End}
+	for i := env.tables.prods[prod].n; i > 0; i-- {
+		if f.loc.Start != f.loc.End {
+			loc.Start = f.loc.Start
+		}
 		f = f.below
 	}
-	return Loc{f.loc.Start, end}
+	return loc
 }
 
 func tyReduce(env *Env, prod int) *Env {
@@ -2012,7 +2022,7 @@ func tyReduce(env *Env, prod int) *Env {
 	}
 	var loc Loc
 	if p.n > 0 {
-		loc = Loc{locs[0].Start, locs[p.n-1].End}
+		loc = tyCovered(locs)
 	} else {
 		loc = Loc{f.loc.End, f.loc.End}
 	}
@@ -2348,7 +2358,7 @@ func tyFast(t *tyParseTables, state int, tokens []Token, i *int, maxDepth int, x
 		base := len(values) - p.n
 		var loc Loc
 		if p.n > 0 {
-			loc = Loc{locs[base].Start, locs[base+p.n-1].End}
+			loc = tyCovered(locs[base:])
 		} else {
 			loc = Loc{locs[base-1].End, locs[base-1].End}
 		}
@@ -3309,24 +3319,31 @@ func tyGlrSyntaxError(g *tyGraph, frontier []*tyGNode, live int, tok *Token) *Sy
 	return tyError(tok.Loc, tyUnexpected(desc, t.errInfo(s).ctx, tyText(found)), tyNamesOf(t, kinds), found)
 }
 
-func tyGlrSpanEnd(e *tyGEdge, last bool) Pos {
-	for {
-		if e.leaf != nil {
-			if last {
-				return e.leaf.Loc.End
+func tyGlrSpan(e *tyGEdge) Loc {
+	last := e
+	for last.leaf == nil && len(last.derivs[0].kids) > 0 {
+		last = last.derivs[0].kids[len(last.derivs[0].kids)-1]
+	}
+	var end Pos
+	if last.leaf != nil {
+		end = last.leaf.Loc.End
+	} else {
+		end = last.derivs[0].end
+	}
+	// The first token that is not empty
+	todo := []*tyGEdge{e}
+	for len(todo) > 0 {
+		e = todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if e.leaf == nil {
+			for k := len(e.derivs[0].kids) - 1; k >= 0; k-- {
+				todo = append(todo, e.derivs[0].kids[k])
 			}
-			return e.leaf.Loc.Start
-		}
-		d := e.derivs[0]
-		if len(d.kids) == 0 {
-			return d.end
-		}
-		if last {
-			e = d.kids[len(d.kids)-1]
-		} else {
-			e = d.kids[0]
+		} else if l := e.leaf.Loc; l.Start != l.End {
+			return Loc{l.Start, end}
 		}
 	}
+	return Loc{end, end}
 }
 
 type tyGScore struct {
@@ -3408,7 +3425,7 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, errors []*SyntaxError, maxErrors
 		d := e.best
 		var info *SyntaxError
 		if e.ties > 1 && !first {
-			e.loc = Loc{tyGlrSpanEnd(e, false), tyGlrSpanEnd(e, true)}
+			e.loc = tyGlrSpan(e)
 			name := t.ntNames[t.prods[d.prod].lhs]
 			info = tyError(e.loc, tyMsg("ambiguous input: {0} ways to read this as {1}", strconv.Itoa(e.ties), tyText(name)), []string{}, "")
 		} else {
@@ -3431,7 +3448,7 @@ func tyGlrEval(t *tyParseTables, root *tyGEdge, errors []*SyntaxError, maxErrors
 			}
 			e.loc = Loc{d.end, d.end}
 			if len(locs) > 0 {
-				e.loc = Loc{locs[0].Start, locs[len(locs)-1].End}
+				e.loc = tyCovered(locs)
 			}
 			if seen != nil {
 				seen(false, d.prod, e.loc)

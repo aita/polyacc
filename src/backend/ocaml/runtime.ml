@@ -383,6 +383,15 @@ let ty_float_of_string (s : string) (loc : loc) : float =
 (* The location from the start of one to the end of another, and the empty one at a position *)
 let ty_range_loc (a : loc) (b : loc) : loc = { start = a.start; end_ = b.end_ }
 let ty_empty_loc (p : pos) : loc = { start = p; end_ = p }
+let[@inline] ty_is_empty (l : loc) : bool = l.start.offset = l.end_.offset && l.start.line = l.end_.line && l.start.col = l.end_.col
+
+(* The location of the symbols of a right-hand side: from the first that is not empty to the last *)
+let rec ty_covered (locs : loc list) : loc =
+  match locs with
+  | [ l ] -> l
+  | l :: rest when ty_is_empty l -> ty_covered rest
+  | l :: rest -> ty_range_loc l (List.nth rest (List.length rest - 1))
+  | [] -> no_loc
 
 (* ---------------- S-expressions (canonical form for cross-language tests) ---------------- *)
 
@@ -1004,6 +1013,11 @@ type ty_cx = { cx_externs : externs; mutable cx_states : ty_states }
 type ty_action = Obj.t -> loc -> ty_stack -> loc -> ty_cx -> Obj.t
 
 (* The stack without its first [n] symbols *)
+(* The location of a right-hand side: [l] is that of its last symbol, and the [n] others are on the stack *)
+let ty_stack_loc (s : ty_stack) (n : int) (l : loc) : loc =
+  let rec go (s : ty_stack) n start = if n = 0 then start else go s.ty_b (n - 1) (if ty_is_empty s.ty_l then start else s.ty_l.start) in
+  { start = go s n (if ty_is_empty l then l.end_ else l.start); end_ = l.end_ }
+
 let rec ty_nth (s : ty_stack) (n : int) : ty_stack = if n = 0 then s else ty_nth s.ty_b (n - 1)
 
 (* Actions that several specs need. Symbols are given by their place in the stack: 0 is the last one of
@@ -1592,7 +1606,7 @@ let ty_reduce (env : env) (prod : int) : env =
       (b, { ty_s = f.fstate; ty_v = f.fvalue; ty_l = f.floc; ty_d = f.fdepth; ty_b = rest })
   in
   let f, s = take env.top n in
-  let loc = if n > 0 then ty_range_loc (ty_nth s (n - 1)).ty_l s.ty_l else ty_empty_loc f.floc.end_ in
+  let loc = if n > 0 then ty_stack_loc s.ty_b (n - 1) s.ty_l else ty_empty_loc f.floc.end_ in
   (* The action does not run without the values *)
   let nesting = t.prod_nesting.(prod) in
   let depth = if !void then 0 else if Array.length nesting = 0 then (if n = 1 then s.ty_d else 0) else ty_depth nesting s in
@@ -1612,7 +1626,7 @@ let ty_reduce_void (h : handling_error) : env =
   let t = e.tables in
   let end_ = e.top.floc.end_ in
   let rec below (f : ty_frame) start n =
-    if n = 0 then (f, start) else below (match f.below with Some b -> b | None -> assert false) f.floc.start (n - 1)
+    if n = 0 then (f, start) else below (match f.below with Some b -> b | None -> assert false) (if ty_is_empty f.floc then start else f.floc.start) (n - 1)
   in
   let f, start = below e.top end_ t.prod_len.(h.failed) in
 //@fx
@@ -2378,14 +2392,28 @@ let ty_glr_syntax_error (t : ty_tables) (g : ty_gss) (frontier : int list) (live
   let desc, _ = ty_describe t (r :: List.map (fun n -> ty_state_error t.state_error (ty_node g n).gstate) frontier) kinds kinds in
   ty_error tok.loc (ty_unexpected desc (ty_err_ctx t r) (ty_text found)) expected found
 
-let rec ty_glr_span_end (g : ty_gss) (e : int) (last : bool) : pos =
-  let ed = ty_edge g e in
-  match ed.leaf with
-  | Some tok -> if last then tok.loc.end_ else tok.loc.start
-  | None ->
-      let d = List.nth ed.derivs (List.length ed.derivs - 1) in
-      let nk = Array.length d.dkids in
-      if nk = 0 then d.dend else ty_glr_span_end g (if last then d.dkids.(nk - 1) else d.dkids.(0)) last
+let ty_glr_span (g : ty_gss) (e : int) : loc =
+  let first ed = List.nth ed.derivs (List.length ed.derivs - 1) in
+  let rec last e =
+    let ed = ty_edge g e in
+    match ed.leaf with
+    | Some tok -> tok.loc.end_
+    | None ->
+        let d = first ed in
+        let nk = Array.length d.dkids in
+        if nk = 0 then d.dend else last d.dkids.(nk - 1)
+  in
+  let end_ = last e in
+  (* The first token that is not empty *)
+  let rec start = function
+    | [] -> end_
+    | e :: todo -> (
+        let ed = ty_edge g e in
+        match ed.leaf with
+        | Some tok -> if ty_is_empty tok.loc then start todo else tok.loc.start
+        | None -> start (Array.fold_right (fun k todo -> k :: todo) (first ed).dkids todo))
+  in
+  { start = start [ e ]; end_ }
 
 (* Find the best readings of every edge below [root], and score it by them: the number of #[prefer]
    productions they contain. The highest score is the best. *)
@@ -2454,7 +2482,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error
         | None -> (
             let d, ties = ty_glr_choose ed in
             if ties > 1 && not first then begin
-              let loc = { start = ty_glr_span_end g e false; end_ = ty_glr_span_end g e true } in
+              let loc = ty_glr_span g e in
               fail ed (ty_error_of (ty_msg "ambiguous input: {0} ways to read this as {1}" [ string_of_int ties; ty_text t.nt_names.(t.prod_lhs.(d.dprod)) ]) loc) loc;
               go rest
             end
@@ -2465,7 +2493,7 @@ let ty_glr_eval (t : ty_tables) (g : ty_gss) (root : int) (errors : syntax_error
                   let get k = match (ty_edge g k).gvalue with Some v -> v | None -> assert false in
                   let push below k = let v, l, d = get k in { ty_s = 0; ty_v = v; ty_l = l; ty_d = d; ty_b = below } in
                   let s = Array.fold_left push ty_no_stack d.dkids in
-                  let loc = if d.dkids = [||] then ty_empty_loc d.dend else ty_range_loc (let _, l, _ = get d.dkids.(0) in l) s.ty_l in
+                  let loc = if d.dkids = [||] then ty_empty_loc d.dend else ty_stack_loc s.ty_b (Array.length d.dkids - 1) s.ty_l in
                   Option.iter (fun f -> f false d.dprod loc) seen;
                   if Array.exists (fun k -> (ty_edge g k).gvoid) d.dkids then begin
                     ed.gvoid <- true;

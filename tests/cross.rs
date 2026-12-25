@@ -2913,6 +2913,40 @@ fn cross_glr_repair() {
     });
 }
 
+/// Where locations start: at the first symbol that is not empty
+#[test]
+fn cross_starts() {
+    run_spec(&Spec {
+        path: "tests/cross/starts.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["1", "22", "a", "b", "!", "!c", ";", ";", ";", "-", "=", "<", ">", "?"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// The same in a GLR parser
+#[test]
+fn cross_starts_glr() {
+    run_spec(&Spec {
+        path: "tests/cross/starts_glr.polypact",
+        starts: &[("items", "Items")],
+        vocab: &["1", "22", "a", "b", "!", "!c", ";", ";", ";", "-", "=", "<", ">", "?"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 #[test]
 fn cross_dialects() {
     run_spec(&Spec {

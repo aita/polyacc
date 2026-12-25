@@ -512,10 +512,18 @@ fn ty_py_repr(s: &str) -> String {
     b
 }
 
+/// The location of the symbols of a right-hand side: from the first that is not empty to the last.
+#[inline]
+fn ty_covered(locs: &[Loc]) -> Loc {
+    let end = locs[locs.len() - 1].end;
+    let start = locs.iter().find(|l| l.start != l.end).map_or(end, |l| l.start);
+    Loc { start, end }
+}
+
 /// Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol.
 fn ty_range_loc(locs: &[Loc], lo: usize, hi: usize, loc: Loc) -> Loc {
     if lo < hi {
-        return Loc { start: locs[lo].start, end: locs[hi - 1].end };
+        return ty_covered(&locs[lo..hi]);
     }
     let p = if lo > 0 { locs[lo - 1].end } else { loc.start };
     Loc { start: p, end: p }
@@ -1820,7 +1828,7 @@ fn ty_reduce<'a>(env: &Env<'a>, prod: usize) -> TyResult<Env<'a>> {
     vals.reverse();
     locs.reverse();
     depths.reverse();
-    let loc = if n > 0 { Loc { start: locs[0].start, end: locs[n - 1].end } } else { Loc { start: f.loc.end, end: f.loc.end } };
+    let loc = if n > 0 { ty_covered(&locs) } else { Loc { start: f.loc.end, end: f.loc.end } };
     // The action does not run without the values
     let depth = if void { 0 } else { ty_depth(nesting, n, |i| depths[i]) };
     if depth > env.max_depth {
@@ -1846,7 +1854,9 @@ fn ty_reduce_void<'a>(h: &HandlingError<'a>, prod: usize) -> Env<'a> {
     let end = f.loc.end;
     let mut start = end;
     for _ in 0..n {
-        start = f.loc.start;
+        if f.loc.start != f.loc.end {
+            start = f.loc.start;
+        }
         f = f.below.clone().unwrap();
     }
     //@fx
@@ -2056,7 +2066,7 @@ fn ty_fast<'a>(t: &'static TyParseTables, state: usize, it: &mut impl Iterator<I
         ($prod:expr, $tok:expr) => {{
             let (lhs, n, fun, nesting) = t.prods[$prod];
             let base = values.len() - n;
-            let loc = if n > 0 { Loc { start: locs[base].start, end: locs[base + n - 1].end } } else { Loc { start: locs[base - 1].end, end: locs[base - 1].end } };
+            let loc = if n > 0 { ty_covered(&locs[base..]) } else { Loc { start: locs[base - 1].end, end: locs[base - 1].end } };
             let depth = ty_depth(nesting, n, |i| states[base + i].depth);
             match if depth > max_depth { Err(ty_nested_too_deep(max_depth, loc)) } else { fun(&values[base..], &locs[base..], loc, x) } {
                 Ok(value) if n == 1 => {
@@ -3521,17 +3531,28 @@ fn ty_glr_syntax_error(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &[usize],
     ty_error(tok.loc, ty_unexpected(&desc, t.error(s).ctx, &ty_text(&found)), expected, found)
 }
 
-fn ty_glr_span_end(g: &TyGss<'_>, mut e: usize, last: bool) -> Pos {
-    loop {
-        if let Some(tok) = &g.edges[e].leaf {
-            return if last { tok.loc.end } else { tok.loc.start };
+fn ty_glr_span(g: &TyGss<'_>, e: usize) -> Loc {
+    let mut last = e;
+    let end = loop {
+        if let Some(tok) = &g.edges[last].leaf {
+            break tok.loc.end;
         }
-        let d = &g.edges[e].derivs[0];
-        if d.kids.is_empty() {
-            return d.end;
+        let d = &g.edges[last].derivs[0];
+        match d.kids.last() {
+            Some(&k) => last = k,
+            None => break d.end,
         }
-        e = if last { d.kids[d.kids.len() - 1] } else { d.kids[0] };
+    };
+    // The first token that is not empty
+    let mut todo = vec![e];
+    while let Some(e) = todo.pop() {
+        match &g.edges[e].leaf {
+            Some(tok) if tok.loc.start != tok.loc.end => return Loc { start: tok.loc.start, end },
+            Some(_) => {}
+            None => todo.extend(g.edges[e].derivs[0].kids.iter().rev()),
+        }
     }
+    Loc { start: end, end }
 }
 
 /// Find the best readings of every edge below `root`, and score it by them: the number of
@@ -3598,7 +3619,7 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &m
         let d = &edge.derivs[edge.best];
         let result = if edge.ties > 1 && !first {
             let name = t.nt_names[t.prods[d.prod].0];
-            let loc = Loc { start: ty_glr_span_end(g, e, false), end: ty_glr_span_end(g, e, true) };
+            let loc = ty_glr_span(g, e);
             // (The names of symbols that are no words are in backquotes)
             let message = ty_msg("ambiguous input: {0} ways to read this as {1}", &[&edge.ties.to_string(), &ty_text(name)]);
             Err((ty_error(loc, message, vec![], String::new()), loc))
@@ -3610,7 +3631,7 @@ fn ty_glr_eval<'a>(t: &TyParseTables, g: &mut TyGss<'a>, root: usize, errors: &m
             }
             let vals: Vec<TyV<'a>> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().0.clone()).collect();
             let locs: Vec<Loc> = d.kids.iter().map(|&k| g.edges[k].value.as_ref().unwrap().1).collect();
-            let loc = if locs.is_empty() { Loc { start: d.end, end: d.end } } else { Loc { start: locs[0].start, end: locs[locs.len() - 1].end } };
+            let loc = if locs.is_empty() { Loc { start: d.end, end: d.end } } else { ty_covered(&locs) };
             if let Some(seen) = &mut seen {
                 seen(false, d.prod, loc);
             }

@@ -711,7 +711,7 @@ impl<'a> Body<'a> {
                 e(format!("ty_x_{} {} {} {}", x.p.names.externs[*ext], self.externs(), self.atom(at, true).at(ATOM), args.join(" ")), APPLY)
             }
             Op::RangeLoc { lo, hi } if lo + 1 == *hi => e(self.symbol(*lo, "l"), ATOM),
-            Op::RangeLoc { lo, hi } if lo < hi => e(format!("ty_range_loc {} {}", self.symbol(*lo, "l"), self.symbol(hi - 1, "l")), APPLY),
+            Op::RangeLoc { lo, hi } if lo < hi => e(format!("ty_covered [ {} ]", (*lo..*hi).map(|i| self.symbol(i, "l")).collect::<Vec<_>>().join("; ")), APPLY),
             Op::RangeLoc { lo: 0, .. } => e("ty_empty_loc loc_.start", APPLY),
             Op::RangeLoc { lo, .. } => e(format!("ty_empty_loc {}.end_", self.symbol(lo - 1, "l")), APPLY),
             Op::State(h) => e(format!("x_.cx_states.{}", x.p.names.state[*h]), ATOM),

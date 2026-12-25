@@ -20,7 +20,7 @@ const PLAIN: &str = include_str!("plain.py");
 /// What of the runtime of the full module a plain one has too: for its actions, and for the lexer
 const SHARED: &[&str] = &[
     "_PLACE", "_fill_in", "_quote", "_text", "_msg", "_i64", "_int_div", "_int_rem", "_int_shl", "_int_shr", "_char_code", "_char_of", "_INT_RE", "_FLOAT_RE", "_py_repr", "_int_of_string",
-    "_float_of_string", "_range_loc",
+    "_float_of_string", "_covered", "_range_loc",
 ];
 const SHARED_LEXING: &[&str] = &["_encode", "_bad_char"];
 

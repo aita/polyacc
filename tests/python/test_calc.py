@@ -38,6 +38,13 @@ toks2 = list(calc.tokenize("let x = 12 in x"))
 assert to_sexp(calc.parse_program_tokens(toks2).main) == '(Let :name "x" :value (Num 12) :body (Var "x"))'
 # EOF at the end may be left out
 assert calc.parse_program_tokens(iter(toks2[:-1])).main == calc.parse_program_tokens(toks2).main
+# Tokens that have only lines and columns, or only offsets, are not taken for empty ones
+toks3 = list(calc.tokenize("def f(a) =\n  a;\n0"))
+at = lambda t, f: t._replace(loc=calc.Loc(f(t.loc.start), f(t.loc.end)))
+no_offsets = [at(t, lambda p: calc.Pos(0, p.line, p.col)) for t in toks3]
+only_offsets = [at(t, lambda p: calc.Pos(p.offset, 1, 1)) for t in toks3]
+assert calc.parse_program_tokens(no_offsets).defs[0].loc == calc.Loc(calc.Pos(0, 1, 1), calc.Pos(0, 2, 5))
+assert calc.parse_program_tokens(only_offsets).defs[0].loc == calc.Loc(calc.Pos(0, 1, 1), calc.Pos(15, 1, 1))
 try:
     calc.parse_program_tokens([])
     raise AssertionError

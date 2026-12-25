@@ -1179,9 +1179,25 @@ static bool ty_same_start(TyPLoc a, TyPLoc b) {
     return a.start.offset == b.start.offset && a.start.line == b.start.line && a.start.col == b.start.col;
 }
 
+/* Whether a location is empty. (Tokens from outside may have only lines and columns, or only offsets.) */
+static inline bool ty_is_empty(TyPLoc l) {
+    return l.start.offset == l.end.offset && l.start.line == l.end.line && l.start.col == l.end.col;
+}
+
+/* The location of the n > 0 symbols of a right-hand side: from the first that is not empty to the last. */
+static inline TyPLoc ty_covered(const TyPLoc *l, int n) {
+    TyPLoc loc = {l[n - 1].end, l[n - 1].end};
+    for (int i = 0; i < n; i++)
+        if (!ty_is_empty(l[i])) {
+            loc.start = l[i].start;
+            break;
+        }
+    return loc;
+}
+
 /* Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol. */
 static inline TyPLoc ty_range_loc(const TyPLoc *locs, int lo, int hi, TyPLoc loc) {
-    if (lo < hi) return (TyPLoc){locs[lo].start, locs[hi - 1].end};
+    if (lo < hi) return ty_covered(locs + lo, hi - lo);
     TyPPos p = lo > 0 ? locs[lo - 1].end : loc.start;
     return (TyPLoc){p, p};
 }
@@ -2439,7 +2455,7 @@ static const TyPEnv *ty_reduce(const TyPEnv *env, int prod, TyPSyntaxError **err
         l[i] = f->loc;
         f = f->below;
     }
-    TyPLoc loc = p->n > 0 ? (TyPLoc){l[0].start, l[p->n - 1].end} : (TyPLoc){f->loc.end, f->loc.end};
+    TyPLoc loc = p->n > 0 ? ty_covered(l, p->n) : (TyPLoc){f->loc.end, f->loc.end};
     TyCtx cx = TY_CTX(env->arena, env->x, loc, NULL);
     //@fx
     cx.s = env->states;
@@ -2473,7 +2489,7 @@ static const TyPEnv *ty_reduce_void(const TyPCheckpoint *h) {
     const TyFrame *f = env->top;
     TyPLoc loc = {f->loc.end, f->loc.end};
     for (int i = 0; i < p->n; i++) {
-        loc.start = f->loc.start;
+        if (!ty_is_empty(f->loc)) loc.start = f->loc.start;
         f = f->below;
     }
     TyPEnv *c = ty_env_copy(env);
@@ -2909,10 +2925,10 @@ static bool ty_fast(const TyParseTables *t, int state, TyPArena *a, TySource *sr
             if (p->n > 1) {
                 s.slots[base].depth = s.slots[base + (size_t)p->pick].depth;
                 s.vals[base] = s.vals[base + (size_t)p->pick];
-                l->end = l[p->n - 1].end;
+                *l = ty_covered(l, p->n);
             }
         } else {
-            TyPLoc loc = p->n > 0 ? (TyPLoc){l->start, l[p->n - 1].end} : (TyPLoc){l[-1].end, l[-1].end};
+            TyPLoc loc = p->n > 0 ? ty_covered(l, p->n) : (TyPLoc){l[-1].end, l[-1].end};
             void *out = NULL;
             const unsigned short *nesting = p->nesting;
             uint32_t depth = 0;
@@ -3758,13 +3774,25 @@ static TyPSyntaxError *ty_glr_syntax_error(const TyParseTables *t, TyGWalk *w, T
     return ty_error(a, tok->loc, ty_unexpected(a, &expects, t->errors[t->state_error[s]].ctx, found), expected, tyP_str_of(found));
 }
 
-static TyPPos ty_glr_span_end(const TyGEdge *e, bool last) {
-    for (;;) {
-        if (e->leaf) return last ? e->leaf->loc.end : e->leaf->loc.start;
-        const TyGDeriv *d = e->derivs;
-        if (d->nkids == 0) return d->end;
-        e = last ? d->kids[d->nkids - 1] : d->kids[0];
+static TyPLoc ty_glr_span(const TyGEdge *e) {
+    const TyGEdge *last = e;
+    while (!last->leaf && last->derivs->nkids > 0) last = last->derivs->kids[last->derivs->nkids - 1];
+    TyPPos end = last->leaf ? last->leaf->loc.end : last->derivs->end;
+    TyPLoc loc = {end, end};
+    /* The first token that is not empty */
+    TyVec todo = {0};
+    ty_vec_push(&todo, (void *)e);
+    while (todo.len > 0) {
+        const TyGEdge *at = todo.p[--todo.len];
+        if (!at->leaf) {
+            for (int k = at->derivs->nkids - 1; k >= 0; k--) ty_vec_push(&todo, at->derivs->kids[k]);
+        } else if (!ty_is_empty(at->leaf->loc)) {
+            loc.start = at->leaf->loc.start;
+            break;
+        }
     }
+    free(todo.p);
+    return loc;
 }
 
 /* Find the best readings of every edge below root, and score it by them: the number of #[prefer]
@@ -3840,7 +3868,7 @@ static bool ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x
         TyGDeriv *d = e->best;
         if (e->ties > 1 && !first) {
             tyP_str name = ty_name(a, t->nt_names[t->prods[d->prod].lhs]);
-            e->loc = (TyPLoc){ty_glr_span_end(e, false), ty_glr_span_end(e, true)};
+            e->loc = ty_glr_span(e);
             ty_vec_push(errs, ty_failure(a, e->loc, ty_msg(a, "ambiguous input: {0} ways to read this as {1}", TY_ARGS(ty_fmt_size(a, e->ties), name)), TY_STR("")));
             e->is_void = true;
         } else {
@@ -3858,7 +3886,7 @@ static bool ty_glr_eval(const TyParseTables *t, TyPArena *a, const TyPExterns *x
                 l[k] = d->kids[k]->loc;
                 e->is_void = e->is_void || d->kids[k]->is_void;
             }
-            e->loc = d->nkids > 0 ? (TyPLoc){l[0].start, l[d->nkids - 1].end} : (TyPLoc){d->end, d->end};
+            e->loc = d->nkids > 0 ? ty_covered(l, d->nkids) : (TyPLoc){d->end, d->end};
             if (seen) seen->see(seen, false, d->prod, e->loc);
             TyCtx cx = TY_CTX(a, x, e->loc, NULL);
             const TyProd *p = &t->prods[d->prod];

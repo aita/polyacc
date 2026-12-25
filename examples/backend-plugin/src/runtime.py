@@ -825,9 +825,15 @@ def _call_extern(i, a, loc, x):
         raise _ActionError(_text(e.message), loc) from None
 
 
+def _covered(locs):
+    """The location of a right-hand side: from its first symbol that is not empty to its last one"""
+    end = locs[-1].end
+    return Loc(next((x.start for x in locs if x.start != x.end), end), end)
+
+
 def _range_loc(locs, lo, hi, loc):
     if lo < hi:
-        return Loc(locs[lo].start, locs[hi - 1].end)
+        return _covered(locs[lo:hi])
     p = locs[lo - 1].end if lo > 0 else loc.start
     return Loc(p, p)
 
@@ -1425,7 +1431,7 @@ def _reduce_frame(t, f, prod, states):
         locs[i] = f.loc
         depths[i] = f.depth
         f = f.below
-    loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
+    loc = _covered(locs) if n else Loc(f.loc.end, f.loc.end)
     if any(v is _VOID for v in vals):
         return _Frame(t.goto[f.state][lhs], _VOID, loc, f, states)
     depth = t.depth(prod, depths, loc)
@@ -1444,7 +1450,8 @@ def _reduce_void(h, prod):
     f = e.top
     start = end = f.loc.end
     for _ in range(n):
-        start = f.loc.start
+        if f.loc.start != f.loc.end:
+            start = f.loc.start
         f = f.below
     errors = e.errors if h.error is None else _add_err(e.errors, h.error)
     return e.replace(errors=errors, states=e.top.states).push(e.t.goto[f.state][lhs], _VOID, Loc(start, end), f)
@@ -2148,16 +2155,21 @@ def _glr_syntax_error(t, frontier, live, tok):
 
 
 def _glr_span(e):
-    def edge(e, last):
-        while True:
-            if e.leaf is not None:
-                return e.leaf.loc.end if last else e.leaf.loc.start
-            d = e.derivs[0]
-            if not d.kids:
-                return d.end
-            e = d.kids[-1] if last else d.kids[0]
+    """The input an edge covers, following its first reading (for ambiguity reports)."""
 
-    return Loc(edge(e, False), edge(e, True))
+    at = e
+    while at.leaf is None and at.derivs[0].kids:
+        at = at.derivs[0].kids[-1]
+    end = at.derivs[0].end if at.leaf is None else at.leaf.loc.end
+    # The first token that is not empty
+    todo = [e]
+    while todo:
+        e = todo.pop()
+        if e.leaf is None:
+            todo.extend(reversed(e.derivs[0].kids))
+        elif e.leaf.loc.start != e.leaf.loc.end:
+            return Loc(e.leaf.loc.start, end)
+    return Loc(end, end)
 
 
 def _glr_scores(t, root):
@@ -2224,7 +2236,7 @@ def _glr_eval(t, root, errors, limit, seen):
                 continue
             vals = [k.value for k in d.kids]
             locs = [k.loc for k in d.kids]
-            e.loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+            e.loc = _covered(locs) if locs else Loc(d.end, d.end)
             if seen:
                 seen(False, d.prod, e.loc)
             e.void = any(k.void for k in d.kids)

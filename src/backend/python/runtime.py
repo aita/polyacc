@@ -827,10 +827,19 @@ def _float_of_string(s: str, loc: Loc) -> float:
     return float(s)
 
 
+def _covered(locs: list[Loc]) -> Loc:
+    """The location of a right-hand side: from its first symbol that is not empty to its last one."""
+    end = locs[-1].end
+    for loc in locs:
+        if loc.start != loc.end:
+            return Loc(loc.start, end)
+    return Loc(end, end)
+
+
 def _range_loc(locs: list[Loc], lo: int, hi: int, loc: Loc) -> Loc:
     """Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol."""
     if lo < hi:
-        return Loc(locs[lo].start, locs[hi - 1].end)
+        return _covered(locs[lo:hi])
     p = locs[lo - 1].end if lo > 0 else loc.start
     return Loc(p, p)
 
@@ -2163,7 +2172,7 @@ def _reduce_frame(t: _ParseTables, f: _Frame, prod: int, externs: _t.Any, max_de
         depths[i] = f.depth
         assert f.below is not None
         f = f.below
-    loc = Loc(locs[0].start, locs[-1].end) if n else Loc(f.loc.end, f.loc.end)
+    loc = _covered(locs) if n else Loc(f.loc.end, f.loc.end)
     if any(v is _VOID for v in vals):
         # The action does not run without the values
         return _Frame(_goto_row(t, f.state)[lhs], _VOID, loc, f)
@@ -2184,7 +2193,8 @@ def _reduce_void(h: HandlingError, prod: int) -> Env:
     f = e._top
     end = start = f.loc.end
     for _ in range(n):
-        start = f.loc.start
+        if f.loc.start != f.loc.end:
+            start = f.loc.start
         assert f.below is not None
         f = f.below
     errors = e._errors if h.error is None else _add_err(e._errors, h.error)
@@ -2412,7 +2422,7 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
         if n:
             vals = values[-n:]
             ls = locs[-n:]
-            loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
+            loc = ls[0] if n == 1 else _covered(ls)
             del states[-n:], values[-n:], locs[-n:]
         else:
             vals = []
@@ -2505,7 +2515,7 @@ def _fast(tables: _ParseTables, state: int, it: _abc.Iterator[Token], externs: _
 #-             sts = states[-n:]
 #-             vals = values[-n:]
 #-             ls = locs[-n:]
-#-             loc = ls[0] if n == 1 else Loc(ls[0].start, ls[-1].end)
+#-             loc = ls[0] if n == 1 else _covered(ls)
 #-             del states[-n:], values[-n:], locs[-n:]
 #-         else:
 #-             sts = []
@@ -3234,16 +3244,19 @@ def _glr_syntax_error(t: _ParseTables, frontier: list[_GNode], live: list[_GNode
 def _glr_span(e: _GEdge) -> Loc:
     """The input an edge covers, following its first reading (for ambiguity reports)."""
 
-    def edge(e: _GEdge, last: bool) -> Pos:
-        while True:
-            if e.leaf is not None:
-                return e.leaf.loc.end if last else e.leaf.loc.start
-            d = e.derivs[0]
-            if not d.kids:
-                return d.end
-            e = d.kids[-1] if last else d.kids[0]
-
-    return Loc(edge(e, False), edge(e, True))
+    at = e
+    while at.leaf is None and at.derivs[0].kids:
+        at = at.derivs[0].kids[-1]
+    end = at.derivs[0].end if at.leaf is None else at.leaf.loc.end
+    # The first token that is not empty
+    todo = [e]
+    while todo:
+        e = todo.pop()
+        if e.leaf is None:
+            todo.extend(reversed(e.derivs[0].kids))
+        elif e.leaf.loc.start != e.leaf.loc.end:
+            return Loc(e.leaf.loc.start, end)
+    return Loc(end, end)
 
 
 def _glr_scores(t: _ParseTables, root: _GEdge) -> None:
@@ -3312,7 +3325,7 @@ def _glr_eval(t: _ParseTables, root: _GEdge, errors: list[SyntaxErrorInfo], limi
                 stack.extend(reversed(pending))
                 continue
             locs = [k.loc for k in d.kids]
-            loc = e.loc = Loc(locs[0].start, locs[-1].end) if locs else Loc(d.end, d.end)
+            loc = e.loc = _covered(locs) if locs else Loc(d.end, d.end)
             if seen is not None:
                 seen(False, d.prod, loc)
             for k in d.kids:

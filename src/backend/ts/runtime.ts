@@ -605,10 +605,22 @@ function $floatOfString(s: string, loc: Loc): number {
   return Number(s);
 }
 
-/** Location covered by right-hand side [lo, hi). If empty, the end of the preceding symbol. */
+/** Whether a location is empty. (Tokens from outside may have only lines and columns, or only offsets.) */
+function $isEmpty(l: Loc): boolean {
+  const a = l.start, b = l.end;
+  return a === b || (a.offset === b.offset && a.line === b.line && a.col === b.col);
+}
+
+/** The location of a right-hand side: from its first symbol that is not empty to its last one. */
+function $covered(locs: readonly Loc[]): Loc {
+  const end = locs[locs.length - 1]!.end;
+  for (const l of locs) if (!$isEmpty(l)) return new Loc(l.start, end);
+  return new Loc(end, end);
+}
+
 function $rangeLoc(locs: readonly Loc[], lo: number, hi: number, loc: Loc): Loc {
   if (lo < hi) {
-    return new Loc(locs[lo]!.start, locs[hi - 1]!.end);
+    return $covered(locs.slice(lo, hi));
   }
   const p = lo > 0 ? locs[lo - 1]!.end : loc.start;
   return new Loc(p, p);
@@ -2103,7 +2115,7 @@ function $reduce(env: Env, prod: number): Env {
     depths[i] = f.depth;
     f = f.below!;
   }
-  const loc = n > 0 ? new Loc(locs[0]!.start, locs[n - 1]!.end) : new Loc(f.loc.end, f.loc.end);
+  const loc = n > 0 ? $covered(locs) : new Loc(f.loc.end, f.loc.end);
   // The action does not run without the values
   let value: unknown = $VOID;
   let depth = 0;
@@ -2422,7 +2434,7 @@ function $fast(t: $Tables, state: number, next: () => Token, maxDepth: number, x
       //@end
       vals = values.splice(m, n);
       ls = locs.splice(m, n);
-      loc = n === 1 ? ls[0]! : new Loc(ls[0]!.start, ls[n - 1]!.end);
+      loc = n === 1 ? ls[0]! : $covered(ls);
     } else {
       //@plain
       //- sts = [];
@@ -3128,15 +3140,21 @@ function $glrSyntaxError(t: $Tables, frontier: readonly $GNode[], live: readonly
 
 /** The input an edge covers, following its first reading (for ambiguity reports). */
 function $glrSpan(e: $GEdge): Loc {
-  const edge = (e: $GEdge, last: boolean): Pos => {
-    for (;;) {
-      if (e.leaf !== null) return last ? e.leaf.loc.end : e.leaf.loc.start;
-      const d = e.derivs[0]!;
-      if (d.kids.length === 0) return d.end;
-      e = last ? d.kids[d.kids.length - 1]! : d.kids[0]!;
+  let last = e;
+  while (last.leaf === null && last.derivs[0]!.kids.length > 0) last = last.derivs[0]!.kids[last.derivs[0]!.kids.length - 1]!;
+  const end = last.leaf !== null ? last.leaf.loc.end : last.derivs[0]!.end;
+  // The first token that is not empty
+  const todo = [e];
+  for (;;) {
+    const at = todo.pop();
+    if (at === undefined) return new Loc(end, end);
+    if (at.leaf === null) {
+      const kids = at.derivs[0]!.kids;
+      for (let k = kids.length - 1; k >= 0; k--) todo.push(kids[k]!);
+    } else if (!$isEmpty(at.leaf.loc)) {
+      return new Loc(at.leaf.loc.start, end);
     }
-  };
-  return new Loc(edge(e, false), edge(e, true));
+  }
 }
 
 /**
@@ -3217,7 +3235,7 @@ function $glrEval(t: $Tables, root: $GEdge, errors: SyntaxErrorInfo[], max: numb
         continue;
       }
       const locs = d.kids.map((k) => k.loc);
-      e.loc = locs.length > 0 ? new Loc(locs[0]!.start, locs[locs.length - 1]!.end) : new Loc(d.end, d.end);
+      e.loc = locs.length > 0 ? $covered(locs) : new Loc(d.end, d.end);
       seen?.(false, d.prod, e.loc);
       if (d.kids.some((k) => k.void)) {
         e.void = true;
