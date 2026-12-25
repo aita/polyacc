@@ -208,9 +208,9 @@ type Op = Add as ADD | Sub as SUB
 - `{ loc as where }` after the name of a variant type is the attribute with the location, which all its constructors have.
   Without it, they have none.
 - `Num(value)` names fields that have no names in the spec, in their order.
-- Your classes need every field of the spec. If one is missing, `mypy` says so in the generated module, and without it
-  the call of the class fails with a `TypeError`. Fields that the spec does not have need a default value.
-- The parser imports your module, so that can import the parser only inside a function.
+- Your classes need every field of the spec. Fields that the spec does not have need a default value.
+- The parser imports the module of your types, so that must not import the parser. Code that uses both goes in another module, as
+  `evaluate.py` below.
 - A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
 
 With the table, `arith.parse_expr` returns an `ast_types.Expr`:
@@ -238,6 +238,14 @@ $ polypact build arith.polypact --target python --types arith.types
 wrote ./arith.py (8 states, 5 productions)
 $ python3 evaluate.py
 7, up to column 11
+```
+
+The parser does not check your classes when it runs. Make a type checker part of your tests: it finds fields that are missing or
+have another type, in the generated module.
+
+```console
+$ mypy --strict arith.py
+Success: no issues found in 1 source file
 ```
 
 The parser calls each class with the names of the fields: `Binary(left=.., op=.., right=.., where=..)`. So it can be any class
