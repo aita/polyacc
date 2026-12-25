@@ -29,7 +29,7 @@ pub const fn policy(int64: bool) -> NestPolicy {
 }
 
 /// Names that the functions use for themselves, or from the standard library and the runtime
-const LOCALS: &[&str] = &["s_", "v_", "loc_", "x_", "r_", "not", "ignore", "raise", "lnot", "string_of_int"];
+const LOCALS: &[&str] = &["s_", "v_", "l_", "loc_", "x_", "r_", "not", "ignore", "raise", "lnot", "string_of_int"];
 
 /// An expression or pattern, and how tightly it binds, so that parentheses are only where they are
 /// needed
@@ -259,12 +259,12 @@ pub fn action(x: &Cx, name: &str, f: &Fun, n: usize, out: &mut String) -> String
     let mut lines = vec![];
     for p in &f.params {
         if let ParamSource::Rhs(j) = p.source {
-            lines.push(format!("let {} : {} = Obj.obj {}.ty_v in", b.names[p.var.index()], x.ml(f.vars[p.var.index()].ty), b.symbol(j)));
+            lines.push(format!("let {} : {} = Obj.obj {} in", b.names[p.var.index()], x.ml(f.vars[p.var.index()].ty), b.symbol(j, "v")));
         }
     }
     let value = b.block(&f.body, To::Value);
     lines.extend(value.between("Obj.repr (", &format!(" : {})", x.ml(f.ret))));
-    *out += &format!("(* {} *)\nlet {} : ty_action = fun s_ loc_ x_ ->\n{}\n\n", comment(&f.name), name, indent(lines).join("\n"));
+    *out += &format!("(* {} *)\nlet {} : ty_action = fun v_ l_ s_ loc_ x_ ->\n{}\n\n", comment(&f.name), name, indent(lines).join("\n"));
     name.into()
 }
 
@@ -324,9 +324,13 @@ impl<'a> Body<'a> {
         if self.x.p.c.has_effects() && !is_called(self.f) { "x_.cx_externs" } else { "x_" }
     }
 
-    /// The entry of the stack for a symbol of the right-hand side: the last one is on top
-    fn symbol(&self, j: usize) -> String {
-        format!("s_{}", ".ty_b".repeat(self.symbols - 1 - j))
+    /// The value (`v`) or the location (`l`) of a symbol of the right-hand side: those of the last one are
+    /// arguments, the others are on the stack
+    fn symbol(&self, j: usize, what: &str) -> String {
+        match self.symbols - 1 - j {
+            0 => format!("{}_", what),
+            n => format!("s_{}.ty_{}", ".ty_b".repeat(n - 1), what),
+        }
     }
 
     fn ty(&self, v: VarId) -> TyId {
@@ -581,7 +585,7 @@ impl<'a> Body<'a> {
         match a {
             Atom::Lit(l) => self.literal(l),
             Atom::Here => e("loc_", ATOM),
-            Atom::RhsLoc(j) => e(format!("{}.ty_l", self.symbol(*j)), ATOM),
+            Atom::RhsLoc(j) => e(self.symbol(*j, "l"), ATOM),
             Atom::Var(v) if self.plan.place(*v) == Place::Name => e(&self.names[v.index()], ATOM),
             Atom::Var(v) => match self.plan.def(*v) {
                 Def::Op(op) => self.op_of(op, known, self.ty(*v)),
@@ -706,10 +710,10 @@ impl<'a> Body<'a> {
                 let args = if args.is_empty() { vec!["()".into()] } else { self.atoms(args, true, ATOM) };
                 e(format!("ty_x_{} {} {} {}", x.p.names.externs[*ext], self.externs(), self.atom(at, true).at(ATOM), args.join(" ")), APPLY)
             }
-            Op::RangeLoc { lo, hi } if lo + 1 == *hi => e(format!("{}.ty_l", self.symbol(*lo)), ATOM),
-            Op::RangeLoc { lo, hi } if lo < hi => e(format!("ty_range_loc {}.ty_l {}.ty_l", self.symbol(*lo), self.symbol(hi - 1)), APPLY),
+            Op::RangeLoc { lo, hi } if lo + 1 == *hi => e(self.symbol(*lo, "l"), ATOM),
+            Op::RangeLoc { lo, hi } if lo < hi => e(format!("ty_range_loc {} {}", self.symbol(*lo, "l"), self.symbol(hi - 1, "l")), APPLY),
             Op::RangeLoc { lo: 0, .. } => e("ty_empty_loc loc_.start", APPLY),
-            Op::RangeLoc { lo, .. } => e(format!("ty_empty_loc {}.ty_l.end_", self.symbol(lo - 1)), APPLY),
+            Op::RangeLoc { lo, .. } => e(format!("ty_empty_loc {}.end_", self.symbol(lo - 1, "l")), APPLY),
             Op::State(h) => e(format!("x_.cx_states.{}", x.p.names.state[*h]), ATOM),
             Op::Trace(..) => unreachable!("only in the interpreter"),
         }

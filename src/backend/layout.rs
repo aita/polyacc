@@ -26,9 +26,11 @@ use super::python::deflate::{base64, zlib};
 use super::{action_code, error_info};
 use crate::elab::contexts::Step as Move;
 use crate::elab::{Checked, Convert, LexTarget};
+use crate::grammar::chains::{self, Folded};
 use crate::grammar::classify::Step;
 use crate::grammar::dialects::Dialects;
 use crate::grammar::errors::Category;
+use crate::grammar::lalr::Action;
 use crate::grammar::{Grammar, Variants, FIRST_TOKEN};
 use crate::lexgen::{merge, Dfa};
 use std::collections::{BTreeMap, HashMap};
@@ -241,6 +243,8 @@ pub struct ParseLayout {
     pub configs: Vec<StateLayout>,
     /// How the parser decides the reading of a token (all empty without guarded terminals)
     pub classify: Classify,
+    /// The folded reductions of the action rows, if the backend wants them (`parse_layout_as`)
+    pub folded: Folded,
 }
 
 /// `grammar::classify` as tables. A token whose terminal `t` has hidden ones (`bases[t] > 0`) is
@@ -308,6 +312,9 @@ pub struct StateLayout {
     pub error: Nums,
     /// The states from this one on only reduce, by `act_default` (`Tables::reducing`)
     pub reducing: usize,
+    /// After the states come copies with other folded reductions (`chains::Rows`), only in the bases and
+    /// `act_default`: the state that each is of. They do not only reduce
+    pub copies: Vec<usize>,
 }
 
 /// Numbers for distinct values, in the order they are first seen
@@ -331,13 +338,19 @@ impl<T: std::hash::Hash + Eq> Interner<T> {
 }
 
 /// Take the most frequent reduction out of an action row: the row with `DEFAULT` in its place,
-/// and its production (0 if the row has no reduction)
-fn split_default(mut row: Row) -> (Row, usize) {
+/// and its production (0 if the row has no reduction). If several stand for one production of the
+/// grammar, that production counts first.
+fn split_default(mut row: Row, original: impl Fn(usize) -> usize) -> (Row, usize) {
     let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
     for &(_, code) in row.iter().filter(|&&(_, code)| code <= -2) {
         *counts.entry(code).or_default() += 1;
     }
-    let Some((&most, _)) = counts.iter().max_by_key(|&(_, n)| n) else { return (row, 0) };
+    let mut all: BTreeMap<usize, usize> = BTreeMap::new();
+    for (&code, n) in &counts {
+        *all.entry(original((-code - 2) as usize)).or_default() += n;
+    }
+    let Some(&prod) = all.iter().rev().max_by_key(|&(_, n)| n).map(|(p, _)| p) else { return (row, 0) };
+    let Some((&most, _)) = counts.iter().filter(|(&code, _)| original((-code - 2) as usize) == prod).max_by_key(|&(_, n)| n) else { return (row, 0) };
     for (_, code) in row.iter_mut().filter(|(_, code)| *code == most) {
         *code = DEFAULT;
     }
@@ -345,22 +358,38 @@ fn split_default(mut row: Row) -> (Row, usize) {
 }
 
 pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
+    parse_layout_as(c, g, v, None)
+}
+
+/// The layout with folded reductions, if `passes` says which productions only pass a value on (`chains::fold`)
+pub fn parse_layout_as(c: &Checked, g: &Grammar, v: &Variants, passes: Option<&dyn Fn(usize) -> bool>) -> ParseLayout {
+    let mut folded = Folded::default();
+    let rows = v.tables.iter().map(|(rg, t)| match passes {
+        Some(passes) => chains::fold(rg, t, passes, &mut folded),
+        None => chains::Rows { action: t.action.clone(), goto: t.goto.clone(), copies: vec![] },
+    });
+    let mut rows: Vec<_> = rows.collect();
+    let numbers = passes.map(|passes| folded.order(g, passes));
+    let action_code = |a: &Action| match (a, &numbers) {
+        (&Action::Reduce(p), Some(new)) => action_code(&Action::Reduce(new[p])),
+        _ => action_code(a),
+    };
     let (mut act_rows, mut goto_rows) = (Interner::<Row>::new(), Interner::<Row>::new());
     let (mut kernels, mut errors) = (Interner::<&[(usize, usize)]>::new(), Interner::<ErrorRecord>::new());
     let (mut categories, mut lists) = (Interner::<Category>::new(), Interner::<Vec<usize>>::new());
     let (mut act, mut default, mut goto, mut kernel, mut error) = (vec![], vec![], vec![], vec![], vec![]);
-    for (rg, t) in &v.tables {
-        let (a, d): (Vec<usize>, Vec<usize>) = t
+    for ((rg, t), rows) in v.tables.iter().zip(&rows) {
+        let (a, d): (Vec<usize>, Vec<usize>) = rows
             .action
             .iter()
             .map(|row| {
-                let (row, d) = split_default(row.iter().map(|(&k, a)| (k, action_code(a))).collect());
+                let (row, d) = split_default(row.iter().map(|(&k, a)| (k, action_code(a))).collect(), |p| folded.original(g, p));
                 (act_rows.get(row), d)
             })
             .unzip();
         act.push(a);
         default.push(d);
-        goto.push(t.goto.iter().map(|row| goto_rows.get(row.iter().map(|(&n, &s)| (n, s as i64)).collect())).collect::<Vec<_>>());
+        goto.push(rows.goto.iter().map(|row| goto_rows.get(row.iter().map(|(&n, &s)| (n, s as i64)).collect())).collect::<Vec<_>>());
         kernel.push(t.states.iter().map(|st| kernels.get(&st.kernel)).collect());
         let ei = error_info(c, rg, t);
         let numbers: Vec<usize> = ei.categories.iter().map(|x| categories.get(x.clone())).collect();
@@ -386,7 +415,8 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
     let (act, goto) = (based(act, &act_bases), based(goto, &goto_bases));
     for ((((act_base, act_default), goto_base), kernel), error) in act.into_iter().zip(Nums::all(default)).zip(goto).zip(Nums::all(kernel)).zip(Nums::all(error)) {
         let reducing = v.tables[states.len()].1.reducing;
-        states.push(StateLayout { act_base, act_default, goto_base, kernel, error, reducing });
+        let copies = std::mem::take(&mut rows[states.len()].copies);
+        states.push(StateLayout { act_base, act_default, goto_base, kernel, error, reducing, copies });
     }
     let mut cat_names = Interner::<&str>::new();
     let mut cats: Vec<usize> = Vec::new();
@@ -412,6 +442,7 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
         cat_names: cat_names.values().into_iter().map(|x| x.to_string()).collect(),
         configs: states,
         classify: classify(c, g, v),
+        folded,
     }
 }
 

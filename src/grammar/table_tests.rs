@@ -3,6 +3,7 @@
 //! its strength is behind [`LR1`]; for random small grammars, the tables are compared with a plain
 //! canonical LR(1) construction and with the grammar itself.
 
+use super::chains;
 use super::lalr::{self, Action, ConflictKind, Tables};
 use super::{GSym, Grammar, Nonterm, NontermKind, Prec, ProdAction, Production, Terminal, FIRST_TOKEN, T_EOF};
 use crate::ast::Assoc;
@@ -560,4 +561,63 @@ fn states_that_only_reduce() {
     // In a start state, and where a token is shifted instead
     let (g, t) = table("s -> m b | m b c ; m -> ");
     assert_eq!(reducing(&g, &t), ["s->mbc."]);
+}
+
+/// Tables with folded chains of reductions make the same reductions, but for those that are folded
+#[test]
+fn folded_chains() {
+    // The reductions of a word: the productions with the nonterminals reduced to, and whether it is accepted
+    type Steps = Vec<(usize, usize)>;
+    let run = |rows: &chains::Rows, folded: &chains::Folded, g: &Grammar, t: &Tables, input: &[usize]| -> (Steps, bool) {
+        let (mut stack, mut steps, mut i) = (vec![t.start_states[0]], vec![], 0);
+        while steps.len() < 1000 {
+            let s = *stack.last().unwrap();
+            let row = &rows.action[s];
+            let only = (t.reducing..t.states.len()).contains(&s);
+            match if only { row.values().next() } else { row.get(input.get(i).unwrap_or(&T_EOF)) } {
+                Some(&Action::Shift(to)) => {
+                    stack.push(to);
+                    i += 1;
+                }
+                Some(&Action::Reduce(p)) => {
+                    let (p, lhs) = p.checked_sub(g.prods.len()).map_or((p, g.prods[p.min(g.prods.len() - 1)].lhs), |i| folded.prods[i]);
+                    stack.truncate(stack.len() - g.prods[p].rhs.len());
+                    stack.push(rows.goto[*stack.last().unwrap()][&lhs]);
+                    steps.push((p, lhs));
+                }
+                Some(Action::Accept) => return (steps, true),
+                None => return (steps, false),
+            }
+        }
+        (steps, false)
+    };
+    let check = |g: &Grammar| {
+        let t = lalr::build(g);
+        let passes = |p: usize| g.prods[p].action == ProdAction::Identity && matches!(g.prods[p].rhs[..], [GSym::N(_)]);
+        let mut folded = chains::Folded::default();
+        let rows = chains::fold(g, &t, &passes, &mut folded);
+        let plain = chains::Rows { action: t.action.clone(), goto: t.goto.clone(), copies: vec![] };
+        for word in words(g, 5) {
+            let (all, accepts) = run(&plain, &chains::Folded::default(), g, &t, &word);
+            if all.len() == 1000 {
+                continue; // a cycle whose conflict was resolved the wrong way
+            }
+            let (few, same) = run(&rows, &folded, g, &t, &word);
+            let working = |steps: &Steps| steps.iter().map(|x| x.0).filter(|&p| !passes(p)).collect::<Vec<_>>();
+            assert_eq!((working(&all), accepts), (working(&few), same), "{:?} in {}", word, show(g));
+            assert!(few.len() <= all.len());
+        }
+        (rows, folded)
+    };
+    // `x` is an `s` after 4 steps, except after `n`, where it goes on from `n b`
+    let g = grammar("s -> a | s o a; a -> b; b -> c | c i c | n b; c -> x | p s q", &[]);
+    let (rows, folded) = check(&g);
+    assert!(!rows.copies.is_empty() && !folded.prods.is_empty());
+    let mut rng = Rng(7);
+    for _ in 0..3000 {
+        let g = random_grammar(&mut rng);
+        if !g.prods_of[1].is_empty() {
+            check(&g);
+        }
+    }
 }

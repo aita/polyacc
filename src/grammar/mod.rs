@@ -3,6 +3,7 @@
 //! Builds a flat grammar from a checked spec, expanding EBNF sugar and `#[inline]`.
 //! The LR(1) tables are built in `lalr`, with `ielr` to split states.
 
+pub mod chains;
 pub mod classify;
 pub mod cycles;
 pub mod counterexample;

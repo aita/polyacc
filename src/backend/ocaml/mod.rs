@@ -15,7 +15,7 @@ use crate::elab::{Checked, Convert};
 use crate::emit::Program;
 use crate::grammar::{Grammar, Variants};
 use crate::ir::code::{fits63, FunId, ProdAction, Type};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use types::Cx;
 
@@ -26,6 +26,7 @@ mod types;
 pub(crate) use body::policy;
 
 const RUNTIME: &str = include_str!("runtime.ml");
+const FAST: &str = include_str!("fast.ml");
 const STRINGS: &str = include_str!("strings.ml");
 const INT_NATIVE: &str = include_str!("native.ml");
 const INT_INT64: &str = include_str!("int64.ml");
@@ -94,7 +95,10 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
 pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions) -> OutputFile {
     let p = Program::new(c, g, &style::OcamlStyle);
     let x = Cx { p: &p, int64: opts.int64, policy: body::policy(opts.int64).or_flat() };
-    let tables = layout::parse_layout(c, g, v);
+    let passes = |i: usize| matches!(p.code.actions[i], ProdAction::Pick(0)) && g.prods[i].rhs.len() == 1;
+    // (GLR, and tokens read as the state has it, need each state on the way)
+    let folds = !c.glr && !c.has_effects();
+    let tables = layout::parse_layout_as(c, g, v, folds.then_some(&passes));
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let lex = (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref()));
     let mut e = Emitter { dialects, c, g, v, x: &x, out: String::new(), pool: Vec::new(), pool_ix: HashMap::new(), tables, lex, err_strings: 0 };
@@ -279,6 +283,16 @@ fn bytes_literal(bytes: &[u8]) -> String {
     }
     out.push('"');
     out
+}
+
+/// The value `n` (> 0) symbols from the top, where `s` is what is below the top; or that of the top, `v`
+fn nth(s: &str, n: usize) -> String {
+    if n == 0 { "v".into() } else { format!("{}{}.ty_v", s, ".ty_b".repeat(n - 1)) }
+}
+
+/// A list under construction with one more element. It is an OCaml list in reverse order
+fn push(list: &str, elem: &str) -> String {
+    format!("Obj.repr ({} :: (Obj.obj {} : Obj.t list))", elem, list)
 }
 
 // ---------------- Whole file ----------------
@@ -648,10 +662,10 @@ impl<'a> Emitter<'a> {
                 ProdAction::Accept => "ty_m_unit".into(),
                 ProdAction::BuilderNil => "ty_m_empty".into(),
                 ProdAction::Pick(j) if j + 1 == n => "ty_m_last".into(),
-                ProdAction::Pick(j) => format!("(ty_m_pick {})", n - 1 - j),
+                ProdAction::Pick(j) => format!("(fun _ _ s _ _ -> {})", nth("s", n - 1 - j)),
                 ProdAction::Freeze => "ty_m_freeze".into(),
                 ProdAction::BuilderOne => "ty_m_single".into(),
-                ProdAction::BuilderPush { list, elem } => format!("(ty_m_cons {} {})", n - 1 - list, n - 1 - elem),
+                ProdAction::BuilderPush { list, elem } => format!("(fun v _ s _ _ -> {})", push(&nth("s", n - 1 - list), &nth("s", n - 1 - elem))),
                 ProdAction::Run(f) => names.entry((*f, n)).or_insert_with(|| body::action(self.x, &format!("ty_a{}", p), self.x.p.code.fun(*f), n, &mut self.out)).clone(),
             });
         }
@@ -664,7 +678,11 @@ impl<'a> Emitter<'a> {
             self.line(format!("  {}; (* {} *)", f, comment(&g.show_prod(p, None))));
         }
         self.line("|]");
-        self.line(format!("let ty_prod_lhs = ty_unpack {}", pack(g.prods.iter().map(|p| p.lhs as i64))));
+        let folded = &self.tables.folded.prods;
+        let of = (0..g.prods.len()).chain(folded.iter().map(|x| x.0));
+        let lhs = g.prods.iter().map(|p| p.lhs).chain(folded.iter().map(|x| x.1));
+        let lines = format!("let ty_prod_of = ty_unpack {}\nlet ty_prod_lhs = ty_unpack {}", pack(of.map(|p| p as i64)), pack(lhs.map(|n| n as i64)));
+        self.line(lines);
         self.line(format!("let ty_prod_len = ty_unpack {}", pack(g.prods.iter().map(|p| p.rhs.len() as i64))));
         // The symbols by their distance from the top of the stack, nearest first
         let mut nesting = Vec::new();
@@ -716,6 +734,17 @@ impl<'a> Emitter<'a> {
             self.line(lines);
         }
         self.line("");
+        if !self.c.glr {
+            let fast = super::runtime_for(FAST, self.c, self.dialects.is_some());
+            let (loop_, run) = fast.split_once("(*@@ARMS@@*)\n").unwrap();
+            let arms = self.arms(&fns);
+            self.line("(* The reductions from this one on only pass a value on *)");
+            self.line(format!("let ty_passing = {}", self.g.prods.len() + self.tables.folded.working));
+            for part in [loop_, &arms, run] {
+                self.out.push_str(part);
+            }
+            self.line("");
+        }
         let l = &self.tables;
         let err_strings = |strings: Vec<&String>| {
             nums_literal(&Nums { bits: self.err_bits(), values: strings.into_iter().map(|s| self.pool_ix[s] as u64).collect() }, self.offset("TyErrString"))
@@ -741,7 +770,7 @@ impl<'a> Emitter<'a> {
             for ((name, ty), x) in fields.iter().zip([&s.act_base, &s.act_default, &s.goto_base, &s.kernel, &s.error]) {
                 let _ = writeln!(configs, "  {} = {};", name, nums_literal(x, self.offset(ty)));
             }
-            let _ = writeln!(configs, "  reducing = {};", s.reducing);
+            let _ = writeln!(configs, "  reducing = {};\n  states = {};\n  copy_of = ty_unpack {};", s.reducing, s.kernel.values.len(), pack(s.copies.iter().map(|&x| x as i64)));
             if l.classify.fx {
                 let _ = writeln!(configs, "  reads = {};", nums_literal(&l.classify.rows[i], self.offset("TyReadRow")));
                 for f in ["bases", "width", "steps", "hidden", "guard"] {
@@ -757,7 +786,7 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(configs, "  strings = ty_pool;\n  max_depth = ty_max_depth;");
             for f in [
                 "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_expects", "err_ctx", "err_bracket", "err_inside", "cats", "cat_names",
-                "prod_lhs", "prod_len", "prod_fn", "prod_nesting", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
+                "prod_of", "prod_lhs", "prod_len", "prod_fn", "prod_nesting", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
                 "repair", "recovers", "brackets",
             ] {
                 let _ = writeln!(configs, "  {} = {}{};", f, if shared.iter().any(|x| x.0 == f) { "ty_shared_" } else { "ty_" }, f);
@@ -778,6 +807,98 @@ impl<'a> Emitter<'a> {
         self.line("");
     }
 
+    /// What the parsing loop does to reduce by each production (`ty_reduce`). Productions for which it does the
+    /// same share an arm. `fns`: their functions
+    fn arms(&self, fns: &[String]) -> String {
+        let read = if self.c.has_effects() { " read" } else { "" };
+        let n = self.g.prods.len();
+        let mut arms: Vec<(String, Vec<usize>, BTreeSet<usize>)> = Vec::new();
+        let mut index: HashMap<String, usize> = HashMap::new();
+        let folded = self.tables.folded.prods.iter().enumerate().map(|(i, &(p, lhs))| (n + i, p, lhs));
+        for (number, p, lhs) in self.g.prods.iter().enumerate().map(|(i, p)| (i, i, p.lhs)).chain(folded) {
+            let len = self.g.prods[p].rhs.len();
+            let action = &self.x.p.code.actions[p];
+            if *action == ProdAction::Accept {
+                continue;
+            }
+            let mut arm = String::new();
+            // The cells of the symbols before the last one, from the top, and the one below them all
+            if len == 0 {
+                arm += "    let b0 = { ty_s = state; ty_v = v; ty_l = l; ty_d = d; ty_b = below } in\n";
+            }
+            for i in 2..=len {
+                let _ = writeln!(arm, "    let b{} = {}.ty_b in", i, if i == 2 { "below".into() } else { format!("b{}", i - 1) });
+            }
+            let cell = |i: usize| if i == 1 { "below".to_string() } else { format!("b{}", i) };
+            let (loc, at) = match len {
+                0 => ("loc", "ty_empty_loc l.end_".to_string()),
+                1 => ("l", String::new()),
+                _ => ("loc", format!("ty_range_loc {}.ty_l l", cell(len - 1))),
+            };
+            if !at.is_empty() {
+                let _ = writeln!(arm, "    let loc = {} in", at);
+            }
+            // By the distance from the top
+            let nesting = self.x.p.nesting[p].as_ref();
+            let mut of: Vec<usize> = nesting.iter().flat_map(|d| d.of.iter().map(|j| len - 1 - j)).collect();
+            of.sort();
+            of.dedup();
+            let depths: Vec<String> = of.iter().map(|&i| if i == 0 { "d".to_string() } else { format!("{}.ty_d", cell(i)) }).collect();
+            let deepest = depths.split_first().map_or("0".to_string(), |(first, rest)| rest.iter().fold(first.clone(), |a, b| format!("(ty_max {} {})", a, b)));
+            let adds = nesting.is_some_and(|d| d.adds);
+            let depth = match nesting {
+                None if len == 1 => "d".to_string(),
+                None => "0".into(),
+                Some(_) if adds => {
+                    let stop = if read.is_empty() { format!("ty_too_deep c toks tok state v l d below prod {}", loc) } else { "Fast_stopped".into() };
+                    let _ = writeln!(arm, "    let deep = {} + 1 in\n    if deep > c.ft.max_depth then {} else", deepest, stop);
+                    "deep".into()
+                }
+                Some(_) => deepest,
+            };
+            // The value and the location on the stack of a symbol, by the distance from the top
+            let value = |i: usize| if i == 0 { "v".to_string() } else { format!("{}.ty_v", cell(i)) };
+            let (value, fails) = match action {
+                ProdAction::Accept => unreachable!(),
+                ProdAction::BuilderNil => ("(Obj.repr [])".to_string(), false),
+                ProdAction::Pick(j) => (value(len - 1 - j), false),
+                ProdAction::Freeze => ("(Obj.repr (List.rev (Obj.obj v : Obj.t list)))".into(), false),
+                ProdAction::BuilderOne => ("(Obj.repr [ v ])".into(), false),
+                ProdAction::BuilderPush { list, elem } => (format!("({})", push(&value(len - 1 - list), &value(len - 1 - elem))), false),
+                ProdAction::Run(f) => (
+                    format!("({} v l {} {} c.fx)", fns[p], if len == 0 { "b0" } else { "below" }, loc),
+                    self.x.p.code.fun(*f).flags.fails.holds(self.x.policy.int),
+                ),
+            };
+            let value = if fails {
+                let stop = if read.is_empty() { "ty_failed c toks tok state v l d below prod m at" } else { "Fast_stopped" };
+                let _ = writeln!(arm, "    (match {} with\n    | exception Ty_error (m, at) -> {}\n    | value ->", value, stop);
+                "value".to_string()
+            } else {
+                value
+            };
+            let from = if len == 0 { "state".to_string() } else { format!("{}.ty_s", cell(len)) };
+            let _ = writeln!(arm, "    ty_loop c toks tok{} (ty_goto_known c.ft {} @) {} {} {} {}{}", read, from, value, loc, depth, if len == 0 { "b0".into() } else { cell(len) }, if fails { ")" } else { "" });
+            let at = *index.entry(arm).or_insert_with_key(|arm| {
+                arms.push((arm.clone(), vec![], BTreeSet::new()));
+                arms.len() - 1
+            });
+            arms[at].1.push(number);
+            arms[at].2.insert(lhs);
+        }
+        let mut out = String::new();
+        for (arm, prods, lhs) in arms {
+            let mut it = lhs.iter();
+            let nt = match (it.next(), it.next()) {
+                (Some(nt), None) => nt.to_string(),
+                _ => "(Array.unsafe_get c.ft.prod_lhs prod)".into(),
+            };
+            let names: Vec<String> = prods.iter().map(|p| p.to_string()).collect();
+            let _ = write!(out, "  | {} ->\n{}", names.join(" | "), arm.replace('@', &nt));
+        }
+        out
+    }
+
     /// The width of the indexes of `errors`' strings in the pool
     fn err_bits(&self) -> u32 {
         Nums::of([self.err_strings]).bits
@@ -790,7 +911,7 @@ impl<'a> Emitter<'a> {
 
     /// Stands for `act_default` of the state
     fn default_code(&self) -> i64 {
-        -(self.g.prods.len() as i64) - 2
+        -((self.g.prods.len() + self.tables.folded.prods.len()) as i64) - 2
     }
 
     /// The offset of the numbers of a table in the literals, by the name of its element type
