@@ -1,4 +1,10 @@
-//! polypact: generates parsers (Python, Go, Rust, C and OCaml) from a spec of typed ADTs and a grammar.
+//! polypact generates parsers in Python, Go, Rust, C, C++, OCaml, TypeScript and Java from a spec: a
+//! grammar, and the algebraic data types of the syntax tree.
+//!
+//! This is the documentation of the library behind the `polypact` command, for those who write a
+//! backend ([`plugin`]) or work on polypact. How to write specs and use the generated parsers is in the
+//! [tutorial](https://github.com/aita/polypact/blob/main/docs/tutorial.md) and the
+//! [reference](https://github.com/aita/polypact/tree/main/docs/reference).
 //!
 //! Pipeline: parse the spec -> semantic checks (types, actions, grammar) -> lexer DFA -> grammar expansion and LR(1) tables -> code generation.
 

@@ -7,6 +7,7 @@ license = "MIT"
 autobins = false
 description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust, C, C++, OCaml, TypeScript and Java"
 repository = "https://github.com/aita/polypact"
+documentation = "https://github.com/aita/polypact/tree/main/docs/reference"
 readme = "README.md"
 rust-version = "1.83"
 keywords = ["parser", "parser-generator", "lr", "glr", "codegen"]
