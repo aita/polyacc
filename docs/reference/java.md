@@ -117,6 +117,126 @@ For a start rule `notes`. The arguments in brackets are there only if the spec h
   you make a value yourself, you can too: `new Part.Text("a")`.
 - A name that is a keyword or taken gets a `_` at the end.
 
+## Types that you have already
+
+If your program has classes for the tree, the parser can make values of those, and nothing has to be converted. The spec
+still says what the tree looks like, as for any target. A table says which types your packages have, and what is
+called otherwise there. With this spec
+
+```pact file=arith.polypact
+grammar Arith
+
+type Expr =
+  | Num(int)
+  | Bin { left: Expr, op: Op, right: Expr }
+
+type Op = Add | Sub
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "-"
+skip /[ \n]+/
+
+start expr
+
+rule expr =
+  | n=NUM             -> Num(n)
+  | a=expr o=op n=NUM -> Bin { left: a, op: o, right: Num(n) }
+
+rule op =
+  | "+" -> Add
+  | "-" -> Sub
+```
+
+and these types
+
+```java file=ast/Expr.java
+package ast;
+
+public sealed interface Expr {
+    record Location(int line, int column, int endLine, int endColumn) {}
+
+    enum Op { ADD, SUB }
+
+    Location where();
+
+    record Num(long value, Location where) implements Expr {}
+
+    record Binary(Expr left, Op op, Expr right, Location where) implements Expr {}
+}
+```
+
+begin with the table that `polypact types` makes from the spec, which says that the package has all types, with the names of
+the parser's own types:
+
+```console
+$ polypact types arith.polypact --target java --module ast -o arith.types
+```
+
+Then give the names of your package with `as`, where they are others, and take out the types that it does not have:
+
+```text file=arith.types
+extern java "ast"
+
+type loc as "Expr.Location"
+type Expr { loc as where } = Num(value) | Bin as Binary
+type Op as "Expr.Op"
+```
+
+- `extern java "ast"` names the package of the types after it, up to the next `extern`, such as `"com.example.ast"`, or the class
+  that they are in, such as `"com.example.Ast"`.
+- What has the same name in your package can be left out, as the fields of `Bin` here. The names are those of the
+  spec, and `as` gives yours: `Bin { left as lhs } as Binary`. "The same name" is the one that the parser would use itself:
+  `ADD` for `Add`, and `endLine` for `end_line`.
+- `type loc` is the class of locations. Its fields are `line`, `column`, `endLine` and `endColumn`, of type `int`, which count
+  from 1. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
+- `{ loc as where }` after the name of a variant type is the location, which all its constructors have. Without it, they
+  have none.
+- The class of a constructor is in its type, as `Expr.Num` here. One that is beside the type has a dot before its name:
+  `Num as ".Num"`.
+- `Num(value)` names fields that have no names in the spec, in their order.
+- The parameters of the Java constructor must be in the order of the fields in the spec. If they are in another one, write **all**
+  fields in that order: `Bin { op, left, right }`. A list that lacks some says nothing about the order. The location is
+  always the last parameter, and fields without names in the spec are in its order.
+- Your classes need every field of the spec, with the same type. If one is missing, `javac` says so in the generated class.
+  Two parameters of the same type in the wrong order are no error for it.
+- A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
+
+With the table, `Arith.parseExpr` returns an `ast.Expr`:
+
+```java file=Evaluate.java
+import arith.Arith;
+import ast.Expr;
+
+public class Evaluate {
+    static long evaluate(Expr e) {
+        return switch (e) {
+            case Expr.Num n -> n.value();
+            case Expr.Binary b when b.op() == Expr.Op.ADD -> evaluate(b.left()) + evaluate(b.right());
+            case Expr.Binary b -> evaluate(b.left()) - evaluate(b.right());
+        };
+    }
+
+    public static void main(String[] args) {
+        Expr e = Arith.parseExpr("10 - 4 + 1");
+        System.out.println(evaluate(e) + ", up to column " + e.where().endColumn());
+    }
+}
+```
+
+```console
+$ polypact build arith.polypact --target java --types arith.types
+wrote ./arith/Arith.java (8 states, 5 productions)
+$ javac -d classes Evaluate.java arith/Arith.java ast/Expr.java
+$ java -cp classes Evaluate
+7, up to column 11
+```
+
+The parser makes a value with `new` and reads a field with the method of its name, so records fit, and so does any class that has
+both: `value as getValue` calls `getValue()`. The types of the parameters must be those of the [table above](#types).
+
+A location cannot be inside a list, an option, a map or a tuple of such a type, nor in a field `loc: loc` of one of its
+constructors.
+
 ## Externs
 
 `Externs` is an interface with a method for each `extern`. A method throws `ActionError(message)`,

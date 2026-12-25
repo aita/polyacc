@@ -68,3 +68,22 @@ fn typescript() {
     let dir = run("ts", &Build { target: "ts", files, commands });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn java() {
+    if !have("java") {
+        return;
+    }
+    let files = &[
+        ("HostAst.java", "com/example/Ast.java"),
+        ("HostStmt.java", "com/example/stmts/Stmt.java"),
+        ("HostSign.java", "com/example/stmts/Sign.java"),
+        ("HostTest.java", "HostTest.java"),
+    ];
+    let commands = &[
+        "javac -Xlint:all -Werror -d classes HostTest.java com/example/Ast.java com/example/stmts/Stmt.java com/example/stmts/Sign.java host/Host.java",
+        "java -cp classes HostTest",
+    ];
+    let dir = run("java", &Build { target: "java", files, commands });
+    let _ = std::fs::remove_dir_all(&dir);
+}

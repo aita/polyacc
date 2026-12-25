@@ -21,6 +21,8 @@ pub struct Cx<'a> {
     pub p: &'a Program<'a>,
     /// The class that everything is in
     pub class: String,
+    /// The types that the host has already
+    pub hosts: crate::backend::host::Hosts,
 }
 
 impl<'a> Cx<'a> {
@@ -44,7 +46,16 @@ impl<'a> Cx<'a> {
 
     /// The record of a constructor or the constant of an enum (`Expr.Num`)
     pub fn ctor(&self, def: usize, ctor: usize) -> String {
-        format!("{}.{}", self.name(def), self.p.names.types[def].ctors[ctor].name)
+        match self.hosts.get(def) {
+            Some(h) => super::host::ctor(&self.hosts, h, ctor),
+            None => format!("{}.{}", self.name(def), self.p.names.types[def].ctors[ctor].name),
+        }
+    }
+
+    /// The host's type of locations
+    pub fn host_loc(&self) -> String {
+        let l = self.hosts.loc.as_ref().expect("a location in the table");
+        format!("{}.{}", self.hosts.modules[l.module], l.name)
     }
 
     /// The type of diagnostics, which is there without any too
@@ -77,6 +88,7 @@ impl<'a> Cx<'a> {
             Type::Str => "String".into(),
             Type::Loc => format!("{}Loc", q),
             Type::Unit => format!("{}Unit", q),
+            Type::Named(d) if self.hosts.get(*d).is_some() => self.name(*d).into(),
             Type::Named(d) => format!("{}{}", q, self.name(*d)),
             Type::List(x) => format!("List<{}>", arg(x)),
             Type::Option(x) => format!("Optional<{}>", arg(x)),
@@ -172,6 +184,7 @@ impl Emitter<'_> {
             let (name, names) = (x.name(i), &x.p.names.types[i]);
             let is_diag = x.p.c.diagnostic_type.is_some_and(|t| t.0 as usize == i);
             match (x.kind(i), &d.kind) {
+                _ if x.hosts.get(i).is_some() => {}
                 (Kind::Enum, _) => {
                     self.line(format!("/** The enum `{}`. */", comment(&d.name)));
                     let consts: Vec<&str> = names.ctors.iter().map(|c| c.name.as_str()).collect();
@@ -236,9 +249,11 @@ impl Emitter<'_> {
         let x = self.x;
         self.line("// ---------------- S-expressions ----------------");
         self.line("");
-        let parts = |name: &str, names: &[String], fields: &[Field]| {
+        let parts = |name: &str, names: &[String], fields: &[Field], host: bool| {
             let each = names.iter().zip(fields).map(|(n, f)| {
-                let s = x.sexp(f.ty, &format!("n.{}()", n), 0);
+                let v = format!("n.{}()", n);
+                let v = if host && *x.types().get(f.ty) == Type::Loc { format!("tyOfHost({})", v) } else { v };
+                let s = x.sexp(f.ty, &v, 0);
                 f.name.as_ref().map_or(s.clone(), |label| format!("tySexpOf({}, {})", java_str(&format!(":{} ", label)), s))
             });
             std::iter::once(java_str(name)).chain(each).collect::<Vec<_>>().join(", ")
@@ -246,6 +261,7 @@ impl Emitter<'_> {
         let defs = || x.types().defs.iter().enumerate().filter(|(i, _)| x.kind(*i) != Kind::SyntaxError);
         for (i, d) in defs() {
             let names = &x.p.names.types[i];
+            let host = x.hosts.get(i).is_some();
             match &d.kind {
                 TypeDefKind::Variant(cs) => {
                     self.line(format!("static Object tySexpT{}({} v) {{", i, names.name));
@@ -253,14 +269,17 @@ impl Emitter<'_> {
                     for (k, (ct, n)) in cs.iter().zip(&names.ctors).enumerate() {
                         self.line(match x.kind(i) {
                             Kind::Enum => format!("        case {} -> {};", n.name, java_str(&ct.name)),
-                            _ => format!("        case {} n -> tySexpNode({});", x.ctor(i, k), parts(&ct.name, &n.fields, &ct.fields)),
+                            _ => format!("        case {} n -> tySexpNode({});", x.ctor(i, k), parts(&ct.name, &n.fields, &ct.fields, host)),
                         });
+                    }
+                    if host {
+                        self.line("        default -> throw new IllegalStateException(\"a value of a class that is not in the table\");");
                     }
                     self.line("    };");
                 }
                 TypeDefKind::Record(fs) => {
                     self.line(format!("static Object tySexpT{}({} n) {{", i, names.name));
-                    self.line(format!("    return tySexpRecord({});", parts(&d.name, &names.record.fields, fs)));
+                    self.line(format!("    return tySexpRecord({});", parts(&d.name, &names.record.fields, fs, host)));
                 }
             }
             self.line("}");

@@ -15,10 +15,12 @@ use std::fmt::Write as _;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod style;
 mod types;
 
 pub use body::POLICY;
+pub use host::problems as host_problems;
 
 const RUNTIME: &str = include_str!("runtime.java");
 const STRINGS: &str = include_str!("strings.java");
@@ -66,8 +68,10 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let p = Program::new(c, g, &style::JavaStyle::new(c));
-    let x = Cx { p: &p, class: class(c) };
+    let mut p = Program::new(c, g, &style::JavaStyle::new(c));
+    let hosts = host::hosts(c);
+    host::apply(&hosts, &mut p.names);
+    let x = Cx { p: &p, class: class(c), hosts };
     let tables = layout::parse_layout(c, g, v);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter {
@@ -309,6 +313,7 @@ impl<'a> Emitter<'a> {
         self.token_kinds();
         self.tuple_types();
         self.types();
+        self.hosted();
         self.externs();
         self.features();
         self.states();

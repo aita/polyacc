@@ -1,0 +1,22 @@
+// See tests/ocaml/host.polypact. The types of a class
+extern java "com.example.Ast"
+
+type loc as Span = { end_line, end_column as endCol, line, column as col }
+
+// Without a location, and fields that have names here but not in the spec
+type Lit = Int(value) as IntLit | Str(value) as StrLit | Null as NullLit
+
+// Not sealed, with a constructor that is no record and another outside of the type
+type Expr { loc as span } =
+  | Const(value) | Name(getId)
+  | Bin { left as lhs, op, right as rhs } as Binary
+  | Call(func, args) as ".Call"
+
+type Arg = { value, name, at as where }
+
+// Those of a package
+extern java "com.example.stmts"
+
+type Op as Sign = Add as PLUS | Sub as MINUS
+
+type Stmt { loc } = Let(name, value) | Eval(value) | Block(body)

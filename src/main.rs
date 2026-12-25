@@ -115,7 +115,7 @@ usage:
                                            (python, rust, ocaml, ts, c, cpp), package (go, java),
                                            class (java), namespace (cpp), prefix (c), as in
                                            package=com.example.calc
-                 [--types <file>]          OCaml, Python, TypeScript: make the values of the types
+                 [--types <file>]          OCaml, Python, TypeScript, Java: make the values of the types
                                            that your code has already, as this table says (see
                                            `polypact types`)
                  [--cython]                Python: also write _polypact_<module>.pyx, the parser and
@@ -759,6 +759,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                         let problems = match lang {
                             "ocaml" => polypact::backend::ocaml::host_problems(&checked, &g, ml_opts.types.as_ref().unwrap()),
                             "ts" => polypact::backend::ts::host_problems(&checked, &g),
+                            "java" => polypact::backend::java::host_problems(&checked, &g),
                             _ => polypact::backend::python::host_problems(&checked, &g),
                         };
                         if !problems.is_empty() {

@@ -1,6 +1,7 @@
 //! Functions and actions in Java, from the lowered code: `emit::flow` decides which statements there
 //! are and in which order, `emit::nest` what goes into an expression; this prints them.
 
+use super::host::maker;
 use super::types::Cx;
 use super::{comment, java_float, java_str, KEYWORDS, RESERVED};
 use crate::emit::matching::{Path, Step, Test};
@@ -271,7 +272,7 @@ impl<'a> Body<'a> {
             if ours { format!("u_{}", s.trim_end_matches('_')) } else { s.into() }
         };
         let taken = |s: &str| {
-            s == "java" || s == x.class || s == x.diagnostic() || KEYWORDS.contains(&s) || RESERVED.contains(&s) || x.p.names.types.iter().any(|t| t.name == s) || s == x.p.names.states
+            s == "java" || x.hosts.modules.iter().any(|m| m.split('.').next() == Some(s)) || s == x.class || s == x.diagnostic() || KEYWORDS.contains(&s) || RESERVED.contains(&s) || x.p.names.types.iter().any(|t| t.name == s) || s == x.p.names.states
         };
         let names = locals(f, &plan, &legal, &taken);
         Body { x, f, plan, names, out: vec![], indent: 1, aliases: vec![], levels: vec![], reports: 0 }
@@ -556,7 +557,19 @@ impl<'a> Body<'a> {
 
     fn op(&self, op: &Op, ty: TyId) -> E {
         let x = self.x;
+        // The parts of a value of the host
+        let given = |fields: &[Field], xs: &[Atom]| -> Vec<String> {
+            fields.iter().zip(xs).map(|(f, a)| if *x.types().get(f.ty) == Type::Loc { format!("tyToHost({})", self.atom(a).s) } else { self.atom(a).s }).collect()
+        };
         match op {
+            Op::Ctor { ty, ctor, args, loc } if x.hosts.get(*ty).is_some() => {
+                let mut all = given(&x.types().ctors(*ty)[*ctor].fields, args);
+                if let (Some(l), true) = (loc, x.hosts.get(*ty).is_some_and(|h| h.loc.is_some())) {
+                    all.push(format!("tyToHost({})", self.atom(l).s));
+                }
+                E { ctor: true, ..call_of(maker(x, *ty, Some(*ctor)), &all) }
+            }
+            Op::Record { ty, fields } if x.hosts.get(*ty).is_some() => call_of(maker(x, *ty, None), &given(x.types().fields(*ty), fields)),
             Op::Prim(p, xs) => self.prim(*p, xs, ty),
             Op::Arith(a, xs, _) => {
                 let (sign, p) = match a {
@@ -587,7 +600,7 @@ impl<'a> Body<'a> {
                 E { ctor: true, ..call_of(format!("new {}", x.ctor(*ty, *ctor)), &all) }
             }
             Op::Record { ty, fields } => call_of(format!("new {}", x.name(*ty)), &self.atoms(fields)),
-            Op::Field { of, ty, field } => self.atom(of).call(&x.p.names.types[*ty].record.fields[*field], &[]),
+            Op::Field { of, ty, field } => self.taken(self.atom(of).call(&x.p.names.types[*ty].record.fields[*field], &[]), *ty, x.types().fields(*ty)[*field].ty),
             Op::Tuple(xs) => call_of(format!("new {}", x.java(ty)), &self.atoms(xs)),
             Op::List(xs) => call_of(format!("List.<{}>of", x.arg(x.elem(ty))), &self.atoms(xs)),
             Op::Prepend(xs, rest) => xs.iter().rfold(self.atom(rest), |rest, h| self.generic("tyCons", x.elem(ty), &[self.atom(h).s, rest.s])),
@@ -607,6 +620,19 @@ impl<'a> Body<'a> {
             Op::RangeLoc { lo, hi } => e(format!("tyRangeLoc(l_, b_, {}, {}, loc_)", lo, hi), POSTFIX),
             Op::State(h) => e(format!("h_.s_{}", x.p.names.state[*h]), POSTFIX),
             Op::Trace(..) => unreachable!("only in the interpreter"),
+        }
+    }
+
+    /// A field of type `field` of a value of type `ty`: a location that the host has is changed to the parser's
+    fn taken(&self, x: E, ty: usize, field: TyId) -> E {
+        if self.x.hosts.get(ty).is_some() && *self.x.types().get(field) == Type::Loc { call_of("tyOfHost", &[x.s]) } else { x }
+    }
+
+    /// The number of the type of a value, if it is the host's
+    fn hosted(&self, t: Option<TyId>) -> Option<usize> {
+        match self.x.types().get(t?) {
+            Type::Named(d) if self.x.hosts.get(*d).is_some() => Some(*d),
+            _ => None,
         }
     }
 
@@ -674,11 +700,17 @@ impl<'a> Body<'a> {
             Prim::CharCode => fun("tyCharCode"),
             Prim::CharOf => fun("tyCharOf"),
             Prim::Quote => fun("tyQuote"),
-            Prim::LocOf => method("loc"),
+            Prim::LocOf => match self.hosted(self.atom_ty(&xs[0])) {
+                Some(d) => fun(&format!("tyLocT{}", d)),
+                None => method("loc"),
+            },
+            // (A location that was the host's has no offset)
+            Prim::SameStart if x.hosts.loc.is_some() => fun("tySameLine"),
             Prim::SameStart => {
                 let start = |i: usize| a(i).call("start", &[]);
                 start(0).call("equals", &[start(1).s])
             }
+            Prim::WithLoc if self.hosted(Some(ty)).is_some() => fun(&format!("tyAtT{}", self.hosted(Some(ty)).unwrap())),
             Prim::WithLoc if self.pure(&xs[0]) => a(1).call("withLoc", &[a(0).s]),
             // The location is evaluated first
             Prim::WithLoc => self.generic("tyWithLoc", ty, &[a(0).s, a(1).s, format!("{}::withLoc", x.java(ty))]),
@@ -748,15 +780,16 @@ impl<'a> Body<'a> {
                 Step::Item(i) => generic(s.call("get", &[(skip + i).to_string()])),
                 Step::Arg { ty, ctor, arg } => {
                     let field = &x.p.names.types[*ty].ctors[*ctor].fields[*arg];
-                    match self.aliases.iter().rev().find(|a| a.of == s.s && (a.ty, a.ctor) == (*ty, *ctor)) {
+                    let v = match self.aliases.iter().rev().find(|a| a.of == s.s && (a.ty, a.ctor) == (*ty, *ctor)) {
                         Some(a) => {
                             a.used.set(true);
                             e(format!("{}.{}()", a.name, field), POSTFIX)
                         }
                         None => e(format!("({}) {}", x.ctor(*ty, *ctor), s.at(POSTFIX)), UNARY).call(field, &[]),
-                    }
+                    };
+                    self.taken(v, *ty, to)
                 }
-                Step::Field { ty, field } => s.call(&x.p.names.types[*ty].record.fields[*field], &[]),
+                Step::Field { ty, field } => self.taken(s.call(&x.p.names.types[*ty].record.fields[*field], &[]), *ty, to),
                 Step::Part(k) => generic(s.call(&format!("f{}", k), &[])),
                 Step::Inner => generic(s.call("get", &[])),
             };
