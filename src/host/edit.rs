@@ -1,7 +1,7 @@
 //! Tables of the host's types as text: their format (`polypact fmt`), and what changes in one when the spec does
 //! (`polypact types --update`). Both keep the comments.
 
-use super::{decl, is_node, HostKind, LOC_PARTS};
+use super::{decl, is_node, HostKind, Name, LOC_PARTS};
 use crate::diag::Diagnostics;
 use crate::elab::types::{Payload, Ty, TypeDecl, TypeId, TypeKind, TypeTable};
 use crate::fmt::comments::{collect, Comment};
@@ -23,8 +23,9 @@ fn word(t: &Token, w: &str) -> bool {
 #[derive(Debug)]
 struct Item {
     all: Range<usize>,
-    /// Up to `=` and, for a record, the brace after it
+    /// Up to `=` and, for a record, the brace after it. All if there is no `=`
     head: Range<usize>,
+    eq: Option<usize>,
     record: bool,
     /// Fields or constructors
     parts: Vec<Range<usize>>,
@@ -39,12 +40,21 @@ fn items(toks: &[Token]) -> Vec<Item> {
         let start = i;
         if word(&toks[i], "extern") {
             i += 3;
-            out.push(Item { all: start..i, head: start..i, record: false, parts: vec![] });
+            out.push(Item { all: start..i, head: start..i, eq: None, record: false, parts: vec![] });
             continue;
         }
-        while toks[i].tok != Tok::Eq {
+        let first = |i: usize| !word(&toks[i - 1], "as") && (word(&toks[i], "type") || word(&toks[i], "extern"));
+        let mut inside = false;
+        i += 2;
+        while i < n && toks[i].tok != Tok::Eq && (inside || !first(i)) {
+            inside = toks[i].tok == Tok::LBrace || inside && toks[i].tok != Tok::RBrace;
             i += 1;
         }
+        if i == n || toks[i].tok != Tok::Eq {
+            out.push(Item { all: start..i, head: start..i, eq: None, record: false, parts: vec![] });
+            continue;
+        }
+        let eq = Some(i);
         i += 1;
         let record = toks[i].tok == Tok::LBrace;
         if record || toks[i].tok == Tok::Bar {
@@ -54,7 +64,7 @@ fn items(toks: &[Token]) -> Vec<Item> {
         let (sep, mut depth, mut parts, mut from) = (if record { Tok::Comma } else { Tok::Bar }, 0, vec![], i);
         while i < n {
             let t = &toks[i];
-            let next = i > from && !word(&toks[i - 1], "as") && (word(t, "type") || word(t, "extern"));
+            let next = i > from && first(i);
             if depth == 0 && (t.tok == sep || !record && next || record && t.tok == Tok::RBrace) {
                 if i > from {
                     parts.push(from..i);
@@ -72,7 +82,7 @@ fn items(toks: &[Token]) -> Vec<Item> {
         } else if i == n && n > from {
             parts.push(from..n);
         }
-        out.push(Item { all: start..i, head, record, parts });
+        out.push(Item { all: start..i, head, eq, record, parts });
     }
     out
 }
@@ -281,41 +291,31 @@ impl Edits<'_> {
         }
     }
 
-    /// Make the parts those of `want`, in place: `have` has their names. Whether there is one that stays
-    fn parts(&mut self, parts: &[Range<usize>], have: &[&str], want: &[(&str, String)], sep: &str, said: &mut dyn FnMut(bool, &str)) -> bool {
-        let stays: Vec<bool> = have.iter().map(|h| want.iter().any(|(w, _)| w == h)).collect();
-        let Some(last) = stays.iter().rposition(|&s| s) else { return false };
+    /// Take out the parts that `want` does not have. `have` has their names. Whether something stays
+    fn retain(&mut self, parts: &[Range<usize>], have: &[Name], want: &[&str], gone: &mut dyn FnMut(&str)) -> bool {
+        let stays: Vec<bool> = have.iter().map(|h| want.contains(&h.name.as_str())).collect();
+        let last = stays.iter().rposition(|&s| s);
         for (k, r) in parts.iter().enumerate().filter(|&(k, _)| !stays[k]) {
-            said(false, have[k]);
-            // With the separator after it, or that before it if nothing follows
-            self.delete(if k < last { r.start..parts[k + 1].start } else { r.start - 1..r.end });
-        }
-        let first = stays.iter().position(|&s| s).unwrap();
-        let mut after: Option<usize> = None;
-        for (name, text) in want {
-            if let Some(k) = have.iter().position(|h| h == name) {
-                after = Some(k);
-                continue;
-            }
-            said(true, name);
-            match after {
-                Some(k) => {
-                    let at = self.toks[parts[k].end - 1].span.hi as usize;
-                    self.edits.push((at..at, format!("{}{}", sep, text)));
-                }
-                None => {
-                    let at = self.toks[parts[first].start].span.lo as usize;
-                    self.edits.push((at..at, format!("{}{}", text, sep)));
-                }
+            gone(&have[k].name);
+            if let Some(last) = last {
+                // With the separator after it, or that before it if nothing follows
+                self.delete(if k < last { r.start..parts[k + 1].start } else { r.start - 1..r.end });
             }
         }
-        true
+        last.is_some()
     }
 }
 
-/// Bring a table up to date with the types of a spec: what the spec has not is taken out, and what is missing in the
-/// types of the table is added with its usual names. A type that is not in the table is added if one that is
-/// contains it. None: the table has syntax errors
+/// The first `open` in a range of tokens, up to `close`
+fn between(toks: &[Token], r: Range<usize>, open: Tok, close: Tok) -> Range<usize> {
+    let a = r.clone().find(|&i| toks[i].tok == open).expect("the table has it");
+    let b = (a..r.end).find(|&i| toks[i].tok == close).expect("the table has it");
+    a..b + 1
+}
+
+/// Bring a table up to date with the types of a spec: what the spec has not is taken out. New names are the same in the
+/// host until the table says otherwise, so only constructors with fields that need names are added, and types that one
+/// in the table contains. None: the table has syntax errors
 pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics) -> Option<Update> {
     let decls = super::parse(src, target, diags)?;
     let toks = crate::lexer::lex(src, &mut Diagnostics::new());
@@ -329,6 +329,7 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
             TypeKind::Pending => vec![],
         }
     };
+    let end = |i: usize| toks[i - 1].span.hi as usize;
     let (mut todo, mut loc) = (vec![], false);
     let its = items(&toks);
     for (t, item) in decls.iter().zip(its.iter().filter(|i| word(&toks[i.all.start], "type"))) {
@@ -336,8 +337,9 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
         have.insert(name);
         if name == "loc" {
             if let HostKind::Record(fs) = &t.kind {
-                let names: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
-                e.parts(&item.parts, &names, &LOC_PARTS.map(|p| (p, p.to_string())), ", ", &mut |new, x| changes.push(change(new, "field", x, name)));
+                if !e.retain(&item.parts, fs, &LOC_PARTS, &mut |x| changes.push(removed("field", x, name))) {
+                    e.delete(item.eq.unwrap()..item.all.end);
+                }
             }
             continue;
         }
@@ -348,72 +350,73 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
         };
         todo.extend(of(d));
         loc |= t.loc.is_some() && is_node(d);
-        let done = match (&t.kind, &d.kind) {
+        if (t.tag.is_some() || t.loc.is_some()) && !is_node(d) {
+            changes.push(format!("`{}` has no location of its own any more", name));
+            e.delete(between(&toks, item.head.clone(), Tok::LBrace, Tok::RBrace));
+        }
+        let stays = match (&t.kind, &d.kind) {
+            _ if item.eq.is_none() => true,
             (HostKind::Record(fs), TypeKind::Record(want)) => {
-                let names: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
-                let want: Vec<(&str, String)> = want.iter().map(|f| (f.name.as_str(), f.name.clone())).collect();
-                e.parts(&item.parts, &names, &want, ", ", &mut |new, x| changes.push(change(new, "field", x, name)))
+                let want: Vec<&str> = want.iter().map(|f| f.name.as_str()).collect();
+                e.retain(&item.parts, fs, &want, &mut |x| changes.push(removed("field", x, name)))
             }
             (HostKind::Variant(cs), TypeKind::Variant(want)) => {
-                let names: Vec<&str> = cs.iter().map(|c| c.name.name.as_str()).collect();
-                let all: Vec<(&str, String)> = want.iter().map(|c| (c.name.as_str(), super::ctor(target, c))).collect();
-                let ok = e.parts(&item.parts, &names, &all, " | ", &mut |new, x| changes.push(change(new, "constructor", x, name)));
-                if let (true, Some(_), false) = (ok, t.tag.as_ref().or(t.loc.as_ref()), is_node(d)) {
-                    changes.push(format!("`{}` has no location any more", name));
-                    let open = item.head.clone().find(|&i| toks[i].tok == Tok::LBrace).unwrap();
-                    e.delete(open..item.head.end - 1);
-                }
-                for (c, r) in cs.iter().zip(&item.parts).filter(|(c, _)| ok && !c.positions.is_empty()) {
+                let names: Vec<Name> = cs.iter().map(|c| c.name.clone()).collect();
+                let all: Vec<&str> = want.iter().map(|c| c.name.as_str()).collect();
+                let stays = e.retain(&item.parts, &names, &all, &mut |x| changes.push(removed("constructor", x, name)));
+                for (c, r) in cs.iter().zip(&item.parts) {
                     let Some(w) = want.iter().find(|w| w.name == c.name.name) else { continue };
                     let n = w.payload.tys().len();
-                    let named = matches!(w.payload, Payload::Record(_));
-                    if named || n != c.positions.len() {
+                    if !c.positions.is_empty() && (matches!(w.payload, Payload::Record(_)) || n != c.positions.len()) {
                         changes.push(format!("the fields of `{}` are others", c.name.name));
-                        let open = r.clone().find(|&i| toks[i].tok == Tok::LParen).unwrap();
-                        let close = r.clone().find(|&i| toks[i].tok == Tok::RParen).unwrap();
-                        e.delete(open..close + 1);
-                        let at = toks[close].span.hi as usize;
-                        e.edits.push((at..at, super::ctor(target, w)[w.name.len()..].to_string()));
+                        let old = between(&toks, r.clone(), Tok::LParen, Tok::RParen);
+                        if !matches!(w.payload, Payload::Record(_)) {
+                            e.edits.push((end(old.end)..end(old.end), super::positions(target, n)));
+                        }
+                        e.delete(old);
                     }
-                }
-                for (c, r) in cs.iter().zip(&item.parts).filter(|(c, _)| ok && !c.fields.is_empty()) {
-                    let Some(w) = want.iter().find(|w| w.name == c.name.name) else { continue };
-                    let open = r.clone().find(|&i| toks[i].tok == Tok::LBrace).unwrap();
-                    let close = r.clone().rfind(|&i| toks[i].tok == Tok::RBrace).unwrap();
-                    let names: Vec<&str> = c.fields.iter().map(|f| f.name.as_str()).collect();
-                    let fields: Vec<(&str, String)> = match &w.payload {
-                        Payload::Record(fs) => fs.iter().map(|f| (f.name.as_str(), f.name.clone())).collect(),
-                        _ => vec![],
-                    };
-                    // `a, b as c`, split at the commas
-                    let mut parts = vec![];
-                    let mut from = open + 1;
-                    for (i, t) in toks.iter().enumerate().take(close + 1).skip(open + 1) {
-                        if matches!(t.tok, Tok::Comma | Tok::RBrace) {
-                            if i > from {
-                                parts.push(from..i);
+                    if !c.fields.is_empty() {
+                        let old = between(&toks, r.clone(), Tok::LBrace, Tok::RBrace);
+                        // `a, b as c`, split at the commas
+                        let mut parts = vec![];
+                        let mut from = old.start + 1;
+                        for (i, x) in toks.iter().enumerate().take(old.end).skip(old.start + 1) {
+                            if matches!(x.tok, Tok::Comma | Tok::RBrace) {
+                                if i > from {
+                                    parts.push(from..i);
+                                }
+                                from = i + 1;
                             }
-                            from = i + 1;
+                        }
+                        let fields: Vec<&str> = match &w.payload {
+                            Payload::Record(fs) => fs.iter().map(|f| f.name.as_str()).collect(),
+                            _ => vec![],
+                        };
+                        if !e.retain(&parts, &c.fields, &fields, &mut |x| changes.push(removed("field", x, &c.name.name))) {
+                            if fields.is_empty() {
+                                e.edits.push((end(old.end)..end(old.end), super::positions(target, n)));
+                            }
+                            e.delete(old);
                         }
                     }
-                    if !e.parts(&parts, &names, &fields, ", ", &mut |new, x| changes.push(change(new, "field", x, &c.name.name))) {
-                        changes.push(format!("the fields of `{}` are others", c.name.name));
-                        e.delete(open..close + 1);
-                        let at = toks[close].span.hi as usize;
-                        e.edits.push((at..at, super::ctor(target, w)[w.name.len()..].to_string()));
-                    }
                 }
-                ok
+                stays
             }
-            _ => false,
+            _ => {
+                changes.push(format!("`{}` is another kind of type now", name));
+                false
+            }
         };
-        if !done {
-            changes.push(format!("replaced `{}`, which is another type now", name));
-            let (a, b) = (toks[item.all.start].span.lo as usize, toks[item.all.end - 1].span.hi as usize);
-            // (Without the edits of its parts)
-            e.edits.retain(|(r, _)| r.start < a || r.end > b);
-            e.edits.push((a..b, decl(target, d).trim().to_string()));
-            loc |= is_node(d);
+        if !stays {
+            e.delete(item.eq.unwrap()..item.all.end);
+        }
+        let listed = |x: &str| matches!(&t.kind, HostKind::Variant(cs) if cs.iter().any(|c| c.name.name == x));
+        let new: Vec<(&str, usize)> = super::positional(target, d).filter(|(x, _)| !listed(x)).collect();
+        if !new.is_empty() {
+            changes.extend(new.iter().map(|(x, _)| format!("added the constructor `{}` to `{}`", x, name)));
+            let new: Vec<String> = new.iter().map(|&(x, n)| format!("{}{}", x, super::positions(target, n))).collect();
+            let sep = if stays && item.eq.is_some() { " | " } else { " = " };
+            e.edits.push((end(item.all.end)..end(item.all.end), format!("{}{}", sep, new.join(" | "))));
         }
     }
     // What the types of the table contain
@@ -443,12 +446,13 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
     }
     if loc && !have.contains("loc") {
         changes.push("added the type `loc`".into());
-        out += &format!("\n\ntype loc = {{ {} }}\n", LOC_PARTS.join(", "));
+        out += "\n\ntype loc\n";
     }
-    for i in add {
+    for (k, i) in add.into_iter().enumerate() {
         let d = &types.decls[i as usize];
         changes.push(format!("added the type `{}`", d.name));
-        out += &format!("\n{}", decl(target, d));
+        out += if k == 0 && !out.ends_with("type loc\n") { "\n\n" } else { "" };
+        out += &decl(target, d);
     }
     let generated = types.decls.iter().filter(|d| !d.builtin && !have.contains(d.name.as_str())).map(|d| d.name.clone()).collect();
     let table = if changes.is_empty() {
@@ -459,12 +463,8 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
     Some(Update { table, changes, generated })
 }
 
-fn change(new: bool, what: &str, x: &str, of: &str) -> String {
-    if new {
-        format!("added the {} `{}` to `{}`", what, x, of)
-    } else {
-        format!("removed the {} `{}` from `{}`", what, x, of)
-    }
+fn removed(what: &str, x: &str, of: &str) -> String {
+    format!("removed the {} `{}` from `{}`", what, x, of)
 }
 
 #[cfg(test)]
@@ -529,20 +529,16 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
         assert_eq!(
             u.table,
             "// Mine\nextern ocaml \"Ast\"\n\ntype loc = { line, column as col, end_line, end_column }\n\n// Gone\n\n\
-             type Op as op_type = Add | Sub as Minus | Mul  // Of two\n\ntype Expr { kind as desc, loc } =\n  | Bin { op, left as lhs, right } as Binary\n  // A constant\n  | Const as K\n  | Many\n\n\
-             type Lit { kind, loc } =\n  | Int | None_\n"
+             type Op as op_type = Sub as Minus  // Of two\n\ntype Expr { kind as desc, loc } =\n  | Bin { op, left as lhs } as Binary\n  // A constant\n  | Const as K\n\n\
+             type Lit { kind, loc }\n"
         );
         assert_eq!(
             u.changes,
             [
                 "removed the type `Old`, which the spec does not have",
                 "removed the constructor `Div` from `Op`",
-                "added the constructor `Add` to `Op`",
-                "added the constructor `Mul` to `Op`",
                 "removed the constructor `Gone` from `Expr`",
-                "added the constructor `Many` to `Expr`",
                 "removed the field `x` from `Bin`",
-                "added the field `right` to `Bin`",
                 "added the type `Lit`"
             ]
         );
@@ -555,8 +551,11 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
         let u = updated_for("python", "extern python \"a\"\ntype Expr = Bin(a) as B | Const(x, y) as K\ntype Lit = Int(value) | None_\n");
         assert_eq!(
             u.table,
-            "extern python \"a\"\ntype Expr = Bin { op, left, right } as B | Const(_0) as K | Many(_0)\ntype Lit = Int(value) | None_\n\ntype Op = Add | Sub | Mul\n"
+            "extern python \"a\"\ntype Expr = Bin as B | Const(_0) as K | Many(_0)\ntype Lit = Int(value) | None_\n\ntype Op\n"
         );
+        let u = updated_for("python", "extern python \"a\"\ntype loc type Expr { loc } type Lit as L = {}type Op as type");
+        assert_eq!(u.table, "extern python \"a\"\ntype loc\ntype Expr { loc } = Const(_0) | Many(_0)\ntype Lit as L = Int(_0)\ntype Op as type\n");
+        assert_eq!(u.changes.len(), 4);
     }
 
     #[test]
@@ -565,8 +564,7 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
         let u = updated("extern ocaml \"Ast\"\ntype Op = { a }\ntype Lit { kind, loc } = X | Y { a, }\ntype Arg = { value }\ntype Other { kind, loc } = B | C { x }\n");
         assert_eq!(
             u.table,
-            "extern ocaml \"Ast\"\ntype Op = Add | Sub | Mul\ntype Lit { kind, loc } =\n  | Int | None_\ntype Arg = { name, value, at }\ntype Other = A | B\n\n\
-             type loc = { line, column, end_line, end_column }\n\ntype Expr { kind, loc } =\n  | Bin { op, left, right }\n  | Const | Many\n"
+            "extern ocaml \"Ast\"\ntype Op\ntype Lit { kind, loc }\ntype Arg = { value }\ntype Other = B\n\ntype loc\ntype Expr { kind, loc }\n"
         );
         // Fields that have no names any more, and no change
         assert!(updated("extern ocaml \"Ast\"\ntype loc = { line, column, end_line, end_column }\ntype Lit = Int { a } as I | None_\n").table.ends_with("type Lit = Int as I | None_\n"));

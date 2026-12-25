@@ -167,7 +167,7 @@ type expr = { desc : desc; loc : loc }
 and desc = Num of int | Binary of { lhs : expr; op : op; rhs : expr }
 ```
 
-begin with the table that `polypact types` makes from the spec, as if all names were the same:
+begin with the table that `polypact types` makes from the spec, which says that the module has all types, with the same names:
 
 ```console
 $ polypact types arith.polypact --target ocaml --module Ast -o arith.types
@@ -178,25 +178,22 @@ Then give the names of your module with `as`, where they are others, and take ou
 ```text file=arith.types
 extern ocaml "Ast"
 
-type loc = { line, column, end_line, end_column }
-
-type Expr { kind as desc, loc } =
-  | Num
-  | Bin { left as lhs, op, right as rhs } as Binary
-
-type Op = Add | Sub
+type loc
+type Expr { kind as desc, loc } = Bin { left as lhs, right as rhs } as Binary
+type Op
 ```
 
 - `extern ocaml "Ast"` names the module of the types after it, up to the next `extern`. It can be one in another, as in
   `"Syntax.Ast"`.
-- `type loc` has the names of the four numbers of a location: lines and columns, which count from 1. In OCaml they are of
-  type `int`. It is needed if some type has a location.
+- What has the same name in your module can be left out: `op` and `Num` here, and all of `Op`. The names are those of the
+  spec, and `as` gives yours.
+- `type loc` is the type of locations. It is a record of `line`, `column`, `end_line` and `end_column`, of type `int`, which count
+  from 1. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
 - `{ kind as desc, loc }` after the name of a variant type is for one whose values are records of what they are and where.
   Without it, the constructors are the type itself, and have no location.
-- The names are those of the spec, and all of a type must be there. Fields without names in the spec, as in `Num(int)`, are
-  left out. The order does not matter.
 - A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
-- The names that `as` does not give are those that the parser would use itself: types in small letters, so `Expr` is `expr`.
+- "The same name" is the one that the parser would use itself: types in small letters, so `Expr` is `expr`.
+- Your types need every field and constructor of the spec, with the same types. The OCaml compiler says what is missing.
 
 With the table, `Arith.parse_expr` returns an `Ast.expr`:
 
@@ -220,8 +217,8 @@ $ ./eval
 7, up to column 11
 ```
 
-When the spec changes, `polypact types arith.polypact --update arith.types` adds what is new to the table and takes out
-what is gone, and `polypact fmt` formats tables as it does specs.
+When the spec changes, `polypact types arith.polypact --update arith.types` takes out of the table what is gone, and adds types
+that are needed now, and `polypact fmt` formats tables as it does specs.
 
 The compiler checks that the types are really those that the table says. Two things are not possible: a location inside
 a list, an option, a map or a tuple of such a type, and a field `loc: loc` in one of its constructors.

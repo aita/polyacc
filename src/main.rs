@@ -126,8 +126,8 @@ usage:
                                            the spec, to edit and give to `polypact build --types`:
                                            names that differ (`Expr as expression`), and without
                                            the types that are to be generated
-                 --update <file>           Bring a table up to date with the spec: what is new is
-                                           added, and what is gone taken out. Your names stay
+                 --update <file>           Bring a table up to date with the spec: what is gone is
+                                           taken out, and types that it needs are added
   polypact ir     <spec> [-o <file>]
                                            Write the backend IR (polypact::ir::Ir) as an
                                            S-expression, for debugging and tools (see docs/IR.md)

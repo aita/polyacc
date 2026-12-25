@@ -816,9 +816,9 @@ fn types_of_the_host() {
         out
     };
     assert_eq!(update(), format!("{} is up to date\nnot in the table, so generated: Part\n", file));
-    std::fs::write(&path, table.replace("Let | ", "Let | Old | ").replace(", at as where", "")).unwrap();
-    assert_eq!(update(), "added the field `at` to `Arg`\nremoved the constructor `Old` from `Stmt`\nnot in the table, so generated: Part\n");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), table.replace("at as where", "at"));
+    std::fs::write(&path, table.replace("Ident\n", "Ident | Old\n").replace("as where", "as where, older")).unwrap();
+    assert_eq!(update(), "removed the constructor `Old` from `Expr`\nremoved the field `older` from `Arg`\nnot in the table, so generated: Part\n");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), table);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

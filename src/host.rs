@@ -6,15 +6,13 @@
 //!
 //! type loc = { line, column as col, end_line, end_column as end_col }
 //!
-//! type Expr { kind as desc, loc } =
-//!   | BoolOp | Name
-//!   | Binary { op, left as lhs } as BinOp
-//!
-//! type Case as match_case = { pattern, guard }
+//! type Expr { kind as desc, loc } = Binary { left as lhs } as BinOp
+//! type Case as match_case
 //! ```
 //!
 //! A table is for the target that `extern` names. The names are those of the spec. `as` gives the host's, where it is
-//! not what the backend makes of the spec's.
+//! not what the backend makes of the spec's. What has the same name can be left out: a field, a constructor, or all that is
+//! after the name of the type.
 //! A variant type without `{ kind, loc }` has no location in the host.
 
 pub mod edit;
@@ -66,6 +64,7 @@ pub struct HostCtor {
     pub positions: Vec<Name>,
 }
 
+/// In what `load` returns, the names of the spec are complete
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostKind {
     Record(Vec<Name>),
@@ -262,7 +261,10 @@ impl Parser<'_> {
                 *part = Some(n);
             }
         }
-        self.expect(Tok::Eq)?;
+        if !self.eat(&Tok::Eq) {
+            // All names are the same. (`load` makes a record of it if it is one)
+            return Some(HostType { module, name, tag, loc, kind: HostKind::Variant(vec![]) });
+        }
         if *self.tok() == Tok::LBrace {
             if tag.is_some() || loc.is_some() {
                 self.diags.error(at, "a record has no `{ .. }` here: its fields are all in the braces after `=`");
@@ -295,11 +297,17 @@ fn is_node(d: &TypeDecl) -> bool {
 pub fn load(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics) -> Option<HostTypes> {
     let decls = parse(src, target, diags)?;
     let mut out = HostTypes { types: vec![None; types.decls.len()], loc: None };
-    for t in decls {
-        let (name, span) = (&t.name.name, t.name.span);
+    for mut t in decls {
+        if t.kind == HostKind::Variant(vec![]) && (t.name.name == "loc" || types.by_name.get(&t.name.name).is_some_and(|i| matches!(types.decls[i.0 as usize].kind, TypeKind::Record(_)))) {
+            t.kind = HostKind::Record(vec![]);
+            if let Some(n) = t.tag.as_ref().or(t.loc.as_ref()) {
+                diags.error(n.span, "a record has no `{ .. }` here: its fields are in braces after `=`");
+            }
+        }
+        let (name, span) = (&t.name.name.clone(), t.name.span);
         if name == "loc" {
-            match &t.kind {
-                HostKind::Record(fs) => same_names(fs, &LOC_PARTS, "loc", "field", span, diags),
+            match &mut t.kind {
+                HostKind::Record(fs) => complete(fs, &LOC_PARTS, "loc", "field", diags),
                 _ => diags.error(span, format!("a location is a record: `type loc = {{ {} }}`", LOC_PARTS.join(", "))),
             }
             if out.loc.replace(t.clone()).is_some() {
@@ -316,17 +324,18 @@ pub fn load(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics)
             diags.error(span, format!("`{}` is a type of polypact, which is always generated", name));
             continue;
         }
-        match (&t.kind, &d.kind) {
+        match (&mut t.kind, &d.kind) {
             (HostKind::Record(have), TypeKind::Record(want)) => {
-                same_names(have, &want.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), name, "field", span, diags);
+                complete(have, &want.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), name, "field", diags);
             }
             (HostKind::Variant(have), TypeKind::Variant(want)) => {
-                let names: Vec<Name> = have.iter().map(|c| c.name.clone()).collect();
-                same_names(&names, &want.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), name, "constructor", span, diags);
-                for c in have.iter().filter(|c| !c.fields.is_empty()) {
+                let mut names: Vec<Name> = have.iter().map(|c| c.name.clone()).collect();
+                complete(&mut names, &want.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), name, "constructor", diags);
+                *have = names.into_iter().map(|n| have.iter().find(|c| c.name == n).cloned().unwrap_or(HostCtor { name: n, fields: vec![], positions: vec![] })).collect();
+                for c in have.iter_mut().filter(|c| !c.fields.is_empty()) {
                     match want.iter().find(|w| w.name == c.name.name).map(|w| &w.payload) {
                         Some(Payload::Record(fs)) => {
-                            same_names(&c.fields, &fs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), &c.name.name, "field", c.name.span, diags);
+                            complete(&mut c.fields, &fs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), &c.name.name, "field", diags);
                         }
                         Some(_) => diags.error(c.name.span, format!("the fields of `{}` have no names in the spec", c.name.name)),
                         None => {}
@@ -386,25 +395,25 @@ pub fn load(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics)
     (!diags.has_errors()).then_some(out)
 }
 
-/// The names are those of the spec, each once, in any order
-fn same_names(have: &[Name], want: &[&str], of: &str, what: &str, span: Span, diags: &mut Diagnostics) {
+/// The names are those of the spec, each once, in any order. Those that are left out are the same in the host
+fn complete(have: &mut Vec<Name>, want: &[&str], of: &str, what: &str, diags: &mut Diagnostics) {
     let mut seen = HashSet::new();
-    for n in have {
+    for n in have.iter() {
         if !want.contains(&n.name.as_str()) {
             diags.error(n.span, format!("`{}` has no {} `{}` in the spec", of, what, n.name));
         } else if !seen.insert(&n.name) {
             diags.error(n.span, format!("the {} `{}` is there twice", what, n.name));
         }
     }
-    let missing: Vec<String> = want.iter().filter(|w| !have.iter().any(|n| n.name == **w)).map(|w| format!("`{}`", w)).collect();
-    if !missing.is_empty() {
-        diags.error(span, format!("`{}` lacks the {}{} {}", of, what, if missing.len() == 1 { "" } else { "s" }, missing.join(", ")));
+    if want.iter().any(|w| !have.iter().any(|n| n.name == **w)) {
+        let usual = |w: &str| Name { name: w.into(), host: None, span: Span::default() };
+        *have = want.iter().map(|w| have.iter().find(|n| n.name == **w).cloned().unwrap_or_else(|| usual(w))).collect();
     }
 }
 
 /// The table that says that `module` has all types of a spec, with the usual names, to be edited
 pub fn template(target: &str, module: &str, types: &TypeTable) -> String {
-    let mut out = format!("extern {} {:?}\n\ntype loc = {{ {} }}\n", target, module, LOC_PARTS.join(", "));
+    let mut out = format!("extern {} {:?}\n\ntype loc\n", target, module);
     for d in types.decls.iter().filter(|d| !d.builtin) {
         out += &decl(target, d);
     }
@@ -420,28 +429,17 @@ fn position(target: &str) -> &'static str {
     }
 }
 
-/// The declaration of a type with the usual names, after an empty line
+/// The declaration of a type with the usual names
 fn decl(target: &str, d: &TypeDecl) -> String {
-    let width = crate::fmt::DEFAULT_WIDTH;
-    match &d.kind {
-        TypeKind::Record(fs) => {
-            let names: Vec<String> = fs.iter().map(|f| f.name.clone()).collect();
-            let one = format!("type {} = {{ {} }}", d.name, names.join(", "));
-            if crate::fmt::doc::width(&one) <= width {
-                return format!("\n{}\n", one);
-            }
-            let all: String = names.iter().map(|n| format!("  {},\n", n)).collect();
-            format!("\ntype {} = {{\n{}}}\n", d.name, all)
-        }
-        TypeKind::Variant(cs) => {
-            let ctors: Vec<String> = cs.iter().map(|c| ctor(target, c)).collect();
-            let one = format!("type {} = {}", d.name, ctors.join(" | "));
-            if !is_node(d) && crate::fmt::doc::width(&one) <= width {
-                return format!("\n{}\n", one);
-            }
-            format!("\ntype {}{} =\n{}", d.name, if is_node(d) { node(target) } else { "" }, edit::fill(&ctors, width))
-        }
-        TypeKind::Pending => String::new(),
+    let ctors: Vec<String> = positional(target, d).map(|(name, n)| format!("{}{}", name, positions(target, n))).collect();
+    let head = format!("type {}{}", d.name, if is_node(d) { node(target) } else { "" });
+    let one = format!("{} = {}", head, ctors.join(" | "));
+    if ctors.is_empty() {
+        head + "\n"
+    } else if crate::fmt::doc::width(&one) <= crate::fmt::DEFAULT_WIDTH {
+        one + "\n"
+    } else {
+        format!("{} =\n{}", head, edit::fill(&ctors, crate::fmt::DEFAULT_WIDTH))
     }
 }
 
@@ -450,12 +448,13 @@ fn node(target: &str) -> &'static str {
     if matches!(target, "ocaml" | "ts") { " { kind, loc }" } else { " { loc }" }
 }
 
-/// A constructor with its fields
-fn ctor(target: &str, c: &crate::elab::types::Ctor) -> String {
-    match &c.payload {
-        Payload::Record(fs) => format!("{} {{ {} }}", c.name, fs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")),
-        p => c.name.clone() + &positions(target, p.tys().len()),
-    }
+/// The constructors whose fields have names in the host but not in the spec, with their number: the table should have these
+fn positional<'a>(target: &str, d: &'a TypeDecl) -> impl Iterator<Item = (&'a str, usize)> {
+    let cs = match &d.kind {
+        TypeKind::Variant(cs) if target != "ocaml" => &cs[..],
+        _ => &[],
+    };
+    cs.iter().filter(|c| !matches!(c.payload, Payload::Record(_))).map(|c| (c.name.as_str(), c.payload.tys().len())).filter(|&(_, n)| n > 0)
 }
 
 /// `(_0, _1)`: fields without names in the spec. They have none in OCaml either. Else these are those that the parser uses, to be edited
@@ -501,8 +500,7 @@ rule s = | \"x\" -> Only { args: [] }
         let t = template("ocaml", "Syntax.Ast", &c.types);
         assert_eq!(
             t,
-            "extern ocaml \"Syntax.Ast\"\n\ntype loc = { line, column, end_line, end_column }\n\ntype Lit { kind, loc } =\n  | Int | None_\n
-type Op = Add | Sub\n\ntype Expr { kind, loc } =\n  | Bin { op, left }\n  | Const | Many\n\ntype Arg = { name, value, at }\n\ntype Only = { args }\n"
+            "extern ocaml \"Syntax.Ast\"\n\ntype loc\ntype Lit { kind, loc }\ntype Op\ntype Expr { kind, loc }\ntype Arg\ntype Only\n"
         );
         let h = read(&t).unwrap();
         assert_eq!(h.types.iter().flatten().count(), 5);
@@ -527,10 +525,30 @@ type Expr { kind as desc, loc } = | Bin { op as in, left as \"let\" } as Binary 
     }
 
     #[test]
+    fn same_names_are_left_out() {
+        let short = read("extern ocaml \"A\"\ntype loc = { column as col }\ntype Lit as lit_\ntype Op = Sub as Minus\ntype Expr { kind, loc } = Bin { left as lhs }\ntype Arg = {}\ntype Only").unwrap();
+        let long = read(
+            "extern ocaml \"A\"\ntype loc = { line, column as col, end_line, end_column }\ntype Lit as lit_ = Int | None_\ntype Op = Add | Sub as Minus
+type Expr { kind, loc } = Bin { op, left as lhs } | Const | Many\ntype Arg = { name, value, at }\ntype Only = { args }",
+        )
+        .unwrap();
+        // (Without the places in the tables)
+        let show = |h: &HostTypes| {
+            let names = |ns: &[Name]| ns.iter().map(|n| format!("{}:{:?} ", n.name, n.host)).collect::<String>();
+            let of = |t: &HostType| match &t.kind {
+                HostKind::Record(fs) => format!("{}{{ {}}}\n", names(std::slice::from_ref(&t.name)), names(fs)),
+                HostKind::Variant(cs) => names(std::slice::from_ref(&t.name)) + &cs.iter().map(|c| format!("| {}{{ {}}}", names(std::slice::from_ref(&c.name)), names(&c.fields))).collect::<String>() + "\n",
+            };
+            h.types.iter().flatten().chain(&h.loc).map(of).collect::<String>()
+        };
+        assert_eq!(show(&short), show(&long));
+    }
+
+    #[test]
     fn fields_by_position() {
         let c = crate::check("t.polypact", SPEC).checked.unwrap();
         let t = template("python", "a.b", &c.types);
-        assert!(t.contains("type Expr { loc } =\n  | Bin { op, left }\n  | Const(_0)"), "{}", t);
+        assert_eq!(t, "extern python \"a.b\"\n\ntype loc\ntype Lit { loc } = Int(_0)\ntype Op\ntype Expr { loc } = Const(_0) | Many(_0)\ntype Arg\ntype Only\n");
         let h = read_for("python", &t).unwrap();
         assert!(h.types.iter().flatten().any(|t| t.loc.is_some() && t.tag.is_none()));
         let of = |braces: &str, target: &str| {
@@ -551,7 +569,9 @@ type Expr { kind as desc, loc } = | Bin { op as in, left as \"let\" } as Binary 
             ("extern python \"a\"", "t.types:1:8: error: the table is for `python`, not for the target `ocaml`\n"),
             ("extern \"A\"", "t.types:1:8: error: expected the language of the module, found string \"A\"\n"),
             ("extern ocaml A", "t.types:1:14: error: expected the module that has the types, as a string, found identifier `A`\n"),
-            ("extern ocaml \"A\"\ntype Op = Add | Mul", "t.types:2:17: error: `Op` has no constructor `Mul` in the spec\nt.types:2:6: error: `Op` lacks the constructor `Sub`\n"),
+            ("extern ocaml \"A\"\ntype Op = Add | Mul", "t.types:2:17: error: `Op` has no constructor `Mul` in the spec\n"),
+            ("extern ocaml \"A\"\ntype Op = Add | Add as Plus", "t.types:2:17: error: the constructor `Add` is there twice\n"),
+            ("extern ocaml \"A\"\ntype Arg { kind, loc }", "t.types:2:12: error: a record has no `{ .. }` here: its fields are in braces after `=`\n"),
             ("extern ocaml \"A\"\ntype Nope = X", "t.types:2:6: error: the spec has no type `Nope`\n"),
             ("extern ocaml \"A\"\ntype Op = Add | Sub\ntype Op = Add | Sub", "t.types:3:6: error: `Op` is in the table twice\n"),
             ("extern ocaml \"A\"\ntype Op { kind, loc } = Add | Sub", "t.types:2:11: error: no constructor of `Op` has fields, so its values have no location\n"),
@@ -560,7 +580,7 @@ type Expr { kind as desc, loc } = | Bin { op as in, left as \"let\" } as Binary 
             ("extern ocaml \"A\"\ntype Lit { kind, loc } = Int | None_", "t.types:2:6: error: `Lit` has a location, but `loc` is not in the table\n"),
             ("extern ocaml \"A\"\ntype Lit { loc } = Int | None_", "t.types:2:10: error: these are the fields with the constructor and the location: `{ kind, loc }`, with `as` if they have other names\n"),
             ("extern ocaml \"A\"\ntype Lit = Int { a } | None_", "t.types:2:12: error: the fields of `Int` have no names in the spec\n"),
-            ("extern ocaml \"A\"\ntype loc = { line }", "t.types:2:6: error: `loc` lacks the fields `column`, `end_line`, `end_column`\n"),
+            ("extern ocaml \"A\"\ntype loc = { row }", "t.types:2:14: error: `loc` has no field `row` in the spec\n"),
             ("extern ocaml \"A\"\ntype SyntaxError = { a }", "t.types:2:6: error: `SyntaxError` is a type of polypact, which is always generated\n"),
         ] {
             assert_eq!(read(table).unwrap_err(), want, "{}", table);

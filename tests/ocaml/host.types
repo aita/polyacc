@@ -1,20 +1,18 @@
 // See host.polypact
 extern ocaml "Host_ast"
 
-type loc = { line, column as col, end_line, end_column as end_col }
+type loc = { column as col, end_column as end_col }
 
 // Without a location, and constructors that others have too
-type Lit as constant = Int | Str as String | Null
+type Lit as constant = Str as String
 
+// Names that are the same can be left out, or not
 type Expr { kind as desc, loc } =
   | Const | Name as Ident
-  | Bin { op, left as lhs, right as rhs } as Binary
-  | Call
-
-type Arg = { name, value, at as where }
+  | Bin { left as lhs, right as rhs } as Binary
+type Arg = { at as where }
 
 extern ocaml "Host_ast.Stmts"
 
 type Op as sign = Add as Plus | Sub as Minus
-
-type Stmt { kind as desc, loc } = Let | Eval | Block
+type Stmt { kind as desc, loc }

@@ -182,7 +182,8 @@ class Binary(Expr):
     right: Expr
 ```
 
-begin with the table that `polypact types` makes from the spec, as if all names were those of the parser's own classes:
+begin with the table that `polypact types` makes from the spec, which says that the module has all types, with the names of
+the parser's own classes:
 
 ```console
 $ polypact types arith.polypact --target python --module ast_types -o arith.types
@@ -193,22 +194,22 @@ Then give the names of your module with `as`, where they are others, and take ou
 ```text file=arith.types
 extern python "ast_types"
 
-type loc as Location = { line, column, end_line, end_column }
-
-type Expr { loc as where } =
-  | Num(value) | Bin { left, op, right } as Binary
-
+type loc as Location
+type Expr { loc as where } = Num(value) | Bin as Binary
 type Op = Add as ADD | Sub as SUB
 ```
 
 - `extern python "ast_types"` names the module of the types after it, up to the next `extern`. It can be in a package:
   `"syntax.ast"`, or `".ast"` for one beside the parser.
-- `type loc` has the names of the four numbers of a location: lines and columns, which count from 1. It is needed if some
-  type has a location.
+- What has the same name in your module can be left out, as the fields of `Bin` here. The names are those of the
+  spec, and `as` gives yours: `Bin { left as lhs } as Binary`. A type without other names is just `type Op`.
+- `type loc` is the class of locations. It takes `line`, `column`, `end_line` and `end_column`, which count from 1. Other names go
+  as in a record: `type loc = { column as col }`. It is needed if some type has a location.
 - `{ loc as where }` after the name of a variant type is the attribute with the location, which all its constructors have.
   Without it, they have none.
-- `Num(value)` names fields that have no names in the spec, in their order. For others, the names are those of the spec, all
-  of a type must be there, and the order does not matter.
+- `Num(value)` names fields that have no names in the spec, in their order.
+- Your classes need every field of the spec. If one is missing, `mypy` says so in the generated module, and without it
+  the call of the class fails with a `TypeError`. Fields that the spec does not have need a default value.
 - A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
 
 With the table, `arith.parse_expr` returns an `ast_types.Expr`:

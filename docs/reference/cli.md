@@ -378,7 +378,7 @@ the spec. Edit it and give it to `polypact build --types` for [OCaml](ocaml.md#t
 | `--target <target>`, `-t` | The language of the module |
 | `--module <name>` | The module, such as `Ast` or `Syntax.Ast` |
 | `-o <file>` | Write the table to a file, which must not exist yet: your edits would be lost |
-| `--update <file>` | Instead of the others: bring this table up to date with the spec, in place. New fields, constructors and types that those in the table contain are added, and what the spec no longer has is taken out. Your names and comments stay |
+| `--update <file>` | Instead of the others: bring this table up to date with the spec, in place. What the spec no longer has is taken out, and types that those in the table contain are added. Your names and comments stay |
 
 ## `polypact fmt`
 
