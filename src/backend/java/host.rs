@@ -139,7 +139,7 @@ pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
             out.push(format!("a class `{0}` cannot be in another `{0}` in Java: write `as \".{0}\"` if it is beside it", n));
         }
     }
-    for (what, n) in hosts.names() {
+    for (what, n, _) in hosts.names() {
         let ok = match what {
             "type" => types(n),
             "constructor" => types(n.strip_prefix('.').unwrap_or(n)),

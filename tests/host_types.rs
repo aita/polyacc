@@ -87,3 +87,20 @@ fn java() {
     let dir = run("java", &Build { target: "java", files, commands });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn go() {
+    if !have("go") {
+        return;
+    }
+    let files = &[
+        ("host.mod", "go.mod"),
+        ("host_ast.go", "ast/ast.go"),
+        ("host_sign.go", "ast/sign/sign.go"),
+        ("host_stmt.go", "host/stmt.go"),
+        ("host_main.go", "main.go"),
+    ];
+    let commands = &["mv host.go host", "go vet ./...", "go run ."];
+    let dir = run("go", &Build { target: "go", files, commands });
+    let _ = std::fs::remove_dir_all(&dir);
+}

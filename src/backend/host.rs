@@ -164,21 +164,20 @@ impl Hosts {
         }
     }
 
-    /// All names of the table's types, with what they are, to be checked
-    pub fn names(&self) -> Vec<(&'static str, &str)> {
+    /// All names of the table's types, with what they are and the number of the module, to be checked
+    pub fn names(&self) -> Vec<(&'static str, &str, usize)> {
         let mut out = vec![];
         for h in self.types.iter().flatten() {
-            out.push(("type", h.name.as_str()));
-            out.extend(h.loc.iter().map(|l| ("field", l.as_str())));
-            out.extend(h.fields.iter().map(|f| ("field", f.as_str())));
+            out.push(("type", h.name.as_str(), h.module));
             for (n, fs) in &h.ctors {
-                out.push(("constructor", n));
-                out.extend(fs.iter().map(|f| ("field", f.as_str())));
+                out.push(("constructor", n, h.module));
+                out.extend(fs.iter().map(|f| ("field", f.as_str(), h.module)));
             }
+            out.extend(h.fields.iter().chain(&h.loc).map(|f| ("field", f.as_str(), h.module)));
         }
         if let Some(l) = &self.loc {
-            out.push(("type", &l.name));
-            out.extend(l.fields.iter().map(|f| ("field", f.as_str())));
+            out.push(("type", &l.name, l.module));
+            out.extend(l.fields.iter().map(|f| ("field", f.as_str(), l.module)));
         }
         out
     }

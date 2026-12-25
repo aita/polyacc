@@ -61,9 +61,9 @@ pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
     let mut out = crate::backend::host::problems(table, c, &code, "TypeScript", "{ kind, loc }");
     let ident = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic() || "_$".contains(c)) && s.chars().all(|c| c.is_ascii_alphanumeric() || "_$".contains(c));
     let hosts = hosts(c);
-    let tags = hosts.types.iter().flatten().filter(|h| !h.ctors.is_empty() && !h.is_enum).map(|h| ("field", h.tag.as_str()));
+    let tags = hosts.types.iter().flatten().filter(|h| !h.ctors.is_empty() && !h.is_enum).map(|h| ("field", h.tag.as_str(), h.module));
     // (Constructors are strings. A type can be in a namespace, and `{ __proto__: x }` sets the prototype)
-    for (what, n) in hosts.names().into_iter().filter(|(what, _)| *what != "constructor").chain(tags) {
+    for (what, n, _) in hosts.names().into_iter().filter(|(what, ..)| *what != "constructor").chain(tags) {
         let ok = if what == "type" { n.split('.').all(|n| ident(n) && !KEYWORDS.contains(&n)) } else { ident(n) && n != "__proto__" };
         if !ok {
             out.push(format!("`{}` cannot be the name of a {} in TypeScript", n, what));

@@ -110,7 +110,7 @@ pub fn problems(c: &Checked, g: &Grammar) -> Vec<String> {
             out.push(format!("`{}` is not the name of a Python module", m));
         }
     }
-    for (what, n) in hosts.names() {
+    for (what, n, _) in hosts.names() {
         // (A type can be in a class: `Outer.Expr`)
         if !(ident(n) || what != "field" && n.split('.').all(ident)) || what == "constructor" && !enum_member(n) && !ident(n) {
             out.push(format!("`{}` cannot be the name of a {} in Python", n, what));

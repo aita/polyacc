@@ -12,10 +12,12 @@ use std::fmt::Write as _;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod style;
 mod types;
 
 pub use body::POLICY;
+pub use host::problems as host_problems;
 
 const RUNTIME: &str = include_str!("runtime.go");
 const STRINGS: &str = include_str!("strings.go");
@@ -42,9 +44,12 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let p = Program::new(c, g, &style::GoStyle::new(c, g));
+    let mut p = Program::new(c, g, &style::GoStyle::new(c, g));
+    let hosts = host::hosts(c, g);
+    host::apply(&hosts, &mut p.names);
+    hosts.publish(&mut p);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
-    let mut e = Emitter { x: &Cx { p: &p }, c, g, v, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())), dialects, out: String::new() };
+    let mut e = Emitter { x: &Cx { p: &p, hosts }, c, g, v, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())), dialects, out: String::new() };
     e.emit_all();
     OutputFile { path: format!("{}.go", package(c)), contents: e.out }
 }
@@ -148,6 +153,7 @@ impl<'a> Emitter<'a> {
         for imp in errors.into_iter().chain(["math", "sort", "strconv", "strings", "sync", "unicode/utf8"]) {
             self.line(format!("\t{}", go_str(imp)));
         }
+        self.host_imports();
         self.line(")");
         self.line("");
         self.table_types();
@@ -161,6 +167,7 @@ impl<'a> Emitter<'a> {
         self.token_kinds();
         self.tuple_types();
         self.types();
+        self.hosted();
         self.externs();
         self.features();
         self.states();

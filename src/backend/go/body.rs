@@ -566,7 +566,11 @@ impl<'a> Body<'a> {
 
     fn op(&self, op: &Op, ty: TyId) -> E {
         let x = self.x;
-        let fields = |names: &[String], xs: &[Atom]| -> Vec<String> { names.iter().zip(self.atoms(xs)).map(|(n, x)| format!("{}: {}", n, x)).collect() };
+        // (`host`: a location is changed to the host's)
+        let fields = |names: &[String], xs: &[Atom], fs: &[Field], host: bool| -> Vec<String> {
+            let value = |x: &Atom, f: &Field| if host && *self.x.types().get(f.ty) == Type::Loc { format!("tyToHost({})", self.atom(x).s) } else { self.atom(x).s };
+            names.iter().zip(xs.iter().zip(fs)).map(|(n, (x, f))| format!("{}: {}", n, value(x, f))).collect()
+        };
         match op {
             Op::Prim(p, xs) => self.prim(*p, xs, ty),
             Op::Arith(a, xs, _) => {
@@ -602,12 +606,19 @@ impl<'a> Body<'a> {
             }
             Op::Ctor { ty, ctor, args, loc } => {
                 let c = &x.p.names.types[*ty].ctors[*ctor];
-                let mut all = fields(&c.fields, args);
-                all.extend(c.auto_loc.iter().zip(loc).map(|(n, l)| format!("{}: {}", n, self.atom(l).s)));
+                let host = x.hosts.get(*ty).is_some();
+                let mut all = fields(&c.fields, args, &x.types().ctors(*ty)[*ctor].fields, host);
+                all.extend(c.auto_loc.iter().zip(loc).map(|(n, l)| if host { format!("{}: tyToHost({})", n, self.atom(l).s) } else { format!("{}: {}", n, self.atom(l).s) }));
                 untyped(format!("&{}{{{}}}", c.name, all.join(", ")), COMPOSITE)
             }
-            Op::Record { ty, fields: xs } => e(format!("&{}{{{}}}", x.name(*ty), fields(&x.p.names.types[*ty].record.fields, xs).join(", ")), COMPOSITE),
-            Op::Field { of, ty, field } => e(format!("{}.{}", self.atom(of).at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX),
+            Op::Record { ty, fields: xs } => {
+                let all = fields(&x.p.names.types[*ty].record.fields, xs, x.types().fields(*ty), x.hosts.get(*ty).is_some());
+                e(format!("&{}{{{}}}", x.name(*ty), all.join(", ")), COMPOSITE)
+            }
+            Op::Field { of, ty, field } => {
+                let v = e(format!("{}.{}", self.atom(of).at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX);
+                self.taken(v, *ty, x.types().fields(*ty)[*field].ty)
+            }
             Op::Tuple(xs) | Op::List(xs) => e(format!("{}{{{}}}", x.go(ty), self.atoms(xs).join(", ")), COMPOSITE),
             Op::Prepend(xs, rest) => {
                 let f = format!("tyCons[{}]", x.go(x.elem(ty)));
@@ -691,14 +702,25 @@ impl<'a> Body<'a> {
             Prim::CharCode => fun("tyCharCode"),
             Prim::CharOf => fun("tyCharOf"),
             Prim::Quote => fun("tyQuote"),
-            Prim::LocOf => method("Location"),
+            Prim::LocOf => match self.atom_ty(&xs[0]).and_then(|t| x.hosted(t)) {
+                Some((d, _)) => fun(&format!("tyLocT{}", d)),
+                None => method("Location"),
+            },
+            // (A location that was the host's has no offset)
+            Prim::SameStart if x.hosts.loc.is_some() => fun("tySameLine"),
             Prim::SameStart => e(format!("{}.Start == {}.Start", a(0).at(POSTFIX), a(1).at(POSTFIX)), COMPARE),
             // The location is evaluated first
+            Prim::WithLoc if x.hosted(ty).is_some() => fun(&format!("tyAtT{}", x.hosted(ty).unwrap().0)),
             Prim::WithLoc => call_of(format!("tyWithLoc[{}]", x.go(ty)), &self.atoms(xs)),
             Prim::MapGet => fun(if x.nilable(x.elem(ty)) { "tyMapGetN" } else { "tyMapGetP" }),
             Prim::MapSet => method("Set"),
             Prim::MapRemove => method("Remove"),
         }
+    }
+
+    /// A field of type `field` of a value of type `ty`: a location that the host has is changed to the parser's
+    fn taken(&self, x: E, ty: usize, field: TyId) -> E {
+        if self.x.hosts.get(ty).is_some() && *self.x.types().get(field) == Type::Loc { call_of("tyOfHost", &[x.s]) } else { x }
     }
 
     // ---------------- Patterns ----------------
@@ -748,9 +770,9 @@ impl<'a> Body<'a> {
                         }
                         None => format!("{}.(*{})", s.at(POSTFIX), c.name),
                     };
-                    e(format!("{}.{}", node, c.fields[*arg]), POSTFIX)
+                    self.taken(e(format!("{}.{}", node, c.fields[*arg]), POSTFIX), *ty, t.expect("its type"))
                 }
-                Step::Field { ty, field } => e(format!("{}.{}", s.at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX),
+                Step::Field { ty, field } => self.taken(e(format!("{}.{}", s.at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX), *ty, t.expect("its type")),
                 Step::Part(k) => {
                     // (A pointer to a struct has its fields too)
                     let of = if s.p == UNARY { s.s.trim_start_matches('*').to_string() } else { s.at(POSTFIX) };
@@ -778,6 +800,10 @@ impl<'a> Body<'a> {
         let eq = |x: E, y: String| compare(x, "==", "!=", y);
         let len = |x: E| call_of("len", &[x.s]);
         match test {
+            Test::Ctor { ty, ctor } if self.x.hosts.get(*ty).is_some() => {
+                let is = call_of(format!("tyIsA[*{}]", self.x.ctor(*ty, *ctor)), &[x.s]);
+                if no { not(is) } else { is }
+            }
             Test::Ctor { ctor, .. } => eq(e(format!("{}.tyTag()", x.at(POSTFIX)), POSTFIX), ctor.to_string()),
             Test::Enum { ty, ctor } => eq(x, self.x.ctor(*ty, *ctor).into()),
             Test::Int(n) => eq(x, n.to_string()),

@@ -20,6 +20,8 @@ pub enum Kind {
 /// What the parts of the backend read
 pub struct Cx<'a> {
     pub p: &'a Program<'a>,
+    /// The types that the host has already
+    pub hosts: crate::backend::host::Hosts,
 }
 
 impl<'a> Cx<'a> {
@@ -51,6 +53,15 @@ impl<'a> Cx<'a> {
 
     pub fn ctor(&self, def: usize, ctor: usize) -> &'a str {
         &self.p.names.types[def].ctors[ctor].name
+    }
+
+    /// The host's type, if it is one or an option of a variant or record of it
+    pub fn hosted(&self, t: TyId) -> Option<(usize, &crate::backend::host::Host)> {
+        match self.types().all.get(t.index())? {
+            Type::Named(d) => Some((*d, self.hosts.get(*d)?)),
+            Type::Option(x) if self.nilable(*x) => self.hosted(*x),
+            _ => None,
+        }
     }
 
     /// Whether `nil` is no value of the type but can be one in Go: it is the `None` of an option of it.
@@ -108,7 +119,11 @@ impl<'a> Cx<'a> {
             }
             Type::Option(x) => format!("tySexpOptPtr({}, {})", v, closure(*x, &e)),
             Type::Map(k, x) => {
-                let less = if *self.types().get(*k) == Type::Bool { "tyLessBool".into() } else { format!("func(a, b {}) bool {{ return a < b }}", self.go(*k)) };
+                let host = match self.types().get(*k) {
+                    Type::Named(d) if self.hosts.get(*d).is_some() => Some(d),
+                    _ => None,
+                };
+                let less = if *self.types().get(*k) == Type::Bool { "tyLessBool".into() } else if let Some(d) = host { format!("func(a, b {}) bool {{ return tyOrderT{}(a) < tyOrderT{}(b) }}", self.go(*k), d, d) } else { format!("func(a, b {}) bool {{ return a < b }}", self.go(*k)) };
                 format!("tySexpMap({}, {}, {}, {})", v, less, closure(*k, &format!("k{}", depth)), closure(*x, &e))
             }
             Type::Tuple(ts) => {
@@ -142,6 +157,7 @@ impl Emitter<'_> {
         for (i, d) in x.types().defs.iter().enumerate() {
             let (name, names) = (x.name(i), &x.p.names.types[i]);
             match (x.kind(i), &d.kind) {
+                _ if x.hosts.get(i).is_some() => {}
                 (Kind::Enum, TypeDefKind::Variant(cs)) => {
                     self.line(format!("// {} is the enum `{}`.", name, d.name));
                     self.line(format!("type {} int", name));
@@ -228,12 +244,22 @@ impl Emitter<'_> {
         };
         for (i, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[i];
+            let host = x.hosts.get(i).is_some();
             // The arguments of tySexpNode
             let parts = |open: &str, name: &str, close: &str, fields: &[String], fs: &[Field]| {
-                let each = fields.iter().zip(fs).map(|(n, f)| labeled(f, x.sexp(f.ty, &format!("n.{}", n), 0)));
+                let each = fields.iter().zip(fs).map(|(n, f)| {
+                    let v = if host && *x.types().get(f.ty) == Type::Loc { format!("tyOfHost(n.{})", n) } else { format!("n.{}", n) };
+                    labeled(f, x.sexp(f.ty, &v, 0))
+                });
                 [go_str(&format!("{}{}", open, name)), go_str(close)].into_iter().chain(each).collect::<Vec<_>>().join(", ")
             };
             match (x.kind(i), &d.kind) {
+                (Kind::Enum, TypeDefKind::Variant(cs)) if host => {
+                    let all: Vec<String> = cs.iter().map(|c| go_str(&c.name)).collect();
+                    self.line(format!("func tySexpT{}(v {}) tySexp {{", i, names.name));
+                    self.line(format!("\treturn tySexpText([]string{{{}, {}}}[tyOrderT{}(v)])", all.join(", "), go_str(&format!("{}(?)", d.name)), i));
+                    self.line("}");
+                }
                 (Kind::Enum, _) => self.line(format!("func tySexpT{}(v {}) tySexp {{ return tySexpText(v.String()) }}", i, names.name)),
                 (Kind::Variant, TypeDefKind::Variant(cs)) => {
                     self.line(format!("func tySexpT{}(v {}) tySexp {{", i, names.name));
@@ -274,7 +300,14 @@ impl Emitter<'_> {
                 Type::Option(o) => Some(*o),
                 _ => None,
             };
-            if seen.insert(x.go(t)) {
+            if let Some((d, h)) = x.hosted(t).filter(|(_, h)| !h.ctors.is_empty() && !h.is_enum) {
+                // (Others may implement the interface too)
+                let all: Vec<String> = (0..h.ctors.len()).map(|k| format!("*{}", x.ctor(d, k))).filter(|c| seen.insert(c.clone())).collect();
+                if !all.is_empty() {
+                    self.line(format!("\tcase {}:", all.join(", ")));
+                    self.line(format!("\t\treturn tySexpT{}(v.({})).String()", d, x.name(d)));
+                }
+            } else if seen.insert(x.go(t)) {
                 self.line(format!("\tcase {}:", x.go(t)));
                 self.line(match of {
                     Some(o) if !x.nilable(o) => format!("\t\tif x == nil {{ return \"None\" }}; return {}.String()", x.sexp(o, "(*x)", 0)),
