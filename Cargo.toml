@@ -5,7 +5,7 @@ edition = "2021"
 license = "MIT"
 # src/main.rs is the library module `polypact::cli`; the binary is src/bin/polypact.rs
 autobins = false
-description = "yacc-style parser generator: algebraic data types and typed actions -> parsers for Python, Go, Rust, C, C++, OCaml, TypeScript and Java"
+description = "Parser generator: write one grammar, get parsers in Python, Go, Rust, C, C++, OCaml, TypeScript and Java"
 repository = "https://github.com/aita/polypact"
 documentation = "https://github.com/aita/polypact/tree/main/docs/reference"
 readme = "README.md"
