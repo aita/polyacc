@@ -64,6 +64,22 @@ fn every_spec_verifies() {
     assert!(n > 40, "only {} specs", n);
 }
 
+/// The types of literals are in the table, also if no variable or field has them
+#[test]
+fn types_of_literals() {
+    let exprs = [
+        "float_to_string(1.5)", "int_to_string(3)", "int_to_float(3)", "1.5 == 2.5", "1 + 2 == 3", "1 < 2", "\"x\" == \"y\"", "!(true && false)",
+        "if 1 < 2 then 1.5 else 2.5", "if \"x\" == \"y\" then () else ()", "[int_to_string(1)]", "Some(1 == 2)", "let x = 1 in ()", "(1.5, ())",
+        "match 1.5 == 2.5 with | true -> () | _ -> ()", "match Some(1) with | Some(2) -> () | _ -> ()",
+    ];
+    for e in exprs {
+        let (c, g) = load(&format!("grammar T\ntoken \"a\"\nstart s\nrule s =\n  | \"a\" -> {}\n", e)).unwrap_or_else(|m| panic!("{}: {}", e, m));
+        for interpreter in [false, true] {
+            verify(&lower(&c, &g, interpreter)).unwrap_or_else(|m| panic!("{}: {}", e, m));
+        }
+    }
+}
+
 /// The text of all functions of a spec with these declarations and alternatives of the start rule
 fn show(decls: &str, alts: &str) -> String {
     let src = format!("grammar T\n\ntype V = A(int) | B(int) | C(string, V) | D\n\ntoken ID(string) = /[a-z]+/\ntoken NUM(int) = /[0-9]+/ -> parse_int($text)\ntoken \"a\" \"b\"\nskip /[ \\n]+/\n\nstart main\n\n{}\n\nrule main =\n{}\n", decls, alts);

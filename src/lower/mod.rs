@@ -519,6 +519,10 @@ impl<'l, 'c> Body<'l, 'c> {
     /// The code that computes `e`, added to `out`, and its value
     fn expr(&mut self, e: &TExpr, out: &mut Vec<Stmt>) -> Reach<Atom> {
         let lit = |l: Lit| Ok(Atom::Lit(l));
+        // (A literal has no variable, so nothing else may have added its type to the table)
+        if matches!(e.ty, Ty::Int | Ty::Float | Ty::Bool | Ty::String) {
+            self.l.ty(&e.ty);
+        }
         let op = match &e.kind {
             TExprKind::Comp(..) => unreachable!("replaced by `desugar`"),
             TExprKind::Var(VarRef::Slot(i)) => return Ok(self.slots[*i].clone()),
