@@ -140,3 +140,24 @@ fn rust_mistakes() {
     assert_eq!(all("ast", " { kind }", " as Lit"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, loc } =`\n`Lit` and `Op` are the same type in the table, which they cannot be in Rust\n");
     assert!(all("ast", " { loc }", "").contains("error: these are the fields with the constructor and the location: `{ kind, loc }` or `{ kind }`"));
 }
+
+#[test]
+fn cpp() {
+    if !have("cpp") {
+        return;
+    }
+    let files = &[("host_ast.hpp", "host_ast.hpp"), ("host_stmts.hpp", "host_stmts.hpp"), ("host_test.cpp", "host_test.cpp")];
+    let dir = run("cpp", &Build { target: "cpp", files, commands: &["g++ -std=c++17 -Wall -Wextra -Werror -o host_test host_test.cpp host.cpp", "./host_test"] });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cpp_mistakes() {
+    let loc = "type loc = { line, column, end_line, end_column }";
+    let types = "type Lit = Int | Str | Null\ntype Arg = { name, value, at }\ntype Stmt { kind, loc } = Let | Eval | Block";
+    let all = |header: &str, expr: &str, op: &str| {
+        refused("cpp", &format!("extern cpp {}\n{}\n{}\ntype Expr{} = Const | Name | Bin | Call\ntype Op{} = Add | Sub\n", header, loc, types, expr, op))
+    };
+    assert_eq!(all("\"ast.hpp\" as int", " { kind, loc }", " as \"A::B\""), "`int` cannot be the name of a namespace in C++\n");
+    assert_eq!(all("\"\"", " { kind }", " as int"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, loc } =`\n`` is not the name of a header\n`int` cannot be the name of a type in C++\n");
+}

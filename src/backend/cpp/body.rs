@@ -1,6 +1,7 @@
 //! Functions and actions in C++, from the lowered code: `emit::flow` decides which statements there
 //! are and in which order, `emit::nest` what goes into an expression; this prints them.
 
+use super::host;
 use super::types::{Cx, Kind};
 use super::{comment, cpp_lit};
 use crate::backend::c::expr::*;
@@ -486,7 +487,11 @@ impl<'a> Body<'a> {
             // The last case is as good as any for what does not happen
             None => all.last_mut().expect("a case").0.push(other()),
         }
-        let x = if matches!(cases[0].0[0], Test::Ctor { .. }) { member(&x, "index()") } else { x };
+        let x = match cases[0].0[0] {
+            Test::Ctor { ty, .. } if self.x.host.get(ty).is_some() => fun("ty_ctor", vec![x.s]),
+            Test::Ctor { .. } => member(&x, "index()"),
+            _ => x,
+        };
         self.line(format!("switch ({}) {{", x.s));
         for (labels, b) in all {
             // No jump to a later case may pass a declaration
@@ -664,12 +669,20 @@ impl<'a> Body<'a> {
             Op::Prim(p, xs) => self.prim(*p, xs, ty),
             Op::Arith(..) => e(format!("(int64_t){}", self.unsigned(op).at(UNARY)), UNARY),
             Op::Wide(n, _) => e(c_int(*n), UNARY),
+            Op::Ctor { ty, ctor, args, loc } if x.host.get(*ty).is_some() => {
+                let loc = self.atom(loc.as_ref().expect("no field `loc: loc`")).s;
+                fun(host::make(x, *ty, Some(*ctor)), [vec![self.arena(), loc], self.atoms(args)].concat())
+            }
+            Op::Record { ty, fields } if x.host.get(*ty).is_some() => fun(host::make(x, *ty, None), self.atoms(fields)),
             Op::Ctor { ty, ctor, args, loc } => {
                 let mut all = vec![self.arena(), format!("{}{}", x.ctor(*ty, *ctor), braces(args))];
                 all.extend(loc.iter().map(|l| self.atom(l).s));
                 fun(x.name(*ty), all)
             }
             Op::Record { ty, fields } => e(format!("{}{}", x.name(*ty), braces(fields)), POSTFIX),
+            Op::Field { of, ty: d, field } if x.host.get(*d).is_some() => {
+                e(host::own(x, ty, member(&self.atom(of), &x.p.names.types[*d].record.fields[*field]).s), POSTFIX)
+            }
             Op::Field { of, ty, field } => member(&self.atom(of), &x.p.names.types[*ty].record.fields[*field]),
             Op::Tuple(xs) => fun(x.ct(ty), self.atoms(xs)),
             Op::List(xs) => fun(format!("{}::of", x.ct(ty)), vec![self.arena(), braces(xs)]),
@@ -752,12 +765,27 @@ impl<'a> Body<'a> {
             Prim::CharCode => fun("ty_char_code", self.atoms(xs)),
             Prim::CharOf => new("ty_char_of".into()),
             Prim::Quote => new("ty_quote_in".into()),
+            Prim::LocOf if self.host_of(&xs[0]).is_some() => {
+                let l = self.host_of(&xs[0]).and_then(|d| x.host.get(d)?.loc.as_ref()).expect("checked by `problems`");
+                fun("ty_own_loc", vec![format!("{}->{}", a(0).at(POSTFIX), l)])
+            }
+            Prim::WithLoc if self.host_of(&xs[1]).is_some() => new("ty_at".into()),
+            // (Those of the host have no offsets)
+            Prim::SameStart if x.host.has_loc() => fun("ty_same_place", self.atoms(xs)),
             Prim::LocOf => method(0, "loc", vec![]),
             Prim::SameStart => fun("ty_same_start", self.atoms(xs)),
             Prim::WithLoc => method(1, "with_loc", vec![self.arena(), a(0).s]),
             Prim::MapGet => method(0, "get", self.atoms(&xs[1..])),
             Prim::MapSet => method(0, "set", [vec![self.arena()], self.atoms(&xs[1..])].concat()),
             Prim::MapRemove => method(0, "remove", [vec![self.arena()], self.atoms(&xs[1..])].concat()),
+        }
+    }
+
+    /// The host's type of a value
+    fn host_of(&self, a: &Atom) -> Option<usize> {
+        match self.x.types().get(self.f.vars[a.var()?.index()].ty) {
+            Type::Named(d) => self.x.host.get(*d).map(|_| *d),
+            _ => None,
         }
     }
 
@@ -781,6 +809,14 @@ impl<'a> Body<'a> {
                     continue;
                 }
                 Step::Item(i) => e(format!("{}[{}]", s.at(POSTFIX), skip + i), POSTFIX),
+                Step::Arg { ty, ctor, arg } if self.x.host.get(*ty).is_some() => {
+                    let c = self.x.host.part(*ty, &self.x.ctor(*ty, *ctor), &s.at(POSTFIX));
+                    let part = format!("{}->{}", c, self.x.p.names.types[*ty].ctors[*ctor].fields[*arg]);
+                    e(host::own(self.x, self.x.types().ctors(*ty)[*ctor].fields[*arg].ty, part), POSTFIX)
+                }
+                Step::Field { ty, field } if self.x.host.get(*ty).is_some() => {
+                    e(host::own(self.x, self.x.types().fields(*ty)[*field].ty, member(&s, &self.x.p.names.types[*ty].record.fields[*field]).s), POSTFIX)
+                }
                 Step::Arg { ty, ctor, arg } => {
                     member(&s, &format!("as<{}>().{}", self.x.ctor(*ty, *ctor), self.x.p.names.types[*ty].ctors[*ctor].fields[*arg]))
                 }
@@ -807,6 +843,9 @@ impl<'a> Body<'a> {
         let eq = |x: E, y: &str| e(format!("{} {} {}", x.at(SUM), if no { "!=" } else { "==" }, y), EQ);
         let is = |x: E, yes: bool| if yes != no { x } else { not(x) };
         match test {
+            Test::Ctor { ty, ctor } if self.x.host.get(*ty).is_some() => {
+                is(fun(format!("std::holds_alternative<{}>", self.x.ctor(*ty, *ctor)), vec![self.x.host.variant(*ty, &x.at(POSTFIX))]), true)
+            }
             Test::Ctor { ty, ctor } => is(member(&x, &format!("is<{}>()", self.x.ctor(*ty, *ctor))), true),
             Test::Enum { ty, ctor } => eq(x, &self.x.ctor(*ty, *ctor)),
             Test::Int(n) => eq(x, &c_int(*n)),

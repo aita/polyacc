@@ -779,6 +779,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                             "go" => polypact::backend::go::host_problems(&checked, &g),
                             "java" => polypact::backend::java::host_problems(&checked, &g),
                             "rust" => polypact::backend::rust::host_problems(&checked, &g),
+                            "cpp" => polypact::backend::cpp::host_problems(&checked, &g),
                             _ => polypact::backend::python::host_problems(&checked, &g),
                         };
                         if !problems.is_empty() {

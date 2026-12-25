@@ -1,5 +1,6 @@
 //! Types in C++: how they are written, their definitions, S-expressions and copies.
 
+use super::host::CppHosts;
 use super::{cpp_lit, ident, namespace, runtime_names, Emitter, KEYWORDS};
 use crate::elab::types::{Ty, TypeId, TypeKind};
 use crate::elab::Checked;
@@ -79,10 +80,12 @@ pub struct Cx<'a> {
     module: HashSet<String>,
     /// By definition: the host can make a value of this enum, which may be none of the constructors
     open: Vec<bool>,
+    /// The types that the host has already
+    pub host: CppHosts,
 }
 
 impl<'a> Cx<'a> {
-    pub fn new(p: &'a Program<'a>, g: &Grammar) -> Cx<'a> {
+    pub fn new(p: &'a Program<'a>, g: &Grammar, host: CppHosts) -> Cx<'a> {
         let mut types = p.code.types.clone();
         let tokens = g.terminals[FIRST_TOKEN..].iter().map(|t| types.of(&t.ty)).collect();
         assert_eq!(types.all.len(), p.code.types.all.len(), "`facts` has the types of all symbols");
@@ -95,7 +98,7 @@ impl<'a> Cx<'a> {
         let n = &p.names;
         let mut module = runtime_names(p.c);
         module.extend(n.types.iter().map(|t| &t.name).chain(&n.terminals).chain(n.feature.iter().map(|f| &f.ty)).chain([&n.features, &n.levels]).cloned());
-        Cx { p, ns: namespace(p.c), tokens, module, open }
+        Cx { p, ns: namespace(p.c), tokens, module, open, host }
     }
 
     pub fn types(&self) -> &'a Types {
@@ -123,6 +126,9 @@ impl<'a> Cx<'a> {
 
     /// An enumerator, or the struct of a constructor
     pub fn ctor(&self, def: usize, ctor: usize) -> String {
+        if self.host.get(def).is_some_and(|h| !h.is_enum) {
+            return self.p.names.types[def].ctors[ctor].name.clone();
+        }
         format!("{}::{}", self.name(def), self.p.names.types[def].ctors[ctor].name)
     }
 
@@ -145,6 +151,9 @@ impl<'a> Cx<'a> {
             Type::Str => "std::string_view".into(),
             Type::Loc => format!("{}Loc", p),
             Type::Unit => format!("{}Unit", p),
+            Type::Named(d) if self.host.get(*d).is_some() => {
+                if self.kind(*d) == Kind::Variant { format!("const {}*", self.name(*d)) } else { self.name(*d).into() }
+            }
             Type::Named(d) => format!("{}{}", p, self.name(*d)),
             Type::List(x) => format!("{}List<{}>", p, self.ct_q(*x, q)),
             Type::Option(x) => format!("std::optional<{}>", self.ct_q(*x, q)),
@@ -159,7 +168,7 @@ impl<'a> Cx<'a> {
 
     /// Whether values of the type are passed by value, rather than by const reference
     pub fn scalar(&self, t: TyId) -> bool {
-        self.p.facts[t.index()].scalar
+        self.p.facts[t.index()].scalar || matches!(self.types().get(t), Type::Named(d) if self.host.get(*d).is_some() && self.kind(*d) == Kind::Variant)
     }
 
     pub fn param(&self, t: TyId, name: &str) -> String {
@@ -172,7 +181,7 @@ impl<'a> Cx<'a> {
     }
 
     /// The type of a definition
-    fn def(&self, def: usize) -> TyId {
+    pub fn def(&self, def: usize) -> TyId {
         TyId(self.types().all.iter().position(|t| *t == Type::Named(def)).expect("`facts` has all definitions") as u32)
     }
 
@@ -203,8 +212,10 @@ impl Emitter<'_> {
         let x = self.x;
         let (defs, ns) = (&x.types().defs, &x.ns);
         let ctors = |i: usize| x.p.names.types[i].ctors.iter().zip(x.types().ctors(i));
+        let mine = |i: &usize| x.host.get(*i).is_none();
+        self.host_types();
         // Forward declarations and enums
-        for (i, d) in defs.iter().enumerate() {
+        for (i, d) in defs.iter().enumerate().filter(|(i, _)| mine(i)) {
             match x.kind(i) {
                 Kind::Variant => self.hl(format!("class {};", x.name(i))),
                 Kind::Record => self.hl(format!("struct {};", x.name(i))),
@@ -217,7 +228,7 @@ impl Emitter<'_> {
         }
         self.hl("");
         // Variant handles
-        for (i, d) in defs.iter().enumerate().filter(|(i, _)| x.kind(*i) == Kind::Variant) {
+        for (i, d) in defs.iter().enumerate().filter(|(i, _)| mine(i) && x.kind(*i) == Kind::Variant) {
             let tn = x.name(i);
             self.hl(format!("/// The variant type `{}`: a pointer to an immutable node in an arena, holding one of the", d.name));
             self.hl("/// constructors' structs (`kind()`) and the source range it was built from (`loc()`; the");
@@ -266,8 +277,7 @@ impl Emitter<'_> {
             self.hl("");
         }
         // Records
-        for id in record_order(self.c).unwrap_or_default() {
-            let i = id.0 as usize;
+        for i in record_order(self.c).unwrap_or_default().iter().map(|id| id.0 as usize).filter(mine) {
             self.hl(format!("/// The record type `{}`.", defs[i].name));
             self.hl(format!("struct {} {{", x.name(i)));
             for (f, fd) in x.p.names.types[i].record.fields.iter().zip(x.types().fields(i)) {
@@ -277,7 +287,7 @@ impl Emitter<'_> {
             self.hl("");
         }
         // Constructors' structs and nodes
-        for i in (0..defs.len()).filter(|i| x.kind(*i) == Kind::Variant) {
+        for i in (0..defs.len()).filter(|i| mine(i) && x.kind(*i) == Kind::Variant) {
             let tn = x.name(i);
             for (n, c) in ctors(i) {
                 if c.fields.is_empty() {
@@ -338,7 +348,7 @@ impl Emitter<'_> {
         // S-expressions of named types
         self.hl("// Canonical S-expressions of the spec's types (see `to_sexp`), copies and `ty_in`.");
         let mut records_in = Vec::new();
-        for i in (0..defs.len()).filter(|i| x.kind(*i) != Kind::SyntaxError) {
+        for i in (0..defs.len()).filter(|i| mine(i) && x.kind(*i) != Kind::SyntaxError) {
             let v = x.param(x.def(i), "v");
             self.hl(format!("void ty_sexp(std::string& o, {});", v));
             self.hl(format!("{} ty_copy(Arena& a, {});", x.name(i), v));
@@ -363,7 +373,7 @@ impl Emitter<'_> {
     pub(super) fn sexp(&mut self) {
         let x = self.x;
         let ctors = |i: usize| x.p.names.types[i].ctors.iter().zip(x.types().ctors(i)).enumerate();
-        for (i, d) in x.types().defs.iter().enumerate().filter(|(i, _)| x.kind(*i) != Kind::SyntaxError) {
+        for (i, d) in x.types().defs.iter().enumerate().filter(|(i, _)| x.host.get(*i).is_none() && x.kind(*i) != Kind::SyntaxError) {
             let (tn, param, names) = (x.name(i), x.param(x.def(i), "v"), &x.p.names.types[i]);
             self.line(format!("void ty_sexp(std::string& o, {}) {{", param));
             match &d.kind {

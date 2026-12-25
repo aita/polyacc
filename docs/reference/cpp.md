@@ -143,6 +143,151 @@ Options, features and levels can be left out.
   `arena.str(s)`.
 - A name that is a keyword or taken gets a `_` at the end.
 
+## Types that you have already
+
+If your program has types for the tree, the parser can make values of those, and nothing has to be converted. They are in the
+arena too. The spec still says what the tree looks like, as for any target. A table says which types your headers have, and
+what is called otherwise there. With this spec
+
+```pact file=arith.polypact
+grammar Arith
+
+type Expr =
+  | Num(int)
+  | Bin { left: Expr, op: Op, right: Expr }
+
+type Op = Add | Sub
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "-"
+skip /[ \n]+/
+
+start expr
+
+rule expr =
+  | n=NUM             -> Num(n)
+  | a=expr o=op n=NUM -> Bin { left: a, op: o, right: Num(n) }
+
+rule op =
+  | "+" -> Add
+  | "-" -> Sub
+```
+
+and this header
+
+```cpp file=ast.hpp
+#pragma once
+#include <cstdint>
+#include <variant>
+
+namespace ast {
+
+struct Span {
+    int line, column, end_line, end_column;
+};
+
+enum class Op { Plus, Minus };
+
+struct Expr;
+
+struct Num {
+    int64_t value;
+};
+
+struct Binary {
+    const Expr* left;
+    Op op;
+    const Expr* right;
+};
+
+struct Expr {
+    std::variant<Num, Binary> desc;
+    Span span;
+};
+
+} // namespace ast
+```
+
+begin with the table that `polypact types` makes from the spec, which says that the header has all types, with the
+names of the parser's own types:
+
+```console
+$ polypact types arith.polypact --target cpp --module ast.hpp -o arith.types
+```
+
+Then give the names of your header with `as`, where they are others, and take out the types that it does not have:
+
+```text file=arith.types
+extern cpp "ast.hpp" as ast
+
+type loc as Span
+type Expr { kind as desc, loc as span } = Num(value) | Bin as Binary
+type Op = Add as Plus | Sub as Minus
+```
+
+- `extern cpp "ast.hpp" as ast` names the header of the types after it, up to the next `extern`, and their namespace. One in
+  another is written in quotes: `as "lib::ast"`. Without `as`, the types are in none.
+- What has the same name in your header can be left out, as the fields of `Bin` here. The names are those of the spec,
+  and `as` gives yours: `Bin { left as lhs } as Binary`. A type without other names is just `type Op`.
+- `type loc` is the struct of locations. Its fields are `line`, `column`, `end_line` and `end_column`, which count from 1, of any
+  type of integers. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
+- `{ kind as desc, loc as span }` after the name of a variant type says that it is a struct with these two fields: a
+  `std::variant` of the constructors, and the location. With `{ kind }`, there is no location, and without the braces, the
+  type itself is the `std::variant`, or a struct derived from one.
+- Each constructor is a struct in the namespace. For one that is in another struct, write `Num(value) as "Expr::Num"`. The order
+  in the `std::variant` does not matter.
+- `Num(value)` names fields that have no names in the spec, in their order.
+- Your structs need every field of the spec. If one is missing, the compiler says so in the generated files: `'struct ast::Num'
+  has no member named 'value'`. Fields that the spec does not have get their default values, or zero.
+- A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
+
+With the table, `arith::parse_expr` gives a `const ast::Expr*`:
+
+```cpp file=evaluate.cpp
+#include "arith.hpp"
+#include <iostream>
+
+int64_t evaluate(const ast::Expr* e) {
+    if (auto* n = std::get_if<ast::Num>(&e->desc)) return n->value;
+    auto& b = std::get<ast::Binary>(e->desc);
+    int64_t left = evaluate(b.left), right = evaluate(b.right);
+    return b.op == ast::Op::Plus ? left + right : left - right;
+}
+
+int main() {
+    arith::Arena arena;
+    const ast::Expr* e = arith::parse_expr(arena, "10 - 4 + 1").value_or_throw();
+    std::cout << evaluate(e) << ", up to column " << e->span.end_column << "\n";
+}
+```
+
+```console
+$ polypact build arith.polypact --target cpp --types arith.types
+wrote ./arith.hpp (8 states, 5 productions)
+wrote ./arith.cpp (8 states, 5 productions)
+$ g++ -std=c++17 -Wall -Wextra -o evaluate evaluate.cpp arith.cpp
+$ ./evaluate
+7, up to column 11
+```
+
+`arith.hpp` includes `ast.hpp`, which needs nothing of the parser. The types must be written like this:
+
+- A field with a variant type of the table is a pointer to `const`, `const Expr*`. One with an enumeration or a record is that
+  itself, as in the generated types. An enumeration is an `enum class` or an `enum`.
+- A field with a list can be of any type that is made from a pointer and a length, or from two pointers, and has `begin()` and
+  `size()`: a class of yours that only points to the elements, `std::span<const T>` of C++20, or `std::vector<T>`, which copies them.
+- A field with a string is a `std::string_view` or a `std::string`, and one with an option a `std::optional`. The others are
+  `int64_t`, `double`, `bool` and `std::tuple`. Other types of numbers must not be narrower.
+- All types can be made without arguments, `Expr{}`, and have no `const` members. The parser then assigns the fields.
+- The arena runs the destructors of variant types when it is reset or destroyed. That takes time, so `std::string_view` and
+  pointers are better. A record must be trivially copyable.
+
+`to_sexp` and `to_owned` work as for the generated types: `to_owned(e)` is an `Owned<const ast::Expr*>`.
+
+A type of a table cannot have a map, nor a list in a list or tuple. A location cannot be inside a list, an option or a tuple of
+such a type, nor in a field `loc: loc` of one of its constructors. The type of the [diagnostics](expressions.md#checks) is
+always generated.
+
 ## Externs
 
 `Externs` is a class with a virtual function for each `extern`. A function returns the result, or

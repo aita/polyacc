@@ -28,6 +28,7 @@ use std::collections::HashSet;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod style;
 mod types;
 #[cfg(test)]
@@ -65,9 +66,14 @@ pub fn unsupported(c: &Checked, _g: &Grammar) -> Vec<String> {
     }
 }
 
+pub use host::problems as host_problems;
+
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
-    let p = Program::new(c, g, &style::CppStyle::new(c));
-    let x = Cx::new(&p, g);
+    let mut p = Program::new(c, g, &style::CppStyle::new(c));
+    let hosts = host::CppHosts::new(c);
+    hosts.apply(&mut p.names);
+    hosts.all.publish(&mut p);
+    let x = Cx::new(&p, g, hosts);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter { c, g, v, x: &x, tables: CTables::new(c, g, v, dialects.as_ref()), dialects, h: String::new(), out: String::new() };
     e.emit_all();
@@ -220,9 +226,11 @@ impl<'a> Emitter<'a> {
         for inc in ["algorithm", "atomic", "cassert", "cstddef", "cstdint", "cstdlib", "cstring", "initializer_list", "new", "type_traits", "memory", "optional", "ostream", "stdexcept", "string", "string_view", "tuple", "unordered_map", "utility", "variant", "vector"] {
             self.hl(format!("#include <{}>", inc));
         }
+        n.host.includes().iter().for_each(|l| self.hl(l));
         self.hl("");
         self.hl(format!("namespace {} {{", n.ns));
         self.hl("");
+        self.host_first();
         self.h.push_str(&super::runtime_for(RUNTIME_HPP, c, false).replace("POLYPACT_NS", &n.ns));
         if !c.locales.is_empty() {
             let names: Vec<String> = c.locales.iter().map(|l| cpp_lit(&l.name)).collect();
@@ -271,6 +279,7 @@ impl<'a> Emitter<'a> {
         }
         self.line("");
         self.type_impls();
+        self.host_impls();
         self.actions_and_tables();
         self.lexer();
         self.dialects();
