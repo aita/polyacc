@@ -1,6 +1,7 @@
 //! Types in C: how they are written, their definitions, and the helpers for each: constructors,
 //! list and map operations, S-expressions, copies.
 
+use super::host::{access, CHosts};
 use super::style::CStyle;
 use super::{c_ident, c_str, decl, ptr, snake_case, Emitter};
 use crate::emit::Program;
@@ -27,10 +28,12 @@ pub struct Cx<'a> {
     pub composites: Vec<TyId>,
     /// By definition: the host can make a value of this enum, which may be none of the constructors
     open: Vec<bool>,
+    /// The types that the host has already
+    pub host: CHosts,
 }
 
 impl<'a> Cx<'a> {
-    pub fn new(p: &'a Program<'a>, s: &'a CStyle) -> Cx<'a> {
+    pub fn new(p: &'a Program<'a>, s: &'a CStyle, host: CHosts) -> Cx<'a> {
         let types = &p.code.types;
         let ids = (0..types.all.len()).map(|k| TyId(k as u32));
         let mut open = vec![false; types.defs.len()];
@@ -39,7 +42,7 @@ impl<'a> Cx<'a> {
                 open[*d] = types.is_enum(t) && p.facts[t.index()].public;
             }
         }
-        let mut x = Cx { p, s, composites: vec![], open };
+        let mut x = Cx { p, s, composites: vec![], open, host };
         // `map_get` gives an option of the map's value
         let gets: Vec<Type> = ids.clone().filter(|t| p.facts[t.index()].used).filter_map(|t| match types.get(t) {
             Type::Map(_, v) => Some(Type::Option(*v)),
@@ -198,7 +201,7 @@ impl Emitter<'_> {
         let (defs, camel) = (&x.types().defs, &x.s.camel);
         // Forward declarations
         for (i, d) in defs.iter().enumerate() {
-            if matches!(x.kind(i), Kind::Variant | Kind::Record) {
+            if matches!(x.kind(i), Kind::Variant | Kind::Record) && x.host.get(i).is_none() {
                 self.hl(format!("typedef struct {} {}; /* {} */", x.name(i), x.name(i), d.name));
             }
         }
@@ -211,6 +214,7 @@ impl Emitter<'_> {
         // Enums
         for (i, d) in defs.iter().enumerate() {
             let (tn, what) = match x.kind(i) {
+                _ if x.host.get(i).is_some() => continue,
                 Kind::Enum => (x.name(i), format!("The enum `{}`.", d.name)),
                 Kind::Variant => (&x.p.names.types[i].parts["tag"][..], format!("Constructors of `{}`.", d.name)),
                 _ => continue,
@@ -249,6 +253,18 @@ impl Emitter<'_> {
         for (i, d) in defs.iter().enumerate() {
             let names = &x.p.names.types[i];
             match x.kind(i) {
+                // Only the functions that make them
+                Kind::Variant if x.host.get(i).is_some() => {
+                    for (k, c) in x.types().ctors(i).iter().enumerate() {
+                        self.hl(format!("/* Build `{}`. */", c.name));
+                        self.hl(format!("{};", ctor_sig(x, i, k)));
+                    }
+                    self.hl("");
+                }
+                Kind::Record if x.host.get(i).is_some() => {
+                    self.hl(format!("{};", record_sig(x, i)));
+                    self.hl("");
+                }
                 Kind::Variant => {
                     self.hl(format!("/* The variant type `{}`. loc is the source range the node was built from", d.name));
                     self.hl(" * (the constructor's `loc` field if it has one). */");
@@ -305,7 +321,13 @@ impl Emitter<'_> {
                 Kind::Variant => {
                     for (k, (n, c)) in names.ctors.iter().zip(x.types().ctors(i)).enumerate() {
                         self.line(format!("{} {{", ctor_sig(x, i, k)));
-                        self.line(format!("    {} *ty_n = ty_alloc({}, sizeof *ty_n);", x.name(i), helper_param("a", &n.fields)));
+                        let ps = params(x, i, &n.fields);
+                        self.line(format!("    {} *ty_n = ty_alloc({}, sizeof *ty_n);", x.name(i), helper_param("a", &ps)));
+                        if x.host.get(i).is_some() {
+                            self.host_fill(i, Some(k), &ps, "loc");
+                            self.line("    return ty_n;\n}\n");
+                            continue;
+                        }
                         self.line(format!("    ty_n->tag = {};", n.name));
                         self.line(format!("    ty_n->loc = {};", c.own_loc.map_or_else(|| helper_param("loc", &n.fields), |j| n.fields[j].clone())));
                         for f in &n.fields {
@@ -319,7 +341,13 @@ impl Emitter<'_> {
                 Kind::Record => {
                     let fields = &names.record.fields;
                     self.line(format!("{} {{", record_sig(x, i)));
-                    self.line(format!("    {} *ty_n = ty_alloc({}, sizeof *ty_n);", x.name(i), helper_param("a", fields)));
+                    let ps = params(x, i, fields);
+                    self.line(format!("    {} *ty_n = ty_alloc({}, sizeof *ty_n);", x.name(i), helper_param("a", &ps)));
+                    if x.host.get(i).is_some() {
+                        self.host_fill(i, None, &ps, "");
+                        self.line("    return ty_n;\n}\n");
+                        continue;
+                    }
                     for f in fields {
                         self.line(format!("    ty_n->{} = {};", f, f));
                     }
@@ -351,6 +379,14 @@ impl Emitter<'_> {
             // (What reads it may be left out, if nothing needs its value)
             self.line(format!("static TY_UNUSED {} *ty_at_{}({}Arena *a, {}Loc loc, const {} *v) {{", name, x.mangle(t), camel, camel, name));
             self.line(format!("    {} *r = ty_box(a, v, sizeof *v);", name));
+            if let Some(h) = x.host.get(*d) {
+                self.line(match &h.loc {
+                    Some(l) => format!("    r->{} = ty_host_loc(loc);", l),
+                    None => "    (void)loc;".into(),
+                });
+                self.line("    return r;\n}\n");
+                continue;
+            }
             self.line("    r->loc = loc;");
             // A constructor's own `loc: loc` field is its location: replaced too
             for (n, c) in x.p.names.types[*d].ctors.iter().zip(x.types().ctors(*d)) {
@@ -528,13 +564,14 @@ impl Emitter<'_> {
             let d = &x.types().defs[i];
             self.line(format!("{} {{", of_def(i)));
             // The statements that write the fields; `at`: how to come to them
-            let write = |open: &str, name: &str, close: &str, names: &[String], fs: &[Field], at: &str| {
+            let host = x.host.get(i).is_some();
+            let write = |open: &str, name: &str, close: &str, names: &[String], fs: &[Field], at: &str, ctor: Option<usize>| {
                 let mut out = Vec::new();
                 for (j, (n, f)) in names.iter().zip(fs).enumerate() {
                     let label = f.name.as_ref().map_or(String::new(), |n| format!(":{} ", n));
                     let before = if j == 0 { format!("{}{} {}", open, name, label) } else { format!(" {}", label) };
                     out.push(format!("ty_buf_str(b, {});", c_str(&before)));
-                    out.push(format!("{};", x.sx(f.ty, &format!("{}{}", at, n))));
+                    out.push(format!("{};", x.sx(f.ty, &if host { format!("{}(v)", access("get", i, ctor, j)) } else { format!("{}{}", at, n) })));
                 }
                 let end = match (fs.is_empty(), open) {
                     (true, "(") => name.to_string(),
@@ -551,23 +588,29 @@ impl Emitter<'_> {
                     for (n, c) in names.ctors.iter().zip(cs) {
                         self.line(format!("    case {}: ty_buf_str(b, {}); return;", n.name, c_str(&c.name)));
                     }
+                    if host {
+                        self.line("    default: break;");
+                    }
                     self.line("    }");
                     self.line("    abort();");
                 }
                 TypeDefKind::Variant(cs) => {
-                    self.line("    switch (v->tag) {");
-                    for (n, c) in names.ctors.iter().zip(cs) {
+                    self.line(format!("    switch (v->{}) {{", x.host.tag(i)));
+                    for (k, (n, c)) in names.ctors.iter().zip(cs).enumerate() {
                         self.line(format!("    case {}:", n.name));
-                        for l in write("(", &c.name, ")", &n.fields, &c.fields, &format!("v->u.{}.", n.parts["member"])) {
+                        for l in write("(", &c.name, ")", &n.fields, &c.fields, &format!("v->u.{}.", n.parts["member"]), Some(k)) {
                             self.line(format!("        {}", l));
                         }
                         self.line("        return;");
+                    }
+                    if host {
+                        self.line("    default: break;");
                     }
                     self.line("    }");
                     self.line("    abort();");
                 }
                 TypeDefKind::Record(fs) => {
-                    for l in write("{", &d.name, "}", &names.record.fields, fs, "v->") {
+                    for l in write("{", &d.name, "}", &names.record.fields, fs, "v->", None) {
                         self.line(format!("    {}", l));
                     }
                 }
@@ -641,6 +684,24 @@ impl Emitter<'_> {
                             self.line("    r->expected.items = ty_alloc_n(a, v->expected.len ? v->expected.len : 1, sizeof *r->expected.items);");
                             self.line(format!("    for (size_t i = 0; i < v->expected.len; i++) r->expected.items[i] = {};", strdup("v->expected.items[i]")));
                         }
+                        Kind::Record if x.host.get(*d).is_some() => {
+                            for (j, f) in x.types().fields(*d).iter().enumerate().filter(|(_, f)| x.copied(f.ty)) {
+                                self.line(format!("    {}(r, {});", access("set", *d, None, j), x.cp(f.ty, &format!("{}(v)", access("get", *d, None, j)))));
+                            }
+                        }
+                        Kind::Variant if x.host.get(*d).is_some() => {
+                            self.line(format!("    switch (v->{}) {{", x.host.tag(*d)));
+                            for (k, (n, c)) in names.ctors.iter().zip(x.types().ctors(*d)).enumerate() {
+                                self.line(format!("    case {}:", n.name));
+                                for (j, f) in c.fields.iter().enumerate().filter(|(_, f)| x.copied(f.ty)) {
+                                    let get = format!("{}(v)", access("get", *d, Some(k), j));
+                                    self.line(format!("        {}(r, {});", access("set", *d, Some(k), j), x.cp(f.ty, &get)));
+                                }
+                                self.line("        break;");
+                            }
+                            self.line("    default: break;");
+                            self.line("    }");
+                        }
                         Kind::Record => {
                             for (f, t) in fields(&names.record.fields, x.types().fields(*d)).filter(|(_, t)| x.copied(*t)) {
                                 self.line(format!("    r->{} = {};", f, x.cp(t, &format!("v->{}", f))));
@@ -710,18 +771,24 @@ fn sexp_sig(x: &Cx, def: usize) -> String {
     format!("const char *{}({}Arena *a, {}{}v)", x.sexp_fn(def), x.s.camel, x.name(def), star)
 }
 
+/// The names of the parameters for these fields. (A type of the host's header can have the name of a field)
+fn params(x: &Cx, def: usize, fields: &[String]) -> Vec<String> {
+    if x.host.get(def).is_some() { fields.iter().map(|f| format!("{}_", f)).collect() } else { fields.to_vec() }
+}
+
 fn ctor_sig(x: &Cx, def: usize, k: usize) -> String {
     let (n, c) = (&x.p.names.types[def].ctors[k], &x.types().ctors(def)[k]);
-    let mut ps = vec![format!("{}Arena *{}", x.s.camel, helper_param("a", &n.fields))];
+    let names = params(x, def, &n.fields);
+    let mut ps = vec![format!("{}Arena *{}", x.s.camel, helper_param("a", &names))];
     if c.own_loc.is_none() {
-        ps.push(format!("{}Loc {}", x.s.camel, helper_param("loc", &n.fields)));
+        ps.push(format!("{}Loc {}", x.s.camel, helper_param("loc", &names)));
     }
-    ps.extend(fields(&n.fields, &c.fields).map(|(f, t)| decl(&x.ct(t), f)));
+    ps.extend(fields(&names, &c.fields).map(|(f, t)| decl(&x.ct(t), f)));
     format!("{} *{}({})", x.name(def), n.parts["new"], ps.join(", "))
 }
 
 fn record_sig(x: &Cx, def: usize) -> String {
-    let names = &x.p.names.types[def].record.fields;
+    let names = &params(x, def, &x.p.names.types[def].record.fields);
     let mut ps = vec![format!("{}Arena *{}", x.s.camel, helper_param("a", names))];
     ps.extend(fields(names, x.types().fields(def)).map(|(f, t)| decl(&x.ct(t), f)));
     format!("{} *{}({})", x.name(def), x.new_fn(def), ps.join(", "))

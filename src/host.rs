@@ -24,7 +24,7 @@ use crate::span::Span;
 use std::collections::HashSet;
 
 /// The targets that take tables so far
-pub const TARGETS: [&str; 7] = ["ocaml", "python", "ts", "java", "go", "rust", "cpp"];
+pub const TARGETS: [&str; 8] = ["ocaml", "python", "ts", "java", "go", "rust", "cpp", "c"];
 
 /// The name of the target in tables, if it takes them
 pub fn target(name: &str) -> Option<&'static str> {

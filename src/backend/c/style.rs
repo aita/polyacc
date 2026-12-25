@@ -12,7 +12,7 @@ pub struct CStyle {
     pub camel: String,
     pub lower: String,
     pub upper: String,
-    runtime: Vec<String>,
+    pub runtime: Vec<String>,
 }
 
 impl CStyle {

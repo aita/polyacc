@@ -1,6 +1,7 @@
 //! Functions and actions in C, from the lowered code: `emit::flow` decides which statements there
 //! are and in which order, `emit::nest` what goes into an expression; this prints them.
 
+use super::host::access;
 use super::expr::*;
 use super::types::{Cx, Kind};
 use super::{c_float, c_ident, c_int, c_str, comment, decl, ptr, KEYWORDS};
@@ -454,7 +455,8 @@ impl<'a> Body<'a> {
                     None => all.last_mut().expect("a case").0.push("default:".into()),
                 }
                 let tag = matches!(cases[0].0[0], Test::Ctor { .. });
-                self.line(if tag { format!("switch ({}->tag) {{", x.at(POSTFIX)) } else { format!("switch ({}) {{", x.s) });
+                let of = |t: &Test| if let Test::Ctor { ty, .. } = t { self.x.host.tag(*ty) } else { "" };
+                self.line(if tag { format!("switch ({}->{}) {{", x.at(POSTFIX), of(&cases[0].0[0])) } else { format!("switch ({}) {{", x.s) });
                 for (labels, b) in all {
                     // A label cannot stand before a declaration
                     let block = b.iter().any(|s| match s {
@@ -643,6 +645,8 @@ impl<'a> Body<'a> {
             Atom::Var(v) if matches!((self.plan.place(*v), self.plan.def(*v)), (Place::InPlace, Def::Op(_) | Def::Join(_))) => {
                 format!("({}Loc[]){{{}}}", self.x.s.camel, self.atom(a).s)
             }
+            // What a function returns has no address
+            a if self.atom(a).s.ends_with(')') => format!("({}Loc[]){{{}}}", self.x.s.camel, self.atom(a).s),
             a => format!("&{}", self.atom(a).at(UNARY)),
         }
     }
@@ -692,6 +696,7 @@ impl<'a> Body<'a> {
                 new(x.p.names.types[*ty].ctors[*ctor].parts["new"].clone(), all)
             }
             Op::Record { ty, fields } => new(x.new_fn(*ty), self.atoms(fields)),
+            Op::Field { of, ty, field } if x.host.get(*ty).is_some() => fun(access("get", *ty, None, *field), vec![self.atom(of).s]),
             Op::Field { of, ty, field } => e(format!("{}->{}", self.atom(of).at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX),
             Op::Tuple(xs) => e(format!("({}){{{}}}", x.ct(ty), self.atoms(xs).join(", ")), POSTFIX),
             Op::List(xs) => new(format!("ty_list_{}", x.mangle(ty)), vec![xs.len().to_string(), array(x.elem(ty), xs)]),
@@ -779,8 +784,12 @@ impl<'a> Body<'a> {
             Prim::CharCode => e(format!("ty_char_code({})", a(0).s), POSTFIX),
             Prim::CharOf => new("ty_char_of".into()),
             Prim::Quote => new("ty_quote".into()),
-            Prim::LocOf => e(format!("{}->loc", a(0).at(POSTFIX)), POSTFIX),
-            Prim::SameStart => e(format!("ty_same_start({}, {})", a(0).s, a(1).s), POSTFIX),
+            Prim::LocOf => match x.types().get(self.atom_ty(&xs[0]).expect("a variant")) {
+                Type::Named(d) if x.host.get(*d).is_some() => e(format!("ty_get_loc_{}({})", d, a(0).s), POSTFIX),
+                _ => e(format!("{}->loc", a(0).at(POSTFIX)), POSTFIX),
+            },
+            // The host's locations have only lines and columns
+            Prim::SameStart => e(format!("{}({}, {})", if x.host.all.loc.is_some() { "ty_same_place" } else { "ty_same_start" }, a(0).s, a(1).s), POSTFIX),
             Prim::WithLoc => new(format!("ty_at_{}", x.mangle(ty))),
             Prim::MapGet => e(format!("ty_mapget_{}({}, {})", map(), a(0).s, a(1).s), POSTFIX),
             Prim::MapSet => new(format!("ty_mapset_{}", x.mangle(ty))),
@@ -827,6 +836,8 @@ impl<'a> Body<'a> {
                     continue;
                 }
                 Step::Item(i) => format!("{}.items[{}]", base, skip + i),
+                Step::Arg { ty, ctor, arg } if x.host.get(*ty).is_some() => format!("{}({})", access("get", *ty, Some(*ctor), *arg), s.s),
+                Step::Field { ty, field } if x.host.get(*ty).is_some() => format!("{}({})", access("get", *ty, None, *field), s.s),
                 Step::Arg { ty, ctor, arg } => {
                     let c = &x.p.names.types[*ty].ctors[*ctor];
                     format!("{}->u.{}.{}", base, c.parts["member"], c.fields[*arg])
@@ -859,7 +870,7 @@ impl<'a> Body<'a> {
         let eq = |x: E, y: String| e(format!("{} {} {}", x.at(SUM), if not { "!=" } else { "==" }, y), EQ);
         let is = |x: E, yes: bool| if yes != not { x } else { e(format!("!{}", x.at(UNARY)), UNARY) };
         match test {
-            Test::Ctor { ty, ctor } => eq(e(format!("{}->tag", x.at(POSTFIX)), POSTFIX), self.x.p.names.types[*ty].ctors[*ctor].name.clone()),
+            Test::Ctor { ty, ctor } => eq(e(format!("{}->{}", x.at(POSTFIX), self.x.host.tag(*ty)), POSTFIX), self.x.p.names.types[*ty].ctors[*ctor].name.clone()),
             Test::Enum { ty, ctor } => eq(x, self.x.p.names.types[*ty].ctors[*ctor].name.clone()),
             Test::Int(n) => eq(x, c_int(*n)),
             Test::Str(s) => self.streq(x, e(string(s), POSTFIX), !not),

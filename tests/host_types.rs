@@ -161,3 +161,21 @@ fn cpp_mistakes() {
     assert_eq!(all("\"ast.hpp\" as int", " { kind, loc }", " as \"A::B\""), "`int` cannot be the name of a namespace in C++\n");
     assert_eq!(all("\"\"", " { kind }", " as int"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, loc } =`\n`` is not the name of a header\n`int` cannot be the name of a type in C++\n");
 }
+
+#[test]
+fn c() {
+    if !have("c") {
+        return;
+    }
+    let files = &[("host_ast.h", "host_ast.h"), ("host_stmts.h", "host_stmts.h"), ("host_test.c", "host_test.c")];
+    let dir = run("c", &Build { target: "c", files, commands: &["gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -o host_test host_test.c host.c", "./host_test"] });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn c_mistakes() {
+    let all = |header: &str, expr: &str, op: &str| refused("c", &format!("extern c {}\ntype loc type Lit type Arg type Stmt {{ kind, loc }}\ntype Expr{}\ntype Op{}\n", header, expr, op));
+    assert_eq!(all("\"ast.h\" as int", " { kind, loc }", " as \"struct op\""), "`int` cannot be the prefix of names in C\n");
+    assert_eq!(all("\"a\"", " as \"A::B\" { kind, u as union, loc }", " = Add as ADD.add"), "`A::B` cannot be the name of a type in C\n`union` cannot be the name of a field in C\n");
+    assert_eq!(all("\"a\"", " { kind }", ""), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, u, loc } =`\n");
+}

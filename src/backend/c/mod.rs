@@ -19,6 +19,7 @@ use style::CStyle;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod expr;
 pub mod style;
 mod types;
@@ -53,10 +54,15 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
     vec![]
 }
 
+pub use host::problems as host_problems;
+
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
     let style = CStyle::new(c);
-    let p = Program::new(c, g, &style);
-    let x = Cx::new(&p, &style);
+    let mut p = Program::new(c, g, &style);
+    let hosts = host::CHosts::new(c);
+    hosts.apply(&mut p.names);
+    hosts.all.publish(&mut p);
+    let x = Cx::new(&p, &style, hosts);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter { c, g, v, x: &x, tables: CTables::new(c, g, v, dialects.as_ref()), dialects, h: String::new(), out: String::new() };
     e.emit_all();
@@ -266,6 +272,7 @@ impl Emitter<'_> {
         self.hl("#include <stdbool.h>");
         self.hl("#include <stddef.h>");
         self.hl("#include <stdint.h>");
+        self.x.host.includes().iter().for_each(|l| self.hl(l));
         self.hl("");
         self.hl("#ifdef __cplusplus");
         self.hl("extern \"C\" {");
@@ -322,6 +329,7 @@ impl Emitter<'_> {
             self.line(l);
         }
         self.line("");
+        self.host_types();
         self.constructors();
         self.helpers();
         self.actions_and_tables();

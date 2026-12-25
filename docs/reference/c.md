@@ -164,6 +164,150 @@ so a string can have some inside.
 - What is only there to be read by people is a plain `const char *`: `notes_error_string`, `notes_parse_error_string`,
   `notes_loc_string`, the S-expressions, and the names of symbols, levels and diagnostics.
 
+## Types that you have already
+
+If your program has types for the tree, the parser can make values of those, and nothing has to be converted. They are in the
+arena too. The spec still says what the tree looks like, as for any target. A table says which types your headers have, and
+what is called otherwise there. With this spec
+
+```pact file=arith.polypact
+grammar Arith
+
+type Expr =
+  | Num(int)
+  | Bin { left: Expr, op: Op, right: Expr }
+
+type Op = Add | Sub
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "-"
+skip /[ \n]+/
+
+start expr
+
+rule expr =
+  | n=NUM             -> Num(n)
+  | a=expr o=op n=NUM -> Bin { left: a, op: o, right: Num(n) }
+
+rule op =
+  | "+" -> Add
+  | "-" -> Sub
+```
+
+and this header
+
+```c file=ast.h
+#ifndef AST_H
+#define AST_H
+
+#include <stdint.h>
+
+typedef struct {
+    int line, column, end_line, end_column;
+} Span;
+
+typedef enum { OP_PLUS, OP_MINUS } Op;
+
+typedef struct Expr Expr;
+
+struct Expr {
+    enum { EXPR_NUM, EXPR_BINARY } kind;
+    Span span;
+    union {
+        struct {
+            int64_t value;
+        } num;
+        struct {
+            const Expr *left, *right;
+            Op op;
+        } binary;
+    } u;
+};
+
+#endif
+```
+
+begin with the table that `polypact types` makes from the spec, which says that the header has all types, with the usual names:
+
+```console
+$ polypact types arith.polypact --target c --module ast.h -o arith.types
+```
+
+Then give the names of your header with `as`, where they are others, and take out the types that it does not have:
+
+```text file=arith.types
+extern c "ast.h"
+
+type loc as Span
+type Expr { kind, u, loc as span } = Num(value) | Bin as EXPR_BINARY.binary
+type Op = Add as OP_PLUS | Sub as OP_MINUS
+```
+
+- `extern c "ast.h"` names the header of the types after it, up to the next `extern`. The usual names are `Expr` for a type,
+  `EXPR_BIN` for the constant of a constructor and `bin` for its member of the union. With `extern c "ast.h" as my`, they start
+  with a prefix: `myExpr` and `MY_EXPR_BIN`. A type without a `typedef` is written in quotes: `type Expr as "struct expr"`.
+- What has the same name in your header can be left out, as the fields of `Bin` here. The names are those of the spec,
+  and `as` gives yours: `Bin { left as lhs } as EXPR_BINARY.binary`. A type without other names is just `type Op`.
+- `type loc` is the struct of locations. Its fields are `line`, `column`, `end_line` and `end_column`, which count from 1, of any
+  type of integers. Other names go as in a record: `type loc = { column as col }`. It is needed if some type has a location.
+- `{ kind, u, loc as span }` after the name of a variant type gives the members with the constant of the constructor, the
+  union and the location. Without `u`, the union has no name (`e->num.value`), and without `loc`, there is no location.
+- `EXPR_BINARY.binary` is a constant and the member of the union that goes with it. The order of the constants does not matter.
+- `Num(value)` names fields that have no names in the spec, in their order.
+- Your structs need every field of the spec. If one is missing, the compiler says so in the generated file: `has no member named
+  'value'`. Members that the spec does not have are zero.
+- A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
+
+With the table, `arith_parse_expr` gives an `Expr *`:
+
+```c file=evaluate.c
+#include "arith.h"
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+
+static int64_t evaluate(const Expr *e) {
+    if (e->kind == EXPR_NUM) return e->u.num.value;
+    int64_t left = evaluate(e->u.binary.left), right = evaluate(e->u.binary.right);
+    return e->u.binary.op == OP_PLUS ? left + right : left - right;
+}
+
+int main(void) {
+    const char *input = "10 - 4 + 1";
+    ArithArena *arena = arith_arena_new();
+    Expr *e;
+    if (!arith_parse_expr(arena, input, strlen(input), NULL, &e, NULL)) return 1;
+    printf("%" PRId64 ", up to column %d\n", evaluate(e), e->span.end_column);
+    arith_arena_free(arena);
+}
+```
+
+```console
+$ polypact build arith.polypact --target c --types arith.types
+wrote ./arith.h (8 states, 5 productions)
+wrote ./arith.c (8 states, 5 productions)
+$ cc -std=c11 -Wall -Wextra -o evaluate evaluate.c arith.c
+$ ./evaluate
+7, up to column 11
+```
+
+`arith.h` includes `ast.h`, which needs nothing of the parser. The types must be written like this:
+
+- A field with a variant type or record is a pointer, to `const` or not, and `NULL` for `None`.
+- A string is a struct with `ptr` and `len`, in any order, or a `char *`, to `const` or not. That ends at the first NUL, and an
+  [extern](#externs) that makes a string has to put one after it. If it is in an option, `NULL` is `None`.
+- A list is a struct with `items` and `len`, and another option one with `has` and `val`, in any order. A tuple has `f0`, `f1` and
+  so on. What is in a list is not copied: strings, options and tuples there are structs with the members of the
+  [generated ones](#types), in the same order.
+- Numbers have 64 bits. The members are not `const`.
+
+The functions of the parser are the same as for the generated types: `arith_sexp_expr(arena, e)`, and to make a value,
+`arith_expr_num(arena, loc, 1)`.
+
+A type of a table cannot have a map, nor a list in a list. A location cannot be inside a list, an option or a tuple of
+such a type, nor in a field `loc: loc` of one of its constructors. The type of the [diagnostics](expressions.md#checks) is
+always generated.
+
 ## Externs
 
 `NotesExterns` is a struct with a function pointer for each `extern`, and a pointer `ctx` for your
