@@ -306,10 +306,30 @@ wrote sums/sums.go (28 states in 2 tables, 10 productions)
 | `--target <target>`, `-t` | `python`, `go`, `rust`, `c`, `cpp`, `ocaml`, `ts` or `java`. One for each run |
 | `-o <dir>` | The directory for the files. Default: the current one. It is created if it does not exist |
 | `--cython` | Python only: also write [an extension module](python.md#a-faster-parser-with-cython) |
-| `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)), Python `style=full` and `style=plain` ([a module for compilers of typed Python](python.md#a-module-for-compilers-of-typed-python)) |
+| `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)), Python `style=full` and `style=plain` ([a module for compilers of typed Python](python.md#a-module-for-compilers-of-typed-python)). All have options for [names](#names-of-the-output) |
 
 The files are named after the grammar: `calc.py`, `calc.go`, `calc.rs`, `calc.h` and `calc.c`,
 `calc.hpp` and `calc.cpp`, `calc.ml`, `calc.ts`, `calc/Calc.java`. Files that exist are overwritten.
+
+### Names of the output
+
+The names of modules and packages come from that of the grammar too. These options set them:
+
+| Target | Option | For the grammar `Calc`, without it |
+|---|---|---|
+| `python`, `rust`, `ocaml`, `ts` | `--opt module=arith` | the module `calc`, with the name of the file |
+| `go` | `--opt package=arith` | the package `calc`, and the name of the file |
+| `java` | `--opt package=com.example.arith` | the package `calc`. The file is in the directories of the package |
+| | `--opt class=Arith` | the class `Calc` |
+| `cpp` | `--opt module=arith` | the files `calc.hpp` and `calc.cpp`, and the namespace `calc` |
+| | `--opt namespace=acme::arith` | the namespace alone |
+| `c` | `--opt module=arith` | the files `calc.h` and `calc.c`, and the prefix `calc` |
+| | `--opt prefix=acme_ar` | the prefix alone: `acme_ar_parse_program`, `AcmeArArena`, `ACME_AR_...` instead of `calc_parse_program` and so on |
+
+```console
+$ polypact build sums.polypact --target java --opt package=com.example.adder --opt class=Adder -o src
+wrote src/com/example/adder/Adder.java (28 states in 2 tables, 10 productions)
+```
 
 ## `polypact fmt`
 

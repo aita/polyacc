@@ -3,6 +3,7 @@
 `polypact build notes.polypact --target java -o src` writes one class, `src/notes/Notes.java`, in the
 package `notes`. It needs Java 21 or later, and only `java.base`. All types are nested in the class:
 import `notes.Notes` and `notes.Notes.*`.
+`--opt package=com.example.notes` and `--opt class=<name>` give them other names ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in Java. The

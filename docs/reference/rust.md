@@ -2,6 +2,7 @@
 
 `polypact build notes.polypact --target rust` writes one module, `notes.rs`. Use it with `mod notes;`.
 It is Rust 2021 and needs no crates.
+`--opt module=<name>` gives the module another name ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in Rust. The

@@ -45,7 +45,7 @@ impl OcamlOptions {
             ("int", "int") => self.int64 = false,
             ("int", "int64") => self.int64 = true,
             ("int", v) => return Err(format!("unknown value `{}` for the OCaml option `int` (int or int64)", v)),
-            (k, _) => return Err(format!("unknown OCaml option `{}` (the options are: int=int|int64)", k)),
+            (k, _) => return Err(format!("unknown OCaml option `{}` (the options are: int=int|int64, module=<name>)", k)),
         }
         Ok(())
     }
@@ -75,7 +75,7 @@ const RESERVED_CTORS: &[&str] = &[
 ];
 
 /// Module names that would shadow the standard library's.
-const STDLIB_MODULES: &[&str] = &[
+pub(super) const STDLIB_MODULES: &[&str] = &[
     "stdlib", "list", "array", "string", "bytes", "char", "int", "int32", "int64", "float", "option", "result", "seq", "hashtbl",
     "map", "set", "buffer", "printf", "format", "obj", "lazy", "uchar", "fun", "sys", "printexc", "bool", "unit", "lexing",
     "parsing", "queue", "stack", "scanf", "random", "filename", "gc", "weak", "ephemeron", "digest", "complex", "either", "in_channel",
@@ -106,7 +106,7 @@ pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions
     }
     e.err_strings = e.pool.len();
     e.emit_all();
-    OutputFile { path: format!("{}.ml", module_name(&c.name)), contents: e.out }
+    OutputFile { path: format!("{}.ml", c.output.module.clone().unwrap_or_else(|| module_name(&c.name))), contents: e.out }
 }
 
 /// The file name (without `.ml`) of a grammar's module: `c_pp` (module `C_pp`)

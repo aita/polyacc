@@ -58,7 +58,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter { dialects, x: &Cx { p: &p }, c, g, v, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
-    OutputFile { path: format!("{}.ts", super::snake_case(&c.name)), contents: e.out }
+    OutputFile { path: format!("{}.ts", c.output.module.clone().unwrap_or_else(|| super::snake_case(&c.name))), contents: e.out }
 }
 
 /// The name of a property. (`{ __proto__: x }` sets the prototype)

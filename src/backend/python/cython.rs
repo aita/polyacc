@@ -10,7 +10,6 @@
 use super::body::{cython_action, cython_function, cython_guards, is_function, shape, simple, Simple, CYTHON};
 use super::types::Cx;
 use super::{py_str, tuple_body, RUNTIME};
-use crate::backend::snake_case;
 use crate::elab::Checked;
 use crate::emit::{flow, nest, Def, Exit, Place, Plan, Stm, Value};
 use crate::grammar::{GSym, FIRST_TOKEN};
@@ -23,7 +22,7 @@ const TEMPLATE: &str = include_str!("speedups.pyx");
 
 /// The name of the extension module
 pub fn extension(c: &Checked) -> String {
-    format!("_polypact_{}", snake_case(&c.name))
+    format!("_polypact_{}", super::module(c))
 }
 
 /// What the generated code refers to: the classes `T<i>` and the constants
@@ -370,7 +369,7 @@ pub fn generate(x: &Cx) -> (String, String) {
 
     let src = crate::backend::runtime_for(TEMPLATE, c, false)
         .replace("@HEADER@", &crate::emit::line_header(&c.name, "# "))
-        .replace("@MODULE@", &snake_case(&c.name))
+        .replace("@MODULE@", &super::module(c))
         .replace("@EXTENSION@", &extension(c))
         .replace("@TABLES@\n", &tables)
         .replace("@CLASSES@\n", &classes)

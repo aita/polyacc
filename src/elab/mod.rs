@@ -260,6 +260,8 @@ pub struct LexerInfo {
 #[derive(Debug)]
 pub struct Checked {
     pub name: String,
+    /// How the output is named, if not after the grammar
+    pub output: crate::backend::output::OutputNames,
     pub types: TypeTable,
     pub syntax_error_type: TypeId,
     pub tokens: Vec<TokenInfo>,
@@ -435,6 +437,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
     let tokens_vary = e.tokens.iter().any(|t| t.when.is_some()) || e.lex.iter().any(|d| d.when.is_some());
     Checked {
         name: spec.name.node.clone(),
+        output: Default::default(),
         types: e.types,
         syntax_error_type: e.syntax_error_type,
         tokens: e.tokens,

@@ -146,7 +146,7 @@ fn ty_cx<'a>(a: &'a Arena, x: &dyn Externs) -> TyCx<'a> {
 
 "#;
 
-const KEYWORDS: &[&str] = &[
+pub(super) const KEYWORDS: &[&str] = &[
     "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop",
     "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
     "unsafe", "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do", "final", "macro", "override",
@@ -218,7 +218,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let dialects = dialects(c, g, v);
     let mut e = Emitter { c, g, v, x: &x, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())), dialects, out: String::new() };
     e.emit_all();
-    OutputFile { path: format!("{}.rs", module_name(&c.name)), contents: e.out }
+    OutputFile { path: format!("{}.rs", c.output.module.clone().unwrap_or_else(|| module_name(&c.name))), contents: e.out }
 }
 
 pub fn module_name(grammar: &str) -> String {

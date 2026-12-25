@@ -178,7 +178,7 @@ impl<'a> Cx<'a> {
 
     /// Whether a variable of an action cannot have this name
     pub fn is_taken(&self, s: &str) -> bool {
-        KEYWORDS.contains(&s) || s == self.ns || s.starts_with(|c: char| c.is_ascii_uppercase()) && self.module.contains(s)
+        KEYWORDS.contains(&s) || self.ns.split("::").any(|n| n == s) || s.starts_with(|c: char| c.is_ascii_uppercase()) && self.module.contains(s)
     }
 
     /// The name in the spec as a legal one, which is none of the runtime's

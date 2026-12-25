@@ -2,6 +2,7 @@
 
 `polypact build notes.polypact --target ocaml` writes one module, `notes.ml`. It needs OCaml 4.14 or
 later and only the standard library.
+`--opt module=<name>` gives the module another name ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in OCaml. The

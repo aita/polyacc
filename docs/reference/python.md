@@ -2,6 +2,7 @@
 
 `polypact build notes.polypact --target python` writes one module, `notes.py`. It needs Python 3.10 or
 later and no packages, and has type annotations (`mypy --strict` accepts it).
+`--opt module=<name>` gives the module another name ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in Python. The

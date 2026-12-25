@@ -6,7 +6,7 @@
 
 use super::types::Cx;
 use super::{program, py_str, style, tuple_body, Emitter, BUILTINS, RUNTIME, STRINGS};
-use crate::backend::{action_code, error_info, layout, runtime_for, snake_case, OutputFile};
+use crate::backend::{action_code, error_info, layout, runtime_for, OutputFile};
 use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
@@ -223,7 +223,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     x.plain = Some(plain);
     let mut e = Emitter { c, g, v, x: &x, n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new(), dialects: None };
     e.plain(&tokens);
-    OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
+    OutputFile { path: format!("{}.py", super::module(c)), contents: e.out }
 }
 
 impl Emitter<'_> {

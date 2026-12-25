@@ -2,6 +2,7 @@
 
 `polypact build notes.polypact --target cpp` writes `notes.hpp` and `notes.cpp`. They are C++17 and
 need only the standard library. Everything is in the namespace `notes`.
+`--opt module=<name>` and `--opt namespace=acme::notes` give the files and the namespace other names ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in C++. The

@@ -28,7 +28,7 @@ const STRINGS: &str = include_str!("strings.py");
 /// The class for options in options
 const SOME: &str = include_str!("some.py");
 
-const KEYWORDS: &[&str] = &[
+pub(super) const KEYWORDS: &[&str] = &[
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except",
     "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try",
     "while", "with", "yield",
@@ -58,7 +58,7 @@ impl PythonOptions {
             ("style", "full") => self.plain = false,
             ("style", "plain") => self.plain = true,
             ("style", v) => return Err(format!("unknown value `{}` for the Python option `style` (full or plain)", v)),
-            (k, _) => return Err(format!("unknown Python option `{}` (the options are: style=full|plain)", k)),
+            (k, _) => return Err(format!("unknown Python option `{}` (the options are: style=full|plain, module=<name>)", k)),
         }
         Ok(())
     }
@@ -81,12 +81,17 @@ fn program<'a>(c: &'a Checked, g: &'a Grammar) -> Program<'a> {
     p
 }
 
+/// The module
+fn module(c: &Checked) -> String {
+    c.output.module.clone().unwrap_or_else(|| snake_case(&c.name))
+}
+
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = program(c, g);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter { dialects, c, g, v, x: &Cx::new(&p), n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
-    OutputFile { path: format!("{}.py", snake_case(&c.name)), contents: e.out }
+    OutputFile { path: format!("{}.py", module(c)), contents: e.out }
 }
 
 /// The Cython source of the extension module that a module `generate` writes uses when it is built beside

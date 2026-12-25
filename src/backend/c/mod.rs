@@ -60,8 +60,13 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter { c, g, v, x: &x, tables: CTables::new(c, g, v, dialects.as_ref()), dialects, h: String::new(), out: String::new() };
     e.emit_all();
-    let base = file_base(&c.name);
+    let base = base(c);
     vec![OutputFile { path: format!("{}.h", base), contents: e.h }, OutputFile { path: format!("{}.c", base), contents: e.out }]
+}
+
+/// The name of the files
+pub(super) fn base(c: &Checked) -> String {
+    c.output.module.clone().unwrap_or_else(|| file_base(&c.name))
 }
 
 pub fn file_base(grammar: &str) -> String {
@@ -279,7 +284,7 @@ impl Emitter<'_> {
         self.hl("");
 
         self.line(&head);
-        self.line(format!("#include \"{}.h\"", file_base(&c.name)));
+        self.line(format!("#include \"{}.h\"", base(c)));
         self.line("");
         for inc in ["inttypes.h", "math.h", "stdio.h", "stdlib.h", "string.h", "time.h"] {
             self.line(format!("#include <{}>", inc));

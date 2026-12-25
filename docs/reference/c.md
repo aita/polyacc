@@ -2,6 +2,7 @@
 
 `polypact build notes.polypact --target c` writes `notes.h` and `notes.c`. They are C11 and need only
 the standard library. All names start with `notes_`, `Notes` or `NOTES_`, after the grammar.
+`--opt module=<name>` and `--opt prefix=<name>` give the files, and what the names start with, other names ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in C. The [tutorial](../tutorial/c.md)

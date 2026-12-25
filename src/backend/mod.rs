@@ -6,6 +6,7 @@ pub mod go;
 pub mod java;
 pub mod layout;
 pub mod ocaml;
+pub mod output;
 pub mod python;
 pub mod rust;
 pub mod ts;

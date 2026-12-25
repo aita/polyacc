@@ -3,6 +3,7 @@
 `polypact build notes.polypact --target go -o notes` writes one file, `notes/notes.go`, in the package
 `notes`. It needs Go 1.21 or later and only the standard library. If `gofmt` is installed, polypact
 formats the file with it.
+`--opt package=<name>` gives the package another name ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in Go. The [tutorial](../tutorial/go.md)

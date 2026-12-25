@@ -39,7 +39,7 @@ const RUNTIME_CPP: &str = include_str!("runtime.cpp");
 const STRINGS: &str = include_str!("strings.cpp");
 /// C++ keywords, standard macros and names the generated code uses unqualified, which generated
 /// identifiers must avoid.
-const KEYWORDS: &[&str] = &[
+pub(super) const KEYWORDS: &[&str] = &[
     "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char", "char8_t",
     "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast", "continue",
     "co_await", "co_return", "co_yield", "decltype", "default", "delete", "do", "double", "dynamic_cast", "else", "enum",
@@ -71,7 +71,7 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> Vec<OutputFile> {
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter { c, g, v, x: &x, tables: CTables::new(c, g, v, dialects.as_ref()), dialects, h: String::new(), out: String::new() };
     e.emit_all();
-    let base = file_base(&c.name);
+    let base = super::c::base(c);
     vec![OutputFile { path: format!("{}.hpp", base), contents: e.h }, OutputFile { path: format!("{}.cpp", base), contents: e.out }]
 }
 
@@ -81,7 +81,10 @@ pub fn file_base(grammar: &str) -> String {
 
 /// The name of the namespace
 fn namespace(c: &Checked) -> String {
-    let mut ns = ident(&file_base(&c.name));
+    if let Some(ns) = &c.output.namespace {
+        return ns.clone();
+    }
+    let mut ns = ident(&super::c::base(c));
     if KEYWORDS.contains(&ns.as_str()) || ns.starts_with("ty_") {
         ns.push('_');
     }
@@ -200,7 +203,7 @@ impl<'a> Emitter<'a> {
     fn emit_all(&mut self) {
         let c = self.c;
         let n = self.x;
-        let guard = format!("POLYPACT_{}_HPP_INCLUDED", n.ns.to_ascii_uppercase());
+        let guard = format!("POLYPACT_{}_HPP_INCLUDED", n.ns.replace("::", "_").to_ascii_uppercase());
         self.hl(crate::emit::line_header(&c.name, "// "));
         self.hl(format!("#ifndef {}", guard));
         self.hl(format!("#define {}", guard));
@@ -231,7 +234,7 @@ impl<'a> Emitter<'a> {
         self.hl("");
 
         self.line(crate::emit::line_header(&c.name, "// "));
-        self.line(format!("#include \"{}.hpp\"", file_base(&c.name)));
+        self.line(format!("#include \"{}.hpp\"", super::c::base(c)));
         self.line("");
         for inc in ["algorithm", "chrono", "climits", "cmath", "cstdio", "cstdlib", "cstring", "deque", "limits", "random"] {
             self.line(format!("#include <{}>", inc));

@@ -14,7 +14,7 @@ pub struct JavaStyle {
 
 impl JavaStyle {
     pub fn new(c: &Checked) -> JavaStyle {
-        JavaStyle { class: class_name(&c.name), diagnostics: c.diagnostic_type.is_some(), runtime: runtime_types(c) }
+        JavaStyle { class: class(c), diagnostics: c.diagnostic_type.is_some(), runtime: runtime_types(c) }
     }
 }
 

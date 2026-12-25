@@ -4,6 +4,7 @@
 Node.js 22.18 or later runs it as it is. It passes `tsc --strict`, and uses only syntax that can be
 erased, so other tools can strip the types too. Import it as `./notes.ts`, with the option
 `allowImportingTsExtensions` of `tsc`, or compile it and import `./notes.js`.
+`--opt module=<name>` gives the module another name ([more](cli.md#names-of-the-output)).
 
 What the functions do, what an error consists of and what checkpoints are is on the page [The
 generated parsers](api.md). This page is about how it looks in TypeScript. The

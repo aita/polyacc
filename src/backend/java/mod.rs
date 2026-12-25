@@ -23,7 +23,7 @@ pub use body::POLICY;
 const RUNTIME: &str = include_str!("runtime.java");
 const STRINGS: &str = include_str!("strings.java");
 
-const KEYWORDS: &[&str] = &[
+pub(super) const KEYWORDS: &[&str] = &[
     "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double",
     "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
     "interface", "long", "native", "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp",
@@ -67,7 +67,7 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     let p = Program::new(c, g, &style::JavaStyle::new(c));
-    let x = Cx { p: &p, class: class_name(&c.name) };
+    let x = Cx { p: &p, class: class(c) };
     let tables = layout::parse_layout(c, g, v);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
     let mut e = Emitter {
@@ -84,7 +84,15 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
         dialects,
     };
     e.emit_all();
-    OutputFile { path: format!("{}/{}.java", package_name(&c.name), x.class), contents: e.out }
+    OutputFile { path: format!("{}/{}.java", package(c).replace('.', "/"), x.class), contents: e.out }
+}
+
+fn package(c: &Checked) -> String {
+    c.output.package.clone().unwrap_or_else(|| package_name(&c.name))
+}
+
+fn class(c: &Checked) -> String {
+    c.output.class.clone().unwrap_or_else(|| class_name(&c.name))
 }
 
 /// The package: the grammar name in lower case (`Calc` -> `calc`).
@@ -268,7 +276,7 @@ impl<'a> Emitter<'a> {
         let class = &self.x.class;
         self.out.push_str(&crate::emit::line_header(&c.name, "// "));
         self.out.push('\n');
-        self.out.push_str(&format!("package {};\n\n", package_name(&c.name)));
+        self.out.push_str(&format!("package {};\n\n", package(c)));
         for imp in ["ArrayDeque", "ArrayList", "Arrays", "Collections", "HashMap", "List", "Objects", "Optional"] {
             self.out.push_str(&format!("import java.util.{};\n", imp));
         }

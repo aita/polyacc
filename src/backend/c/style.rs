@@ -17,9 +17,9 @@ pub struct CStyle {
 
 impl CStyle {
     pub fn new(c: &Checked) -> CStyle {
-        let s = camel_case(&file_base(&c.name));
+        let s = camel_case(c.output.prefix.as_deref().unwrap_or(&base(c)));
         let camel = if s.is_empty() || s.starts_with(|ch: char| ch.is_ascii_digit()) { format!("P{}", s) } else { s };
-        let lower = format!("{}_", snake_case(&camel));
+        let lower = format!("{}_", c.output.prefix.clone().unwrap_or_else(|| snake_case(&camel)));
         let mut out = CStyle { upper: lower.to_ascii_uppercase(), camel, lower, runtime: vec![] };
         out.runtime = runtime_names(c, &out.camel, &out.lower, &out.upper).into_iter().collect();
         out
