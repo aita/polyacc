@@ -58,3 +58,56 @@ fn names_of_the_output() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// `-o` with the ending of the target is a file
+#[test]
+fn the_file_of_the_output() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = polypact::files::temp_dir(&format!("polypact-out-file-{}", std::process::id())).unwrap();
+    std::fs::create_dir(dir.join("dir.py")).unwrap();
+    let build = |target: &str, out: &str, opts: &[&str]| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_polypact"));
+        c.args(["build"]).arg(root.join("examples/calc/calc.polypact")).args(["--target", target, "-o", out]).args(opts).current_dir(&dir);
+        let r = c.output().unwrap();
+        let err = String::from_utf8(r.stderr).unwrap();
+        let wrote = err.lines().filter_map(|l| l.strip_prefix("wrote ")?.split(" (").next().map(|s| s.replace('\\', "/"))).collect::<Vec<_>>().join(" ");
+        (r.status.code(), if wrote.is_empty() { err } else { wrote })
+    };
+    for (target, out, opts, files) in [
+        ("python", "a/b/my_calc.py", &[][..], "a/b/my_calc.py"),
+        ("python", "x.py", &["--opt", "module=x"], "./x.py"),
+        ("python", "cy/x.py", &["--cython"], "cy/x.py cy/_polypact_x.pyx"),
+        ("rs", "arith.rs", &[], "./arith.rs"),
+        ("ocaml", "o/arith.ml", &[], "o/arith.ml"),
+        ("ts", "my-calc.ts", &[], "./my-calc.ts"),
+        ("c", "c/arith.c", &[], "c/arith.h c/arith.c"),
+        ("c", "c/arith.h", &["--opt", "prefix=acme"], "c/arith.h c/arith.c"),
+        ("c++", "cpp/arith.hpp", &[], "cpp/arith.hpp cpp/arith.cpp"),
+        ("go", "g/parser.go", &["--opt", "package=calc2"], "g/parser.go"),
+        // Directories
+        ("python", "dir.py", &[], "dir.py/calc.py"),
+        ("python", "new.py/", &[], "new.py/calc.py"),
+        ("python", "v1.2", &[], "v1.2/calc.py"),
+        ("java", "src", &[], "src/calc/Calc.java"),
+    ] {
+        assert_eq!(build(target, out, opts), (Some(0), files.to_string()), "{} {}", target, out);
+    }
+    assert!(std::fs::read_to_string(dir.join("g/parser.go")).unwrap().contains("\npackage calc2\n"));
+    assert!(std::fs::read_to_string(dir.join("c/arith.h")).unwrap().contains("acme_parse_program"));
+    for (target, out, opts, want) in [
+        ("python", "x.go", &[][..], "error: -o x.go: the files of --target python end in `.py` (a directory of this name: `x.go/`)\n"),
+        ("cpp", "x.cc", &[], "error: -o x.cc: the files of --target cpp end in `.hpp` and `.cpp` (a directory of this name: `x.cc/`)\n"),
+        ("python", "x.py", &["--opt", "module=y"], "error: -o names the file `x`, and --opt module `y`\n"),
+        ("python", "a/re.py", &[], "error: -o: `re` must be a Python name that is no keyword nor a module that Python itself needs\n"),
+        ("go", "x_test.go", &[], "error: -o x_test.go: Go does not take a file of this name as a part of the package\n"),
+        (
+            "java",
+            "X.java",
+            &[],
+            "error: -o X.java: Java takes a directory here. The names of the package and the class, --opt package=.. and --opt class=.., are those of the file in it\n",
+        ),
+    ] {
+        assert_eq!(build(target, out, opts), (Some(2), want.to_string()));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

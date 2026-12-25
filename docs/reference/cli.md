@@ -335,15 +335,23 @@ wrote sums/sums.go (28 states in 2 tables, 10 productions)
 | Option | |
 |---|---|
 | `--target <target>`, `-t` | `python`, `go`, `rust`, `c`, `cpp`, `ocaml`, `ts` or `java`. One for each run |
-| `-o <dir>` | The directory for the files. Default: the current one. It is created if it does not exist |
+| `-o <file>` | The file to write, such as `src/my_parser.py`. For C and C++, one of the two: the other is beside it. Java takes only a directory |
+| `-o <dir>` | The directory for the files, which get [their usual names](#names-of-the-output). Default: the current one |
 | `--cython` | Python only: also write [an extension module](python.md#a-faster-parser-with-cython) |
 | `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)), Python `style=full` and `style=plain` ([a module for compilers of typed Python](python.md#a-module-for-compilers-of-typed-python)). All have options for [names](#names-of-the-output) |
 | `--types <file>` | A table of the types that your code has already, for [OCaml](ocaml.md#types-that-you-have-already), [Python](python.md#types-that-you-have-already), [TypeScript](typescript.md#types-that-you-have-already), [Java](java.md#types-that-you-have-already) and [Go](go.md#types-that-you-have-already) |
 
 The files are named after the grammar: `calc.py`, `calc.go`, `calc.rs`, `calc.h` and `calc.c`,
-`calc.hpp` and `calc.cpp`, `calc.ml`, `calc.ts`, `calc/Calc.java`. Files that exist are overwritten.
+`calc.hpp` and `calc.cpp`, `calc.ml`, `calc.ts`, `calc/Calc.java`. Files that exist are overwritten, and
+directories are created.
+
+`-o` is the name of a file if it ends as those of the target, and else of a directory. With a `/` at the end it is always a
+directory.
 
 ### Names of the output
+
+`-o my_parser.py` is the same as `--opt module=my_parser`: the module has the name of its file. In C and C++ so do the prefix
+and the namespace, unless an option gives another. In Go, the package has the name that `--opt package` gives, whatever the file is called.
 
 The names of modules and packages come from that of the grammar too. These options set them:
 

@@ -106,7 +106,7 @@ usage:
                  [--check]                 Write nothing; list the files that would change and
                                            exit with 1 if there are any
                  [--width <n>]             Line width (default 100)
-  polypact build  <spec> --target python|go|rust|c|cpp|ocaml|ts|java [-o <dir>]
+  polypact build  <spec> --target python|go|rust|c|cpp|ocaml|ts|java [-o <file or dir>]
                                            Generate a parser (for one target; run it again for another)
                  [--opt <key>=<value>]...  Target options; OCaml: int=int (default, 63-bit,
                                            overflow is an error) or int=int64; Python:
@@ -734,6 +734,24 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                         polypact::report!("error: {}", e);
                         return ExitCode::from(2);
                     }
+                    let (out_dir, file) = match polypact::backend::output::place(tgt, &out_dir) {
+                        Ok(x) => x,
+                        Err(e) => {
+                            polypact::report!("error: {}", e);
+                            return ExitCode::from(2);
+                        }
+                    };
+                    // The name of the file is that of the module, but in Go, where it means nothing
+                    if let Some(n) = file.as_ref().filter(|_| tgt != "go") {
+                        let e = match &names.module {
+                            Some(m) if m != n => Some(format!("-o names the file `{}`, and --opt module `{}`", n, m)),
+                            _ => names.set(tgt, "module", n).expect("the target has it").err().map(|e| e.replacen("--opt module", "-o", 1)),
+                        };
+                        if let Some(e) = e {
+                            polypact::report!("error: {}", e);
+                            return ExitCode::from(2);
+                        }
+                    }
                     checked.output = names;
                     if let Some(path) = opt("--types") {
                         if cython || py_opts.plain {
@@ -792,7 +810,8 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                         files.push(polypact::backend::python::generate_cython(&checked, &g));
                     }
                     for f in files {
-                        let path = std::path::Path::new(&out_dir).join(&f.path);
+                        let name = file.as_ref().filter(|_| tgt == "go").map_or(f.path, |n| format!("{}.go", n));
+                        let path = std::path::Path::new(&out_dir).join(name);
                         if let Err(e) = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(&out_dir))).and_then(|_| polypact::files::write(&path, f.contents)) {
                             polypact::report!("error: cannot write {}: {}", path.display(), e);
                             return ExitCode::from(2);

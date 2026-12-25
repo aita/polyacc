@@ -65,6 +65,54 @@ impl OutputNames {
     }
 }
 
+/// The endings of the files of each target
+const ENDINGS: [(&str, &[&str]); 8] = [
+    ("python", &["py"]),
+    ("go", &["go"]),
+    ("rust", &["rs"]),
+    ("c", &["h", "c"]),
+    ("cpp", &["hpp", "cpp"]),
+    ("ocaml", &["ml"]),
+    ("ts", &["ts"]),
+    ("java", &["java"]),
+];
+/// Other endings that nobody means a directory with
+const OTHER_ENDINGS: [&str; 14] = ["pyx", "pyi", "pyw", "cc", "cxx", "hh", "hxx", "mli", "mts", "cts", "tsx", "js", "mjs", "polypact"];
+
+/// What `-o` says: a directory, or a file in one, whose name without the ending is returned too. It is a file if it ends
+/// as one of the target, unless a directory of this name exists or a `/` is at its end
+pub fn place(target: &str, out: &str) -> Result<(String, Option<String>), String> {
+    let path = std::path::Path::new(out);
+    let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let known = OTHER_ENDINGS.contains(&ending) || ENDINGS.iter().any(|(_, es)| es.contains(&ending));
+    if !known || out.ends_with(std::path::is_separator) || path.is_dir() {
+        return Ok((out.into(), None));
+    }
+    let target = match target {
+        "py" => "python",
+        "rs" => "rust",
+        "c++" => "cpp",
+        "ml" => "ocaml",
+        "typescript" => "ts",
+        t => t,
+    };
+    let own = ENDINGS.iter().find(|(t, _)| *t == target).expect("a built-in target").1;
+    if !own.contains(&ending) {
+        let own: Vec<String> = own.iter().map(|e| format!("`.{}`", e)).collect();
+        return Err(format!("-o {}: the files of --target {} end in {} (a directory of this name: `{}/`)", out, target, own.join(" and "), out));
+    }
+    if target == "java" {
+        return Err(format!("-o {}: Java takes a directory here. The names of the package and the class, --opt package=.. and --opt class=.., are those of the file in it", out));
+    }
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    // (`go build` leaves these out)
+    if target == "go" && (stem.starts_with(['_', '.']) || stem.ends_with("_test")) {
+        return Err(format!("-o {}: Go does not take a file of this name as a part of the package", out));
+    }
+    let dir = path.parent().and_then(|p| p.to_str()).filter(|p| !p.is_empty()).unwrap_or(".");
+    Ok((dir.into(), Some(stem)))
+}
+
 fn ident(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
