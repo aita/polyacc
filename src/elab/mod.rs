@@ -317,6 +317,8 @@ pub struct Checked {
     pub locales: Vec<locale::LocaleInfo>,
     /// With locales, the messages of the spec's own
     pub templates: Vec<locale::Template>,
+    /// The spec has errors: its code may be invalid (a `match` that misses values, say)
+    pub rejected: bool,
 }
 
 impl Checked {
@@ -468,6 +470,7 @@ pub fn elaborate(spec: &ast::Spec, diags: &mut Diagnostics) -> Checked {
         diagnostic_type: e.diagnostic_type,
         locales: e.locales,
         templates,
+        rejected: e.diags.has_errors(),
     }
 }
 

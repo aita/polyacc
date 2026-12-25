@@ -85,7 +85,8 @@ pub fn lower(c: &Checked, g: &Grammar, interpreter: bool) -> Code {
     let mut code = Code { types, funs, externs, handlers, guards, tokens, actions, checks, tests };
     clean::clean(&mut code);
     share(&mut code);
-    if cfg!(any(debug_assertions, test)) {
+    // (Tools may look at the code of a spec that polypact rejects, which need not be valid)
+    if cfg!(any(debug_assertions, test)) && !c.rejected {
         if let Err(e) = crate::ir::verify::verify(&code) {
             panic!("the lowered code of `{}` is wrong: {}", c.name, e);
         }
