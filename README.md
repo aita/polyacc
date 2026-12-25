@@ -173,8 +173,8 @@ error at 1:41: expected "=" before NUM
   API of each target.
 - [`examples/`](examples) has larger specs, among them [C from C89 to C23](examples/c/c.polypact) and
   [C++17](examples/cpp17/cpp17.polypact).
-- [`python/polycparser`](python/polycparser/README.md) is a Python package made with polypact: a
-  parser and preprocessor for C.
+- [polycparser](https://github.com/aita/polycparser) is a Python package made with polypact: a parser and preprocessor
+  for C.
 - For those who work on polypact: the [design document](docs/DESIGN.md), and the [IR](docs/IR.md) for
   writing backends.
 

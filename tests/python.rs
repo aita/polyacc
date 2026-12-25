@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod common;
-use common::{extension, have, install_extension, Run as _};
+use common::{have, install_extension, Run as _};
 
 /// Generate the parser of `spec` and run `script` on it. With `cython`, the parser uses its compiled
 /// extension (the test is skipped without Cython), whose classes are compared with the dataclasses; without,
@@ -96,70 +96,6 @@ fn python_gc_cython() {
         return;
     }
     run_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/gc.polypact"), "test_gc.py", true);
-}
-
-#[test]
-fn python_polycparser() {
-    run_polycparser(false);
-}
-
-#[test]
-fn python_polycparser_cython() {
-    run_polycparser(true);
-}
-
-/// The polycparser package (python/polycparser): the parsers generated from examples/c/c.polypact
-/// and examples/c/c_pp.polypact go into a copy of the package, whose tests then run (and mypy --strict
-/// checks the package). With `cython`, the parsers use their compiled extensions.
-fn run_polycparser(cython: bool) {
-    if !have("python") {
-        return;
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let pkg_src = root.join("python/polycparser/src/polycparser");
-    let dir: PathBuf =
-        polypact::files::temp_dir(&format!("polypact-py-{}-polycparser{}", std::process::id(), if cython { "-cython" } else { "" })).unwrap();
-    let pkg = dir.join("polycparser");
-    std::fs::create_dir_all(&pkg).unwrap();
-    for entry in std::fs::read_dir(&pkg_src).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_string_lossy().to_string();
-        // Generated and built modules of a development checkout are made afresh below
-        if path.extension().is_some_and(|e| e == "py") && name != "c.py" && name != "c_pp.py" || name == "py.typed" {
-            std::fs::copy(&path, pkg.join(&name)).unwrap();
-        }
-    }
-    for g in ["c.polypact", "c_pp.polypact"] {
-        let spec = root.join("examples/c").join(g);
-        let src = std::fs::read_to_string(&spec).unwrap();
-        let out = polypact::compile_python(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-        std::fs::write(pkg.join(&out.path), &out.contents).unwrap();
-        if cython {
-            let Some(so) = extension(&spec) else { return };
-            std::fs::copy(&so, pkg.join(so.file_name().unwrap())).unwrap();
-        }
-    }
-    if cython {
-        let check = "import polycparser.c as c, polycparser.c_pp as p; assert c._SPEEDUPS is not None and p._SPEEDUPS is not None";
-        let r = Command::new("python3").args(["-W", "error", "-c", check]).current_dir(&dir).run();
-        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    }
-    let tests = root.join("python/polycparser/tests");
-    let mut names: Vec<_> = std::fs::read_dir(&tests).unwrap().map(|e| e.unwrap().path()).collect();
-    names.sort();
-    for t in names.iter().filter(|p| p.extension().is_some_and(|e| e == "py")) {
-        let r = Command::new("python3").arg(t).env("PYTHONPATH", &dir).current_dir(&dir).run();
-        assert!(r.status.success(), "{} failed:\n{}{}", t.display(), String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
-    }
-    if cython {
-        std::fs::remove_dir_all(&dir).ok();
-        return;
-    }
-    if have("mypy") {
-        let r = Command::new("mypy").args(["--strict", "--no-incremental", "polycparser"]).current_dir(&dir).run();
-        assert!(r.status.success(), "mypy --strict polycparser:\n{}", String::from_utf8_lossy(&r.stdout));
-    }
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

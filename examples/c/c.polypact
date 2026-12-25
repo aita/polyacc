@@ -35,7 +35,7 @@
    Preprocessing. The input is C after preprocessing, or C whose directives sit between
    declarations and statements: a `#` line is a token (DIRECTIVE) that may stand where an external
    declaration, a block item or a struct member may, and linemarkers (`# 12 "file.h"`) are
-   skipped. Macros are not expanded. examples/c/c_pp.polypact parses the directives themselves.
+   skipped. Macros are not expanded. c_pp.polypact parses the directives themselves.
 */
 
 grammar C

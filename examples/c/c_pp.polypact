@@ -7,7 +7,7 @@
    with `defined`, `__has_include` and the other `__has_*` operators. Text lines are kept as
    lists of preprocessing tokens. Nothing is expanded or evaluated.
 
-   With examples/c/c.polypact: the C grammar takes a whole directive line as one DIRECTIVE token, and
+   With c.polypact: the C grammar takes a whole directive line as one DIRECTIVE token, and
    this grammar parses such a line (or a whole file) further.
 
    Lines. A directive is one line: newlines are tokens (NL), and backslash-newline continuations

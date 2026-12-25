@@ -103,8 +103,8 @@ But:
 
 ## Untrusted C source and polycparser
 
-`python/polycparser` parses C and runs the preprocessor, with limits on what macros can expand to. Its
-[README](python/polycparser/README.md#security) says what it reads, which limits there are, and what to set for
+[polycparser](https://github.com/aita/polycparser) parses C and runs the preprocessor, with limits on what macros can expand to. Its
+[README](https://github.com/aita/polycparser#security) says what it reads, which limits there are, and what to set for
 untrusted source.
 
 ## How this is tested

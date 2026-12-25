@@ -7,7 +7,7 @@
    `break`, `continue`, `case` and `default` outside the statements they belong to, duplicate
    `case` values and labels, `goto` to undefined labels, redeclarations in one scope, and the like.
    They do not build types: each check decides from the declarations as written, and leaves alone
-   what depends on a typedef name's type. python/polycparser/SEMANTICS.md lists them all.
+   what depends on a typedef name's type. polycparser's SEMANTICS.md lists them all.
 
    Messages are GCC's (with ASCII quotes); a report is at the construct in error.
    - The structural checks are errors in every dialect.
@@ -20,7 +20,7 @@
      evaluation is approximate. It knows int literals, character constants and the operators on
      them, as GCC folds them on all targets, and gives up on anything else.
    - The checks see no source text, so they cannot tell system headers: hosts drop the pedantic
-     reports located there (python/polycparser does, from the linemarkers).
+     reports located there (polycparser does, from the linemarkers).
    Codes: `PC`, the category in two digits, the number in it in two. A code is never reused.
 */
 
