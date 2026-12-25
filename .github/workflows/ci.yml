@@ -73,11 +73,13 @@ jobs:
               tests=()
               for f in tests/*.rs; do
                 name=$(basename "$f" .rs)
-                case $name in cross|growth) ;; *) tests+=(--test "$name") ;; esac
+                case $name in cross|growth|lean) ;; *) tests+=(--test "$name") ;; esac
               done
               status=0
               cargo test --locked --no-fail-fast --lib --bins "${tests[@]}" || status=1
               cargo test --locked --doc || status=1
+              # Without debug assertions: it also lowers specs that polypact rejects, whose code is not valid
+              cargo test --locked --release --test lean || status=1
               exit $status ;;
             *) cargo test --locked --no-fail-fast --test "$PART" --test zz_tools ;;
           esac

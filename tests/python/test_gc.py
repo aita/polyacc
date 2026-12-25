@@ -40,7 +40,8 @@ def below(o: object) -> list[object]:
     todo = [o]
     while todo:
         x = todo.pop()
-        if id(x) in seen or isinstance(x, (type, Name)):
+        # (A Kind is an enum member. In Python 3.10 its referents include its __dict__, which is tracked)
+        if id(x) in seen or isinstance(x, (type, Name, m.Kind)):
             continue
         seen[id(x)] = x
         if isinstance(x, (tuple, m.FrozenList)) or type(x).__module__ == type(o).__module__ or hasattr(x, "__match_args__"):
