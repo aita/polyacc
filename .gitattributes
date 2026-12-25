@@ -1,0 +1,3 @@
+# The runtimes in src/backend are part of the program, which looks for text with line ends in them:
+# LF on every system, also with core.autocrlf
+* text=auto eol=lf
