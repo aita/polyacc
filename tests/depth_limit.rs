@@ -100,6 +100,10 @@ const RUST: &str = r#"
 mod depth;
 use depth::Checkpoint;
 fn main() {
+    // `to_sexp` of the deepest tree takes more stack than the main thread has on Windows (1 MB)
+    std::thread::Builder::new().stack_size(64 << 20).spawn(run).unwrap().join().unwrap();
+}
+fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     for c in args.chunks(2) {
         let s = vec!["1"; c[0].parse().unwrap()].join("+");

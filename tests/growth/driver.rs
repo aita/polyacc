@@ -1,9 +1,13 @@
 mod growth;
 
 extern "C" {
-    // CPU time in microseconds (Rust's library has none)
-    fn clock() -> isize;
+    // CPU time (Rust's library has none)
+    fn clock() -> std::ffi::c_long;
 }
+
+/// What `clock` counts in a second: microseconds, or milliseconds on Windows (where it is the time
+/// that has passed)
+const CLOCKS_PER_SEC: f64 = if cfg!(windows) { 1e3 } else { 1e6 };
 
 fn text(f: &[&str], n: usize) -> String {
     let piece = |k: usize, i: usize| f[4 + k].replace('@', &i.to_string()).replace('~', "\n");
@@ -33,7 +37,7 @@ fn cost(f: &[&str], n: usize) -> f64 {
             _ => drop(all.parse_letters(&a, &s)),
         }
     }
-    (unsafe { clock() } - t) as f64 / 1e6
+    (unsafe { clock() } - t) as f64 / CLOCKS_PER_SEC
 }
 
 fn main() {
