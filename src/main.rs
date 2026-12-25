@@ -75,6 +75,15 @@ usage:
                  [--json]                  Each input as a JSON string (an input may have line
                                            breaks, if the grammar has them)
                  [-o <dir>]                Write each input to a file of its own (1.txt, 2.txt ...)
+  polypact fuzz   <spec> --target python   Compare the generated parser with the interpreter on random
+                                           inputs, valid ones and others, and make an input on which
+                                           they differ as small as possible. Exits with 1 if there is
+                                           one. It needs python3
+                 [--count <n>]             How many inputs (default 1000)
+                 [--seed <n>] [--depth <n>] [--start <rule>] [-F <feature>[=<value>]]
+                                           As for `generate`
+                 [-o <dir>]                Write the input to input.txt there, and to original.txt as
+                                           it was before it was made smaller
   polypact graph  <spec>                   Print the LR automaton as a Graphviz graph (render it with
                                            `dot -Tsvg`): kernel items and reductions per state,
                                            shifts as solid edges, gotos as dashed ones, conflicts red
@@ -147,6 +156,7 @@ fn options_of(cmd: &str) -> Option<&'static [&'static str]> {
             "--indent", "--json", "--no-locs", "--cst", "-W", "--werror", "--lenient", "--locale", "--init", "--glr-limit",
         ],
         "generate" => &["--start", "--count", "--seed", "--depth", "-F", "--json", "-o"],
+        "fuzz" => &["--target", "-t", "--start", "--count", "--seed", "--depth", "-F", "-o"],
         "graph" => &["--rules", "--lexer", "--state", "--depth", "-F"],
         "build" => &["--target", "-t", "-o", "--opt", "--cython"],
         "ir" => &["-o", "--json", "--width", "--indent", "--compact", "--code"],
@@ -362,7 +372,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
     };
     let out = polypact::check_with(path, &src, &polypact::imports::Disk::new(path, opt("--import-root").as_deref()));
     for d in &out.diags.items {
-        if matches!(cmd, "run" | "lex" | "test" | "graph" | "ir" | "generate" | "locale") && d.severity != diag::Severity::Error {
+        if matches!(cmd, "run" | "lex" | "test" | "graph" | "ir" | "generate" | "fuzz" | "locale") && d.severity != diag::Severity::Error {
             continue;
         }
         if short {
@@ -458,7 +468,7 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
             }
             ExitCode::SUCCESS
         }
-        "generate" => {
+        "generate" | "fuzz" => {
             let num = |name: &str| match opt(name).as_deref().map(str::parse::<u64>) {
                 None => Ok(None),
                 Some(Ok(n)) => Ok(Some(n)),
@@ -473,8 +483,29 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 }
             };
             let start = start.unwrap_or_else(|| checked.rules[checked.starts[0]].name.clone());
-            let mut o = polypact::generate::Options { plain: true, seed: seed.unwrap_or(1), ..Default::default() };
+            let mut o = polypact::generate::Options { plain: cmd == "generate", seed: seed.unwrap_or(1), ..Default::default() };
             o.depth = depth.map_or(o.depth, |d| d as usize);
+            if cmd == "fuzz" {
+                match target.as_deref() {
+                    Some("python" | "py") => {}
+                    Some(t) => {
+                        polypact::report!("error: `polypact fuzz` cannot run parsers for `{}` (available: python)", t);
+                        return ExitCode::from(2);
+                    }
+                    None => {
+                        polypact::report!("error: missing `--target` (available: python)");
+                        return ExitCode::from(2);
+                    }
+                }
+                // (The interpreter keeps a spec of its own)
+                let again = polypact::check_with(path, &src, &polypact::imports::Disk::new(path, opt("--import-root").as_deref()));
+                let (Some(c), Some((g2, v))) = (again.checked, again.grammar) else {
+                    polypact::report!("error: {} changed while it was read", path);
+                    return ExitCode::from(2);
+                };
+                let it = polypact::interp::Interp::new(c, g2, v);
+                return fuzz(&checked, &g, &tables, &it, (config, &start), count.unwrap_or(1000), o, out_path.as_deref());
+            }
             generate(&checked, &g, &tables, (config, &start), count, o, run_flags.json, out_path.as_deref())
         }
         "test" => {
@@ -692,6 +723,73 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
         }
         _ => unreachable!(),
     }
+}
+
+/// `polypact fuzz`: a difference goes to standard output, the rest to standard error.
+#[allow(clippy::too_many_arguments)]
+fn fuzz(
+    c: &Checked,
+    g: &polypact::grammar::Grammar,
+    v: &polypact::grammar::Variants,
+    it: &polypact::interp::Interp,
+    (config, start): (usize, &str),
+    count: u64,
+    opts: polypact::generate::Options,
+    dir: Option<&str>,
+) -> ExitCode {
+    use polypact::fuzz::{quoted, Fuzzer, Python};
+    if let Some(e) = c.externs.first() {
+        polypact::report!("error: the spec has externs, such as `{}`, which the interpreter cannot run: there is nothing to compare with", e.name);
+        return ExitCode::from(1);
+    }
+    let seed = opts.seed;
+    let mut gen = match polypact::generate::Generator::new(c, v, config, start, opts) {
+        Ok(x) => x,
+        Err(e) => {
+            polypact::report!("error: {}", e);
+            return ExitCode::from(2);
+        }
+    };
+    let result = Python::new(c, g, v, config, start).and_then(|mut target| Fuzzer { gen: &mut gen, it, config, start, seed }.run(&mut target, count as usize));
+    let report = match result {
+        Ok(r) => r,
+        Err(e) => {
+            polypact::report!("error: {}", e);
+            return ExitCode::from(2);
+        }
+    };
+    let (used, all) = gen.coverage();
+    polypact::report!("{} input(s) of `{}` with seed {}, {} of them fitting the grammar, using {} of its {} productions", report.inputs, start, seed, report.sentences, used, all);
+    for p in gen.problems() {
+        polypact::report!("internal error: {}", p);
+    }
+    let Some(m) = report.mismatch else {
+        if gen.problems().next().is_some() {
+            return ExitCode::from(101);
+        }
+        println!("no difference between python and the interpreter");
+        return ExitCode::SUCCESS;
+    };
+    println!("python and the interpreter differ on this input:");
+    println!("  {}", quoted(&m.input));
+    if m.input != m.original {
+        println!("found as:\n  {}", quoted(&m.original));
+    }
+    let (want, got) = m.difference.shown();
+    println!("interpreter: {}\npython:      {}", want, got);
+    if let Some(dir) = dir {
+        let dir = std::path::Path::new(dir);
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(dir)?;
+            polypact::files::write(&dir.join("input.txt"), &m.input)?;
+            polypact::files::write(&dir.join("original.txt"), &m.original)
+        };
+        if let Err(e) = write() {
+            polypact::report!("error: cannot write to {}: {}", dir.display(), e);
+            return ExitCode::from(2);
+        }
+    }
+    ExitCode::from(1)
 }
 
 /// `polypact generate`: the inputs go to standard output or to files in `dir`, the coverage to

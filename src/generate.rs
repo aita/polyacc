@@ -20,7 +20,9 @@ use crate::elab::{Checked, LexTarget, LexerInfo};
 use crate::grammar::lalr::{Action, ConflictKind, Tables};
 use crate::grammar::{GSym, Grammar, NontermKind, Prec, Variants, Winner, FIRST_TOKEN, T_EOF, T_ERROR};
 use crate::lexgen::regex::{ByteSet, CharSet, Re};
-use std::collections::{BTreeSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap, HashMap, VecDeque};
+use std::rc::Rc;
 
 /// How sentences are made. The same options give the same sentences.
 #[derive(Clone, Debug)]
@@ -64,9 +66,12 @@ pub enum Unused {
 }
 
 /// SplitMix64 (no external crates)
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
+    pub(crate) fn new(seed: u64) -> Rng {
+        Rng(seed)
+    }
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
@@ -74,7 +79,7 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
     /// True once in n times
@@ -83,8 +88,74 @@ impl Rng {
     }
 }
 
-/// A step of an LR parser: a derivation is the list of them
+/// The text of a token, after what separates it from the one before
+#[derive(Clone, Debug, PartialEq)]
+struct Word {
+    sep: String,
+    text: String,
+}
+
+/// A sentence with its syntax tree, for `polypact fuzz`: the steps of its parse, a subtree being the steps from its
+/// first token to its reduction
+#[derive(Clone, Debug, PartialEq)]
+pub struct Derivation {
+    steps: Vec<Step>,
+    words: Vec<Word>,
+    pub text: String,
+}
+
+impl Derivation {
+    /// The texts of the tokens
+    pub fn words(&self) -> impl Iterator<Item = &str> {
+        self.words.iter().map(|w| w.text.as_str())
+    }
+
+    /// What a smaller sentence has less of, the most important first
+    fn size(&self) -> (usize, usize, usize, usize) {
+        let chars = self.words.iter().map(|w| w.text.chars().count()).sum();
+        let odd = self.words.iter().enumerate().filter(|(i, w)| w.sep != plain_sep(*i)).map(|(_, w)| 1 + w.sep.chars().count()).sum();
+        (self.words.len(), self.steps.len(), chars, odd)
+    }
+}
+
+/// A way to make a sentence smaller
+#[derive(Clone, Debug)]
+pub struct Edit {
+    /// The tokens and steps it takes away
+    saves: (usize, usize),
+    kind: EditKind,
+}
+
+#[derive(Clone, Debug)]
+enum EditKind {
+    /// A subtree by one within it, with as little around that as its nonterminal needs
+    Inner(Span, Span),
+    /// A subtree by the smallest one of its nonterminal
+    Smallest(Span),
+    /// The text of a token
+    Text(usize, String),
+    /// What separates a token from the one before
+    Sep(usize, &'static str),
+}
+
+/// How a nonterminal gets into a derivation of another: productions, each with the position of the one before
+/// in it, and the size of all that is around it (tokens, and tokens and productions)
+#[derive(Debug, Default)]
+struct Way {
+    size: (usize, usize),
+    path: Vec<(usize, usize)>,
+}
+
+/// A subtree: its nonterminal, its steps, and its tokens
 #[derive(Clone, Copy, Debug)]
+struct Span {
+    n: usize,
+    steps: (usize, usize),
+    words: (usize, usize),
+}
+
+/// A step of an LR parser: a derivation is the list of them
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
     Shift(usize),
     Reduce(usize),
@@ -128,6 +199,8 @@ pub struct Generator<'a> {
     seps: Vec<String>,
     /// `Options::words`, by terminal
     words: Vec<Vec<String>>,
+    /// As `Generator::ways` gives them
+    ways: HashMap<usize, Rc<HashMap<usize, Way>>>,
     problems: BTreeSet<String>,
     rejected: usize,
 }
@@ -169,6 +242,7 @@ impl<'a> Generator<'a> {
             tries: vec![0; g.prods.len()],
             seps: vec![],
             words: vec![vec![]; g.terminals.len()],
+            ways: HashMap::new(),
             problems: BTreeSet::new(),
             rejected: 0,
         };
@@ -260,12 +334,16 @@ impl<'a> Generator<'a> {
 
     /// A random derivation that uses production `target`
     fn derive(&mut self, target: usize) -> Vec<Step> {
-        let g = self.g;
         let path = self.path_to(target);
-        let depth = self.opts.depth;
+        self.expand(self.start, self.opts.depth, &path, false)
+    }
+
+    /// A random derivation of nonterminal `n`, along `path` if there is one; or one of the smallest
+    fn expand(&mut self, n: usize, depth: usize, path: &[(usize, usize)], smallest: bool) -> Vec<Step> {
+        let g = self.g;
         let mut out = Vec::new();
         let mut tokens = 0;
-        let mut todo = vec![Todo::Sym(GSym::N(self.start), depth, Some(0))];
+        let mut todo = vec![Todo::Sym(GSym::N(n), depth, (!path.is_empty()).then_some(0))];
         while let Some(x) = todo.pop() {
             let (n, depth, on_path) = match x {
                 Todo::Reduce(p) => {
@@ -281,6 +359,7 @@ impl<'a> Generator<'a> {
             };
             let p = match on_path {
                 Some(i) => path[i].0,
+                None if smallest => self.finish(n, false),
                 None if depth > 0 && tokens < self.opts.size => self.choose(n),
                 None => self.finish(n, out.len() < 50 * self.opts.size),
             };
@@ -380,8 +459,8 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The productions the LR parser reduces on these tokens, or None if it rejects them
-    fn parse(&self, tokens: &[usize]) -> Option<Vec<usize>> {
+    /// The steps of the LR parser on these tokens, or None if it rejects them
+    fn parse(&self, tokens: &[usize]) -> Option<Vec<Step>> {
         let mut stack = vec![self.start_state];
         let mut out = Vec::new();
         let mut i = 0;
@@ -390,14 +469,15 @@ impl<'a> Generator<'a> {
             match *self.t.action[s].get(tokens.get(i).unwrap_or(&T_EOF))? {
                 Action::Shift(to) => {
                     stack.push(to);
+                    out.push(Step::Shift(tokens[i]));
                     i += 1;
                 }
                 Action::Reduce(p) => {
                     // (a cycle `a -> b -> a` whose conflict was resolved the wrong way never ends)
-                    if out.len() > 1000 * (tokens.len() + 10) {
+                    if out.len() > 1000 * (tokens.len() + 10) + i {
                         return None;
                     }
-                    out.push(p);
+                    out.push(Step::Reduce(p));
                     stack.truncate(stack.len() - self.g.prods[p].rhs.len());
                     stack.push(self.t.goto[*stack.last().unwrap()][&self.g.prods[p].lhs]);
                 }
@@ -406,17 +486,21 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The tokens of one derivation that uses `target`, and the productions of its parse
-    fn attempt(&mut self, target: usize) -> Option<(Vec<usize>, Vec<usize>)> {
+    /// The parse of one derivation that uses `target`
+    fn attempt(&mut self, target: usize) -> Option<Vec<Step>> {
         let steps = self.derive(target);
-        let tokens: Vec<usize> = steps.iter().filter_map(|s| if let Step::Shift(t) = s { Some(*t) } else { None }).collect();
+        self.accepted(steps)
+    }
+
+    /// The parse of the tokens of a derivation, or None if the parser rejects them
+    fn accepted(&mut self, steps: Vec<Step>) -> Option<Vec<Step>> {
         match self.follows(&steps) {
-            Ok(true) => Some((tokens, steps.iter().filter_map(|s| if let Step::Reduce(p) = s { Some(*p) } else { None }).collect())),
+            Ok(true) => Some(steps),
             // (a GLR parser may accept some of these; there are enough others)
             Ok(false) if self.c.glr => None,
-            Ok(false) => self.parse(&tokens).map(|ps| (tokens, ps)),
+            Ok(false) => self.parse(&tokens_of(&steps)),
             Err(e) => {
-                let words: Vec<&str> = tokens.iter().map(|&t| self.g.terminals[t].name.as_str()).collect();
+                let words: Vec<&str> = tokens_of(&steps).iter().map(|&t| self.g.terminals[t].name.as_str()).collect();
                 self.problems.insert(format!("{} (in the derivation of `{}`)", e, words.join(" ")));
                 None
             }
@@ -428,9 +512,20 @@ impl<'a> Generator<'a> {
         self.targets.iter().copied().filter(|&p| !self.used[p] && self.tries[p] < TRIES).collect()
     }
 
+    /// Whether there are productions that no sentence uses yet, but one still may
+    pub fn incomplete(&self) -> bool {
+        !self.wanted().is_empty()
+    }
+
     /// The next sentence. It aims at a production not used yet, or if there is none, at any. None
     /// if attempt after attempt was rejected.
     pub fn sentence(&mut self) -> Option<Sentence> {
+        let d = self.derivation()?;
+        Some(Sentence { tokens: tokens_of(&d.steps), text: d.text })
+    }
+
+    /// As [`Generator::sentence`], with the syntax tree
+    pub fn derivation(&mut self) -> Option<Derivation> {
         let mut other = None;
         for _ in 0..1000 {
             let wanted = self.wanted();
@@ -438,26 +533,236 @@ impl<'a> Generator<'a> {
             let from = if new { &wanted } else { &self.targets };
             let target = from[self.rng.below(from.len())];
             self.tries[target] += 1;
-            let Some((tokens, prods)) = self.attempt(target) else {
+            let Some(steps) = self.attempt(target) else {
                 self.rejected += 1;
                 continue;
             };
-            let Some(text) = self.spell(&tokens) else {
+            let Some((text, words)) = self.spell(&tokens_of(&steps), &[]) else {
                 self.rejected += 1;
                 continue;
             };
             // Precedences may have made it a sentence without the production it aimed at
-            let hit = !new || prods.contains(&target);
-            other = Some((Sentence { text, tokens }, prods));
+            let hit = !new || steps.contains(&Step::Reduce(target));
+            other = Some(Derivation { steps, words, text });
             if hit {
                 break;
             }
         }
-        let (s, prods) = other?;
-        for p in prods {
-            self.used[p] = true;
+        let d = other?;
+        for s in &d.steps {
+            if let Step::Reduce(p) = *s {
+                self.used[p] = true;
+            }
         }
-        Some(s)
+        Some(d)
+    }
+
+    /// The subtrees of a derivation
+    fn spans(&self, d: &Derivation) -> Vec<Span> {
+        let mut out = Vec::new();
+        // Where the symbols on the parser's stack start
+        let mut stack: Vec<(usize, usize)> = Vec::new();
+        let mut words = 0;
+        for (i, s) in d.steps.iter().enumerate() {
+            match *s {
+                Step::Shift(_) => {
+                    stack.push((i, words));
+                    words += 1;
+                }
+                Step::Reduce(p) => {
+                    let pr = &self.g.prods[p];
+                    let k = stack.len() - pr.rhs.len();
+                    let from = stack.get(k).copied().unwrap_or((i, words));
+                    stack.truncate(k);
+                    stack.push(from);
+                    out.push(Span { n: pr.lhs, steps: (from.0, i + 1), words: (from.1, words) });
+                }
+            }
+        }
+        out
+    }
+
+    /// `d` with the subtree at `s` replaced, if the parser accepts that. The tokens keep their texts where they
+    /// can; a new one without a word gets any.
+    fn replace(&mut self, d: &Derivation, s: Span, steps: &[Step], words: &[Option<Word>]) -> Option<Derivation> {
+        let steps = [&d.steps[..s.steps.0], steps, &d.steps[s.steps.1..]].concat();
+        let old = |ws: &[Word]| ws.iter().cloned().map(Some).collect::<Vec<_>>();
+        let words = [&old(&d.words[..s.words.0])[..], words, &old(&d.words[s.words.1..])].concat();
+        self.respell(steps, &words)
+    }
+
+    fn respell(&mut self, steps: Vec<Step>, words: &[Option<Word>]) -> Option<Derivation> {
+        let steps = self.accepted(steps)?;
+        let (text, words) = self.spell(&tokens_of(&steps), words)?;
+        Some(Derivation { steps, words, text })
+    }
+
+    /// Another sentence made from `d`: a subtree replaced by a new one or by one of `other`, or repeated within
+    /// itself, or a token with another text. None if what was tried is no sentence.
+    pub fn mutate(&mut self, d: &Derivation, other: &Derivation) -> Option<Derivation> {
+        let some = |ws: &[Word]| ws.iter().cloned().map(Some).collect::<Vec<_>>();
+        let spans = self.spans(d);
+        let s = spans[self.rng.below(spans.len())];
+        match self.rng.below(4) {
+            0 => {
+                let depth = self.rng.below(self.opts.depth + 1);
+                let new = self.expand(s.n, depth, &[], false);
+                let words = vec![None; tokens_of(&new).len()];
+                self.replace(d, s, &new, &words)
+            }
+            1 => {
+                let from: Vec<Span> = self.spans(other).into_iter().filter(|x| x.n == s.n).collect();
+                let x = *from.get(self.rng.below(from.len().max(1)))?;
+                self.replace(d, s, &other.steps[x.steps.0..x.steps.1], &some(&other.words[x.words.0..x.words.1]))
+            }
+            2 => {
+                // `a( X )b` becomes `a( a( X )b )b`
+                let inner: Vec<(Span, Span)> = nested(&spans).filter(|(a, b)| a.words != b.words).collect();
+                let (a, b) = *inner.get(self.rng.below(inner.len().max(1)))?;
+                let times = 1 + self.rng.below(4);
+                let (mut steps, mut words) = (d.steps[b.steps.0..b.steps.1].to_vec(), d.words[b.words.0..b.words.1].to_vec());
+                for _ in 0..times {
+                    steps = [&d.steps[a.steps.0..b.steps.0], &steps, &d.steps[b.steps.1..a.steps.1]].concat();
+                    words = [&d.words[a.words.0..b.words.0], &words, &d.words[b.words.1..a.words.1]].concat();
+                }
+                // (So that repeated mutation does not grow without end)
+                if words.len() > 10 * self.opts.size {
+                    return None;
+                }
+                self.replace(d, b, &steps, &some(&words))
+            }
+            _ => {
+                let mut words = some(&d.words);
+                let k = self.rng.below(words.len().max(1));
+                *words.get_mut(k)? = None;
+                self.respell(d.steps.clone(), &words)
+            }
+        }
+    }
+
+    /// For each nonterminal within derivations of `n`, the smallest way to have it there
+    fn ways(&mut self, n: usize) -> Rc<HashMap<usize, Way>> {
+        if let Some(w) = self.ways.get(&n) {
+            return w.clone();
+        }
+        let mut out = HashMap::from([(n, Way::default())]);
+        let mut queue = BinaryHeap::from([Reverse(((0, 0), n))]);
+        while let Some(Reverse((size, m))) = queue.pop() {
+            if out[&m].size != size {
+                continue;
+            }
+            for &p in &self.usable[m] {
+                for (i, s) in self.g.prods[p].rhs.iter().enumerate() {
+                    let GSym::N(k) = *s else { continue };
+                    let new = (size.0 + self.prod_len[p] - self.nt_len[k], size.1 + self.prod_cost[p] - self.nt_cost[k]);
+                    if out.get(&k).is_none_or(|w| new < w.size) {
+                        let path = [&[(p, i)][..], &out[&m].path].concat();
+                        out.insert(k, Way { size: new, path });
+                        queue.push(Reverse((new, k)));
+                    }
+                }
+            }
+        }
+        let out = Rc::new(out);
+        self.ways.insert(n, out.clone());
+        out
+    }
+
+    /// The subtree at `b` of `d` with what `way` has around it
+    fn within(&mut self, d: &Derivation, b: Span, way: &Way) -> (Vec<Step>, Vec<Option<Word>>) {
+        let mut steps = d.steps[b.steps.0..b.steps.1].to_vec();
+        let mut words: Vec<Option<Word>> = d.words[b.words.0..b.words.1].iter().cloned().map(Some).collect();
+        for &(p, i) in &way.path {
+            let rhs = &self.g.prods[p].rhs;
+            let [before, after] = [&rhs[..i], &rhs[i + 1..]].map(|syms| {
+                let mut out = Vec::new();
+                for s in syms {
+                    match *s {
+                        GSym::T(t) => out.push(Step::Shift(t)),
+                        GSym::N(n) => out.extend(self.expand(n, 0, &[], true)),
+                    }
+                }
+                out
+            });
+            let blank = |steps: &[Step]| vec![None; tokens_of(steps).len()];
+            words = [blank(&before), words, blank(&after)].concat();
+            steps = [before, steps, after, vec![Step::Reduce(p)]].concat();
+        }
+        (steps, words)
+    }
+
+    /// Ways to make `d` smaller, those that take away most first
+    pub fn edits(&mut self, d: &Derivation) -> Vec<Edit> {
+        let spans = self.spans(d);
+        let len = |s: &Span| (s.words.1 - s.words.0, s.steps.1 - s.steps.0);
+        let mut out = Vec::new();
+        for s in &spans {
+            let (words, steps) = len(s);
+            let small = self.expand(s.n, 0, &[], true);
+            let to = (tokens_of(&small).len(), small.len());
+            if to < (words, steps) {
+                out.push(Edit { saves: (words - to.0, steps.saturating_sub(to.1)), kind: EditKind::Smallest(*s) });
+            }
+        }
+        for (i, a) in spans.iter().enumerate() {
+            let ways = self.ways(a.n);
+            // (Those within `a` come right before it)
+            for b in spans[..i].iter().rev().take_while(|b| b.steps.0 >= a.steps.0) {
+                let Some(way) = ways.get(&b.n) else { continue };
+                let ((aw, ast), (bw, bst)) = (len(a), len(b));
+                let new = (bw + way.size.0, bst + way.size.1);
+                if new < (aw, ast) {
+                    out.push(Edit { saves: (aw - new.0, ast.saturating_sub(new.1)), kind: EditKind::Inner(*a, *b) });
+                }
+            }
+        }
+        for (i, w) in d.words.iter().enumerate() {
+            let cs: Vec<char> = w.text.chars().collect();
+            // Without a piece: long ones first
+            let mut n = cs.len();
+            while n > 1 {
+                n = n.div_ceil(2);
+                for k in (0..cs.len()).step_by(n) {
+                    let text: String = cs[..k].iter().chain(&cs[(k + n).min(cs.len())..]).collect();
+                    if !text.is_empty() {
+                        out.push(Edit { saves: (0, 0), kind: EditKind::Text(i, text) });
+                    }
+                }
+            }
+            if w.sep != plain_sep(i) {
+                out.push(Edit { saves: (0, 0), kind: EditKind::Sep(i, plain_sep(i)) });
+            }
+        }
+        out.sort_by_key(|e| Reverse(e.saves));
+        out
+    }
+
+    /// The sentence after an edit of `d`, or None if that is no sentence, or not a smaller one
+    pub fn apply(&mut self, d: &Derivation, e: &Edit) -> Option<Derivation> {
+        let some = |ws: &[Word]| ws.iter().cloned().map(Some).collect::<Vec<_>>();
+        let new = match &e.kind {
+            EditKind::Inner(a, b) => {
+                let ways = self.ways(a.n);
+                let (steps, words) = self.within(d, *b, &ways[&b.n]);
+                self.replace(d, *a, &steps, &words)
+            }
+            EditKind::Smallest(s) => {
+                let steps = self.expand(s.n, 0, &[], true);
+                let words = vec![None; tokens_of(&steps).len()];
+                self.replace(d, *s, &steps, &words)
+            }
+            EditKind::Text(i, text) => {
+                let mut words = some(&d.words);
+                words[*i] = Some(Word { sep: d.words[*i].sep.clone(), text: text.clone() });
+                self.respell(d.steps.clone(), &words)
+            }
+            EditKind::Sep(i, sep) => {
+                let mut words = some(&d.words);
+                words[*i] = Some(Word { sep: sep.to_string(), text: d.words[*i].text.clone() });
+                self.respell(d.steps.clone(), &words)
+            }
+        }?;
+        (new.size() < d.size()).then_some(new)
     }
 
     /// Sentences that together use every production that a sentence can use
@@ -780,22 +1085,30 @@ impl<'a> Generator<'a> {
         None
     }
 
-    /// A text that lexes as these tokens
-    fn spell(&mut self, tokens: &[usize]) -> Option<String> {
+    /// A text that lexes as these tokens, and its words. They are those of `keep` where it has some and they fit
+    fn spell(&mut self, tokens: &[usize], keep: &[Option<Word>]) -> Option<(String, Vec<Word>)> {
         let mut text = String::new();
         // Where each token starts, and its text
         let mut at: Vec<usize> = Vec::new();
         let mut words: Vec<String> = Vec::new();
+        let mut before: Vec<String> = Vec::new();
         // The lexical contexts at the start of each, and at the end of the text
         let mut stacks: Vec<Vec<usize>> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
         for (i, &t) in tokens.iter().enumerate() {
             let mut done = false;
-            for _ in 0..8 {
+            for k in 0..8 {
+                let kept = keep.get(i).and_then(|w| w.as_ref()).filter(|_| k == 0);
                 // Often a text the sentence already has: a name used again
                 let same: Vec<usize> = (0..i).filter(|&j| tokens[j] == t).collect();
-                let word = if !same.is_empty() && self.rng.one_in(3) { words[same[self.rng.below(same.len())]].clone() } else { self.text_of(t, &stack)? };
-                for sep in self.sep_order(i == 0) {
+                let word = if let Some(w) = kept {
+                    w.text.clone()
+                } else if !same.is_empty() && self.rng.one_in(3) { words[same[self.rng.below(same.len())]].clone() } else { self.text_of(t, &stack)? };
+                let seps = match kept {
+                    Some(w) => [&w.sep].into_iter().chain(&self.seps).cloned().chain([String::new()]).collect(),
+                    None => self.sep_order(i == 0),
+                };
+                for sep in seps {
                     // Lex again from a few tokens back, as this text may change how they end
                     let k = i.saturating_sub(4);
                     let from = at.get(k).copied().unwrap_or(0);
@@ -818,6 +1131,7 @@ impl<'a> Generator<'a> {
                         text.push_str(&tail);
                         at.push(start);
                         words.push(word.clone());
+                        before.push(sep);
                         done = true;
                         break;
                     }
@@ -835,7 +1149,7 @@ impl<'a> Generator<'a> {
         let ts = self.lex_in(text.as_bytes(), &mut end)?;
         // (The end of the input inside a named context is an error)
         let ok = end.iter().all(|&c| c == 0);
-        (ok && ts.len() == tokens.len() && ts.iter().zip(tokens).zip(&at).all(|((x, &t), &a)| x.0 == t && x.1 == a)).then_some(text)
+        (ok && ts.len() == tokens.len() && ts.iter().zip(tokens).zip(&at).all(|((x, &t), &a)| x.0 == t && x.1 == a)).then(|| (text, before.into_iter().zip(words).map(|(sep, text)| Word { sep, text }).collect()))
     }
 
     /// The separators to try before a token, in order
@@ -853,6 +1167,24 @@ impl<'a> Generator<'a> {
         }
         out
     }
+}
+
+/// The simplest thing to have before token `i`: a space is easier to read than nothing
+fn plain_sep(i: usize) -> &'static str {
+    if i == 0 {
+        ""
+    } else {
+        " "
+    }
+}
+
+fn tokens_of(steps: &[Step]) -> Vec<usize> {
+    steps.iter().filter_map(|s| if let Step::Shift(t) = s { Some(*t) } else { None }).collect()
+}
+
+/// The pairs of a subtree and one within it of the same nonterminal. (`spans` has the inner ones first)
+fn nested(spans: &[Span]) -> impl Iterator<Item = (Span, Span)> + '_ {
+    spans.iter().enumerate().flat_map(move |(i, a)| spans[..i].iter().filter(move |b| b.n == a.n && b.steps.0 >= a.steps.0).map(move |b| (*a, *b)))
 }
 
 /// The size of the smallest derivation of each nonterminal and production: its tokens, and `each`

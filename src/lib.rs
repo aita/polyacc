@@ -14,6 +14,7 @@ pub mod elab;
 pub mod emit;
 pub mod files;
 pub mod fmt;
+pub mod fuzz;
 pub mod generate;
 pub mod grammar;
 pub mod imports;

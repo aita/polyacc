@@ -10,6 +10,7 @@
 | [`polypact build`](#polypact-build) | Generates a parser |
 | [`polypact fmt`](#polypact-fmt) | Formats specs |
 | [`polypact generate`](#polypact-generate) | Makes random valid inputs |
+| [`polypact fuzz`](#polypact-fuzz) | Compares a generated parser with the interpreter |
 | [`polypact dump`](#polypact-dump) | Shows types, tokens and rules |
 | [`polypact states`](#polypact-states) | Shows the states of the parser |
 | [`polypact graph`](#polypact-graph) | Draws the states of the parser or lexer |
@@ -367,6 +368,36 @@ $ polypact generate sums.polypact
 
 (The one alternative that is not used here is that with `error`.) The inputs fit the grammar, but an
 action may still reject one with `fail`.
+
+## `polypact fuzz`
+
+`polypact fuzz <spec> --target python` generates a parser and compares it with the interpreter (`polypact run`) on
+random inputs: the values, errors, reports and tokens must be the same. It needs `python3`. No other target is
+available yet.
+
+```console
+$ polypact fuzz sums.polypact --target python --count 200
+200 input(s) of `sums` with seed 1, 146 of them fitting the grammar, using 7 of its 8 productions
+no difference between python and the interpreter
+```
+
+About three quarters of the inputs fit the grammar. They are made as by [`polypact generate`](#polypact-generate), and
+by putting parts of them in the place of others. The rest is damaged, to test errors and recovery.
+
+If the two differ, the command stops, prints the input and the first line that is not the same, and fails.
+Before that it makes the input as small as it can. One that fits the grammar still does then.
+
+| Option | |
+|---|---|
+| `--target <target>`, `-t` | `python` |
+| `--count <n>` | How many inputs. Default: 1000. There are fewer if the grammar does not have as many |
+| `--seed <n>` | Other inputs. The same seed gives the same inputs. Default: 1 |
+| `--depth <n>`, `--start <rule>`, `-F <feature>` | As for [`polypact generate`](#polypact-generate). One run tests one configuration of the features |
+| `-o <dir>` | Write the input to `input.txt` in this directory, and to `original.txt` as it was at first |
+
+Such a difference is a mistake in polypact, not in your spec. Specs with [externs](spec.md#extern) cannot be tested, as
+the interpreter does not have their code. The inputs know nothing of the meaning of names, so
+[checks](expressions.md#checks) may report errors for most of them; the reports are compared too.
 
 ## `polypact dump`
 
