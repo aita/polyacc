@@ -15,6 +15,8 @@ pub struct OutputNames {
     pub namespace: Option<String>,
     /// C: what the names start with, without the last `_`
     pub prefix: Option<String>,
+    /// The types that the host's code has already (`--types`), for the targets that take them from here
+    pub types: Option<crate::host::HostTypes>,
 }
 
 impl OutputNames {

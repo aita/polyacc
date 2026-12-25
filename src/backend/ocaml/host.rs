@@ -5,11 +5,11 @@
 
 use super::{field, ident_ok, KEYWORDS};
 use crate::backend::snake_case;
-use crate::elab::types::{Payload, Ty, TypeKind};
+use crate::elab::types::{Payload, TypeKind};
 use crate::elab::Checked;
 use crate::emit::names::Names;
 use crate::host::{HostKind, HostType, HostTypes, Name, LOC_PARTS};
-use crate::ir::code::{Atom, Code, Op, Prim, Stmt, Type, Visit};
+use crate::ir::code::Code;
 
 /// A type of the host
 #[derive(Clone, Debug)]
@@ -63,7 +63,7 @@ impl Hosts {
                     }
                     _ => unreachable!("checked"),
                 }
-                Host { ml: type_name(t), node: t.node.as_ref().map(|[k, l]| (in_module(t, k), in_module(t, l))) }
+                Host { ml: type_name(t), node: t.tag.as_ref().zip(t.loc.as_ref()).map(|(k, l)| (in_module(t, k), in_module(t, l))) }
             }));
         }
         out.loc = table.loc.as_ref().map(|t| {
@@ -104,12 +104,15 @@ pub fn problems(table: &HostTypes, c: &Checked, code: &Code) -> Vec<String> {
             out.push(format!("`{}` is not the name of an OCaml module", t.module));
         }
         let (mut small, mut big): (Vec<&Name>, Vec<&Name>) = (vec![&t.name], vec![]);
-        small.extend(t.node.iter().flatten());
+        small.extend(t.tag.iter().chain(&t.loc));
         match &t.kind {
             HostKind::Record(fs) => small.extend(fs),
             HostKind::Variant(cs) => {
                 big.extend(cs.iter().map(|c| &c.name));
                 small.extend(cs.iter().flat_map(|c| &c.fields));
+                for c in cs.iter().filter(|c| !c.positions.is_empty()) {
+                    out.push(format!("the fields of `{}` have no names in OCaml: write it without `(..)`", c.name.name));
+                }
             }
         }
         let bad = |n: &&Name, first: fn(char) -> bool| n.host.as_ref().is_some_and(|h| !word(h, first));
@@ -117,64 +120,7 @@ pub fn problems(table: &HostTypes, c: &Checked, code: &Code) -> Vec<String> {
             out.push(format!("`{}` cannot be the name of `{}` in OCaml: not one of {}", n.host.as_ref().unwrap(), n.name, what));
         }
     }
-    for (t, d) in table.types.iter().zip(&c.types.decls) {
-        if t.is_none() {
-            continue;
-        }
-        let parts: Vec<Ty> = match &d.kind {
-            TypeKind::Variant(cs) => cs.iter().flat_map(|c| c.payload.tys()).collect(),
-            TypeKind::Record(fs) => fs.iter().map(|f| f.ty.clone()).collect(),
-            TypeKind::Pending => vec![],
-        };
-        // (They would need a copy of the list or the like)
-        if parts.iter().any(|t| *t != Ty::Loc && has_loc(t)) {
-            out.push(format!("`{}` has locations in a list, option, map or tuple, which the types of a table cannot have in OCaml", d.name));
-        }
-        let TypeKind::Variant(cs) = &d.kind else { continue };
-        for x in cs {
-            if matches!(&x.payload, Payload::Record(fs) if fs.iter().any(|f| f.name == "loc" && f.ty == Ty::Loc)) {
-                out.push(format!("`{}` has a field `loc: loc`, which the types of a table cannot have in OCaml", x.name));
-            }
-        }
-    }
-    let mut reads = Reads { table, code, found: vec![], vars: &[] };
-    for f in &code.funs {
-        reads.vars = &f.vars;
-        f.body.visit(&mut reads);
-    }
-    for k in reads.found {
-        out.push(format!("the actions read the location of a `{0}`, which it does not have in the table: write `type {0} {{ kind, loc }} =`", c.types.decls[k].name));
-    }
+    out.extend(crate::backend::host::problems(table, c, code, "OCaml", "{ kind, loc }"));
     out.dedup();
     out
-}
-
-fn has_loc(t: &Ty) -> bool {
-    match t {
-        Ty::Loc => true,
-        Ty::List(x) | Ty::Option(x) => has_loc(x),
-        Ty::Map(k, v) => has_loc(k) || has_loc(v),
-        Ty::Tuple(xs) => xs.iter().any(has_loc),
-        _ => false,
-    }
-}
-
-/// The types whose location the code reads, although the host's values have none
-struct Reads<'a> {
-    table: &'a HostTypes,
-    code: &'a Code,
-    found: Vec<usize>,
-    vars: &'a [crate::ir::code::Var],
-}
-
-impl Visit for Reads<'_> {
-    fn stmt(&mut self, s: &Stmt) {
-        if let Some(Op::Prim(Prim::LocOf, xs)) = s.op() {
-            if let Some(Type::Named(d)) = xs.first().and_then(Atom::var).map(|v| self.code.types.get(self.vars[v.index()].ty)) {
-                if self.table.types[*d].as_ref().is_some_and(|t| t.node.is_none()) && !self.found.contains(d) {
-                    self.found.push(*d);
-                }
-            }
-        }
-    }
 }

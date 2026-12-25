@@ -115,6 +115,136 @@ and `levels` only if it has [features or diagnostics](api.md#features-and-levels
 - A name that is taken, such as a type and a constructor that are both called `Binop`, gets a `_` at
   the end.
 
+## Types that you have already
+
+If your program has classes for the tree, the parser can make values of those, and nothing has to be converted. The spec
+still says what the tree looks like, as for any target. A table says which types your modules have, and what is
+called otherwise there. With this spec
+
+```pact file=arith.polypact
+grammar Arith
+
+type Expr =
+  | Num(int)
+  | Bin { left: Expr, op: Op, right: Expr }
+
+type Op = Add | Sub
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "-"
+skip /[ \n]+/
+
+start expr
+
+rule expr =
+  | n=NUM             -> Num(n)
+  | a=expr o=op n=NUM -> Bin { left: a, op: o, right: Num(n) }
+
+rule op =
+  | "+" -> Add
+  | "-" -> Sub
+```
+
+and these classes
+
+```python file=ast_types.py
+import enum
+from dataclasses import dataclass
+
+
+@dataclass
+class Location:
+    line: int
+    column: int
+    end_line: int
+    end_column: int
+
+
+class Op(enum.Enum):
+    ADD = "+"
+    SUB = "-"
+
+
+@dataclass
+class Expr:
+    where: Location
+
+
+@dataclass
+class Num(Expr):
+    value: int
+
+
+@dataclass
+class Binary(Expr):
+    left: Expr
+    op: Op
+    right: Expr
+```
+
+begin with the table that `polypact types` makes from the spec, as if all names were those of the parser's own classes:
+
+```console
+$ polypact types arith.polypact --target python --module ast_types -o arith.types
+```
+
+Then give the names of your module with `as`, where they are others, and take out the types that it does not have:
+
+```text file=arith.types
+extern python "ast_types"
+
+type loc as Location = { line, column, end_line, end_column }
+
+type Expr { loc as where } =
+  | Num(value) | Bin { left, op, right } as Binary
+
+type Op = Add as ADD | Sub as SUB
+```
+
+- `extern python "ast_types"` names the module of the types after it, up to the next `extern`. It can be in a package:
+  `"syntax.ast"`, or `".ast"` for one beside the parser.
+- `type loc` has the names of the four numbers of a location: lines and columns, which count from 1. It is needed if some
+  type has a location.
+- `{ loc as where }` after the name of a variant type is the attribute with the location, which all its constructors have.
+  Without it, they have none.
+- `Num(value)` names fields that have no names in the spec, in their order. For others, the names are those of the spec, all
+  of a type must be there, and the order does not matter.
+- A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
+
+With the table, `arith.parse_expr` returns an `ast_types.Expr`:
+
+```python file=evaluate.py
+from arith import parse_expr
+from ast_types import Binary, Expr, Num, Op
+
+
+def evaluate(e: Expr) -> int:
+    match e:
+        case Num(value=n):
+            return n
+        case Binary(left=left, op=op, right=right):
+            return evaluate(left) + (1 if op is Op.ADD else -1) * evaluate(right)
+    raise TypeError(e)
+
+
+e = parse_expr("10 - 4 + 1")
+print(f"{evaluate(e)}, up to column {e.where.end_column}")
+```
+
+```console
+$ polypact build arith.polypact --target python --types arith.types
+wrote ./arith.py (8 states, 5 productions)
+$ python3 evaluate.py
+7, up to column 11
+```
+
+The parser calls each class with the names of the fields: `Binary(left=.., op=.., right=.., where=..)`. So it can be any class
+that takes them, such as a dataclass or a `NamedTuple`. An enumeration is an `enum.Enum`. Where functions of the spec match on a value, its
+class must be exactly that of the table, not one derived from it. Lists are `FrozenList`s, for which the annotation `Sequence[Expr]` is right.
+
+A location cannot be inside a list, an option, a map or a tuple of such a type, nor in a field `loc: loc` of one of its
+constructors. `--cython` and `--opt style=plain` do not take a table.
+
 ## Externs
 
 Pass an object with a method for each `extern`. The class `Externs` of the module is a protocol for

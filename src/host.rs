@@ -25,6 +25,20 @@ use crate::lexer::{Tok, Token};
 use crate::span::Span;
 use std::collections::HashSet;
 
+/// The targets that take tables so far
+pub const TARGETS: [&str; 2] = ["ocaml", "python"];
+
+/// The name of the target in tables, if it takes them
+pub fn target(name: &str) -> Option<&'static str> {
+    let name = match name {
+        "ml" => "ocaml",
+        "py" => "python",
+        "typescript" => "ts",
+        n => n,
+    };
+    TARGETS.into_iter().find(|t| *t == name)
+}
+
 /// The parts of a location, in this order
 pub const LOC_PARTS: [&str; 4] = ["line", "column", "end_line", "end_column"];
 
@@ -48,6 +62,8 @@ pub struct HostCtor {
     pub name: Name,
     /// Empty if the braces were left out
     pub fields: Vec<Name>,
+    /// The host's names for fields that have none in the spec: `Num(value)`. Empty if they were left out
+    pub positions: Vec<Name>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,8 +77,10 @@ pub struct HostType {
     /// The module that has it
     pub module: String,
     pub name: Name,
-    /// Of a variant type whose values are records of the constructor and the location: the names of these two
-    pub node: Option<[Name; 2]>,
+    /// The names of the fields of a variant type that say which constructor it is (OCaml, where a value is a record of
+    /// the constructor and the location, and TypeScript), and where: `{ kind, loc }`
+    pub tag: Option<Name>,
+    pub loc: Option<Name>,
     pub kind: HostKind,
 }
 
@@ -146,16 +164,20 @@ impl Parser<'_> {
     fn rename(&mut self, n: &mut Name) -> Option<()> {
         if self.is_word("as") {
             self.next();
-            // (Any word: `in` and `_1` can be names in the host. What the backend cannot write, it refuses)
-            let s = match self.tok() {
-                Tok::LIdent(s) | Tok::UIdent(s) | Tok::Str(s) => s.clone(),
-                Tok::Kw(k) => format!("{:?}", k).to_lowercase(),
-                _ => return self.expected("the name in the host's code"),
-            };
-            self.next();
-            n.host = Some(s);
+            n.host = Some(self.host_name()?);
         }
         Some(())
+    }
+
+    /// Any word: `in` and `_1` can be names in the host. What the backend cannot write, it refuses
+    fn host_name(&mut self) -> Option<String> {
+        let s = match self.tok() {
+            Tok::LIdent(s) | Tok::UIdent(s) | Tok::Str(s) => s.clone(),
+            Tok::Kw(k) => format!("{:?}", k).to_lowercase(),
+            _ => return self.expected("the name in the host's code"),
+        };
+        self.next();
+        Some(s)
     }
 
     /// `{ a, b as c }`
@@ -166,6 +188,21 @@ impl Parser<'_> {
             out.push(self.name("the name of a field")?);
             if !self.eat(&Tok::Comma) {
                 self.expect(Tok::RBrace)?;
+                break;
+            }
+        }
+        Some(out)
+    }
+
+    /// `(a, b)`
+    fn positions(&mut self) -> Option<Vec<Name>> {
+        self.expect(Tok::LParen)?;
+        let mut out = vec![];
+        while !self.eat(&Tok::RParen) {
+            let span = self.span();
+            out.push(Name { name: self.host_name()?, host: None, span });
+            if !self.eat(&Tok::Comma) {
+                self.expect(Tok::RParen)?;
                 break;
             }
         }
@@ -204,38 +241,48 @@ impl Parser<'_> {
     fn decl(&mut self, module: String) -> Option<HostType> {
         let name = self.name("the name of a type")?;
         let at = self.span();
-        let node = if *self.tok() == Tok::LBrace {
-            let parts = self.names()?;
-            match <[Name; 2]>::try_from(parts) {
-                Ok(p) if p[0].name == "kind" && p[1].name == "loc" => Some(p),
-                _ => {
-                    self.diags.error(at, "these are the fields with the constructor and the location: `{ kind, loc }`, with `as` if they have other names");
-                    return None;
-                }
-            }
-        } else {
-            None
-        };
-        self.expect(Tok::Eq)?;
+        let (mut tag, mut loc) = (None, None);
         if *self.tok() == Tok::LBrace {
-            if node.is_some() {
-                self.diags.error(at, "a record has no `{ kind, loc }`: its fields are all in the braces after `=`");
+            let parts = self.names()?;
+            let names: Vec<&str> = parts.iter().map(|n| n.name.as_str()).collect();
+            let (ok, what) = match self.target {
+                "ocaml" => (names == ["kind", "loc"], "these are the fields with the constructor and the location: `{ kind, loc }`, with `as` if they have other names"),
+                "ts" => (
+                    [&["kind"][..], &["loc"], &["kind", "loc"]].contains(&&names[..]),
+                    "these are the fields with the name of the constructor and the location: `{ kind, loc }`, or one of the two, with `as` if they have other names",
+                ),
+                _ => (names == ["loc"], "this is the field with the location: `{ loc }`, with `as` if it has another name"),
+            };
+            if !ok {
+                self.diags.error(at, what);
                 return None;
             }
-            return Some(HostType { module, name, node, kind: HostKind::Record(self.names()?) });
+            for n in parts {
+                let part = if n.name == "loc" { &mut loc } else { &mut tag };
+                *part = Some(n);
+            }
+        }
+        self.expect(Tok::Eq)?;
+        if *self.tok() == Tok::LBrace {
+            if tag.is_some() || loc.is_some() {
+                self.diags.error(at, "a record has no `{ .. }` here: its fields are all in the braces after `=`");
+                return None;
+            }
+            return Some(HostType { module, name, tag, loc, kind: HostKind::Record(self.names()?) });
         }
         self.eat(&Tok::Bar);
         let mut ctors = vec![];
         loop {
             let mut name = self.plain_name("the name of a constructor")?;
             let fields = if *self.tok() == Tok::LBrace { self.names()? } else { vec![] };
+            let positions = if *self.tok() == Tok::LParen { self.positions()? } else { vec![] };
             self.rename(&mut name)?;
-            ctors.push(HostCtor { name, fields });
+            ctors.push(HostCtor { name, fields, positions });
             if !self.eat(&Tok::Bar) {
                 break;
             }
         }
-        Some(HostType { module, name, node, kind: HostKind::Variant(ctors) })
+        Some(HostType { module, name, tag, loc, kind: HostKind::Variant(ctors) })
     }
 }
 
@@ -285,7 +332,16 @@ pub fn load(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics)
                         None => {}
                     }
                 }
-                if let (Some([k, _]), false) = (&t.node, is_node(d)) {
+                for c in have.iter().filter(|c| !c.positions.is_empty()) {
+                    match want.iter().find(|w| w.name == c.name.name).map(|w| &w.payload) {
+                        Some(Payload::Record(_)) => diags.error(c.name.span, format!("the fields of `{}` have names in the spec: write `{{ .. }}`", c.name.name)),
+                        Some(p) if p.tys().len() != c.positions.len() => {
+                            diags.error(c.name.span, format!("`{}` has {} field(s) in the spec, not {}", c.name.name, p.tys().len(), c.positions.len()));
+                        }
+                        _ => {}
+                    }
+                }
+                if let (Some(k), false) = (t.tag.as_ref().or(t.loc.as_ref()), is_node(d)) {
                     diags.error(k.span, format!("no constructor of `{}` has fields, so its values have no location", name));
                 }
             }
@@ -323,7 +379,7 @@ pub fn load(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostics)
                 _ => {}
             }
         }
-        if t.node.is_some() && out.loc.is_none() {
+        if t.loc.is_some() && out.loc.is_none() {
             diags.error(t.name.span, format!("`{}` has a location, but `loc` is not in the table", d.name));
         }
     }
@@ -350,13 +406,22 @@ fn same_names(have: &[Name], want: &[&str], of: &str, what: &str, span: Span, di
 pub fn template(target: &str, module: &str, types: &TypeTable) -> String {
     let mut out = format!("extern {} {:?}\n\ntype loc = {{ {} }}\n", target, module, LOC_PARTS.join(", "));
     for d in types.decls.iter().filter(|d| !d.builtin) {
-        out += &decl(d);
+        out += &decl(target, d);
     }
     out
 }
 
+/// What the parser puts before the number of a field without a name
+fn position(target: &str) -> &'static str {
+    match target {
+        "ts" | "python" => "_",
+        "go" => "F",
+        _ => "f",
+    }
+}
+
 /// The declaration of a type with the usual names, after an empty line
-fn decl(d: &TypeDecl) -> String {
+fn decl(target: &str, d: &TypeDecl) -> String {
     let width = crate::fmt::DEFAULT_WIDTH;
     match &d.kind {
         TypeKind::Record(fs) => {
@@ -369,23 +434,36 @@ fn decl(d: &TypeDecl) -> String {
             format!("\ntype {} = {{\n{}}}\n", d.name, all)
         }
         TypeKind::Variant(cs) => {
-            let ctors: Vec<String> = cs.iter().map(ctor).collect();
+            let ctors: Vec<String> = cs.iter().map(|c| ctor(target, c)).collect();
             let one = format!("type {} = {}", d.name, ctors.join(" | "));
             if !is_node(d) && crate::fmt::doc::width(&one) <= width {
                 return format!("\n{}\n", one);
             }
-            format!("\ntype {}{} =\n{}", d.name, if is_node(d) { " { kind, loc }" } else { "" }, edit::fill(&ctors, width))
+            format!("\ntype {}{} =\n{}", d.name, if is_node(d) { node(target) } else { "" }, edit::fill(&ctors, width))
         }
         TypeKind::Pending => String::new(),
     }
 }
 
-/// A constructor with its fields, if they have names
-fn ctor(c: &crate::elab::types::Ctor) -> String {
+/// The usual names of the fields of a variant type around the constructor's
+fn node(target: &str) -> &'static str {
+    if matches!(target, "ocaml" | "ts") { " { kind, loc }" } else { " { loc }" }
+}
+
+/// A constructor with its fields
+fn ctor(target: &str, c: &crate::elab::types::Ctor) -> String {
     match &c.payload {
         Payload::Record(fs) => format!("{} {{ {} }}", c.name, fs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")),
-        _ => c.name.clone(),
+        p => c.name.clone() + &positions(target, p.tys().len()),
     }
+}
+
+/// `(_0, _1)`: fields without names in the spec. They have none in OCaml either. Else these are those that the parser uses, to be edited
+fn positions(target: &str, n: usize) -> String {
+    if target == "ocaml" || n == 0 {
+        return String::new();
+    }
+    format!("({})", (0..n).map(|k| format!("{}{}", position(target), k)).collect::<Vec<_>>().join(", "))
 }
 
 #[cfg(test)]
@@ -405,10 +483,14 @@ rule s = | \"x\" -> Only { args: [] }
 ";
 
     fn read(table: &str) -> Result<HostTypes, String> {
+        read_for("ocaml", table)
+    }
+
+    fn read_for(target: &str, table: &str) -> Result<HostTypes, String> {
         let c = crate::check("t.polypact", SPEC);
         let c = c.checked.unwrap_or_else(|| panic!("{:?}", c.diags));
         let mut diags = Diagnostics::new();
-        let out = load(table, "ocaml", &c.types, &mut diags);
+        let out = load(table, target, &c.types, &mut diags);
         let file = SourceFile::new("t.types", table);
         out.ok_or_else(|| diags.items.iter().map(|d| crate::diag::render_short(&file, d) + "\n").collect())
     }
@@ -436,12 +518,30 @@ type Expr { kind as desc, loc } = | Bin { op as in, left as \"let\" } as Binary 
         .unwrap();
         let of = |n: &str| h.types.iter().flatten().find(|t| t.name.name == n).unwrap();
         assert_eq!((of("Lit").module.as_str(), of("Op").module.as_str()), ("A", "B.C"));
-        assert!(of("Lit").node.is_none());
+        assert!(of("Lit").tag.is_none() && of("Lit").loc.is_none());
         assert_eq!(of("Op").name.host(str::to_lowercase), "op_type");
         assert_eq!(of("Expr").name.host(str::to_lowercase), "expr");
         let HostKind::Variant(cs) = &of("Expr").kind else { panic!() };
         assert_eq!(cs[0].name.host.as_deref(), Some("Binary"));
         assert_eq!(cs[0].fields[0].host.as_deref(), Some("in"));
+    }
+
+    #[test]
+    fn fields_by_position() {
+        let c = crate::check("t.polypact", SPEC).checked.unwrap();
+        let t = template("python", "a.b", &c.types);
+        assert!(t.contains("type Expr { loc } =\n  | Bin { op, left }\n  | Const(_0)"), "{}", t);
+        let h = read_for("python", &t).unwrap();
+        assert!(h.types.iter().flatten().any(|t| t.loc.is_some() && t.tag.is_none()));
+        let of = |braces: &str, target: &str| {
+            let t = format!("extern {0} \"A\"\ntype loc = {{ line, column, end_line, end_column }}\ntype Lit {1} = Int | None_", target, braces);
+            read_for(target, &t).err().unwrap_or_default()
+        };
+        assert_eq!(of("{ loc as at }", "python"), "");
+        assert_eq!(of("{ kind, loc }", "python"), "t.types:3:10: error: this is the field with the location: `{ loc }`, with `as` if it has another name\n");
+        let of = |lit: &str| read_for("python", &format!("extern python \"A\"\ntype Lit = {} | None_", lit)).err().unwrap_or_default();
+        assert_eq!(of("Int(value) as Number"), "");
+        assert_eq!(of("Int(a, b)"), "t.types:2:12: error: `Int` has 1 field(s) in the spec, not 2\n");
     }
 
     #[test]

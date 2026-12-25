@@ -115,13 +115,13 @@ usage:
                                            (python, rust, ocaml, ts, c, cpp), package (go, java),
                                            class (java), namespace (cpp), prefix (c), as in
                                            package=com.example.calc
-                 [--types <file>]          OCaml: make the values of the types that your code has
+                 [--types <file>]          OCaml, Python: make the values of the types that your code has
                                            already, as this table says (see `polypact types`)
                  [--cython]                Python: also write _polypact_<module>.pyx, the parser and
                                            its AST classes for Cython (cythonize -i), which the
                                            module uses when built beside it
                  [--opt <key>=<value>]     An option of an added backend (repeatable)
-  polypact types  <spec> --target ocaml --module <name> [-o <file>]
+  polypact types  <spec> --target <target> --module <name> [-o <file>]
                                            Print a table that says that this module has the types of
                                            the spec, to edit and give to `polypact build --types`:
                                            names that differ (`Expr as expression`), and without
@@ -647,8 +647,13 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 polypact::report!("error: {} is not a table of types: these start with `extern ocaml \"Module\"`", path);
                 return ExitCode::from(2);
             };
+            let t = target.as_deref().unwrap_or(&lang);
+            let Some(lang) = polypact::host::target(t) else {
+                polypact::report!("error: `polypact types` is not for --target {} yet, only for {}", t, polypact::host::TARGETS.join(", "));
+                return ExitCode::from(2);
+            };
             let mut diags = polypact::diag::Diagnostics::new();
-            let Some(u) = polypact::host::edit::update(&src, target.as_deref().unwrap_or(&lang), &checked.types, &mut diags) else {
+            let Some(u) = polypact::host::edit::update(&src, lang, &checked.types, &mut diags) else {
                 let file = SourceFile::new(&path, src.as_str());
                 for d in &diags.items {
                     polypact::report!("{}", if short { diag::render_short(&file, d) } else { diag::render(&file, d) });
@@ -671,17 +676,14 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
             ExitCode::SUCCESS
         }
         "types" => {
-            match target.as_deref() {
-                Some("ocaml" | "ml") => {}
-                Some(t) => {
-                    polypact::report!("error: `polypact types` is only for --target ocaml so far, not {}", t);
-                    return ExitCode::from(2);
-                }
-                None => {
-                    polypact::report!("error: `polypact types` needs --target ocaml");
-                    return ExitCode::from(2);
-                }
-            }
+            let Some(t) = target.as_deref() else {
+                polypact::report!("error: `polypact types` needs --target ({})", polypact::host::TARGETS.join(", "));
+                return ExitCode::from(2);
+            };
+            let Some(lang) = polypact::host::target(t) else {
+                polypact::report!("error: `polypact types` is not for --target {} yet, only for {}", t, polypact::host::TARGETS.join(", "));
+                return ExitCode::from(2);
+            };
             let Some(module) = opt("--module") else {
                 polypact::report!("error: `polypact types` needs --module, the module that has the types");
                 return ExitCode::from(2);
@@ -690,11 +692,11 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 polypact::report!("error: {} exists already, and is not replaced since it may have been edited", p);
                 return ExitCode::from(2);
             }
-            polypact::ir::write_out(&polypact::host::template("ocaml", &module, &checked.types), out_path.as_deref())
+            polypact::ir::write_out(&polypact::host::template(lang, &module, &checked.types), out_path.as_deref())
         }
         "build" => {
-            if opt("--types").is_some() && !matches!(target.as_deref(), Some("ocaml" | "ml")) {
-                polypact::report!("error: --types is only for --target ocaml so far");
+            if let Some(t) = target.as_deref().filter(|t| opt("--types").is_some() && polypact::host::target(t).is_none()) {
+                polypact::report!("error: --types is not for --target {} yet, only for {}", t, polypact::host::TARGETS.join(", "));
                 return ExitCode::from(2);
             }
             match target.as_deref() {
@@ -733,6 +735,10 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                     }
                     checked.output = names;
                     if let Some(path) = opt("--types") {
+                        if cython || py_opts.plain {
+                            polypact::report!("error: --types is not for {}", if cython { "--cython: the extension module has classes of its own" } else { "--opt style=plain" });
+                            return ExitCode::from(2);
+                        }
                         let src = match std::fs::read_to_string(&path) {
                             Ok(s) => s,
                             Err(e) => {
@@ -740,14 +746,19 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                                 return ExitCode::from(2);
                             }
                         };
-                        match polypact::read_types(&path, &src, "ocaml", &checked, short) {
-                            Ok(t) => ml_opts.types = Some(t),
+                        let lang = polypact::host::target(tgt).expect("checked above");
+                        match polypact::read_types(&path, &src, lang, &checked, short) {
+                            Ok(t) if lang == "ocaml" => ml_opts.types = Some(t),
+                            Ok(t) => checked.output.types = Some(t),
                             Err(e) => {
                                 e.iter().for_each(|e| polypact::report!("{}", e));
                                 return ExitCode::from(1);
                             }
                         }
-                        let problems = polypact::backend::ocaml::host_problems(&checked, &g, ml_opts.types.as_ref().unwrap());
+                        let problems = match lang {
+                            "ocaml" => polypact::backend::ocaml::host_problems(&checked, &g, ml_opts.types.as_ref().unwrap()),
+                            _ => polypact::backend::python::host_problems(&checked, &g),
+                        };
                         if !problems.is_empty() {
                             problems.iter().for_each(|p| polypact::report!("error: {}: {}", path, p));
                             return ExitCode::from(1);

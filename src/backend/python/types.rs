@@ -28,13 +28,15 @@ pub struct Cx<'a> {
     pub made: RefCell<BTreeSet<(usize, usize)>>,
     /// For a plain module
     pub plain: Option<Plain>,
+    /// The types that the host has already
+    pub hosts: crate::backend::host::Hosts,
 }
 
 impl<'a> Cx<'a> {
     pub fn new(p: &'a Program<'a>) -> Cx<'a> {
         let n = &p.names;
         let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
-        taken.extend(["__v", "__l", "__loc", "__x", "__r", "_States", "_t", "_abc", "_re", "_dc", "_enum"].map(String::from));
+        taken.extend(["__v", "__l", "__loc", "__x", "__r", "_ast", "_to_host", "_of_host", "_HOST_NAMES", "_States", "_t", "_abc", "_re", "_dc", "_enum"].map(String::from));
         // The names that the runtime defines, which actions and functions use (`_int_of_string`, ...)
         taken.extend(super::runtime_globals());
         for (d, t) in p.code.types.defs.iter().zip(&n.types) {
@@ -45,7 +47,7 @@ impl<'a> Cx<'a> {
             taken.extend(t.ctors.iter().chain([&t.record]).flat_map(|c| c.parts.values().cloned()));
         }
         taken.extend(n.funs.iter().chain([&n.features, &n.levels]).chain(n.feature.iter().map(|f| &f.ty)).cloned());
-        Cx { p, taken, deep: deep(&p.code), has_some: has_some(p), open: open(p), made: Default::default(), plain: None }
+        Cx { p, taken, deep: deep(&p.code), has_some: has_some(p), open: open(p), made: Default::default(), plain: None, hosts: Default::default() }
     }
 
     /// The name of a function: a `fn` of the spec, or a clause or the initial state of a handler
@@ -237,7 +239,7 @@ impl Emitter<'_> {
             let cls = &names.name;
             match &d.kind {
                 // Defined by the runtime (shared with ParseError.errors)
-                _ if x.is_syntax_error(i) => {}
+                _ if x.is_syntax_error(i) || x.hosts.get(i).is_some() => {}
                 TypeDefKind::Variant(cs) if d.is_enum => {
                     self.line(format!("class {}(_enum.Enum):", cls));
                     for (c, n) in cs.iter().zip(&names.ctors) {
@@ -324,8 +326,9 @@ impl Emitter<'_> {
         self.line("_SEXP_INFO: dict[type, _SexpInfo] = {");
         for (i, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[i];
+            let host = x.hosts.get(i).is_some();
             let mut class = |cls: &str, name: &str, kind: &str, slots: &[String], fields: &[Field]| {
-                let part = |(f, fd): (&String, &Field)| format!("({}, {}, {})", py_str(f), py_str(fd.name.as_deref().unwrap_or("")), x.desc(fd.ty));
+                let part = |(f, fd): (&String, &Field)| format!("({}, {}, {})", py_str(f), py_str(fd.name.as_deref().unwrap_or("")), if host && *x.types().get(fd.ty) == Type::Loc { "\"h\"".into() } else { x.desc(fd.ty) });
                 let parts: Vec<String> = slots.iter().zip(fields).map(part).collect();
                 self.line(format!("    {}: ({}, \"{}\", ({})),", cls, py_str(name), kind, tuple_body(&parts)));
             };

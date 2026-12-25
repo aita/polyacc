@@ -1,4 +1,4 @@
-// Values in the types of tests/ocaml/host_ast.ml, by the table host.types
+// Values in the types of tests/ocaml/host_ast.ml, by the table host.types, and in those of the other languages (tests/host_types.rs)
 grammar Host
 
 type Lit = Int(int) | Str(string) | Null
@@ -26,7 +26,7 @@ extern known(string, Expr) -> bool
 token NUM(int)       = /[0-9]+/ -> parse_int($text)
 token NAME(string)   = /[a-z]+/
 token STRING(string) = /"[^"]*"/ -> slice($text, 1, len($text) - 1)
-token "let" "null" "=" "+" "-" "(" ")" "{" "}" "," ";"
+token "let" "null" "=" "+" "-" "(" ")" "{" "}" "," ";" "!"
 skip /[ \n]+/
 
 start stmts expr
@@ -44,6 +44,11 @@ fn args(ps: List<Part>, l: loc) -> List<Arg> =
   | [] -> []
   | [p, ..ps] -> [arg(p, l), ..args(ps, l)]
 
+// `e` at the place of the argument, if that begins elsewhere
+fn moved(e: Expr, a: Arg) -> Expr =
+  match a with
+  | Arg { at: l, .. } -> if same_start(l, loc_of(e)) then e else at(l, e)
+
 fn show(e: Expr) -> string =
   match e with
   | Const(Int(n)) -> int_to_string(n)
@@ -60,8 +65,9 @@ rule stmts = | ss=stmt* -> ss
 rule stmt =
   | "let" n=NAME "=" e=expr ";" ->
       if known(n, e) then fail("`" ++ n ++ "` is known: " ++ show(e), loc: loc_of(e)) else Let(n, e)
-  | e=expr ";"       -> Eval(e)
-  | "{" ss=stmt* "}" -> Block(ss)
+  | e=expr ";"            -> Eval(e)
+  | e=expr "!" p=part ";" -> Eval(moved(e, arg(p, $loc)))
+  | "{" ss=stmt* "}"      -> Block(ss)
 
 rule expr =
   | n=NUM                                       -> Const(Int(n))

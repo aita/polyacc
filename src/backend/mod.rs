@@ -3,6 +3,7 @@
 pub mod c;
 pub mod cpp;
 pub mod go;
+pub mod host;
 pub mod java;
 pub mod layout;
 pub mod ocaml;

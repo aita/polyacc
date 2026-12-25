@@ -338,7 +338,7 @@ wrote sums/sums.go (28 states in 2 tables, 10 productions)
 | `-o <dir>` | The directory for the files. Default: the current one. It is created if it does not exist |
 | `--cython` | Python only: also write [an extension module](python.md#a-faster-parser-with-cython) |
 | `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)), Python `style=full` and `style=plain` ([a module for compilers of typed Python](python.md#a-module-for-compilers-of-typed-python)). All have options for [names](#names-of-the-output) |
-| `--types <file>` | OCaml only: a table of the [types that your code has already](ocaml.md#types-that-you-have-already) |
+| `--types <file>` | A table of the types that your code has already, for [OCaml](ocaml.md#types-that-you-have-already) and [Python](python.md#types-that-you-have-already) |
 
 The files are named after the grammar: `calc.py`, `calc.go`, `calc.rs`, `calc.h` and `calc.c`,
 `calc.hpp` and `calc.cpp`, `calc.ml`, `calc.ts`, `calc/Calc.java`. Files that exist are overwritten.
@@ -369,12 +369,13 @@ A name that the target cannot have gets a `_` at the end: a keyword, for C++ als
 
 ## `polypact types`
 
-`polypact types <spec> --target ocaml --module <name>` prints a table that says that this module has all types of
-the spec. Edit it and give it to `polypact build --types` ([more](ocaml.md#types-that-you-have-already)). So far, this is for OCaml only.
+`polypact types <spec> --target <target> --module <name>` prints a table that says that this module has all types of
+the spec. Edit it and give it to `polypact build --types` for [OCaml](ocaml.md#types-that-you-have-already) and
+[Python](python.md#types-that-you-have-already). Other targets do not have this yet.
 
 | Option | |
 |---|---|
-| `--target ocaml`, `-t` | The language of the module |
+| `--target <target>`, `-t` | The language of the module |
 | `--module <name>` | The module, such as `Ast` or `Syntax.Ast` |
 | `-o <file>` | Write the table to a file, which must not exist yet: your edits would be lost |
 | `--update <file>` | Instead of the others: bring this table up to date with the spec, in place. New fields, constructors and types that those in the table contain are added, and what the spec no longer has is taken out. Your names and comments stay |

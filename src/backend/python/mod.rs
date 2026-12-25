@@ -20,6 +20,7 @@ pub use body::{CYTHON, POLICY};
 use types::{beside, Cx, BUILTINS};
 
 mod cython;
+mod host;
 mod plain;
 pub(crate) mod deflate;
 
@@ -81,6 +82,16 @@ fn program<'a>(c: &'a Checked, g: &'a Grammar) -> Program<'a> {
     p
 }
 
+/// The same with the names of the types that the host has (`--types`)
+fn with_hosts<'a>(c: &'a Checked, g: &'a Grammar) -> (Program<'a>, crate::backend::host::Hosts) {
+    let mut p = program(c, g);
+    let hosts = host::hosts(c);
+    host::apply(&hosts, &mut p.names);
+    (p, hosts)
+}
+
+pub use host::problems as host_problems;
+
 /// The module
 fn module(c: &Checked) -> String {
     c.output.module.clone().unwrap_or_else(|| {
@@ -105,9 +116,12 @@ pub fn module_ok(name: &str) -> bool {
 }
 
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let p = program(c, g);
+    let (p, hosts) = with_hosts(c, g);
     let dialects = crate::grammar::dialects::dialects(c, g, v);
-    let mut e = Emitter { dialects, c, g, v, x: &Cx::new(&p), n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
+    let mut x = Cx::new(&p);
+    x.taken.extend((0..hosts.modules.len()).map(host::alias));
+    x.hosts = hosts;
+    let mut e = Emitter { dialects, c, g, v, x: &x, n: &p.names, out: String::new(), strs: Vec::new(), str_index: HashMap::new() };
     e.emit_all();
     OutputFile { path: format!("{}.py", module(c)), contents: e.out }
 }
@@ -277,11 +291,13 @@ impl<'a> Emitter<'a> {
         self.line("import typing as _t");
         self.line("import warnings as _warnings");
         self.line("import zlib as _zlib");
+        self.out.push_str(&host::imports(&self.x.hosts));
         self.line("");
         self.line("");
         let (_, abi) = cython::generate(self.x);
         self.locales();
-        self.out.push_str(&crate::backend::runtime_for(RUNTIME, c, self.dialects.is_some()).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c)));
+        let runtime = crate::backend::runtime_for(RUNTIME, c, self.dialects.is_some()).replace("@ABI@", &abi).replace("@EXTENSION@", &cython::extension(c));
+        self.out.push_str(&host::runtime(&self.x.hosts, runtime));
         self.line("");
         self.line("");
         if self.x.p.code.uses_strings() {
@@ -296,6 +312,7 @@ impl<'a> Emitter<'a> {
         }
         self.token_kinds();
         self.types();
+        self.out.push_str(&host::conversions(&self.x.hosts, c));
         self.line("# From here on the names above stand for the compiled classes, if there are any");
         self.line("if _SPEEDUPS is not None:");
         self.line("    _SPEEDUPS.classes()");
@@ -917,12 +934,12 @@ impl<'a> Emitter<'a> {
             all.push("Some".into());
         }
         for (i, d) in c.types.decls.iter().enumerate() {
-            if matches!(d.kind, TypeKind::Pending) {
+            if matches!(d.kind, TypeKind::Pending) || self.x.hosts.get(i).is_some() {
                 continue;
             }
             all.push(self.n.types[i].name.clone());
         }
-        let mut ctors: Vec<&String> = self.x.types().defs.iter().zip(&self.n.types).filter(|(d, _)| !d.is_enum).flat_map(|(_, t)| t.ctors.iter().map(|c| &c.name)).collect();
+        let mut ctors: Vec<&String> = self.x.types().defs.iter().zip(&self.n.types).enumerate().filter(|(i, (d, _))| !d.is_enum && self.x.hosts.get(*i).is_none()).flat_map(|(_, (_, t))| t.ctors.iter().map(|c| &c.name)).collect();
         ctors.sort();
         all.extend(ctors.into_iter().cloned());
         self.line("__all__ = [");

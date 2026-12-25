@@ -805,6 +805,10 @@ impl<'a> Body<'a> {
         if !self.dynamic() {
             return None;
         }
+        if matches!(op, Op::Ctor { ty, .. } | Op::Record { ty, .. } if self.x.hosts.get(*ty).is_some()) {
+            // (Its class may do something of its own)
+            return None;
+        }
         let types = &self.x.p.names.types;
         let (key, names, cls) = match op {
             Op::Ctor { ty, ctor, .. } => ((*ty, *ctor), &types[*ty].ctors[*ctor], &types[*ty].ctors[*ctor].name),
@@ -959,12 +963,31 @@ impl<'a> Body<'a> {
         let x = self.place(v, steps);
         let (base, ty, s) = match what {
             Known::Value => ("_h", "_t.Any", x.s),
-            Known::Tag => ("_k", "_t.Any", format!("{}._ctor_", x.at(POSTFIX))),
+            Known::Tag => ("_k", "_t.Any", self.tag(&x, steps.iter().fold(self.ty(v), |t, s| s.ty(self.x.types(), t)))),
             Known::Len => ("_n", "int", format!("len({})", x.s)),
         };
         let name = self.fresh(base);
         self.line(format!("{}: {} = {}{}", name, ty, s, cond));
         self.shared.push((v, steps.to_vec(), what, name));
+    }
+
+    /// The class of a value of a variant type, to be compared
+    fn tag(&self, x: &E, ty: TyId) -> String {
+        match self.x.types().get(ty) {
+            Type::Named(d) if self.x.hosts.get(*d).is_some() => format!("type({})", x.s),
+            _ => format!("{}._ctor_", x.at(POSTFIX)),
+        }
+    }
+
+    /// `x`, which is a field of type `field` of a value of type `ty`: a location that the host has is changed to the parser's
+    fn hosted(&self, x: String, ty: usize, field: TyId) -> String {
+        if self.x.hosts.get(ty).is_some() && *self.x.types().get(field) == Type::Loc { format!("_of_host({})", x) } else { x }
+    }
+
+    /// The arguments for a class of the host
+    fn host_fields(&self, names: &[String], fields: &[Field], xs: &[Atom]) -> Vec<String> {
+        let value = |f: &Field, a: &Atom| if *self.x.types().get(f.ty) == Type::Loc { format!("_to_host({})", self.atom(a).s) } else { self.atom(a).s };
+        names.iter().zip(fields.iter().zip(xs)).map(|(n, (f, a))| format!("{}={}", n, value(f, a))).collect()
     }
 
     /// A part of a variable
@@ -1002,8 +1025,11 @@ impl<'a> Body<'a> {
             }
             let base = x.at(POSTFIX);
             let s = match step {
+                Step::Arg { ty, ctor, arg } if self.x.hosts.get(*ty).is_some() => {
+                    self.hosted(format!("{}.{}", base, self.x.p.names.types[*ty].ctors[*ctor].fields[*arg]), *ty, self.x.types().ctors(*ty)[*ctor].fields[*arg].ty)
+                }
                 Step::Arg { ty, ctor, arg } => format!("{}.{}", self.x.plain.as_ref().map_or(base, |pl| pl.narrow(self.x, (*ty, *ctor), &x.s)), self.x.p.names.types[*ty].ctors[*ctor].fields[*arg]),
-                Step::Field { ty, field } => format!("{}.{}", base, self.x.p.names.types[*ty].record.fields[*field]),
+                Step::Field { ty, field } => self.hosted(format!("{}.{}", base, self.x.p.names.types[*ty].record.fields[*field]), *ty, self.x.types().fields(*ty)[*field].ty),
                 Step::Part(k) | Step::Item(k) => format!("{}[{}]", base, k),
                 Step::Rest(0) => base,
                 Step::Rest(1) if self.x.plain.is_none() => format!("_rest({})", x.s),
@@ -1103,7 +1129,7 @@ impl<'a> Body<'a> {
                 if not { negate(is) } else { is }
             }
             Test::Ctor { ty, ctor } => {
-                let tag = known(Known::Tag).map_or_else(|| format!("{}._ctor_", x.at(POSTFIX)), String::from);
+                let tag = known(Known::Tag).map_or_else(|| if self.x.hosts.get(*ty).is_some() { format!("type({})", x.s) } else { format!("{}._ctor_", x.at(POSTFIX)) }, String::from);
                 compare(tag, is, self.x.p.names.types[*ty].ctors[*ctor].name.clone())
             }
             Test::Enum { ty, ctor } => compare(x.at(BIT_OR), is, self.literal(&Lit::Enum { ty: *ty, ctor: *ctor }).s),
@@ -1432,11 +1458,23 @@ impl<'a> Body<'a> {
                 };
                 fun(f, [self.atoms(xs), vec![self.atom(at).s]].concat())
             }
+            Op::Ctor { ty, ctor, args, loc } if x.hosts.get(*ty).is_some() => {
+                let names = &x.p.names.types[*ty].ctors[*ctor];
+                let mut all = self.host_fields(&names.fields, &x.types().ctors(*ty)[*ctor].fields, args);
+                if let (Some(n), Some(l)) = (&names.auto_loc, loc) {
+                    all.push(format!("{}=_to_host({})", n, self.atom(l).s));
+                }
+                e(format!("{}({})", names.name, all.join(", ")), POSTFIX)
+            }
+            Op::Record { ty, fields } if x.hosts.get(*ty).is_some() => {
+                let names = &x.p.names.types[*ty];
+                e(format!("{}({})", names.name, self.host_fields(&names.record.fields, x.types().fields(*ty), fields).join(", ")), POSTFIX)
+            }
             Op::Record { ty, fields } if x.is_syntax_error(*ty) => fun("SyntaxErrorInfo", self.atoms(fields)),
             Op::Ctor { .. } | Op::Record { .. } => unreachable!("a statement"),
             Op::Field { of, ty, field } => {
                 let of = self.atom(of);
-                e(format!("{}.{}", of.at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), POSTFIX).any(of.any)
+                e(self.hosted(format!("{}.{}", of.at(POSTFIX), x.p.names.types[*ty].record.fields[*field]), *ty, x.types().fields(*ty)[*field].ty), POSTFIX).any(of.any)
             }
             Op::Tuple(xs) => e(self.tuple(xs), POSTFIX),
             Op::List(xs) => e(format!("FrozenList._wrap({})", self.tuple(xs)), POSTFIX),
@@ -1574,8 +1612,17 @@ impl<'a> Body<'a> {
             Prim::LocOf => self.loc_of(&xs[0]),
             Prim::SameStart => {
                 let (l, m) = (a(0), a(1));
-                e(format!("{}.start == {}.start", l.at(POSTFIX), m.at(POSTFIX)), COMPARE).any(l.any || m.any)
+                // (A location that was the host's has no offset)
+                let part = if self.x.hosts.loc.is_some() { "start[1:]" } else { "start" };
+                e(format!("{}.{} == {}.{}", l.at(POSTFIX), part, m.at(POSTFIX), part), COMPARE).any(l.any || m.any)
             }
+            Prim::WithLoc if self.host_of(&xs[1]).is_some() => match &self.host_of(&xs[1]).unwrap().loc {
+                Some(l) => {
+                    let (vars, loc) = self.ordered(&xs[..1], &xs[1]);
+                    in_order(vars, e(format!("_host_at({}, {}, {})", a(1).s, py_str(l), loc[0]), POSTFIX).any(true))
+                }
+                None => a(1),
+            },
             Prim::WithLoc => {
                 let (vars, loc) = self.ordered(&xs[..1], &xs[1]);
                 in_order(vars, e(format!("{}({}, {})", self.rt("_at"), a(1).s, loc[0]), POSTFIX).any(true))
@@ -1587,9 +1634,21 @@ impl<'a> Body<'a> {
         }
     }
 
+    /// The host's type of the value, if it has one
+    fn host_of(&self, a: &Atom) -> Option<&crate::backend::host::Host> {
+        match self.x.types().get(self.atom_ty(a)?) {
+            Type::Named(d) => self.x.hosts.get(*d),
+            _ => None,
+        }
+    }
+
     /// The automatic field is `loc_` in constructors with a `loc` field of another type
     fn loc_of(&self, a: &Atom) -> E {
         let x = self.atom(a);
+        if let Some(l) = self.host_of(a).and_then(|h| h.loc.as_ref()) {
+            // (The class of all constructors may not say that they have it)
+            return e(format!("_of_host(getattr({}, {}))", x.s, py_str(l)), POSTFIX);
+        }
         let Some(Type::Named(def)) = self.atom_ty(a).map(|t| self.x.types().get(t)) else { unreachable!("loc_of of a non-variant") };
         let mut renamed: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
         for (k, c) in self.x.p.names.types[*def].ctors.iter().enumerate() {

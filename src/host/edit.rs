@@ -141,12 +141,14 @@ impl<'a> Printer<'a> {
         for i in r.clone() {
             let t = &self.toks[i];
             let after = (i > r.start).then(|| &self.toks[i - 1].tok);
-            if !(after.is_none() || t.tok == Tok::Comma || t.tok == Tok::RBrace && (after == Some(&Tok::LBrace) || after == Some(&Tok::Comma))) {
+            if !(after.is_none() || matches!(t.tok, Tok::Comma | Tok::LParen | Tok::RParen) || after == Some(&Tok::LParen) || t.tok == Tok::RBrace && (after == Some(&Tok::LBrace) || after == Some(&Tok::Comma))) {
                 out.push(' ');
             }
-            if t.tok == Tok::RBrace && out.ends_with(',') {
+            if matches!(t.tok, Tok::RBrace | Tok::RParen) && out.ends_with(',') {
                 out.pop();
-                out.push(' ');
+                if t.tok == Tok::RBrace {
+                    out.push(' ');
+                }
             }
             out += &self.src[t.span.lo as usize..t.span.hi as usize];
         }
@@ -345,7 +347,7 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
             continue;
         };
         todo.extend(of(d));
-        loc |= t.node.is_some() && is_node(d);
+        loc |= t.loc.is_some() && is_node(d);
         let done = match (&t.kind, &d.kind) {
             (HostKind::Record(fs), TypeKind::Record(want)) => {
                 let names: Vec<&str> = fs.iter().map(|f| f.name.as_str()).collect();
@@ -354,12 +356,25 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
             }
             (HostKind::Variant(cs), TypeKind::Variant(want)) => {
                 let names: Vec<&str> = cs.iter().map(|c| c.name.name.as_str()).collect();
-                let all: Vec<(&str, String)> = want.iter().map(|c| (c.name.as_str(), super::ctor(c))).collect();
+                let all: Vec<(&str, String)> = want.iter().map(|c| (c.name.as_str(), super::ctor(target, c))).collect();
                 let ok = e.parts(&item.parts, &names, &all, " | ", &mut |new, x| changes.push(change(new, "constructor", x, name)));
-                if let (true, Some(_), false) = (ok, &t.node, is_node(d)) {
+                if let (true, Some(_), false) = (ok, t.tag.as_ref().or(t.loc.as_ref()), is_node(d)) {
                     changes.push(format!("`{}` has no location any more", name));
                     let open = item.head.clone().find(|&i| toks[i].tok == Tok::LBrace).unwrap();
                     e.delete(open..item.head.end - 1);
+                }
+                for (c, r) in cs.iter().zip(&item.parts).filter(|(c, _)| ok && !c.positions.is_empty()) {
+                    let Some(w) = want.iter().find(|w| w.name == c.name.name) else { continue };
+                    let n = w.payload.tys().len();
+                    let named = matches!(w.payload, Payload::Record(_));
+                    if named || n != c.positions.len() {
+                        changes.push(format!("the fields of `{}` are others", c.name.name));
+                        let open = r.clone().find(|&i| toks[i].tok == Tok::LParen).unwrap();
+                        let close = r.clone().find(|&i| toks[i].tok == Tok::RParen).unwrap();
+                        e.delete(open..close + 1);
+                        let at = toks[close].span.hi as usize;
+                        e.edits.push((at..at, super::ctor(target, w)[w.name.len()..].to_string()));
+                    }
                 }
                 for (c, r) in cs.iter().zip(&item.parts).filter(|(c, _)| ok && !c.fields.is_empty()) {
                     let Some(w) = want.iter().find(|w| w.name == c.name.name) else { continue };
@@ -385,9 +400,7 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
                         changes.push(format!("the fields of `{}` are others", c.name.name));
                         e.delete(open..close + 1);
                         let at = toks[close].span.hi as usize;
-                        if !fields.is_empty() {
-                            e.edits.push((at..at, format!("{{ {} }}", fields.iter().map(|f| f.0).collect::<Vec<_>>().join(", "))));
-                        }
+                        e.edits.push((at..at, super::ctor(target, w)[w.name.len()..].to_string()));
                     }
                 }
                 ok
@@ -399,7 +412,7 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
             let (a, b) = (toks[item.all.start].span.lo as usize, toks[item.all.end - 1].span.hi as usize);
             // (Without the edits of its parts)
             e.edits.retain(|(r, _)| r.start < a || r.end > b);
-            e.edits.push((a..b, decl(d).trim().to_string()));
+            e.edits.push((a..b, decl(target, d).trim().to_string()));
             loc |= is_node(d);
         }
     }
@@ -435,7 +448,7 @@ pub fn update(src: &str, target: &str, types: &TypeTable, diags: &mut Diagnostic
     for i in add {
         let d = &types.decls[i as usize];
         changes.push(format!("added the type `{}`", d.name));
-        out += &format!("\n{}", decl(d));
+        out += &format!("\n{}", decl(target, d));
     }
     let generated = types.decls.iter().filter(|d| !d.builtin && !have.contains(d.name.as_str())).map(|d| d.name.clone()).collect();
     let table = if changes.is_empty() {
@@ -483,6 +496,10 @@ mod tests {
     }
 
     fn updated(table: &str) -> Update {
+        updated_for("ocaml", table)
+    }
+
+    fn updated_for(target: &str, table: &str) -> Update {
         const SPEC: &str = "grammar T
 type Lit = Int(string) | None_
 type Op = Add | Sub | Mul
@@ -494,11 +511,11 @@ start s
 rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
 ";
         let c = crate::check("t.polypact", SPEC).checked.unwrap();
-        let u = update(table, "ocaml", &c.types, &mut Diagnostics::new()).unwrap();
+        let u = update(table, target, &c.types, &mut Diagnostics::new()).unwrap();
         // It is complete now
         let mut diags = Diagnostics::new();
-        assert!(super::super::load(&u.table, "ocaml", &c.types, &mut diags).is_some(), "{:?}\n{}", diags, u.table);
-        let again = update(&u.table, "ocaml", &c.types, &mut Diagnostics::new()).unwrap();
+        assert!(super::super::load(&u.table, target, &c.types, &mut diags).is_some(), "{:?}\n{}", diags, u.table);
+        let again = update(&u.table, target, &c.types, &mut Diagnostics::new()).unwrap();
         assert_eq!((again.table, again.changes), (u.table.clone(), vec![]));
         u
     }
@@ -530,6 +547,16 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
             ]
         );
         assert_eq!(u.generated, ["Arg", "Other"]);
+    }
+
+    #[test]
+    fn fields_by_position() {
+        assert_eq!(fmt("extern python \"a\"\ntype E{loc}=Num ( a,b , )as N|K(x)"), "extern python \"a\"\ntype E { loc } = Num(a, b) as N | K(x)\n");
+        let u = updated_for("python", "extern python \"a\"\ntype Expr = Bin(a) as B | Const(x, y) as K\ntype Lit = Int(value) | None_\n");
+        assert_eq!(
+            u.table,
+            "extern python \"a\"\ntype Expr = Bin { op, left, right } as B | Const(_0) as K | Many(_0)\ntype Lit = Int(value) | None_\n\ntype Op = Add | Sub | Mul\n"
+        );
     }
 
     #[test]

@@ -1,0 +1,20 @@
+// See tests/ocaml/host.polypact
+extern python "host_ast"
+
+type loc as Span = { line, column as col, end_line, end_column as end_col }
+
+// Without a location, and fields that have names here but not in the spec
+type Lit as Literal = Int(value) as IntLit | Str(value) as StrLit | Null as NullLit
+
+type Expr { loc as span } =
+  | Const(value) | Name(id)
+  | Bin { op, left as lhs, right as rhs } as Binary
+  | Call(func, args)
+
+type Arg = { name, value, at as where }
+
+extern python "host_stmts"
+
+type Op as Sign = Add as PLUS | Sub as MINUS
+
+type Stmt { loc as span } = Let(name, value) | Eval(value) | Block(body)

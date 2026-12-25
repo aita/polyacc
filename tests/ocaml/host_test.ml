@@ -31,4 +31,4 @@ let () =
           List.iter (fun s -> print_endline (stmt s)) ss;
           print_endline (Host.to_sexp_stmts ss)
       | exception Host.Parse_error e -> List.iter (fun e -> print_endline (Host.string_of_syntax_error e)) e.errors)
-    [ "let x = 1 + 2 - y;\n{ f(1, a = \"s\")(null); }"; "let old =\n  0 + f(a = 1);"; "let x = null; 1 +;" ]
+    [ "let x = 1 + 2 - y;\n{ f(1, a = \"s\")(null); }"; "let old =\n  0 + f(a = 1);"; "1 ! 2; a ! b = 3;"; "let x = null; 1 +;" ]

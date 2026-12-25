@@ -2,5 +2,8 @@ let x = ((1@1:9-1:10 + 2@1:13-1:14)@1:9-1:14 - y@1:17-1:18)@1:9-1:18@1:1-1:19
 {f@2:3-2:4(_=1@2:5-2:6 in 2:3-2:16, a="s"@2:12-2:15 in 2:12-2:15)@2:3-2:16(_=null@2:17-2:21 in 2:3-2:22)@2:3-2:22@2:3-2:23}@2:1-2:25
 [(Let "x" (Bin :op Sub :left (Bin :op Add :left (Const (Int 1)) :right (Const (Int 2))) :right (Name "y"))) (Block [(Eval (Call (Call (Name "f") [{Arg :name None :value (Const (Int 1)) :at @2:3-2:16} {Arg :name (Some "a") :value (Const (Str "s")) :at @2:12-2:15}]) [{Arg :name None :value (Const Null) :at @2:3-2:22}]))])]
 2:3: `old` is known: f(a=)
+1@1:1-1:2@1:1-1:7
+a@1:16-1:17@1:8-1:18
+[(Eval (Const (Int 1))) (Eval (Name "a"))]
 1:9: `x` is known: null
 1:18: expected an expr after `+`, found ";"
