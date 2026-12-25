@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # All tests, with the oldest version of each language that the README says is supported
+  linux:
+    name: Linux (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [cross, growth, others]
+    env:
+      # A missing tool is a failure, not a reason to skip tests
+      POLYPACT_REQUIRE: all
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.21"
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.18"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install OCaml 4.14, Graphviz, Cython, mypy and TypeScript
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends ocaml-nox graphviz
+          python3 -m pip install -q cython setuptools mypy
+          npm install -g --silent typescript@5.9
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.5.0/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          cd proofs && "$HOME/.elan/bin/lake" --version
+      - name: Versions
+        run: |
+          rustc --version; python3 --version; go version; gcc --version | head -1; g++ --version | head -1
+          ocamlopt -version; node --version; tsc --version; java -version
+      - name: Build the tests
+        run: cargo test --locked --no-run
+      - name: Test
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          case $PART in
+            others)
+              # Everything but the other parts, so that a new test program is not forgotten
+              tests=()
+              for f in tests/*.rs; do
+                name=$(basename "$f" .rs)
+                case $name in cross|growth) ;; *) tests+=(--test "$name") ;; esac
+              done
+              status=0
+              cargo test --locked --no-fail-fast --lib --bins "${tests[@]}" || status=1
+              cargo test --locked --doc || status=1
+              exit $status ;;
+            *) cargo test --locked --no-fail-fast --test "$PART" --test zz_tools ;;
+          esac
+
+  # The tests of the generated parsers do not run on Windows yet: the command line does
+  windows:
+    name: Windows (command line)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --no-fail-fast --test run
+
+  msrv:
+    name: Rust 1.83, and the package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.83 --profile minimal
+      - run: cargo +1.83 build --locked
+      - run: cargo publish --dry-run --locked
