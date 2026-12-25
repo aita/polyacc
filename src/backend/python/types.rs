@@ -36,7 +36,7 @@ impl<'a> Cx<'a> {
     pub fn new(p: &'a Program<'a>) -> Cx<'a> {
         let n = &p.names;
         let mut taken: HashSet<String> = RESERVED.iter().chain(KEYWORDS).map(|s| s.to_string()).collect();
-        taken.extend(["__v", "__l", "__loc", "__x", "__r", "_ast", "_to_host", "_of_host", "_HOST_NAMES", "_States", "_t", "_abc", "_re", "_dc", "_enum"].map(String::from));
+        taken.extend(["__v", "__l", "__loc", "__x", "__r", "_ast", "_to_host", "_of_host", "_HOST_NAMES", "_check_host", "_inspect", "_States", "_t", "_abc", "_re", "_dc", "_enum"].map(String::from));
         // The names that the runtime defines, which actions and functions use (`_int_of_string`, ...)
         taken.extend(super::runtime_globals());
         for (d, t) in p.code.types.defs.iter().zip(&n.types) {
