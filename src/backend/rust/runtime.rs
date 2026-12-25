@@ -981,6 +981,8 @@ struct TyErrInfo {
     ctx: &'static str,
     // +close / -close for bracket states
     bracket: i32,
+    // for an opening one, the category in cats of what can come before the closing one
+    inside: usize,
 }
 
 struct TyParseTables {
@@ -1075,6 +1077,10 @@ impl TyParseTables {
     }
     fn error(&self, state: usize) -> &'static TyErrInfo {
         &self.errors[self.state_error.at(state)]
+    }
+    /// Whether terminal `kind` is in the category that starts at `at` in `cats`.
+    fn in_category(&self, at: usize, kind: usize) -> bool {
+        (0..self.cats.at(at + 1)).any(|i| self.cats.at(at + 2 + i) == kind)
     }
     //@fx
     /// What comes first when a token of terminal `kind` is the lookahead in this state. 0: it is plain.
@@ -1510,7 +1516,7 @@ impl<'a> Checkpoint<'a> {
                     Checkpoint::HandlingError(HandlingError { env: env.clone(), error: Some(info.clone()), info, pop: n, reduce: Some(*production), consume: false })
                 }
             },
-            Checkpoint::HandlingError(h) => match ty_close(h) {
+            Checkpoint::HandlingError(h) => match ty_leave(h) {
                 Some(env) => ty_decide(env),
                 None => ty_recover(h),
             },
@@ -1632,36 +1638,68 @@ fn ty_only_reduction(t: &TyParseTables, state: usize) -> Option<usize> {
     prod
 }
 
-/// Recovery drops tokens until one fits, but not past the end of the brackets around the error: if
-/// the token closes them, what has the error goes, and the parser continues inside the brackets
-/// without it. None if this is not so.
-fn ty_close<'a>(h: &HandlingError<'a>) -> Option<Env<'a>> {
+/// Recovery drops tokens until one fits, but not past the end of what has the error:
+/// - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+///   the brackets without it;
+/// - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+///   the token outside of them, after an `error` in place of what has the brackets if it takes one there.
+///
+/// None if this is not so.
+fn ty_leave<'a>(h: &HandlingError<'a>) -> Option<Env<'a>> {
     let e = &h.env;
     let t = e.tables;
     let k = e.lookahead.as_ref()?.kind;
-    if h.consume || h.pop > 0 || h.error.is_some() || e.err_shifts != TY_ERR_SHIFTS || e.nest > 0 || t.brackets[k] != -1 {
+    let closes = t.brackets[k] == -1;
+    if h.consume || h.pop > 0 || h.error.is_some() || e.err_shifts != TY_ERR_SHIFTS || e.nest > 0 || !(closes || t.recovers) {
         return None;
     }
     let mut budget = TY_TRIAL_STEPS as i64;
     let mut closed: Vec<i32> = Vec::new();
-    let mut top = e.top.below.clone()?;
+    // Whether the parser is outside of the brackets around the error
+    let mut left = false;
+    let mut top = e.top.clone();
+    let Loc { mut start, mut end } = top.loc;
     while budget > 0 {
         budget -= 1;
-        if ty_repair_step(t, top.clone(), k, &mut budget).0 != 2 {
-            let mut env = e.clone();
+        top = top.below.clone()?;
+        let mut env = e.clone();
+        if closes && ty_repair_step(t, top.clone(), k, &mut budget).0 != 2 {
             env.top = top;
             //@fx
             ty_unread(&mut env);
             //@end
             return Some(env);
         }
-        let b = t.error(top.state).bracket;
+        if closes || left {
+            if let Some(code) = t.action(top.state, 1).filter(|&c| c >= 0) {
+                if ty_repair_step(t, ty_repair_frame(code as usize, top.clone()), k, &mut budget).0 != 2 {
+                    //@fx
+                    env.top = top.clone();
+                    ty_unread(&mut env);
+                    //@end
+                    env.top = ty_push(&env, code as usize, ty_err_val(e.cx, &h.info), Loc { start, end }, 0, false, top);
+                    return Some(env);
+                }
+            }
+        }
+        let err = t.error(top.state);
+        let b = err.bracket;
         if b < 0 {
             closed.push(-b);
-        } else if b > 0 && closed.pop() != Some(b) {
-            return None;
+        } else if b > 0 && closed.last() == Some(&b) {
+            closed.pop();
+        } else if b > 0 {
+            if !closed.is_empty() || !t.recovers || b == k as i32 || t.in_category(err.inside, k) {
+                return None;
+            }
+            left = true;
         }
-        top = top.below.clone()?;
+        if top.loc.start.offset < start.offset {
+            start = top.loc.start;
+        }
+        if top.loc.end.offset > end.offset {
+            end = top.loc.end;
+        }
     }
     None
 }
@@ -2244,7 +2282,7 @@ fn ty_go_on<'a>(t: &'static TyParseTables, mut cp: Checkpoint<'a>, tokens: &mut 
                     cp = Checkpoint::InputNeeded(env);
                     continue;
                 }
-                if let Some(env) = ty_close(h) {
+                if let Some(env) = ty_leave(h) {
                     cp = ty_decide(env);
                     continue;
                 }
@@ -3657,21 +3695,57 @@ impl<'a> TyGlr<'a> {
         found
     }
 
-    /// The last place within the innermost open brackets where a stack takes terminal `kind`, which closes them
-    fn bracket_place(&mut self, t: &TyParseTables, kind: usize) -> Option<usize> {
+    /// Where the parser goes on if the token ends what has the error, as `ty_leave`: the place, and whether
+    /// `error` comes first there
+    fn leave_place(&mut self, t: &TyParseTables, kind: usize) -> Option<(usize, bool)> {
+        let closes = t.brackets[kind] == -1;
+        if !(closes || t.recovers) {
+            return None;
+        }
         let mut steps = TY_TRIAL_STEPS as u64;
         let mut closed = 0;
+        let mut left = false;
         for p in (0..self.history.len()).rev() {
-            if closed == 0 && self.takes(t, p, kind, &mut steps)? {
-                return Some(p);
+            if closed == 0 {
+                if closes && self.takes(t, p, kind, &mut steps)? {
+                    return Some((p, false));
+                }
+                if (closes || left) && p + 1 < self.history.len() && self.takes_after_error(t, p, kind, &mut steps)? {
+                    return Some((p, true));
+                }
             }
             steps = steps.checked_sub(1)?;
             closed += self.bracket(t, p);
             if closed > 0 {
-                return None;
+                let e = t.error(self.g.nodes[self.history[p].0].state);
+                if !t.recovers || e.bracket == kind as i32 || t.in_category(e.inside, kind) {
+                    return None;
+                }
+                closed = 0;
+                left = true;
             }
         }
         None
+    }
+
+    /// Whether a stack takes the error symbol at the place, and then terminal `kind`
+    fn takes_after_error(&mut self, t: &TyParseTables, place: usize, kind: usize, steps: &mut u64) -> Option<bool> {
+        *steps = steps.checked_sub(1)?;
+        let mark = self.g.edges.len();
+        let (first, n) = self.history[place];
+        let mut from: Vec<usize> = (first..first + n).collect();
+        let mut w = TyGWork::new(*steps);
+        let done = ty_glr_reduce(t, &mut self.g, &mut from, 1, &mut w);
+        *steps = steps.saturating_sub(w.work);
+        let mut takes = done.then_some(false);
+        if done {
+            let next = ty_glr_push(&mut self.g, &from, |s| ty_glr_actions(t, s, 1).filter_map(ty_glr_shift), None, NO_LOC.end);
+            if !next.is_empty() {
+                takes = ty_glr_takes(t, &mut self.g, &next, kind, steps);
+            }
+        }
+        self.g.undo(mark);
+        takes
     }
 
     fn takes(&mut self, t: &TyParseTables, place: usize, kind: usize, steps: &mut u64) -> Option<bool> {
@@ -3707,20 +3781,22 @@ impl<'a> TyGlr<'a> {
             _ if again => self.nest,
             _ => 0,
         };
-        let start = match self.history.get(place + 1) {
-            Some(&(dropped, _)) => self.g.edges[self.g.nodes[dropped].edges[0]].leaf.as_ref().unwrap().loc.start,
-            None => tok.loc.start,
-        };
-        self.back(place);
-        let error = Token { kind: 1, value: ty_err_val(x, info), loc: Loc { start, end: tok.loc.end }, text: "" };
-        ty_glr_reduce(t, &mut self.g, &mut self.frontier, 1, &mut TyGWork::new(u64::MAX));
-        let next = ty_glr_push(&mut self.g, &self.frontier, |s| ty_glr_actions(t, s, 1).filter_map(ty_glr_shift), Some(&error), error.loc.end);
-        self.go(next);
+        self.shift_error(t, place, tok.loc, info, x);
         self.err_shifts = TY_ERR_SHIFTS;
         if !again && tok.kind != 1 {
             self.buf.push_front(tok.clone());
         }
         true
+    }
+
+    /// Go back to the place, and shift the error symbol instead of what was read since and what is at `last`
+    fn shift_error(&mut self, t: &TyParseTables, place: usize, last: Loc, info: &SyntaxError, x: TyCx<'a>) {
+        let start = self.history.get(place + 1).map_or(last.start, |&(dropped, _)| self.g.edges[self.g.nodes[dropped].edges[0]].leaf.as_ref().unwrap().loc.start);
+        self.back(place);
+        let error = Token { kind: 1, value: ty_err_val(x, info), loc: Loc { start, end: last.end }, text: "" };
+        ty_glr_reduce(t, &mut self.g, &mut self.frontier, 1, &mut TyGWork::new(u64::MAX));
+        let next = ty_glr_push(&mut self.g, &self.frontier, |s| ty_glr_actions(t, s, 1).filter_map(ty_glr_shift), Some(&error), error.loc.end);
+        self.go(next);
     }
 }
 
@@ -3818,14 +3894,20 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
             }
         }
         errors.extend(info);
-        if p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && t.brackets[kind] == -1 {
-            if let Some(place) = p.bracket_place(t, kind) {
-                p.back(place);
+        let last = errors.last().unwrap().clone();
+        if p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 {
+            if let Some((place, error)) = p.leave_place(t, kind) {
+                if error {
+                    // What was dropped ends where the last symbol ends
+                    let end = p.g.nodes[p.frontier[0]].end;
+                    p.shift_error(t, place, Loc { start: end, end }, &last, x);
+                } else {
+                    p.back(place);
+                }
                 p.buf.push_front(tok);
                 continue;
             }
         }
-        let last = errors.last().unwrap().clone();
         if t.recovers && p.recover(t, &tok, &last, x) {
             continue;
         }

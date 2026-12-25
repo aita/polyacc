@@ -961,6 +961,8 @@ struct TyErrInfo {
     const char* ctx;
     // +close / -close for bracket states
     int bracket;
+    // for an opening one, the category in cats of what can come before the closing one
+    int inside;
 };
 
 struct TyParseTables {
@@ -1745,32 +1747,67 @@ static int ty_repair_step(const TyParseTables* t, TyRStack& s, int kind, long& b
     }
 }
 
-/// Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
-/// token closes them, what has the error goes, and the parser continues inside the brackets without it.
+/// Whether terminal `kind` is in the category that starts at `at` in `cats`
+static bool ty_in_category(const TyParseTables* t, int at, int kind) {
+    for (int i = 0; i < (int)t->cats[at + 1]; i++)
+        if ((int)t->cats[at + 2 + i] == kind) return true;
+    return false;
+}
+
+/// Recovery drops tokens until one fits, but not past the end of what has the error:
+/// - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+///   the brackets without it;
+/// - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+///   the token outside of them, after an error symbol in place of what has the brackets if it takes one there.
+///
 /// Nothing if this is not so.
-static std::optional<Env> ty_close(const HandlingError& h) {
+static std::optional<Env> ty_leave(const HandlingError& h) {
     const Env& e = h.env;
     const TyParseTables* t = e.ty_tables;
     if (!e.ty_lookahead || h.ty_consume || h.ty_reduce >= 0 || h.error || e.ty_err_shifts != TY_ERR_SHIFTS || e.ty_nest > 0) return std::nullopt;
-    int kind = e.ty_lookahead->kind;
-    if (t->brackets[kind] != -1) return std::nullopt;
+    const int kind = e.ty_lookahead->kind;
+    const bool closes = t->brackets[kind] == -1;
+    if (!closes && !t->recovers) return std::nullopt;
     long budget = TY_TRIAL_STEPS;
     std::vector<int> closed;
+    // Whether the parser is outside of the brackets around the error
+    bool left = false;
+    Loc loc = e.ty_top->loc;
     for (TyFramePtr top = e.ty_top->below; top && budget > 0; top = top->below) {
         budget--;
-        TyRStack s{top.get()};
-        if (ty_repair_step(t, s, kind, budget) != 2) {
-            Env env = e;
-            ty_cut(env, top);
-            return env;
+        if (closes) {
+            TyRStack s{top.get()};
+            if (ty_repair_step(t, s, kind, budget) != 2) {
+                Env env = e;
+                ty_cut(env, top);
+                return env;
+            }
         }
-        int b = t->errors[t->state_error[top->state]].bracket;
+        int32_t code;
+        if ((closes || left) && ty_action(t, top->state, 1, &code) && code >= 0) {
+            TyRStack s{top.get()};
+            s.push((size_t)code);
+            if (ty_repair_step(t, s, kind, budget) != 2) {
+                Env env = e;
+                StackValue ev;
+                ty_put(*e.ty_arena, ev, ErrorValue::of(*e.ty_arena, h.ty_info));
+                ty_cut(env, top);
+                ty_push(env, (size_t)code, std::move(ev), loc, top);
+                return env;
+            }
+        }
+        const TyErrInfo& err = t->errors[t->state_error[top->state]];
+        const int b = err.bracket;
         if (b < 0) {
             closed.push_back(-b);
-        } else if (b > 0) {
-            if (closed.empty() || closed.back() != b) return std::nullopt;
+        } else if (b > 0 && !closed.empty() && closed.back() == b) {
             closed.pop_back();
+        } else if (b > 0) {
+            if (!closed.empty() || !t->recovers || b == kind || ty_in_category(t, err.inside, kind)) return std::nullopt;
+            left = true;
         }
+        if (top->loc.start.offset < loc.start.offset) loc.start = top->loc.start;
+        if (top->loc.end.offset > loc.end.offset) loc.end = top->loc.end;
     }
     return std::nullopt;
 }
@@ -1823,7 +1860,7 @@ Checkpoint Checkpoint::resume() const {
         return ty_handling(r->env, err, err, (int)r->production, false);
     }
     if (const HandlingError* h = std::get_if<HandlingError>(&v_)) {
-        if (auto env = ty_close(*h)) return ty_decide(std::move(*env));
+        if (auto env = ty_leave(*h)) return ty_decide(std::move(*env));
         return ty_recover(*h);
     }
     std::abort();
@@ -2316,7 +2353,7 @@ static TyOutcome ty_go_on(const TyParseTables* t, Checkpoint cp, TySource& src, 
                 cp = Checkpoint(InputNeeded{std::move(*next)});
                 continue;
             }
-            if ((next = ty_close(*h))) {
+            if ((next = ty_leave(*h))) {
                 cp = ty_decide(std::move(*next));
                 continue;
             }
@@ -2878,20 +2915,65 @@ struct TyGlr {
         return found - 2;
     }
 
-    /// The last place within the innermost open brackets where a stack takes terminal `kind`, which closes them.
-    std::optional<size_t> bracket_place(int kind) {
+    /// Whether a stack takes the error symbol at the place, and then terminal `kind`, as ty_glr_takes
+    std::optional<bool> takes_after_error(size_t place, int kind, long& steps) {
+        if (--steps < 0) return std::nullopt;
+        const size_t mark = g.edges.size();
+        std::vector<size_t> from = at(place);
+        TyGWalk w{g, (uint64_t)steps};
+        std::optional<bool> takes;
+        const bool done = ty_glr_reduce(t, g, w, from, 1);
+        steps -= (long)w.work;
+        if (done) {
+            const std::vector<size_t> next = ty_glr_shift(t, g, w.acts, from, 1, nullptr, NO_LOC.end);
+            takes = next.empty() ? false : ty_glr_takes(t, g, next, kind, steps);
+        }
+        g.undo(mark);
+        return takes;
+    }
+
+    /// Where the parser goes on if the token ends what has the error, as ty_leave: the place, and whether the
+    /// error symbol comes first there.
+    std::optional<std::pair<size_t, bool>> leave_place(int kind) {
+        const bool closes = t->brackets[kind] == -1;
+        if (!closes && !t->recovers) return std::nullopt;
         long steps = TY_TRIAL_STEPS;
         int closed = 0;
+        bool left = false;
         for (size_t i = history.size(); i-- > 0;) {
-            if (closed == 0) {
+            if (closed == 0 && closes) {
                 std::optional<bool> takes = ty_glr_takes(t, g, at(i), kind, steps);
                 if (!takes) return std::nullopt;
-                if (*takes) return i;
+                if (*takes) return std::make_pair(i, false);
             }
+            if (closed == 0 && (closes || left) && i + 1 < history.size()) {
+                std::optional<bool> takes = takes_after_error(i, kind, steps);
+                if (!takes) return std::nullopt;
+                if (*takes) return std::make_pair(i, true);
+            }
+            if (--steps < 0) return std::nullopt;
             closed += bracket(i);
-            if (--steps < 0 || closed > 0) return std::nullopt;
+            if (closed > 0) {
+                const TyErrInfo& err = t->errors[t->state_error[g.nodes[history[i].first].state]];
+                if (!t->recovers || err.bracket == kind || ty_in_category(t, err.inside, kind)) return std::nullopt;
+                closed = 0;
+                left = true;
+            }
         }
         return std::nullopt;
+    }
+
+    /// Go back to the place, and shift the error symbol instead of what was read since and what is at `last`
+    void shift_error(size_t place, Loc last, const SyntaxError& info) {
+        Pos start = last.start;
+        if (place + 1 < history.size()) start = g.edges[g.nodes[history[place + 1].first].edges[0]].leaf->loc.start;
+        back(place);
+        g.tokens.push_back(Token{1, StackValue(), Loc{start, last.end}, std::string_view()});
+        ty_put(arena, g.tokens.back().value, ErrorValue::of(arena, info));
+        const Token& error = g.tokens.back();
+        TyGWalk w{g, UINT64_MAX};
+        ty_glr_reduce(t, g, w, frontier, 1);
+        advance(ty_glr_shift(t, g, w.acts, frontier, 1, &error, error.loc.end));
     }
 
     /// Go back to the last place that takes the error symbol, and shift it instead of what was read since and,
@@ -2906,15 +2988,7 @@ struct TyGlr {
         if (!again) nest = 0;
         else if (b == 1) nest++;
         else if (b == -1 && nest) nest--;
-        Pos start = tok.loc.start;
-        if (*to + 1 < history.size()) start = g.edges[g.nodes[history[*to + 1].first].edges[0]].leaf->loc.start;
-        back(*to);
-        g.tokens.push_back(Token{1, StackValue(), Loc{start, tok.loc.end}, std::string_view()});
-        ty_put(arena, g.tokens.back().value, ErrorValue::of(arena, info));
-        const Token& error = g.tokens.back();
-        TyGWalk w{g, UINT64_MAX};
-        ty_glr_reduce(t, g, w, frontier, 1);
-        advance(ty_glr_shift(t, g, w.acts, frontier, 1, &error, error.loc.end));
+        shift_error(*to, tok.loc, info);
         err_shifts = TY_ERR_SHIFTS;
         if (!again && tok.kind != 1) tokens.buf.push_front(tok);
         return true;
@@ -3010,9 +3084,12 @@ struct TyGlr {
             }
         }
         if (error) errors.push_back(std::move(*error));
-        if (p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && t->brackets[kind] == -1) {
-            if (auto to = p.bracket_place(kind)) {
-                p.back(*to);
+        if (p.err_shifts == TY_ERR_SHIFTS && p.nest == 0) {
+            if (auto to = p.leave_place(kind)) {
+                // What was dropped ends where the last symbol ends
+                const Pos end = g.nodes[p.frontier[0]].end;
+                if (to->second) p.shift_error(to->first, Loc{end, end}, errors.back());
+                else p.back(to->first);
                 tokens.buf.push_front(tok);
                 continue;
             }

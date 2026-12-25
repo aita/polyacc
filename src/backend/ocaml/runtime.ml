@@ -1033,6 +1033,8 @@ type ty_tables = {
   err_expects : int array;
   err_ctx : string;
   err_bracket : int array;
+  (* for an opening bracket, the category in cats of what can come before the closing one *)
+  err_inside : int array;
   (* Categories: the number of the name in cat_names, the number of terminals, the terminals. A list
      of them: its length, then where each starts in cats *)
   cats : string;
@@ -1622,29 +1624,57 @@ let rec ty_trial_step (t : ty_tables) (top : ty_frame) (kind : int) (budget : in
     ty_trial_step t (ty_trial_frame (ty_goto t !f.fstate t.prod_lhs.(p)) !f) kind budget
   end
 
-(* Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
-   token closes them, what has the error goes, and the parser continues inside the brackets without it.
+(* Whether terminal [kind] is in the category that starts at [at] in cats *)
+let ty_in_category (t : ty_tables) (at : int) (kind : int) : bool =
+  let cat = ty_cat t.cats in
+  let rec find i = i > 0 && (cat (at + 1 + i) = kind || find (i - 1)) in
+  find (cat (at + 1))
+
+(* Recovery drops tokens until one fits, but not past the end of what has the error:
+   - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+     the brackets without it;
+   - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+     the token outside of them, after an error symbol in place of what has the brackets if it takes one there.
    None if this is not so. *)
-let ty_close (h : handling_error) : env option =
+let ty_leave (h : handling_error) : env option =
   let e = h.env in
   let t = e.tables in
   match e.lookahead with
-  | Some la when (not h.consume) && h.error = None && e.err_shifts = ty_err_shifts && e.nest = 0 && t.brackets.(la.kind) = -1 ->
+  | Some { kind; _ }
+    when (not h.consume) && h.error = None && e.err_shifts = ty_err_shifts && e.nest = 0 && (t.recovers || t.brackets.(kind) = -1) ->
+      let closes = t.brackets.(kind) = -1 in
       let budget = ref ty_trial_steps in
-      (* [closed]: the closing brackets of the pairs that are complete in what goes *)
-      let rec go (top : ty_frame option) closed =
+      let takes f = fst (ty_trial_step t f kind budget) <> 2 in
+      (* [closed]: the closing brackets of the pairs that are complete in what goes. [left]: whether the parser
+         is outside of the brackets around the error. [l]: where what goes is *)
+      let rec go (top : ty_frame option) closed left (l : loc) =
         match top with
         | Some f when !budget > 0 ->
             decr budget;
-            if fst (ty_trial_step t f la.kind budget) <> 2 then Some (ty_unread e f)
+            if closes && takes f then Some (ty_unread e f)
             else
-              let b = t.err_bracket.(ty_state_error t.state_error f.fstate) in
-              if b < 0 then go f.below (-b :: closed)
-              else if b = 0 then go f.below closed
-              else (match closed with c :: rest when c = b -> go f.below rest | _ -> None)
+              let code = if closes || left then ty_action t f.fstate 1 else ty_none in
+              if code <> ty_none && code >= 0 && takes (ty_trial_frame code f) then
+                Some (ty_push (ty_unread e f) code (Obj.repr h.info) l (Some f))
+              else
+                let r = ty_state_error t.state_error f.fstate in
+                let b = t.err_bracket.(r) in
+                let l =
+                  {
+                    start = (if f.floc.start.offset < l.start.offset then f.floc.start else l.start);
+                    end_ = (if f.floc.end_.offset > l.end_.offset then f.floc.end_ else l.end_);
+                  }
+                in
+                if b < 0 then go f.below (-b :: closed) left l
+                else if b = 0 then go f.below closed left l
+                else (
+                  match closed with
+                  | c :: rest when c = b -> go f.below rest left l
+                  | _ :: _ -> None
+                  | [] -> if (not t.recovers) || b = kind || ty_in_category t t.err_inside.(r) kind then None else go f.below [] true l)
         | _ -> None
       in
-      go e.top.below []
+      go e.top.below [] false e.top.floc
   | _ -> None
 
 (* yacc-style recovery: pop to a state that can shift error, then shift it. See the Python runtime for the
@@ -1740,7 +1770,7 @@ let resume (cp : 'a checkpoint) : 'a checkpoint =
       | exception Ty_error (m, l) ->
           let info = ty_error_of m l in
           HandlingError { env; error = Some info; info; failed = p; consume = false })
-  | HandlingError h -> (match ty_close h with Some env -> ty_decide env | None -> ty_recover h)
+  | HandlingError h -> (match ty_leave h with Some env -> ty_decide env | None -> ty_recover h)
   | _ -> invalid_arg "resume: nothing to resume"
 
 (* A token of a list, which the user's own lexer may have made *)
@@ -2129,7 +2159,7 @@ let ty_go_on (t : ty_tables) (cp : Obj.t checkpoint) (next : ty_source) (max : i
     match if t.repair then repair true else None with
     | Some cp -> cp
     | None -> (
-        match ty_close h with
+        match ty_leave h with
         | Some env -> ty_decide env
         | None -> if t.recovers then (match ty_try_recover h with Ok cp -> cp | Error _ -> give_up ()) else give_up ())
   in
@@ -2617,22 +2647,62 @@ let ty_glr_run ?(seen : (bool -> int -> loc -> unit) option) (t : ty_tables) (st
     List.iter (fun n -> Hashtbl.replace known n found) seen;
     found
   in
-  (* The last place within the innermost open brackets where a stack takes terminal [kind], which closes
-     them: the history up to it *)
-  let bracket_place kind =
+  (* Whether a stack of [live] takes the error symbol, and then terminal [kind], as ty_glr_takes *)
+  let takes_after_error live kind steps =
+    decr steps;
+    if !steps < 0 then None
+    else begin
+      let mark = g.edges.len in
+      let w = { g; gempty = []; work = 0; work_max = !steps } in
+      let nodes = ty_glr_reduce t w live 1 in
+      steps := !steps - w.work;
+      let takes =
+        match nodes with
+        | None -> None
+        | Some nodes -> (match ty_glr_push g nodes (ty_glr_shifts t 1) None no_loc.end_ with [] -> Some false | next -> ty_glr_takes t g next kind steps)
+      in
+      ty_glr_undo g mark;
+      takes
+    end
+  in
+  (* Where the parser goes on if the token ends what has the error, as ty_leave: the history up to the place,
+     and whether the error symbol comes first there *)
+  let leave_place kind =
+    let closes = t.brackets.(kind) = -1 in
     let steps = ref ty_trial_steps in
-    let rec find closed = function
+    let rec find closed left = function
       | [] -> None
       | live :: below as here -> (
-          match if closed = 0 then ty_glr_takes t g live kind steps else Some false with
+          match if closed = 0 && closes then ty_glr_takes t g live kind steps else Some false with
           | None -> None
-          | Some true -> Some here
-          | Some false ->
-              decr steps;
-              let closed = closed + bracket live in
-              if !steps < 0 || closed > 0 then None else find closed below)
+          | Some true -> Some (here, false)
+          | Some false -> (
+              match if closed = 0 && (closes || left) && here != !history then takes_after_error live kind steps else Some false with
+              | None -> None
+              | Some true -> Some (here, true)
+              | Some false ->
+                  decr steps;
+                  let closed = closed + bracket live in
+                  if !steps < 0 then None
+                  else if closed <= 0 then find closed left below
+                  else
+                    let r = ty_state_error t.state_error (ty_node g (List.hd live)).gstate in
+                    if (not t.recovers) || t.err_bracket.(r) = kind || ty_in_category t t.err_inside.(r) kind then None else find 0 true below))
     in
-    find 0 !history
+    if closes || t.recovers then find 0 false !history else None
+  in
+  (* Go back to [here], and shift the error symbol instead of what was read since and what is at [last] *)
+  let shift_error here (last : loc) info =
+    let rec after = function dropped :: rest when rest == here -> Some dropped | _ :: rest -> after rest | [] -> None in
+    let start =
+      match if !history == here then None else after !history with
+      | None -> last.start
+      | Some dropped -> (match (ty_edge g (ty_node g (List.hd dropped)).gedges.(0)).leaf with Some leaf -> leaf.loc.start | None -> assert false)
+    in
+    let error = { kind = 1; value = Obj.repr info; loc = { start; end_ = last.end_ }; text = "" } in
+    match ty_glr_reduce t { g; gempty = []; work = 0; work_max = max_int } (List.hd here) 1 with
+    | Some nodes -> history := ty_glr_push g nodes (ty_glr_shifts t 1) (Some error) error.loc.end_ :: here
+    | None -> assert false
   in
   (* Go back to the last place that takes the error symbol, and shift it instead of what was read since and,
      if it is discarded, the token. As ty_try_recover. *)
@@ -2644,17 +2714,8 @@ let ty_glr_run ?(seen : (bool -> int -> loc -> unit) option) (t : ty_tables) (st
       match error_place () with
       | None -> false
       | Some here ->
-          let rec after = function dropped :: rest when rest == here -> Some dropped | _ :: rest -> after rest | [] -> None in
           nest := if again then Stdlib.max 0 (!nest + t.brackets.(tok.kind)) else 0;
-          let start =
-            match if !history == here then None else after !history with
-            | None -> tok.loc.start
-            | Some dropped -> (match (ty_edge g (ty_node g (List.hd dropped)).gedges.(0)).leaf with Some leaf -> leaf.loc.start | None -> assert false)
-          in
-          let error = { kind = 1; value = Obj.repr info; loc = { start; end_ = tok.loc.end_ }; text = "" } in
-          (match ty_glr_reduce t { g; gempty = []; work = 0; work_max = max_int } (List.hd here) 1 with
-           | Some nodes -> history := ty_glr_push g nodes (ty_glr_shifts t 1) (Some error) error.loc.end_ :: here
-           | None -> assert false);
+          shift_error here tok.loc info;
           err_shifts := ty_err_shifts;
           if (not again) && tok.kind <> 1 then buf := tok :: !buf;
           true
@@ -2737,9 +2798,11 @@ let ty_glr_run ?(seen : (bool -> int -> loc -> unit) option) (t : ty_tables) (st
           go ()
       | None -> (
           Option.iter report error;
-          match if !err_shifts = ty_err_shifts && !nest = 0 && t.brackets.(tok.kind) = -1 then bracket_place tok.kind else None with
-          | Some here ->
-              history := here;
+          match if !err_shifts = ty_err_shifts && !nest = 0 then leave_place tok.kind else None with
+          | Some (here, is_error) ->
+              (* What was dropped ends where the last symbol ends *)
+              let end_ = (ty_node g (List.hd live)).gend in
+              if is_error then shift_error here { start = end_; end_ } (List.hd !errors) else history := here;
               buf := tok :: !buf;
               go ()
           | None ->

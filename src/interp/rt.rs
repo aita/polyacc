@@ -244,7 +244,7 @@ pub fn shared(c: &Checked, g: &Grammar, v: &Variants, actions: Vec<ActionImpl>, 
     layout.widen();
     let kernels = leak(layout.kernels().into_iter().map(leak).collect());
     let errors = layout.errors.iter();
-    let errors = errors.map(|e| TyErrInfo { expects: e.expects, ctx: lstr(&e.ctx), bracket: e.bracket as i32 }).collect();
+    let errors = errors.map(|e| TyErrInfo { expects: e.expects, ctx: lstr(&e.ctx), bracket: e.bracket as i32, inside: e.inside }).collect();
     Shared {
         act_cells: leak(layout.act.bytes()),
         goto_cells: leak(layout.goto.bytes()),

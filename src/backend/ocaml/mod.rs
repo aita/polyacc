@@ -729,6 +729,7 @@ impl<'a> Emitter<'a> {
             ("err_expects", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.expects as i64)))),
             ("err_ctx", err_strings(l.errors.iter().map(|e| &e.ctx).collect())),
             ("err_bracket", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.bracket)))),
+            ("err_inside", format!("ty_unpack {}", pack(l.errors.iter().map(|e| e.inside as i64)))),
             ("cats", nums_literal(&l.cats, self.offset("TyCat"))),
             ("cat_names", err_strings(l.cat_names.iter().collect())),
         ];
@@ -755,7 +756,7 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(configs, "  extra = ty_extra (Array.length ty_term_names) {};", pack(extra));
             let _ = writeln!(configs, "  strings = ty_pool;\n  max_depth = ty_max_depth;");
             for f in [
-                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_expects", "err_ctx", "err_bracket", "cats", "cat_names",
+                "act_cells", "goto_cells", "kernel_off", "kernel_items", "err_expects", "err_ctx", "err_bracket", "err_inside", "cats", "cat_names",
                 "prod_lhs", "prod_len", "prod_fn", "prod_nesting", "term_names", "prefer", "nt_names", "prod_lhs_names", "prod_rhs_names", "repair_terms", "repair_nts",
                 "repair", "recovers", "brackets",
             ] {

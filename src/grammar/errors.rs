@@ -15,6 +15,7 @@
 //! the parser would take with the stack it has, whether inserting a single token would let it go on,
 //! and where an unclosed bracket was opened.
 
+use std::collections::BTreeSet;
 use super::lalr::Tables;
 use super::{GSym, Grammar, NontermKind, T_ERROR};
 
@@ -25,6 +26,10 @@ pub struct ErrorInfo {
     pub expects: Vec<Vec<usize>>,
     pub ctx: Vec<String>,
     pub bracket: Vec<i64>,
+    /// For a state entered on an opening bracket, the category of the terminals that can come before the
+    /// closing one, outside of brackets within these. It has no name, as no message names it. 0 for the
+    /// other states, and if no rule has `error`: only recovery needs it.
+    pub inside: Vec<usize>,
 }
 
 /// A rule as messages call it ("an initializer"), and the terminals it can start with
@@ -41,6 +46,8 @@ pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_n
     let first = first_sets(g);
     let pairs = bracket_pairs(g);
     let marker = markers(g, performs);
+    let recovers = g.prods.iter().any(|p| p.rhs.contains(&GSym::T(T_ERROR)));
+    let outside = if recovers { outside_brackets(g, &pairs) } else { vec![] };
     // Display name of a nonterminal used as a category, if it can be one
     let category: Vec<Option<String>> = g
         .nonterms
@@ -60,7 +67,7 @@ pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_n
         .collect();
 
     let mut number: Vec<Option<usize>> = vec![None; g.nonterms.len()];
-    let mut info = ErrorInfo { categories: vec![], expects: vec![], ctx: vec![], bracket: vec![] };
+    let mut info = ErrorInfo { categories: vec![], expects: vec![], ctx: vec![], bracket: vec![], inside: vec![] };
     for (s, st) in t.states.iter().enumerate() {
         let expected: Vec<usize> = t.action[s].keys().copied().filter(|&k| k != T_ERROR).collect();
 
@@ -93,7 +100,18 @@ pub fn compute(g: &Grammar, t: &Tables, performs: &dyn Fn(usize) -> bool, rule_n
         let expects = expects.collect();
         info.expects.push(expects);
         info.ctx.push(context(g, st.kernel.as_slice(), &marker, literals));
-        info.bracket.push(bracket(g, st.kernel.as_slice(), &pairs));
+        let b = bracket(g, st.kernel.as_slice(), &pairs);
+        info.bracket.push(b);
+        info.inside.push(if recovers && b > 0 {
+            let terminals = inside_brackets(g, st.kernel.as_slice(), &pairs, &outside).into_iter().collect();
+            let c = Category { name: String::new(), terminals };
+            info.categories.iter().position(|x| *x == c).unwrap_or_else(|| {
+                info.categories.push(c);
+                info.categories.len() - 1
+            })
+        } else {
+            0
+        });
     }
     info
 }
@@ -288,6 +306,58 @@ fn bracket(g: &Grammar, kernel: &[(usize, usize)], pairs: &[(usize, usize)]) -> 
         }
     }
     0
+}
+
+/// Add to `out` the terminals that `rhs` can become which are not in brackets, up to a closing bracket
+/// that nothing in it opened. Brackets themselves are left out. A guarded terminal counts as its token's.
+fn add_outside(g: &Grammar, rhs: &[GSym], pairs: &[(usize, usize)], outside: &[BTreeSet<usize>], out: &mut BTreeSet<usize>) {
+    let mut depth = 0;
+    for &x in rhs {
+        match x {
+            GSym::T(t) => {
+                if pairs.iter().any(|p| p.0 == t) {
+                    depth += 1;
+                } else if pairs.iter().any(|p| p.1 == t) {
+                    if depth == 0 {
+                        return;
+                    }
+                    depth -= 1;
+                } else if depth == 0 && t != T_ERROR {
+                    out.insert(g.terminals[t].guarded.map_or(t, |x| x.0));
+                }
+            }
+            GSym::N(n) if depth == 0 => out.extend(&outside[n]),
+            GSym::N(_) => {}
+        }
+    }
+}
+
+/// For each nonterminal, the terminals in what it can become that are not in brackets
+fn outside_brackets(g: &Grammar, pairs: &[(usize, usize)]) -> Vec<BTreeSet<usize>> {
+    let mut sets = vec![BTreeSet::new(); g.nonterms.len()];
+    loop {
+        let mut changed = false;
+        for p in g.live_prods().map(|p| &g.prods[p]) {
+            let mut set = std::mem::take(&mut sets[p.lhs]);
+            let n = set.len();
+            // (what the rule itself adds to it is in it)
+            add_outside(g, &p.rhs, pairs, &sets, &mut set);
+            changed |= set.len() > n;
+            sets[p.lhs] = set;
+        }
+        if !changed {
+            return sets;
+        }
+    }
+}
+
+/// The terminals that can come after the opening bracket that a state is entered on, and before its closing one
+fn inside_brackets(g: &Grammar, kernel: &[(usize, usize)], pairs: &[(usize, usize)], outside: &[BTreeSet<usize>]) -> BTreeSet<usize> {
+    let mut out = BTreeSet::new();
+    for &(p, d) in kernel {
+        add_outside(g, &g.prods[p].rhs[d..], pairs, outside, &mut out);
+    }
+    out
 }
 
 /// Default display name of a rule: `assignment_expression` -> "an assignment expression".

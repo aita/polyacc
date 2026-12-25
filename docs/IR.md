@@ -79,6 +79,7 @@ fn main() -> std::process::ExitCode {
   `step` and `convert` of `Pattern`.
   Version 11 added `Production::nesting`.
   Version 12 added `Ir::dialects`.
+  Version 13 added `inside` of `ErrorTable`.
 - **Thread safety.** `Backend: Send + Sync`, because `main_with` runs the command line on a
   thread with a 1 GiB stack (values nest as deeply as the input).
 - **The built-in targets** (Python, Go, Rust, C, C++, OCaml, TypeScript, Java) do not go through `Ir` yet. They read
@@ -188,7 +189,9 @@ fn main() -> std::process::ExitCode {
   - `glr_extra`: the further actions of GLR conflicts.
   - `state_symbol` and `state_items`: the inspection API and error messages.
   - `errors`: the data of the automatic syntax error messages: `categories`, each with a `name` and
-    `terminals`, and per state `expects` (indices of categories), `ctx` and `bracket`.
+    `terminals`, and per state `expects` (indices of categories), `ctx`, `bracket` and `inside`. For a state entered on
+    an opening bracket, `inside` is the category (one without a name) of the tokens that can come before
+    the closing one, outside of brackets within these. It is there if a rule has `error`.
   - `classify`: per state, the tokens whose reading matters there (see "Effects and guarded
     terminals"). A token without an entry is plain.
 - **`repair_tables`.** What repairs and recovery need:
@@ -245,10 +248,15 @@ to get wrong; the two Python runtimes named at the top are the precise reference
 - **Going on after an error.** The parser goes on until it has found `max_errors` errors, 100 if the
   caller does not say. With each error, the first of these that applies:
   1. With `#[repair]`, a repair that keeps the value.
-  2. If recovery would discard a token that closes the brackets around the error, the parser drops
-     what has the error and goes on inside the brackets with that token. That is, right after `error`
-     was shifted, with no brackets opened in the discarded tokens, a closing bracket pops the entries
-     of the stack up to the one that takes it. The bracket it closes must be the innermost open one.
+  2. If recovery would discard a token that ends what has the error, the parser goes on after that. This is
+     looked for right after `error` was shifted, with no brackets opened in the discarded tokens. Look at
+     the entries of the stack below `error`, from the top, with 1000 steps in all (one for each entry, and
+     those of the tries):
+     - If the token is a closing bracket and the entry takes it, pop up to the entry and go on there.
+     - If the token is a closing bracket, or an open bracket was passed: if the entry can shift `error` and
+       takes the token after that, pop up to it and shift `error`, with the location of what was popped.
+     - Passing an opening bracket whose closing one was not passed: stop if a rule has no `error`, if the
+       token is its closing one, or if the token is in `inside` of the entry's state.
   3. If a rule has `error`: recovery.
   4. Otherwise the parser goes on only to find more errors, and there is no value at the end. A lexical
      error's token is left out. A failed action counts as done, without a value. For a syntax error
@@ -314,8 +322,10 @@ to get wrong; the two Python runtimes named at the top are the precise reference
       If this takes more than 1000 reductions at a place, it is none. Remember what was found from each
       place, or n errors that find none take the time of n². The location runs from the first token after the
       place to the end of the wrong one.
-    - A closing bracket right after an error: the same with the bracket in place of `error`, but
-      within the innermost open brackets, and with 1000 steps (one for each place, and the reductions).
+    - A token that ends what has the error: as for LR, with places instead of entries, the newest first.
+      Between a closing bracket and its opening one there is no place. After reductions as above, `error` can be
+      shifted only before the newest place. There are 1000 steps: one for each place, one for each try to
+      shift `error`, and the reductions.
   - Actions run when the input is accepted, also after errors. What fails, or is ambiguous, is an error
     and has no value; the parts that need its value do not run, the others do. These errors follow the
     syntax errors. After a syntax error, a tie is no error: the derivation found first wins.

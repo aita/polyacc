@@ -35,7 +35,7 @@ use crate::grammar::{GSym, Grammar, NontermKind, Variants};
 pub use nesting::Nesting;
 
 /// Version of the IR's shape; it changes when a field or variant is added, removed or changes meaning.
-pub const IR_VERSION: u32 = 12;
+pub const IR_VERSION: u32 = 13;
 
 /// A spec, ready for code generation.
 #[derive(Clone, Debug)]
@@ -585,6 +585,10 @@ pub struct ErrorTable {
     pub ctx: Vec<String>,
     /// +t: the state is entered on an opening bracket closed by terminal t; -t: on closing bracket t
     pub bracket: Vec<i64>,
+    /// Where `bracket` > 0: the category (without a name) of the terminals that can come before the closing
+    /// bracket, outside of brackets within these. Else 0, and everywhere if no rule has `error`
+    /// (added in IR version 13)
+    pub inside: Vec<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -1156,6 +1160,7 @@ fn table(c: &Checked, g: &Grammar, t: &crate::grammar::lalr::Tables) -> Table {
             expects: ei.expects,
             ctx: ei.ctx,
             bracket: ei.bracket,
+            inside: ei.inside,
         },
         classify: t
             .steps

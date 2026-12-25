@@ -228,6 +228,7 @@ fn table(t: &Table) -> Tree {
                         ("expects", list(&t.errors.expects, |x| ints(x))),
                         ("ctx", strs(&t.errors.ctx)),
                         ("bracket", ints(&t.errors.bracket)),
+                        ("inside", ints(&t.errors.inside)),
                     ],
                 ),
             ),

@@ -21,13 +21,13 @@ strict error 1:6: expected "(", ";" or "+" after `(...)`, found "="
 tokens 3:1:1-1:2 4:1:2-1:3 2:1:3-1:4 5:1:4-1:5 11:1:6-1:7 2:1:8-1:9 8:1:9-1:10 3:1:11-1:12 4:1:12-1:13 2:1:13-1:14 5:1:14-1:15 8:1:15-1:16 0:1:16-1:16
 # 4
 accepted
-value [(Do (Call (Var "f") (Wrong "expected \"(\", \")\" or \"+\", found \";\"" @1:3-1:9)))]
+value [(Bad :message "expected \"(\", \")\" or \"+\", found \";\"" :at @1:4-1:5 :skipped @1:1-1:5) (Do (Call (Var "g") (Num 3)))]
 error {SyntaxError :loc @1:4-1:5 :message "expected \"(\", \")\" or \"+\", found \";\"" :expected ["\"(\"" "\")\"" "\"+\""] :found "\";\""}
 strict error 1:4: expected "(", ")" or "+", found ";"
 tokens 3:1:1-1:2 4:1:2-1:3 2:1:3-1:4 8:1:4-1:5 3:1:6-1:7 4:1:7-1:8 2:1:8-1:9 5:1:9-1:10 8:1:10-1:11 0:1:11-1:11
 # 5
 accepted
-value [(Do (Call (Var "f") (Wrong "expected an expression after `(`, found \";\"" @1:3-1:8)))]
+value [(Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:1-1:4) (Do (Call (Var "g") (Num 3)))]
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\";\""}
 strict error 1:3: expected an expression after `(`, found ";"
 tokens 3:1:1-1:2 4:1:2-1:3 8:1:3-1:4 3:1:5-1:6 4:1:6-1:7 2:1:7-1:8 5:1:8-1:9 8:1:9-1:10 0:1:10-1:10
@@ -297,9 +297,11 @@ error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 0:1:2-1:2
 # 51
-rejected
+accepted
+value [(Bad :message "expected \"(\", \";\" or \"+\", found NUM" :at @1:3-1:4 :skipped @1:1-1:14) (Bad :message "expected \"(\", \")\" or \"+\", found \";\"" :at @1:21-1:22 :skipped @1:17-1:22) (Do (Num 0)) (Bad :message "unexpected \";\" after `;`" :at @1:27-1:28 :skipped @1:27-1:28)]
 error {SyntaxError :loc @1:3-1:4 :message "expected \"(\", \";\" or \"+\", found NUM" :expected ["\"(\"" "\";\"" "\"+\""] :found "NUM"}
 error {SyntaxError :loc @1:21-1:22 :message "expected \"(\", \")\" or \"+\", found \";\"" :expected ["\"(\"" "\")\"" "\"+\""] :found "\";\""}
+error {SyntaxError :loc @1:27-1:28 :message "unexpected \";\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"{\"" "\"-\"" "\"check\"" "\"fun\"" "\"val\""] :found "\";\""}
 strict error 1:3: expected "(", ";" or "+", found NUM
 tokens 2:1:1-1:2 2:1:3-1:4 12:1:5-1:10 5:1:11-1:12 10:1:13-1:14 8:1:15-1:16 4:1:17-1:18 2:1:19-1:20 8:1:21-1:22 2:1:23-1:24 8:1:25-1:26 8:1:27-1:28 0:1:28-1:28
 # 52
@@ -753,6 +755,7 @@ tokens 12:1:1-1:6 3:1:7-1:8 6:1:9-1:10 5:1:11-1:12 9:1:13-1:14 14:1:15-1:18 5:1:
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \"=\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"{\"" "\"-\"" "\"check\"" "\"fun\"" "\"val\""] :found "\"=\""}
 error {SyntaxError :loc @1:21-1:22 :message "expected \"(\", \")\" or \"+\", found \";\"" :expected ["\"(\"" "\")\"" "\"+\""] :found "\";\""}
+error {SyntaxError :loc @1:27-1:28 :message "expected \"(\", \";\" or \"+\", found IDENT" :expected ["\"(\"" "\";\"" "\"+\""] :found "IDENT"}
 strict error 1:1: unexpected "="
 tokens 11:1:1-1:2 2:1:3-1:4 5:1:5-1:6 9:1:7-1:8 2:1:9-1:10 3:1:11-1:12 3:1:13-1:14 8:1:15-1:16 4:1:17-1:18 3:1:19-1:20 8:1:21-1:22 6:1:23-1:24 2:1:25-1:26 3:1:27-1:28 8:1:29-1:30 0:1:30-1:30
 # 135
@@ -896,7 +899,8 @@ error {SyntaxError :loc @1:1-1:2 :message "unexpected \"+\"" :expected ["end of 
 strict error 1:1: unexpected "+"
 tokens 9:1:1-1:2 7:1:3-1:4 5:1:5-1:6 14:1:7-1:10 3:1:11-1:12 3:1:13-1:14 9:1:15-1:16 7:1:17-1:18 3:1:19-1:20 4:1:21-1:22 3:1:23-1:24 8:1:25-1:26 2:1:27-1:28 0:1:28-1:28
 # 161
-rejected
+accepted
+value [(Bad :message "unexpected \";\"" :at @1:1-1:2 :skipped @1:1-1:2) (Bad :message "expected an expression after `(`, found \"+\"" :at @1:9-1:10 :skipped @1:3-1:22)]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \";\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"{\"" "\"-\"" "\"check\"" "\"fun\"" "\"val\""] :found "\";\""}
 error {SyntaxError :loc @1:9-1:10 :message "expected an expression after `(`, found \"+\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\"+\""}
 strict error 1:1: unexpected ";"
@@ -1130,6 +1134,7 @@ tokens 3:1:1-1:2 10:1:3-1:4 12:1:5-1:10 4:1:11-1:12 11:1:13-1:14 7:1:15-1:16 4:1
 # 204
 rejected
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\";\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected an expression after `+`, found \"=\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\"=\""}
 strict error 1:3: expected an expression after `(`, found ";"
 tokens 4:1:1-1:2 8:1:3-1:4 12:1:5-1:10 7:1:11-1:12 8:1:13-1:14 3:1:15-1:16 9:1:17-1:18 11:1:19-1:20 4:1:21-1:22 3:1:23-1:24 11:1:25-1:26 6:1:27-1:28 3:1:29-1:30 14:1:31-1:34 0:1:34-1:34
 # 205
@@ -1153,6 +1158,7 @@ tokens 2:1:1-1:2 4:1:3-1:4 14:1:5-1:8 2:1:9-1:10 12:1:11-1:16 7:1:17-1:18 3:1:19
 # 208
 rejected
 error {SyntaxError :loc @1:3-1:8 :message "expected \"(\", \";\" or \"+\", found \"check\"" :expected ["\"(\"" "\";\"" "\"+\""] :found "\"check\""}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected \";\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"{\"" "\"-\"" "\"check\"" "\"fun\"" "\"val\""] :found "\";\""}
 strict error 1:3: expected "(", ";" or "+", found "check"
 tokens 2:1:1-1:2 12:1:3-1:8 8:1:9-1:10 4:1:11-1:12 7:1:13-1:14 8:1:15-1:16 3:1:17-1:18 8:1:19-1:20 8:1:21-1:22 3:1:23-1:24 13:1:25-1:28 5:1:29-1:30 15:1:31-1:34 0:1:34-1:34
 # 209
@@ -1811,12 +1817,13 @@ strict error 1:5: expected "(", ")" or "+", found ";"
 tokens 4:1:1-1:2 3:1:3-1:4 8:1:5-1:6 8:1:7-1:8 10:1:9-1:10 1:1:11-1:12 8:1:13-1:14 9:1:15-1:16 0:1:16-1:16
 # 328
 accepted
-value [(Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:1-1:8) (Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:11-1:16) (Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:19-1:20)]
+value [(Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:1-1:4) (Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:5-1:8) (Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:11-1:16) (Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:19-1:20)]
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\";\""}
 strict error 1:3: expected an expression after `(`, found ";"
 tokens 4:1:1-1:2 8:1:3-1:4 5:1:5-1:6 6:1:7-1:8 8:1:9-1:10 11:1:11-1:12 14:1:13-1:16 8:1:17-1:18 8:1:19-1:20 0:1:20-1:20
 # 329
-rejected
+accepted
+value [(Bad :message "expected an expression after `(`, found \";\"" :at @1:3-1:4 :skipped @1:1-1:4)]
 error {SyntaxError :loc @1:3-1:4 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\";\""}
 strict error 1:3: expected an expression after `(`, found ";"
 tokens 4:1:1-1:2 8:1:3-1:4 0:1:4-1:4
@@ -1964,8 +1971,7 @@ error {SyntaxError :loc @1:13-1:14 :message "expected \"(\", \")\" or \"+\", fou
 strict error 1:13: expected "(", ")" or "+", found "="
 tokens 2:1:1-1:2 8:1:3-1:4 13:1:5-1:8 4:1:9-1:10 2:1:11-1:12 11:1:13-1:14 7:1:15-1:16 4:1:17-1:18 2:1:19-1:20 8:1:21-1:22 7:1:23-1:24 13:1:25-1:28 8:1:29-1:30 15:1:31-1:34 10:1:35-1:36 0:1:36-1:36
 # 357
-accepted
-value [(Bad :message "unexpected character '$'" :at @1:13-1:14 :skipped @1:1-1:32)]
+rejected
 error {SyntaxError :loc @1:9-1:10 :message "expected \"(\", \")\" or \"+\", found \"=\"" :expected ["\"(\"" "\")\"" "\"+\""] :found "\"=\""}
 error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:9: expected "(", ")" or "+", found "="
@@ -2073,6 +2079,7 @@ tokens 3:1:1-1:2 4:1:3-1:4 13:1:5-1:8 8:1:9-1:10 2:1:11-1:12 8:1:13-1:14 1:1:15-
 # 376
 rejected
 error {SyntaxError :loc @1:3-1:6 :message "expected an expression after `(`, found \"val\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\"val\""}
+error {SyntaxError :loc @1:17-1:20 :message "expected \"(\", \";\" or \"+\", found \"val\"" :expected ["\"(\"" "\";\"" "\"+\""] :found "\"val\""}
 strict error 1:3: expected an expression after `(`, found "val"
 tokens 4:1:1-1:2 14:1:3-1:6 8:1:7-1:8 10:1:9-1:10 2:1:11-1:12 8:1:13-1:14 3:1:15-1:16 14:1:17-1:20 4:1:21-1:22 7:1:23-1:24 0:1:24-1:24
 # 377
@@ -2111,6 +2118,7 @@ tokens 7:1:1-1:2 10:1:3-1:4 9:1:5-1:6 15:1:7-1:10 3:1:11-1:12 7:1:13-1:14 2:1:15
 rejected
 error {SyntaxError :loc @1:1-1:2 :message "unexpected \"=\"" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"{\"" "\"-\"" "\"check\"" "\"fun\"" "\"val\""] :found "\"=\""}
 error {SyntaxError :loc @1:13-1:14 :message "expected an expression after `(`, found \";\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\";\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected \"(\", \";\" or \"+\", found NUM" :expected ["\"(\"" "\";\"" "\"+\""] :found "NUM"}
 strict error 1:1: unexpected "="
 tokens 11:1:1-1:2 3:1:3-1:4 5:1:5-1:6 8:1:7-1:8 3:1:9-1:10 4:1:11-1:12 8:1:13-1:14 10:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 3:1:23-1:24 0:1:24-1:24
 # 384
@@ -2148,6 +2156,7 @@ tokens 8:1:1-1:2 5:1:3-1:4 8:1:5-1:6 8:1:7-1:8 1:1:9-1:10 2:1:11-1:12 6:1:13-1:1
 # 390
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected \"(\", \")\" or \"+\", found IDENT" :expected ["\"(\"" "\")\"" "\"+\""] :found "IDENT"}
+error {SyntaxError :loc @1:14-1:14 :message "expected an expression after `+`, found end of input" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "end of input"}
 strict error 1:7: expected "(", ")" or "+", found IDENT
 tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:8 8:1:9-1:10 3:1:11-1:12 9:1:13-1:14 0:1:14-1:14
 # 391
@@ -2294,6 +2303,7 @@ tokens 0:1:1-1:1
 # 417
 rejected
 error {SyntaxError :loc @1:7-1:8 :message "expected an expression after `(`, found \"=\"" :expected ["NUM" "IDENT" "\"(\"" "\"-\"" "\"check\"" "\"fun\""] :found "\"=\""}
+error {SyntaxError :loc @1:19-1:22 :message "expected \"(\", \")\" or \"+\", found \"val\"" :expected ["\"(\"" "\")\"" "\"+\""] :found "\"val\""}
 strict error 1:7: expected an expression after `(`, found "="
 tokens 4:1:1-1:2 10:1:3-1:4 4:1:5-1:6 11:1:7-1:8 9:1:9-1:10 8:1:11-1:12 3:1:13-1:14 4:1:15-1:16 2:1:17-1:18 14:1:19-1:22 7:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 418
@@ -2322,7 +2332,8 @@ error {SyntaxError :loc @1:25-1:26 :message "unexpected \")\" after `fun`" :expe
 strict error 1:3: expected "(", ";" or "+", found "}"
 tokens 3:1:1-1:2 7:1:3-1:4 1:1:5-1:6 12:1:7-1:12 8:1:13-1:14 3:1:15-1:16 8:1:17-1:18 4:1:19-1:20 13:1:21-1:24 5:1:25-1:26 0:1:26-1:26
 # 422
-rejected
+accepted
+value [(Do (Var "x")) (Bad :message "unexpected \";\" after `;`" :at @1:5-1:6 :skipped @1:5-1:6) (Bad :message "unexpected character '$'" :at @1:9-1:10 :skipped @1:7-1:14)]
 error {SyntaxError :loc @1:5-1:6 :message "unexpected \";\" after `;`" :expected ["end of input" "NUM" "IDENT" "\"(\"" "\"{\"" "\"-\"" "\"check\"" "\"fun\"" "\"val\""] :found "\";\""}
 error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:5: unexpected ";" after `;`
@@ -2338,7 +2349,8 @@ error {SyntaxError :loc @1:1-1:2 :message "unexpected \")\"" :expected ["end of 
 strict error 1:1: unexpected ")"
 tokens 5:1:1-1:2 14:1:3-1:6 2:1:7-1:8 8:1:9-1:10 14:1:11-1:14 9:1:15-1:16 3:1:17-1:18 2:1:19-1:20 9:1:21-1:22 0:1:22-1:22
 # 425
-rejected
+accepted
+value [(Do (Var "f")) (Bad :message "unexpected character '$'" :at @1:13-1:14 :skipped @1:5-1:16) (Bad :message "unexpected character '$'" :at @1:13-1:14 :skipped @1:19-1:20) (Bad :message "unexpected character '$'" :at @1:13-1:14 :skipped @1:21-1:22)]
 error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:13: unexpected character '$'
 tokens 3:1:1-1:2 8:1:3-1:4 14:1:5-1:8 10:1:9-1:10 4:1:11-1:12 1:1:13-1:14 7:1:15-1:16 8:1:17-1:18 8:1:19-1:20 8:1:21-1:22 0:1:22-1:22
@@ -2348,7 +2360,8 @@ error {SyntaxError :loc @1:7-1:8 :message "expected NUM after `check`, found \"+
 strict error 1:7: expected NUM after `check`, found "+"
 tokens 12:1:1-1:6 9:1:7-1:8 0:1:8-1:8
 # 427
-rejected
+accepted
+value [(Bad :message "unexpected character '$'" :at @1:17-1:18 :skipped @1:1-1:18)]
 error {SyntaxError :loc @1:5-1:6 :message "expected \"(\", \")\" or \"+\", found IDENT" :expected ["\"(\"" "\")\"" "\"+\""] :found "IDENT"}
 error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:5: expected "(", ")" or "+", found IDENT

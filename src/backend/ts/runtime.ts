@@ -1292,10 +1292,12 @@ interface $Shared extends $Repairs {
   readonly kernelPtr: $Nums;
   readonly items: $Nums;
   // Records for syntax error messages (see $syntaxErrorOf): where the list of the categories that a
-  // state expects starts in cats, what was just read, +close / -close for bracket states
+  // state expects starts in cats, what was just read, +close / -close for bracket states, and for an
+  // opening bracket the category in cats of what can come before the closing one
   readonly errExpects: $Nums;
   readonly errCtx: readonly string[];
   readonly errBracket: $Nums;
+  readonly errInside: $Nums;
   // Categories: the number of the name in catNames, the number of terminals, the terminals. A list
   // of them: its length, then where each starts in cats
   readonly cats: $Nums;
@@ -1397,7 +1399,7 @@ function $loadShared(r: $Reader, strs: readonly string[], fns: readonly $ActionF
     prods, termNames, ntNames, prodLhs, prodRhs, prefer, ...repairs,
     actCols: r.nums(), actCodes: r.nums(), gotoCols: r.nums(), gotoCodes: r.nums(),
     kernelPtr: r.nums(), items: r.nums(),
-    errExpects: r.nums(), errCtx: r.strs(strs), errBracket: r.nums(), cats: r.nums(), catNames: r.strs(strs),
+    errExpects: r.nums(), errCtx: r.strs(strs), errBracket: r.nums(), errInside: r.nums(), cats: r.nums(), catNames: r.strs(strs),
   };
 }
 
@@ -1779,7 +1781,7 @@ export class HandlingError<T> {
   }
 
   resume(): Checkpoint<T> {
-    const env = $close(this);
+    const env = $leave(this);
     return (env !== null ? $decide(env) : $recover(this)) as Checkpoint<T>;
   }
 }
@@ -1945,24 +1947,53 @@ function $onlyReduction(t: $Tables, s: number): number {
   return prod;
 }
 
+/** Whether terminal kind is in the category that starts at at in cats. */
+function $inCategory(t: $Tables, at: number, kind: number): boolean {
+  for (let i = 0; i < t.cats[at + 1]!; i++) if (t.cats[at + 2 + i] === kind) return true;
+  return false;
+}
+
 /**
- * Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
- * token closes them, what has the error goes, and the parser continues inside the brackets without it.
+ * Recovery drops tokens until one fits, but not past the end of what has the error:
+ * - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+ *   the brackets without it;
+ * - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+ *   the token outside of them, after an error symbol in place of what has the brackets if it takes one there.
+ *
  * Null if this is not so.
  */
-function $close(h: HandlingError<unknown>): Env | null {
+function $leave(h: HandlingError<unknown>): Env | null {
   const e = h.env;
   const t = e.$t;
   const la = e.$la;
-  if (la === null || h.$consume || h.error !== null || e.$errShifts !== $ERR_SHIFTS || e.$nest > 0 || t.brackets[la.kind] !== -1) return null;
+  if (la === null || h.$consume || h.error !== null || e.$errShifts !== $ERR_SHIFTS || e.$nest > 0) return null;
+  const kind = la.kind;
+  const closes = t.brackets[kind] === -1;
+  if (!closes && !t.recovers) return null;
   const budget: $Budget = { left: $TRIAL_STEPS };
   const closed: number[] = [];
+  // Whether the parser is outside of the brackets around the error
+  let left = false;
+  let { start, end } = e.$top.loc;
   for (let top = e.$top.below; top !== null && budget.left > 0; top = top.below) {
     budget.left--;
-    if ($repairStep(t, top, la.kind, budget)[0] !== 2) return e.$unread(top);
-    const b = t.errBracket[t.stateError[top.state]!]!;
+    if (closes && $repairStep(t, top, kind, budget)[0] !== 2) return e.$unread(top);
+    if (closes || left) {
+      const code = $act(t, top.state, 1);
+      if (code !== $NONE && code >= 0 && $repairStep(t, new $Frame(code, null, NO_LOC, top), kind, budget)[0] !== 2) {
+        return e.$unread(top).$push(code, h.$info, new Loc(start, end), top);
+      }
+    }
+    const r = t.stateError[top.state]!;
+    const b = t.errBracket[r]!;
     if (b < 0) closed.push(-b);
-    else if (b > 0 && closed.pop() !== b) return null;
+    else if (b > 0 && closed[closed.length - 1] === b) closed.pop();
+    else if (b > 0) {
+      if (closed.length > 0 || !t.recovers || b === kind || $inCategory(t, t.errInside[r]!, kind)) return null;
+      left = true;
+    }
+    if (top.loc.start.offset < start.offset) start = top.loc.start;
+    if (top.loc.end.offset > end.offset) end = top.loc.end;
   }
   return null;
 }
@@ -2537,7 +2568,7 @@ function $goOn(t: $Tables, cp: $Cp, next: $Source, max: number): $Parsed {
           cp = new InputNeeded(repaired);
           break;
         }
-        const closed = $close(h);
+        const closed = $leave(h);
         if (closed !== null) {
           cp = $decide(closed);
           break;
@@ -3266,20 +3297,47 @@ class $Glr {
     return found;
   }
 
-  /** The last place within the innermost open brackets where a stack takes terminal kind, which closes them, or -1. */
-  bracketPlace(kind: number): number {
+  /** Whether a stack takes the error symbol at the place, and then terminal kind, as $glrTakes */
+  private takesAfterError(place: number, kind: number, work: $GWork): boolean | null {
+    work.done++;
+    const nodes = $glrReduce(this.t, this.history[place]!, 1, work);
+    if (nodes === null) return null;
+    const next = $glrShift(this.t, nodes, { kind: 1, value: null, loc: NO_LOC, text: "" }, work);
+    return next.length > 0 && $glrTakes(this.t, next, kind, work);
+  }
+
+  /**
+   * Where the parser goes on if the token ends what has the error, as $leave: the place, and whether the
+   * error symbol comes first there.
+   */
+  leavePlace(kind: number): [number, boolean] | null {
+    const t = this.t;
+    const closes = t.brackets[kind] === -1;
+    if (!closes && !t.recovers) return null;
     const work = this.limited();
     let closed = 0;
+    let left = false;
     for (let i = this.history.length - 1; i >= 0; i--) {
-      if (closed === 0) {
-        const takes = $glrTakes(this.t, this.history[i]!, kind, work);
-        if (takes === null) return -1;
-        if (takes) return i;
+      if (closed === 0 && closes) {
+        const takes = $glrTakes(t, this.history[i]!, kind, work);
+        if (takes === null) return null;
+        if (takes) return [i, false];
       }
+      if (closed === 0 && (closes || left) && i + 1 < this.history.length) {
+        const takes = this.takesAfterError(i, kind, work);
+        if (takes === null) return null;
+        if (takes) return [i, true];
+      }
+      if (++work.done > work.max) return null;
       closed += this.bracket(i);
-      if (++work.done > work.max || closed > 0) return -1;
+      if (closed > 0) {
+        const r = t.stateError[this.history[i]![0]!.state]!;
+        if (!t.recovers || t.errBracket[r] === kind || $inCategory(t, t.errInside[r]!, kind)) return null;
+        closed = 0;
+        left = true;
+      }
     }
-    return -1;
+    return null;
   }
 
   /** For what is only tried */
@@ -3308,15 +3366,20 @@ class $Glr {
     const place = this.errorPlace();
     if (place < 0) return false;
     this.nest = again ? Math.max(this.nest + this.t.brackets[tok.kind]!, 0) : 0;
-    const start = place + 1 < this.history.length ? this.history[place + 1]![0]!.edges[0]!.leaf!.loc.start : tok.loc.start;
-    this.back(place);
-    const work: $GWork = { done: 0, max: Infinity, num: this.work.num };
-    const nodes = $glrReduce(this.t, this.history[place]!, 1, work)!;
-    this.history.push($glrShift(this.t, nodes, { kind: 1, value: info, loc: new Loc(start, tok.loc.end), text: "" }, work));
-    this.work.num = work.num;
+    this.shiftError(place, tok.loc, info);
     this.errShifts = $ERR_SHIFTS;
     if (!again && tok.kind !== 1) this.buf.unshift(tok);
     return true;
+  }
+
+  /** Go back to the place, and shift the error symbol instead of what was read since and what is at last. */
+  shiftError(place: number, last: Loc, info: SyntaxErrorInfo): void {
+    const start = place + 1 < this.history.length ? this.history[place + 1]![0]!.edges[0]!.leaf!.loc.start : last.start;
+    this.back(place);
+    const work: $GWork = { done: 0, max: Infinity, num: this.work.num };
+    const nodes = $glrReduce(this.t, this.history[place]!, 1, work)!;
+    this.history.push($glrShift(this.t, nodes, { kind: 1, value: info, loc: new Loc(start, last.end), text: "" }, work));
+    this.work.num = work.num;
   }
 }
 
@@ -3400,10 +3463,14 @@ function $glrRun(t: $Tables, state: number, tokens: Iterable<Token>, max: number
       }
     }
     if (error !== null) errors.push(error);
-    if (p.errShifts === $ERR_SHIFTS && p.nest === 0 && t.brackets[kind] === -1) {
-      const place = p.bracketPlace(kind);
-      if (place >= 0) {
-        p.back(place);
+    if (p.errShifts === $ERR_SHIFTS && p.nest === 0) {
+      const to = p.leavePlace(kind);
+      if (to !== null) {
+        if (to[1]) {
+          // What was dropped ends where the last symbol ends
+          const end = history[history.length - 1]![0]!.end;
+          p.shiftError(to[0], new Loc(end, end), errors[errors.length - 1]!);
+        } else p.back(to[0]);
         buf.unshift(tok);
         continue;
       }

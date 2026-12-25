@@ -1680,6 +1680,8 @@ typedef struct {
     const char *ctx;
     /* +close / -close for bracket states */
     int bracket;
+    /* for an opening one, the category in cats of what can come before the closing one */
+    int inside;
 } TyErrInfo;
 
 typedef struct {
@@ -2613,35 +2615,71 @@ static int ty_repair_step(const TyParseTables *t, TyTrial *s, int kind, long *bu
     }
 }
 
-/* Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
- * token closes them, what has the error goes, and the parser continues inside the brackets without it.
+/* Whether terminal kind is in the category that starts at at in cats */
+static bool ty_in_category(const TyParseTables *t, int at, int kind) {
+    for (int i = 0; i < (int)t->cats[at + 1]; i++)
+        if ((int)t->cats[at + 2 + i] == kind) return true;
+    return false;
+}
+
+/* Recovery drops tokens until one fits, but not past the end of what has the error:
+ * - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+ *   the brackets without it;
+ * - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+ *   the token outside of them, after an error symbol in place of what has the brackets if it takes one there.
  * NULL if this is not so. */
-static const TyPEnv *ty_close(const TyPCheckpoint *h) {
+static const TyPEnv *ty_leave(const TyPCheckpoint *h) {
     const TyPEnv *e = h->env;
     const TyParseTables *t = e->tables;
     if (!e->lookahead || h->ty_consume || h->ty_reduce >= 0 || h->error || e->err_shifts != TY_ERR_SHIFTS || e->nest > 0) return NULL;
     int kind = e->lookahead->kind;
-    if (t->brackets[kind] != -1) return NULL;
+    bool closes = t->brackets[kind] == -1;
+    if (!closes && !t->recovers) return NULL;
     long budget = TY_TRIAL_STEPS;
     TyTrial closed;
     ty_trial_init(&closed, NULL);
+    /* Whether the parser is outside of the brackets around the error */
+    bool left = false;
+    TyPLoc loc = e->top->loc;
     const TyFrame *top = e->top->below;
-    bool found = false;
-    while (top && budget-- > 0) {
+    TyPEnv *env = NULL;
+    for (; top && budget-- > 0; top = top->below) {
         TyTrial s;
-        ty_trial_init(&s, top);
-        found = ty_repair_step(t, &s, kind, &budget) != 2;
-        ty_trial_free(&s);
-        if (found) break;
-        int b = t->errors[t->state_error[top->state]].bracket;
+        if (closes) {
+            ty_trial_init(&s, top);
+            bool fits = ty_repair_step(t, &s, kind, &budget) != 2;
+            ty_trial_free(&s);
+            if (fits) {
+                env = ty_env_copy(e);
+                ty_cut(env, top);
+                break;
+            }
+        }
+        int32_t code;
+        if ((closes || left) && ty_action(t, top->state, 1, &code) && code >= 0) {
+            ty_trial_init(&s, top);
+            ty_trial_push(&s, code);
+            bool fits = ty_repair_step(t, &s, kind, &budget) != 2;
+            ty_trial_free(&s);
+            if (fits) {
+                env = ty_env_copy(e);
+                ty_cut(env, top);
+                ty_push(env, code, ty_box(e->arena, &h->ty_info, sizeof h->ty_info), loc, top);
+                break;
+            }
+        }
+        const TyErrInfo *err = &t->errors[t->state_error[top->state]];
+        int b = err->bracket;
         if (b < 0) ty_trial_push(&closed, -b);
-        else if (b > 0 && (closed.n == 0 || closed.st[--closed.n] != b)) break;
-        top = top->below;
+        else if (b > 0 && closed.n && closed.st[closed.n - 1] == b) closed.n--;
+        else if (b > 0) {
+            if (closed.n || !t->recovers || b == kind || ty_in_category(t, err->inside, kind)) break;
+            left = true;
+        }
+        if (top->loc.start.offset < loc.start.offset) loc.start = top->loc.start;
+        if (top->loc.end.offset > loc.end.offset) loc.end = top->loc.end;
     }
     ty_trial_free(&closed);
-    if (!found) return NULL;
-    TyPEnv *env = ty_env_copy(e);
-    ty_cut(env, top);
     return env;
 }
 
@@ -2698,7 +2736,7 @@ TyPCheckpoint tyP_resume(TyPCheckpoint cp) {
         return ty_handling(cp.env, err, err, cp.production, false);
     }
     case TYP_HANDLING_ERROR: {
-        const TyPEnv *env = ty_close(&cp);
+        const TyPEnv *env = ty_leave(&cp);
         return env ? ty_decide(env) : ty_recover(&cp);
     }
     default:
@@ -3262,7 +3300,7 @@ static bool ty_go_on(TyPCheckpoint cp, TySource *src, size_t max, void **value, 
                 cp = ty_cp(TYP_INPUT_NEEDED, next);
                 break;
             }
-            if ((next = ty_close(&cp))) {
+            if ((next = ty_leave(&cp))) {
                 cp = ty_decide(next);
                 break;
             }
@@ -3938,21 +3976,81 @@ static bool ty_glr_error_place(TyGlr *p, size_t *place) {
     return found > 1;
 }
 
-/* The last place within the innermost open brackets where a stack takes terminal kind, which closes them.
- * False if there is none. */
-static bool ty_glr_bracket_place(TyGlr *p, int kind, size_t *place) {
+/* Whether a stack takes the error symbol at the place, and then terminal kind, as ty_glr_takes */
+static int ty_glr_takes_after_error(TyGlr *p, size_t place, int kind, long *steps) {
+    if (--*steps < 0) return -1;
+    size_t n;
+    void **nodes = ty_glr_at(p, place, &n);
+    TyVec all = {0}, next = {0};
+    for (size_t i = 0; i < n; i++) ty_vec_push(&all, nodes[i]);
+    TyGWalk *w = &p->w;
+    TyPPos end = {0, 1, 1};
+    uint64_t work = w->work, max = w->max;
+    w->work = 0;
+    w->max = (uint64_t)*steps;
+    ty_glr_try(w);
+    int takes = -1;
+    if (ty_glr_reduce(p->t, w, &all, 1)) {
+        ty_glr_shift(p->t, w, &all, 1, NULL, end, &next);
+        takes = 0;
+        if (next.len) takes = ty_glr_reduce(p->t, w, &next, kind) ? ty_glr_has(p->t, next.p, next.len, kind, true) : -1;
+    }
+    ty_glr_tried(w);
+    *steps -= (long)w->work;
+    w->work = work;
+    w->max = max;
+    free(all.p);
+    free(next.p);
+    return takes;
+}
+
+/* Where the parser goes on if the token ends what has the error, as ty_leave: the place, and whether the
+ * error symbol comes first there. False if there is none. */
+static bool ty_glr_leave_place(TyGlr *p, int kind, size_t *place, bool *error) {
+    const TyParseTables *t = p->t;
+    bool closes = t->brackets[kind] == -1, left = false;
+    if (!closes && !t->recovers) return false;
     long steps = TY_TRIAL_STEPS;
     int closed = 0;
     for (size_t i = p->places; i-- > 0;) {
-        int takes = closed == 0 ? ty_glr_takes_at(p, i, kind, &steps) : 0;
-        if (takes) {
-            *place = i;
-            return takes > 0;
+        *place = i;
+        if (closed == 0 && closes) {
+            int takes = ty_glr_takes_at(p, i, kind, &steps);
+            *error = false;
+            if (takes) return takes > 0;
         }
+        if (closed == 0 && (closes || left) && i + 1 < p->places) {
+            int takes = ty_glr_takes_after_error(p, i, kind, &steps);
+            *error = true;
+            if (takes) return takes > 0;
+        }
+        if (--steps < 0) return false;
         closed += ty_glr_bracket(p, i);
-        if (--steps < 0 || closed > 0) return false;
+        if (closed > 0) {
+            size_t n;
+            const TyErrInfo *err = &t->errors[t->state_error[((TyGNode *)ty_glr_at(p, i, &n)[0])->state]];
+            if (!t->recovers || err->bracket == kind || ty_in_category(t, err->inside, kind)) return false;
+            closed = 0;
+            left = true;
+        }
     }
     return false;
+}
+
+/* Go back to the place, and shift the error symbol instead of what was read since and what is at last */
+static void ty_glr_shift_error(TyGlr *p, size_t place, TyPLoc last, TyPSyntaxError *info, TyVec *next) {
+    size_t n;
+    TyPPos start = last.start;
+    if (place + 1 < p->places) start = ((TyGNode *)ty_glr_at(p, place + 1, &n)[0])->edges->leaf->loc.start;
+    ty_glr_back(p, place);
+    TyPToken *e = ty_alloc(p->w.a, sizeof *e);
+    *e = (TyPToken){1, ty_box(p->w.a, &info, sizeof info), {start, last.end}, TY_STR("")};
+    uint64_t work = p->w.work;
+    p->w.max = UINT64_MAX;
+    ty_glr_reduce(p->t, &p->w, &p->frontier, 1);
+    p->w.work = work;
+    ty_glr_shift(p->t, &p->w, &p->frontier, 1, e, e->loc.end, next);
+    ty_glr_advance(p, next);
 }
 
 /* Go back to the last place that takes the error symbol, and shift it instead of what was read since and, if
@@ -3961,23 +4059,13 @@ static bool ty_glr_recover(TyGlr *p, const TyPToken *tok, TyPSyntaxError *info, 
     const TyParseTables *t = p->t;
     /* Recovery just happened and this token still does not fit: discard it */
     bool discard = tok->kind != 1 && p->err_shifts == TY_ERR_SHIFTS;
-    size_t place, n;
+    size_t place;
     if ((discard && tok->kind == 0) || !ty_glr_error_place(p, &place)) return false;
     int b = t->brackets[tok->kind];
     if (!discard) p->nest = 0;
     else if (b == 1) p->nest++;
     else if (b == -1 && p->nest) p->nest--;
-    TyPPos start = tok->loc.start;
-    if (place + 1 < p->places) start = ((TyGNode *)ty_glr_at(p, place + 1, &n)[0])->edges->leaf->loc.start;
-    ty_glr_back(p, place);
-    TyPToken *e = ty_alloc(p->w.a, sizeof *e);
-    *e = (TyPToken){1, ty_box(p->w.a, &info, sizeof info), {start, tok->loc.end}, TY_STR("")};
-    uint64_t work = p->w.work;
-    p->w.max = UINT64_MAX;
-    ty_glr_reduce(t, &p->w, &p->frontier, 1);
-    p->w.work = work;
-    ty_glr_shift(t, &p->w, &p->frontier, 1, e, e->loc.end, next);
-    ty_glr_advance(p, next);
+    ty_glr_shift_error(p, place, tok->loc, info, next);
     p->err_shifts = TY_ERR_SHIFTS;
     *again = !discard && tok->kind != 1;
     return true;
@@ -4075,8 +4163,12 @@ static bool ty_glr_parse(const TyParseTables *t, int state, TyPArena *a, TySourc
             continue;
         }
         size_t place;
-        if (p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && t->brackets[kind] == -1 && ty_glr_bracket_place(&p, kind, &place)) {
-            ty_glr_back(&p, place);
+        bool to_error;
+        if (p.err_shifts == TY_ERR_SHIFTS && p.nest == 0 && ty_glr_leave_place(&p, kind, &place, &to_error)) {
+            /* What was dropped ends where the last symbol ends */
+            TyPPos end = ((TyGNode *)p.frontier.p[0])->end;
+            if (to_error) ty_glr_shift_error(&p, place, (TyPLoc){end, end}, errs.p[errs.len - 1], &next);
+            else ty_glr_back(&p, place);
             i--;
             continue;
         }

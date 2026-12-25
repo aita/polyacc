@@ -457,7 +457,7 @@ impl<'a> Emitter<'a> {
         }
         out.push_str("}\n\nvar tyErrors = []tyErrInfo{\n");
         for e in &t.errors {
-            let _ = writeln!(out, "\t{{{}, {}, {}}},", e.expects, go_str(&e.ctx), e.bracket);
+            let _ = writeln!(out, "\t{{{}, {}, {}, {}}},", e.expects, go_str(&e.ctx), e.bracket, e.inside);
         }
         let names: Vec<String> = t.cat_names.iter().map(|x| go_str(x)).collect();
         let _ = writeln!(out, "}}\n\nvar tyCats = {}\n\nvar tyCatNames = []string{{{}}}", Self::nums("Cat", &t.cats), names.join(", "));

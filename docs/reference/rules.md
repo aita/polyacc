@@ -807,6 +807,10 @@ are likely to be consequences of the first one.
   `found`. `$loc(e)` is all of what was dropped and skipped.
 - Skipping does not run past the end of the brackets around the error. If what is in the brackets can
   end there, the parser drops only the part with the error, and goes on in the brackets.
+- Brackets that are never closed do not cost the rest of the input either. In `x = (a b; y = 2;` the rule
+  `"(" error ")"` waits for a `)`, but no `;` can be in these brackets. So if a rule outside of them has
+  `error ";"`, its `error` takes the place of everything from its start, and the parser goes on at the `;`. In
+  brackets where the token can be, as `;` in `for (;;)` or in a block, the parser keeps looking for the end.
 - If there is no place to go back to, the parser goes on without a value, as if there were no `error`.
 - Errors of the lexer, and those of actions (`fail`, a division by zero, an extern), are treated
   alike.

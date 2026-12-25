@@ -393,7 +393,10 @@ fn names(c: &Checked, g: &crate::grammar::Grammar, v: &crate::grammar::Variants)
     let mut expected = BTreeSet::new();
     for (g, t) in &v.tables {
         for cat in crate::backend::error_info(c, g, t).categories {
-            expected.insert(cat.name);
+            // (one without a name is for recovery)
+            if !cat.name.is_empty() {
+                expected.insert(cat.name);
+            }
         }
     }
     let nonterms = crate::backend::nonterm_names(c, g);

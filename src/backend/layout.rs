@@ -216,6 +216,8 @@ pub struct ErrorRecord {
     pub expects: usize,
     pub ctx: String,
     pub bracket: i64,
+    /// If `bracket` > 0, where the category of what can be in the brackets starts in `ParseLayout::cats`
+    pub inside: usize,
 }
 
 /// The parse tables of all configurations.
@@ -367,6 +369,8 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
             expects: lists.get(ei.expects[s].iter().map(|&x| numbers[x]).collect()),
             ctx: ei.ctx[s].clone(),
             bracket: ei.bracket[s],
+            // (the number of the category, until all have a place)
+            inside: if ei.bracket[s] > 0 && !ei.categories.is_empty() { numbers[ei.inside[s]] } else { 0 },
         });
         error.push(records.map(|r| errors.get(r)).collect());
     }
@@ -403,7 +407,7 @@ pub fn parse_layout(c: &Checked, g: &Grammar, v: &Variants) -> ParseLayout {
         goto: goto_cells,
         kernel_off: Nums::new(off),
         kernel_items: Nums::new(kernels.iter().flat_map(|k| k.iter().flat_map(|&(p, d)| [p, d])).collect()),
-        errors: errors.values().into_iter().map(|e| ErrorRecord { expects: list_starts[e.expects], ..e.clone() }).collect(),
+        errors: errors.values().into_iter().map(|e| ErrorRecord { expects: list_starts[e.expects], inside: if e.bracket > 0 { starts.get(e.inside).copied().unwrap_or(0) } else { 0 }, ..e.clone() }).collect(),
         cats: Nums::new(cats),
         cat_names: cat_names.values().into_iter().map(|x| x.to_string()).collect(),
         configs: states,
@@ -430,13 +434,14 @@ impl ParseLayout {
 
     /// The kernels and the error records, which all configurations share: the tables `kernel_off` and
     /// `kernel_items`, then an array for each field of the records, `expects`, `ctx` (as numbers that
-    /// `intern` gives the strings) and `bracket`, and then `cats` and `cat_names` (as such numbers)
+    /// `intern` gives the strings), `bracket` and `inside`, and then `cats` and `cat_names` (as such numbers)
     pub fn record_sections(&self, out: &mut Sections, mut intern: impl FnMut(&str) -> usize) {
         out.nums(&self.kernel_off);
         out.nums(&self.kernel_items);
         out.nums(&Nums::of(self.errors.iter().map(|e| e.expects)));
         out.nums(&Nums::of(self.errors.iter().map(|e| intern(&e.ctx))));
         out.signed(self.errors.iter().map(|e| e.bracket));
+        out.nums(&Nums::of(self.errors.iter().map(|e| e.inside)));
         out.nums(&self.cats);
         out.nums(&Nums::of(self.cat_names.iter().map(|x| intern(x))));
     }
@@ -710,7 +715,7 @@ impl CTables {
     /// The arrays all configurations share
     pub fn shared_arrays(&self, str_lit: &dyn Fn(&str) -> String) -> Vec<CArray> {
         let p = &self.parse;
-        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}}}", e.expects, str_lit(&e.ctx), e.bracket));
+        let errors = p.errors.iter().map(|e| format!("{{{}, {}, {}, {}}}", e.expects, str_lit(&e.ctx), e.bracket, e.inside));
         vec![
             ("TyActCell".into(), "ty_act_cells".into(), p.act.literals()),
             ("TyGotoCell".into(), "ty_goto_cells".into(), p.goto.literals()),

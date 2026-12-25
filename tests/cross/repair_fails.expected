@@ -297,7 +297,7 @@ strict error 1:1: expected "a", found "e"
 tokens 7:1:1-1:2 10:1:3-1:4 0:1:4-1:4
 # 47
 accepted
-value [(Bad "no") (Bad "unexpected character '$'")]
+value [(Bad "no") (Bad "no") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:2 :message "expected \"e\" before \"d\" (repaired by deleting \"d\")" :expected ["end of input" "NUM" "\"a\"" "\"e\"" "\"(\"" "\"f\""] :found "\"d\""}
 error {SyntaxError :loc @1:8-1:8 :message "no" :expected [] :found ""}
 error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
@@ -864,7 +864,7 @@ strict error 1:3: expected ";" or ",", found "b"
 tokens 2:1:1-1:2 4:1:3-1:4 7:1:5-1:6 3:1:7-1:8 7:1:9-1:10 7:1:11-1:12 3:1:13-1:14 1:1:15-1:16 8:1:17-1:18 4:1:19-1:20 10:1:21-1:22 4:1:23-1:24 2:1:25-1:26 0:1:26-1:26
 # 140
 accepted
-value [(Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"")]
+value [(Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"") (Bad "expected \"a\" before \"b\"")]
 error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before \"b\"" :expected ["end of input" "NUM" "\"a\"" "\"e\"" "\"(\"" "\"f\""] :found "\"b\""}
 strict error 1:1: expected "a" before "b"
 tokens 4:1:1-1:2 9:1:3-1:4 5:1:5-1:6 9:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 10:1:15-1:16 9:1:17-1:18 4:1:19-1:20 0:1:20-1:20
@@ -945,7 +945,7 @@ strict error 1:1: expected "a" before "b"
 tokens 4:1:1-1:2 1:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 9:1:11-1:12 4:1:13-1:14 9:1:15-1:16 1:1:17-1:18 11:1:19-1:20 4:1:21-1:22 10:1:23-1:24 6:1:25-1:26 0:1:26-1:26
 # 154
 accepted
-value [(Bad "unexpected character '$'") (Bad "unexpected character '$'")]
+value [(Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:2 :message "expected \"a\" before \"b\" (repaired by deleting \"b\" \"b\" \"b\")" :expected ["end of input" "NUM" "\"a\"" "\"e\"" "\"(\"" "\"f\""] :found "\"b\""}
 error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: expected "a" before "b"
@@ -995,7 +995,7 @@ strict error 1:1: expected "a", found "d"
 tokens 6:1:1-1:2 3:1:3-1:4 8:1:5-1:6 4:1:7-1:8 5:1:9-1:10 0:1:10-1:10
 # 163
 accepted
-value [(Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'")]
+value [(Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'") (Bad "unexpected character '$'")]
 error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
 strict error 1:1: unexpected character '$'
 tokens 1:1:1-1:2 4:1:3-1:4 6:1:5-1:6 11:1:7-1:8 9:1:9-1:10 3:1:11-1:12 9:1:13-1:14 11:1:15-1:16 3:1:17-1:18 9:1:19-1:20 10:1:21-1:22 0:1:22-1:22
@@ -1727,7 +1727,7 @@ strict error 1:1: expected end of input, NUM, "a", "e", "(" or "f", found ")"
 tokens 10:1:1-1:2 7:1:3-1:4 2:1:5-1:6 11:1:7-1:8 2:1:9-1:10 4:1:11-1:12 3:1:13-1:14 10:1:15-1:16 0:1:16-1:16
 # 286
 accepted
-value [(Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"")]
+value [(Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"") (Bad "expected \"e\" before \"d\"")]
 error {SyntaxError :loc @1:1-1:2 :message "expected \"e\" before \"d\"" :expected ["end of input" "NUM" "\"a\"" "\"e\"" "\"(\"" "\"f\""] :found "\"d\""}
 strict error 1:1: expected "e" before "d"
 tokens 6:1:1-1:2 11:1:3-1:4 10:1:5-1:6 9:1:7-1:8 4:1:9-1:10 6:1:11-1:12 6:1:13-1:14 9:1:15-1:16 10:1:17-1:18 2:1:19-1:20 10:1:21-1:22 11:1:23-1:24 10:1:25-1:26 3:1:27-1:28 0:1:28-1:28
@@ -1905,7 +1905,7 @@ strict error 1:3: unexpected character '$'
 tokens 7:1:1-1:2 1:1:3-1:4 9:1:5-1:6 5:1:7-1:8 6:1:9-1:10 2:1:11-1:12 10:1:13-1:14 6:1:15-1:16 4:1:17-1:18 9:1:19-1:20 11:1:21-1:22 7:1:23-1:24 4:1:25-1:26 1:1:27-1:28 2:1:29-1:30 0:1:30-1:30
 # 317
 accepted
-value [(Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "no") (Bad "no")]
+value [(Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "expected \";\" before \"a\"") (Bad "no") (Bad "no")]
 error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"a\"" :expected ["\"d\"" "\";\""] :found "\"a\""}
 error {SyntaxError :loc @1:22-1:22 :message "no" :expected [] :found ""}
 strict error 1:3: expected ";" before "a"

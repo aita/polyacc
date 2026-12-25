@@ -865,10 +865,12 @@
         final TyKernelOff[] kernelOff;
         final TyKernelItem[] kernelItems;
         // Records for syntax error messages (see tySyntaxError): where the list of the categories that a
-        // state expects starts in cats, what was just read, +close / -close for bracket states
+        // state expects starts in cats, what was just read, +close / -close for bracket states, and for an
+        // opening bracket the category in cats of what can come before the closing one
         final int[] errExpects;
         final String[] errCtx;
         final int[] errBracket;
+        final int[] errInside;
         // Categories: the number of the name in catNames, the number of terminals, the terminals. A list
         // of them: its length, then where each starts in cats
         final int[] cats;
@@ -907,6 +909,7 @@
             errExpects = r.ints();
             errCtx = r.strs();
             errBracket = r.ints();
+            errInside = r.ints();
             cats = r.ints();
             catNames = r.strs();
             repairTerms = r.ints();
@@ -2009,7 +2012,7 @@
 
         /** Performs one round of error recovery. */
         public Checkpoint resume() {
-            Env closed = tyClose(this);
+            Env closed = tyLeave(this);
             return closed != null ? tyDecide(closed) : tyRecover(this);
         }
     }
@@ -2152,30 +2155,69 @@
         return prod;
     }
 
+    /** Whether terminal {@code kind} is in the category that starts at {@code at} in cats. */
+    static boolean tyInCategory(TyParseTables t, int at, int kind) {
+        int[] cats = t.sh.cats;
+        for (int i = 0; i < cats[at + 1]; i++) {
+            if (cats[at + 2 + i] == kind) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
-     * Recovery drops tokens until one fits, but not past the end of the brackets around the error: if the
-     * token closes them, what has the error goes, and the parser continues inside the brackets without it.
-     * Null if this is not so.
+     * Recovery drops tokens until one fits, but not past the end of what has the error. If the token closes
+     * the brackets around it, what has the error goes, and the parser continues inside the brackets without
+     * it. If the token cannot be in these brackets, they were not closed, and the parser continues where it
+     * takes the token outside of them, after an error symbol in place of what has the brackets if it takes one
+     * there. Null if this is not so.
      */
-    static Env tyClose(HandlingError h) {
+    static Env tyLeave(HandlingError h) {
         Env e = h.env;
         TyParseTables t = e.tables;
-        if (e.lookahead == null || h.consume || h.pop > 0 || h.error.isPresent() || e.errShifts != TY_ERR_SHIFTS || e.nest > 0
-            || t.sh.brackets[e.lookahead.kind()] != -1) {
+        if (e.lookahead == null || h.consume || h.pop > 0 || h.error.isPresent() || e.errShifts != TY_ERR_SHIFTS || e.nest > 0) {
+            return null;
+        }
+        int kind = e.lookahead.kind();
+        boolean closes = t.sh.brackets[kind] == -1;
+        if (!closes && !t.sh.recovers) {
             return null;
         }
         TyLrTrial trial = new TyLrTrial(t, TY_TRIAL_STEPS);
         ArrayDeque<Integer> closed = new ArrayDeque<>();
+        // Whether the parser is outside of the brackets around the error
+        boolean left = false;
+        Pos start = e.top.loc.start();
+        Pos end = e.top.loc.end();
         for (TyFrame top = e.top.below; top != null && trial.budget > 0; top = top.below) {
             trial.budget--;
-            if (trial.step(top, e.lookahead.kind()) != 2) {
+            if (closes && trial.step(top, kind) != 2) {
                 return e.unread(top);
             }
-            int b = t.sh.errBracket[t.error[top.state]];
+            if (closes || left) {
+                int code = t.act(top.state, 1);
+                if (code != TyParseTables.NONE && code >= 0 && trial.step(new TyFrame(code, null, top.loc, top), kind) != 2) {
+                    return e.unread(top).push(code, h.info, new Loc(start, end), top, false);
+                }
+            }
+            int r = t.error[top.state];
+            int b = t.sh.errBracket[r];
             if (b < 0) {
                 closed.push(-b);
-            } else if (b > 0 && (closed.isEmpty() || closed.pop() != b)) {
-                return null;
+            } else if (b > 0 && !closed.isEmpty() && closed.peek() == b) {
+                closed.pop();
+            } else if (b > 0) {
+                if (!closed.isEmpty() || !t.sh.recovers || b == kind || tyInCategory(t, t.sh.errInside[r], kind)) {
+                    return null;
+                }
+                left = true;
+            }
+            if (top.loc.start().offset() < start.offset()) {
+                start = top.loc.start();
+            }
+            if (top.loc.end().offset() > end.offset()) {
+                end = top.loc.end();
             }
         }
         return null;
@@ -2839,7 +2881,7 @@
                         cp = new InputNeeded(e);
                         continue;
                     }
-                    e = tyClose(h);
+                    e = tyLeave(h);
                     if (e != null) {
                         cp = tyDecide(e);
                         continue;
@@ -3807,29 +3849,81 @@
             return found;
         }
 
-        /**
-         * The last place within the innermost open brackets where a stack takes terminal {@code kind}, which
-         * closes them, or -1.
-         */
-        int bracketPlace(int kind) {
-            TyGWalk w = new TyGWalk(TY_TRIAL_STEPS);
-            int closed = 0;
-            for (int i = history.size() - 1; i >= 0; i--) {
-                if (closed == 0) {
-                    Boolean takes = g.takes(w, history.get(i), kind);
-                    if (takes == null) {
-                        return -1;
+        /** Whether a stack takes the error symbol at the place, and then terminal {@code kind}, as takes. */
+        Boolean takesAfterError(TyGWalk w, int place, int kind) {
+            w.work++;
+            g.made = new ArrayList<>();
+            ArrayList<TyGNode> all = g.reduce(w, history.get(place), 1);
+            Boolean takes = null;
+            if (all != null) {
+                List<TyGNode> next = g.shift(all, 1, null, NO_LOC.end());
+                if (next.isEmpty()) {
+                    takes = false;
+                } else {
+                    all = g.reduce(w, next, kind);
+                    if (all != null) {
+                        takes = tyGlrHas(t, all, kind, -1, Integer.MAX_VALUE);
                     }
-                    if (takes) {
-                        return i;
-                    }
-                }
-                closed += bracket(i);
-                if (++w.work > w.max || closed > 0) {
-                    return -1;
                 }
             }
-            return -1;
+            g.undo(0);
+            g.made = null;
+            return takes;
+        }
+
+        /** A place to go on from, and whether the error symbol comes first there. */
+        record TyPlace(int place, boolean isError) {}
+
+        /** Where the parser goes on if the token ends what has the error, as tyLeave, or null. */
+        TyPlace leavePlace(int kind) {
+            boolean closes = t.sh.brackets[kind] == -1;
+            if (!closes && !t.sh.recovers) {
+                return null;
+            }
+            TyGWalk w = new TyGWalk(TY_TRIAL_STEPS);
+            int closed = 0;
+            boolean left = false;
+            for (int i = history.size() - 1; i >= 0; i--) {
+                if (closed == 0 && closes) {
+                    Boolean takes = g.takes(w, history.get(i), kind);
+                    if (takes == null) {
+                        return null;
+                    }
+                    if (takes) {
+                        return new TyPlace(i, false);
+                    }
+                }
+                if (closed == 0 && (closes || left) && i + 1 < history.size()) {
+                    Boolean takes = takesAfterError(w, i, kind);
+                    if (takes == null) {
+                        return null;
+                    }
+                    if (takes) {
+                        return new TyPlace(i, true);
+                    }
+                }
+                if (++w.work > w.max) {
+                    return null;
+                }
+                closed += bracket(i);
+                if (closed > 0) {
+                    int r = t.error[history.get(i).get(0).state];
+                    if (!t.sh.recovers || t.sh.errBracket[r] == kind || tyInCategory(t, t.sh.errInside[r], kind)) {
+                        return null;
+                    }
+                    closed = 0;
+                    left = true;
+                }
+            }
+            return null;
+        }
+
+        /** Goes back to the place, and shifts the error symbol instead of what was read since and what is at {@code last}. */
+        void shiftError(int place, Loc last, SyntaxError info) {
+            Pos start = place + 1 < history.size() ? history.get(place + 1).get(0).edges.get(0).leaf.loc().start() : last.start();
+            back(place);
+            Token error = new Token(1, info, new Loc(start, last.end()), "");
+            history.add(g.shift(g.reduce(new TyGWalk(Long.MAX_VALUE), live(), 1), 1, error, error.loc().end()));
         }
 
         /**
@@ -3847,10 +3941,7 @@
                 return false;
             }
             nest = again ? Math.max(nest + t.sh.brackets[tok.kind()], 0) : 0;
-            Pos start = place + 1 < history.size() ? history.get(place + 1).get(0).edges.get(0).leaf.loc().start() : tok.loc().start();
-            back(place);
-            Token error = new Token(1, info, new Loc(start, tok.loc().end()), "");
-            history.add(g.shift(g.reduce(new TyGWalk(Long.MAX_VALUE), live(), 1), 1, error, error.loc().end()));
+            shiftError(place, tok.loc(), info);
             errShifts = TY_ERR_SHIFTS;
             if (!again && tok.kind() != 1) {
                 buf.add(0, tok);
@@ -3961,10 +4052,16 @@
             if (error != null) {
                 errors.add(error);
             }
-            if (p.errShifts == TY_ERR_SHIFTS && p.nest == 0 && t.sh.brackets[kind] == -1) {
-                int place = p.bracketPlace(kind);
-                if (place >= 0) {
-                    p.back(place);
+            if (p.errShifts == TY_ERR_SHIFTS && p.nest == 0) {
+                TyGlr.TyPlace to = p.leavePlace(kind);
+                if (to != null) {
+                    if (to.isError()) {
+                        // What was dropped ends where the last symbol ends
+                        Pos end = p.live().get(0).end;
+                        p.shiftError(to.place(), new Loc(end, end), errors.get(errors.size() - 1));
+                    } else {
+                        p.back(to.place());
+                    }
                     p.buf.add(0, tok);
                     continue;
                 }

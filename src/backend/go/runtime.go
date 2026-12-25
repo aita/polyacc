@@ -1114,6 +1114,7 @@ type tyErrInfo struct {
 	expects int    // where the list of the categories it expects starts in cats
 	ctx     string // what was just read
 	bracket int    // +close / -close for bracket states
+	inside  int    // for an opening one, the category in cats of what can come before the closing one
 }
 
 type tyParseTables struct {
@@ -1703,7 +1704,7 @@ func (c *AboutToReduce) Resume() (cp Checkpoint) {
 
 // Resume performs one round of error recovery.
 func (c *HandlingError) Resume() Checkpoint {
-	if env := tyClose(c); env != nil {
+	if env := tyLeave(c); env != nil {
 		return tyDecide(env)
 	}
 	return tyRecover(c)
@@ -1801,32 +1802,71 @@ func (t *tyParseTables) onlyReduction(state int) int {
 	return prod
 }
 
-// tyClose: recovery drops tokens until one fits, but not past the end of the brackets around the
-// error: if the token closes them, what has the error goes, and the parser continues inside the
-// brackets without it. nil if this is not so.
-func tyClose(h *HandlingError) *Env {
+// inCategory tells whether terminal kind is in the category that starts at at in cats.
+func (t *tyParseTables) inCategory(at, kind int) bool {
+	for _, k := range t.cats[at+2 : at+2+int(t.cats[at+1])] {
+		if int(k) == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// tyLeave: recovery drops tokens until one fits, but not past the end of what has the error:
+//   - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+//     the brackets without it;
+//   - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+//     the token outside of them, after an error symbol in place of what has the brackets if it takes one there.
+//
+// nil if this is not so.
+func tyLeave(h *HandlingError) *Env {
 	e := h.Env
 	t := e.tables
-	if e.lookahead == nil || h.consume || h.pop > 0 || h.Error != nil || e.errShifts != tyErrShifts || e.nest > 0 ||
-		t.brackets[e.lookahead.Kind] != -1 {
+	if e.lookahead == nil || h.consume || h.pop > 0 || h.Error != nil || e.errShifts != tyErrShifts || e.nest > 0 {
+		return nil
+	}
+	kind := e.lookahead.Kind
+	closes := t.brackets[kind] == -1
+	if !closes && !t.recovers {
 		return nil
 	}
 	budget := tyTrialSteps
 	var closed []int
+	// Whether the parser is outside of the brackets around the error
+	left := false
+	loc := e.top.loc
 	for top := e.top.below; top != nil && budget > 0; top = top.below {
 		budget--
-		if st, _ := tyRepairStep(t, top, e.lookahead.Kind, &budget); st != 2 {
-			return e.unread(top)
+		if closes {
+			if st, _ := tyRepairStep(t, top, kind, &budget); st != 2 {
+				return e.unread(top)
+			}
 		}
-		b := t.errInfo(top.state).bracket
+		if closes || left {
+			if code, ok := t.act(top.state, 1); ok && code >= 0 {
+				if st, _ := tyRepairStep(t, &tyFrame{state: code, loc: top.loc, below: top}, kind, &budget); st != 2 {
+					return e.unread(top).push(code, h.info, loc, top, false)
+				}
+			}
+		}
+		info := t.errInfo(top.state)
+		b := info.bracket
+		n := len(closed) - 1
 		if b < 0 {
 			closed = append(closed, -b)
+		} else if b > 0 && n >= 0 && closed[n] == b {
+			closed = closed[:n]
 		} else if b > 0 {
-			n := len(closed) - 1
-			if n < 0 || closed[n] != b {
+			if n >= 0 || !t.recovers || b == kind || t.inCategory(info.inside, kind) {
 				return nil
 			}
-			closed = closed[:n]
+			left = true
+		}
+		if top.loc.Start.Offset < loc.Start.Offset {
+			loc.Start = top.loc.Start
+		}
+		if top.loc.End.Offset > loc.End.Offset {
+			loc.End = top.loc.End
 		}
 	}
 	return nil
@@ -2531,7 +2571,7 @@ func tyGoOn(t *tyParseTables, cp Checkpoint, tokens []Token, i int, max int) (an
 					continue
 				}
 			}
-			if env := tyClose(c); env != nil {
+			if env := tyLeave(c); env != nil {
 				cp = tyDecide(env)
 				continue
 			}
@@ -3475,26 +3515,70 @@ func (p *tyGlr) errorPlace() int {
 	return found
 }
 
-// bracketPlace returns the last place within the innermost open brackets where a stack takes terminal kind,
-// which closes them, or -1.
-func (p *tyGlr) bracketPlace(kind int) int {
+// takesAfterError tells whether a stack takes the error symbol at the place, and then terminal kind, as takes.
+func (p *tyGlr) takesAfterError(place, kind int, steps *int) (takes, ok bool) {
+	*steps--
+	if *steps < 0 {
+		return false, false
+	}
+	p.trial = true
+	mark := p.mark()
+	w := tyGWalk{max: *steps}
+	all, ok := p.reduce(&w, p.history[place], 1)
+	*steps -= w.work
+	if ok {
+		if next := p.shift(all, 1, nil, NoLoc.End); next != nil {
+			w = tyGWalk{max: *steps}
+			all, ok = p.reduce(&w, next, kind)
+			*steps -= w.work
+			takes = ok && tyGlrHas(p.t, all, kind, -1, math.MaxInt)
+		}
+	}
+	p.undo(mark)
+	p.trial = false
+	return takes, ok
+}
+
+// leavePlace returns where the parser goes on if the token ends what has the error, as tyLeave: the place, or
+// -1, and whether the error symbol comes first there.
+func (p *tyGlr) leavePlace(kind int) (place int, isError bool) {
+	closes := p.t.brackets[kind] == -1
+	if !closes && !p.t.recovers {
+		return -1, false
+	}
 	steps := tyTrialSteps
 	closed := 0
+	left := false
 	for i := len(p.history) - 1; i >= 0; i-- {
-		if closed == 0 {
+		if closed == 0 && closes {
 			if takes, ok := p.takes(p.history[i], kind, &steps); !ok {
-				return -1
+				return -1, false
 			} else if takes {
-				return i
+				return i, false
+			}
+		}
+		if closed == 0 && (closes || left) && i+1 < len(p.history) {
+			if takes, ok := p.takesAfterError(i, kind, &steps); !ok {
+				return -1, false
+			} else if takes {
+				return i, true
 			}
 		}
 		steps--
+		if steps < 0 {
+			return -1, false
+		}
 		closed += p.bracket(i)
-		if steps < 0 || closed > 0 {
-			return -1
+		if closed > 0 {
+			info := p.t.errInfo(p.history[i][0].state)
+			if !p.t.recovers || info.bracket == kind || p.t.inCategory(info.inside, kind) {
+				return -1, false
+			}
+			closed = 0
+			left = true
 		}
 	}
-	return -1
+	return -1, false
 }
 
 // bracket is 1 if an opening bracket was pushed last at the place, -1 for a closing one, else 0.
@@ -3528,19 +3612,25 @@ func (p *tyGlr) recover(tok *Token, info *SyntaxError) bool {
 	} else if b == -1 {
 		p.nest = max(p.nest, 1) - 1
 	}
-	start := tok.Loc.Start
-	if place+1 < len(p.history) {
-		start = p.history[place+1][0].edges[0].leaf.Loc.Start
-	}
-	p.back(place)
-	err := &Token{Kind: 1, Value: info, Loc: Loc{start, tok.Loc.End}}
-	all, _ := p.reduce(&tyGWalk{max: math.MaxInt}, p.frontier, 1)
-	p.advance(p.shift(all, 1, err, err.Loc.End))
+	p.shiftError(place, tok.Loc, info)
 	p.errShifts = tyErrShifts
 	if !again && tok.Kind != 1 {
 		p.buf = append([]Token{*tok}, p.buf...)
 	}
 	return true
+}
+
+// shiftError goes back to the place, and shifts the error symbol instead of what was read since and what is
+// at last.
+func (p *tyGlr) shiftError(place int, last Loc, info *SyntaxError) {
+	start := last.Start
+	if place+1 < len(p.history) {
+		start = p.history[place+1][0].edges[0].leaf.Loc.Start
+	}
+	p.back(place)
+	err := &Token{Kind: 1, Value: info, Loc: Loc{start, last.End}}
+	all, _ := p.reduce(&tyGWalk{max: math.MaxInt}, p.frontier, 1)
+	p.advance(p.shift(all, 1, err, err.Loc.End))
 }
 
 // tyGlrRun parses with the GLR parser, and goes on after errors as tyGoOn, up to maxErrors of them. limit:
@@ -3667,9 +3757,15 @@ func tyGlrParse(t *tyParseTables, state int, tokens []Token, maxErrors, limit, m
 		if info != nil {
 			errors = append(errors, info)
 		}
-		if p.errShifts == tyErrShifts && p.nest == 0 && t.brackets[kind] == -1 {
-			if place := p.bracketPlace(kind); place >= 0 {
-				p.back(place)
+		if p.errShifts == tyErrShifts && p.nest == 0 {
+			if place, isError := p.leavePlace(kind); place >= 0 {
+				if isError {
+					// What was dropped ends where the last symbol ends
+					end := p.frontier[0].end
+					p.shiftError(place, Loc{end, end}, errors[len(errors)-1])
+				} else {
+					p.back(place)
+				}
 				p.buf = append([]Token{tok}, p.buf...)
 				continue
 			}

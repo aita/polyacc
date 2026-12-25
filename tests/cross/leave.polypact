@@ -1,0 +1,35 @@
+// Recovery leaves brackets that were not closed: at a token that cannot be in them, and that is
+// taken after an `error` outside of them, or closes the brackets around them
+grammar Leave
+
+type Stmt =
+  | Expr(Expr)
+  | Block(List<Stmt>)
+  | Bad(loc)
+type Expr =
+  | Name(string)
+  | Add(Expr, Expr)
+  | Call(string, List<Expr>)
+  | Paren(Expr)
+  | BadExpr(loc)
+
+token ID(string) = /[a-z]+/
+token "+" ";" "{" "}" "for" "(" "," ")"
+skip /[ \n]+/
+precedence = left "+"
+start prog
+
+rule prog = | s=list(stmt) -> s
+rule stmt =
+  | e=expr ";"                                      -> Expr(e)
+  | "{" s=list(stmt) "}"                            -> Block(s)
+  // `;` can be in these
+  | "for" "(" option(expr) ";" option(expr) ")" ";" -> Block([])
+  | "for" "(" error ")" ";"                         -> Bad($loc)
+  | error ";"                                       -> Bad($loc)
+rule expr =
+  | x=ID                                     -> Name(x)
+  | a=expr "+" b=expr                        -> Add(a, b)
+  | f=ID "(" a=separated_list(",", expr) ")" -> Call(f, a)
+  | "(" e=expr ")"                           -> Paren(e)
+  | "(" error ")"                            -> BadExpr($loc)

@@ -2862,6 +2862,40 @@ fn cross_glr_recover() {
     });
 }
 
+/// Recovery that leaves brackets that were not closed
+#[test]
+fn cross_leave() {
+    run_spec(&Spec {
+        path: "tests/cross/leave.polypact",
+        starts: &[("prog", "Prog")],
+        vocab: &["a", "b", "f", "(", "(", "(", ")", ")", ";", ";", ";", "+", ",", "{", "}", "for", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
+/// Recovery that leaves brackets that were not closed
+#[test]
+fn cross_leave_glr() {
+    run_spec(&Spec {
+        path: "tests/cross/leave_glr.polypact",
+        starts: &[("prog", "Prog")],
+        vocab: &["a", "b", "f", "(", "(", "(", ")", ")", ";", ";", ";", "+", ",", "{", "}", "for", "$"],
+        py_externs: "X: tuple[object, ...] = ()",
+        go_externs: "",
+        rs_externs: "",
+        c_externs: "",
+        ml_externs: "",
+        ml_features: &[],
+        features: &[],
+    });
+}
+
 /// GLR parsers that go on after errors: with `error` and `#[repair]`
 #[test]
 fn cross_glr_repair() {

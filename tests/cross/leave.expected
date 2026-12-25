@@ -1,0 +1,2401 @@
+# 0
+accepted
+value [(Expr (Name "a")) (Bad @1:4-1:9) (Expr (Name "d")) (Bad @1:13-1:17) (Expr (Name "f"))]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:7: expected "+", "(" or ")", found ID
+tokens 2:1:1-1:2 4:1:2-1:3 8:1:4-1:5 2:1:5-1:6 2:1:7-1:8 4:1:8-1:9 2:1:10-1:11 4:1:11-1:12 2:1:13-1:14 2:1:15-1:16 4:1:16-1:17 2:1:18-1:19 4:1:19-1:20 0:1:20-1:20
+# 1
+accepted
+value [(Block [(Expr (Name "x"))]) (Expr (Name "c"))]
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:9: expected "+", "(" or ")", found ID
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:4-1:5 8:1:6-1:7 2:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 4:1:14-1:15 0:1:15-1:15
+# 2
+accepted
+value [(Expr (BadExpr @1:1-1:6)) (Expr (Name "c"))]
+error {SyntaxError :loc @1:4-1:5 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:4: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:1:4-1:5 10:1:5-1:6 4:1:6-1:7 2:1:8-1:9 4:1:9-1:10 0:1:10-1:10
+# 3
+accepted
+value [(Block [(Bad @1:3-1:8) (Expr (Name "c"))]) (Expr (Name "d"))]
+error {SyntaxError :loc @1:6-1:7 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:6: expected "+", "(" or ")", found ID
+tokens 5:1:1-1:2 8:1:3-1:4 2:1:4-1:5 2:1:6-1:7 4:1:7-1:8 2:1:9-1:10 4:1:10-1:11 6:1:12-1:13 2:1:14-1:15 4:1:15-1:16 0:1:16-1:16
+# 4
+accepted
+value [(Expr (Add (Name "x") (BadExpr @1:5-1:17))) (Expr (Name "d"))]
+error {SyntaxError :loc @1:8-1:9 :message "expected \"+\", \"(\" or \")\", found \"{\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"{\""}
+strict error 1:8: expected "+", "(" or ")", found "{"
+tokens 2:1:1-1:2 3:1:3-1:4 8:1:5-1:6 2:1:6-1:7 5:1:8-1:9 2:1:10-1:11 4:1:11-1:12 6:1:13-1:14 2:1:15-1:16 10:1:16-1:17 4:1:17-1:18 2:1:19-1:20 4:1:20-1:21 0:1:21-1:21
+# 5
+accepted
+value [(Bad @1:1-1:9) (Expr (Name "d"))]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"(\", \",\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\",\"" "\")\""] :found "ID"}
+strict error 1:7: expected "+", "(", "," or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 8:1:4-1:5 2:1:5-1:6 2:1:7-1:8 4:1:8-1:9 2:1:10-1:11 4:1:11-1:12 0:1:12-1:12
+# 6
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:4: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:1:4-1:5 0:1:5-1:5
+# 7
+accepted
+value [(Bad @1:1-1:14) (Expr (Name "e"))]
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:9: expected "+", "(" or ")", found ID
+tokens 2:1:1-1:2 8:1:2-1:3 2:1:3-1:4 9:1:4-1:5 8:1:6-1:7 2:1:7-1:8 2:1:9-1:10 9:1:10-1:11 2:1:12-1:13 4:1:13-1:14 2:1:15-1:16 4:1:16-1:17 0:1:17-1:17
+# 8
+accepted
+value [(Bad @1:1-1:8) (Bad @1:9-1:12) (Expr (Name "e"))]
+error {SyntaxError :loc @1:4-1:5 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:4: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:1:4-1:5 2:1:6-1:7 4:1:7-1:8 2:1:9-1:10 10:1:10-1:11 4:1:11-1:12 2:1:13-1:14 4:1:14-1:15 0:1:15-1:15
+# 9
+accepted
+value [(Bad @1:1-1:14) (Expr (Name "d"))]
+error {SyntaxError :loc @1:8-1:9 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:8: expected "+", ";" or "(", found ID
+tokens 7:1:1-1:4 8:1:5-1:6 2:1:6-1:7 2:1:8-1:9 4:1:9-1:10 2:1:11-1:12 10:1:12-1:13 4:1:13-1:14 2:1:15-1:16 4:1:16-1:17 0:1:17-1:17
+# 10
+rejected
+error {SyntaxError :loc @1:8-1:9 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:8: expected "+", ";" or "(", found ID
+tokens 7:1:1-1:4 8:1:5-1:6 2:1:6-1:7 2:1:8-1:9 2:1:10-1:11 6:1:12-1:13 2:1:14-1:15 4:1:15-1:16 2:1:17-1:18 4:1:18-1:19 0:1:19-1:19
+# 11
+accepted
+value [(Block []) (Expr (Name "c"))]
+error {SyntaxError :loc @1:10-1:11 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:10: expected "+", ";" or "(", found ID
+tokens 5:1:1-1:2 7:1:3-1:6 8:1:7-1:8 2:1:8-1:9 2:1:10-1:11 4:1:11-1:12 6:1:13-1:14 2:1:15-1:16 4:1:16-1:17 0:1:17-1:17
+# 12
+accepted
+value [(Expr (BadExpr @1:1-1:13)) (Expr (Name "e"))]
+error {SyntaxError :loc @1:4-1:5 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:4: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:1:4-1:5 8:1:6-1:7 2:1:8-1:9 4:1:9-1:10 2:1:11-1:12 10:1:12-1:13 4:1:13-1:14 2:1:15-1:16 4:1:16-1:17 0:1:17-1:17
+# 13
+accepted
+value [(Block [(Block []) (Expr (Name "c"))]) (Expr (Name "d"))]
+error {SyntaxError :loc @1:8-1:9 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:8: expected "+", "(" or ")", found ID
+tokens 5:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:6-1:7 2:1:8-1:9 6:1:10-1:11 2:1:12-1:13 4:1:13-1:14 6:1:15-1:16 2:1:17-1:18 4:1:18-1:19 0:1:19-1:19
+# 14
+accepted
+value [(Block [(Bad @1:3-1:13) (Expr (Name "c"))]) (Expr (Name "d"))]
+error {SyntaxError :loc @1:9-1:10 :message "expected an expr after `+`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+strict error 1:9: expected an expr after `+`, found "+"
+tokens 5:1:1-1:2 2:1:3-1:4 8:1:4-1:5 2:1:5-1:6 3:1:7-1:8 3:1:9-1:10 2:1:11-1:12 4:1:12-1:13 2:1:14-1:15 4:1:15-1:16 6:1:17-1:18 2:1:19-1:20 4:1:20-1:21 0:1:21-1:21
+# 15
+accepted
+value [(Bad @1:1-1:14) (Expr (Name "e"))]
+error {SyntaxError :loc @1:4-1:5 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+error {SyntaxError :loc @1:12-1:13 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:4: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:1:4-1:5 10:1:5-1:6 3:1:7-1:8 8:1:9-1:10 2:1:10-1:11 2:1:12-1:13 4:1:13-1:14 2:1:15-1:16 4:1:16-1:17 0:1:17-1:17
+# 16
+accepted
+value [(Bad @1:1-1:9) (Expr (Name "c"))]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:7: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 8:1:2-1:3 8:1:3-1:4 8:1:4-1:5 2:1:5-1:6 2:1:7-1:8 4:1:8-1:9 2:1:10-1:11 4:1:11-1:12 0:1:12-1:12
+# 17
+rejected
+error {SyntaxError :loc @1:8-1:8 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:8: expected "+", "(" or ")", found end of input
+tokens 5:1:1-1:2 2:1:3-1:4 4:1:4-1:5 8:1:6-1:7 2:1:7-1:8 0:1:8-1:8
+# 18
+rejected
+error {SyntaxError :loc @1:10-1:11 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:10: expected "+", "(" or ")", found ID
+tokens 7:1:1-1:4 8:1:5-1:6 4:1:6-1:7 2:1:8-1:9 2:1:10-1:11 6:1:12-1:13 2:1:14-1:15 4:1:15-1:16 6:1:17-1:18 2:1:19-1:20 4:1:20-1:21 0:1:21-1:21
+# 19
+accepted
+value [(Bad @1:1-1:8) (Expr (Name "c"))]
+error {SyntaxError :loc @1:4-1:5 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:4: unexpected character '$'
+tokens 8:1:1-1:2 2:1:2-1:3 1:1:4-1:5 2:1:6-1:7 4:1:7-1:8 2:1:9-1:10 4:1:10-1:11 0:1:11-1:11
+# 20
+accepted
+value [(Bad @1:1-1:11) (Expr (Name "d"))]
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"(\", \",\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\",\"" "\")\""] :found "ID"}
+strict error 1:5: expected "+", "(", "," or ")", found ID
+tokens 2:1:1-1:2 8:1:2-1:3 2:1:3-1:4 2:1:5-1:6 9:1:6-1:7 2:1:8-1:9 10:1:9-1:10 4:1:10-1:11 2:1:12-1:13 4:1:13-1:14 0:1:14-1:14
+# 21
+accepted
+value [(Bad @1:1-1:5) (Bad @1:6-1:15) (Expr (Name "e"))]
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 2:1:3-1:4 4:1:4-1:5 8:1:6-1:7 2:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 4:1:14-1:15 2:1:16-1:17 4:1:17-1:18 0:1:18-1:18
+# 22
+rejected
+error {SyntaxError :loc @1:4-1:5 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:4: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:1:4-1:5 5:1:6-1:7 2:1:8-1:9 4:1:9-1:10 2:1:11-1:12 4:1:12-1:13 0:1:13-1:13
+# 23
+accepted
+value [(Bad @1:1-1:6) (Expr (Name "b"))]
+error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:3 has no matching \")\"" :expected ["\"+\"" "\",\"" "\")\""] :found "\";\""}
+strict error 1:5: expected ")" before ";"; "(" at 1:3 has no matching ")"
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:4-1:5 4:1:5-1:6 2:1:7-1:8 4:1:8-1:9 0:1:9-1:9
+# 24
+accepted
+value [(Bad @1:1-1:8) (Expr (Name "c"))]
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" or \";\", found ID" :expected ["\"+\"" "\";\""] :found "ID"}
+strict error 1:5: expected "+" or ";", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 10:1:3-1:4 2:1:5-1:6 10:1:6-1:7 4:1:7-1:8 2:1:9-1:10 4:1:10-1:11 0:1:11-1:11
+# 25
+accepted
+value [(Bad @1:1-1:4) (Expr (Name "a"))]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:6-1:7 0:1:7-1:7
+# 26
+accepted
+value [(Block []) (Expr (Name "a"))]
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:5: expected an expr after `(`, found "}"
+tokens 5:1:1-1:2 8:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:8-1:9 0:1:9-1:9
+# 27
+accepted
+value [(Bad @1:1-2:5) (Expr (Name "c"))]
+error {SyntaxError :loc @2:3-2:4 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 2:3: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:2-1:3 2:2:3-2:4 4:2:4-2:5 2:2:6-2:7 4:2:7-2:8 0:2:8-2:8
+# 28
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 0:1:4-1:4
+# 29
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 4:1:3-1:4 3:1:5-1:6 0:1:6-1:6
+# 30
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 0:1:2-1:2
+# 31
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 6:1:3-1:4 10:1:5-1:6 3:1:7-1:8 3:1:9-1:10 8:1:11-1:12 7:1:13-1:16 6:1:17-1:18 9:1:19-1:20 4:1:21-1:22 2:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 32
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 10:1:5-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 33
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:3: expected ID before ";"
+tokens 5:1:1-1:2 4:1:3-1:4 9:1:5-1:6 10:1:7-1:8 4:1:9-1:10 9:1:11-1:12 4:1:13-1:14 10:1:15-1:16 0:1:16-1:16
+# 34
+accepted
+value [(Bad @1:1-1:4) (Expr (BadExpr @1:5-1:16))]
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 4:1:3-1:4 8:1:5-1:6 8:1:7-1:8 10:1:9-1:10 8:1:11-1:12 2:1:13-1:14 10:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 35
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 8:1:1-1:2 1:1:3-1:4 0:1:4-1:4
+# 36
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before \";\"" :expected ["\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "(" before ";"
+tokens 7:1:1-1:4 4:1:5-1:6 2:1:7-1:8 10:1:9-1:10 8:1:11-1:12 10:1:13-1:14 2:1:15-1:16 2:1:17-1:18 1:1:19-1:20 5:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 37
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 3:1:5-1:6 4:1:7-1:8 8:1:9-1:10 1:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 38
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 39
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 9:1:7-1:8 0:1:8-1:8
+# 40
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 7:1:5-1:8 2:1:9-1:10 4:1:11-1:12 10:1:13-1:14 2:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 41
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 9:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 8:1:13-1:14 7:1:15-1:18 2:1:19-1:20 3:1:21-1:22 8:1:23-1:24 4:1:25-1:26 8:1:27-1:28 2:1:29-1:30 10:1:31-1:32 0:1:32-1:32
+# 42
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 43
+accepted
+value [(Bad @1:1-1:2) (Bad @1:3-1:4)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 44
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 10:1:11-1:12 7:1:13-1:16 8:1:17-1:18 10:1:19-1:20 2:1:21-1:22 2:1:23-1:24 1:1:25-1:26 8:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 45
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 46
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:21-1:22 :message "expected an expr or \";\" after `for (`, found \"}\"" :expected ["ID" "\";\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 8:1:5-1:6 8:1:7-1:8 8:1:9-1:10 8:1:11-1:12 4:1:13-1:14 7:1:15-1:18 8:1:19-1:20 6:1:21-1:22 0:1:22-1:22
+# 47
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 5:1:3-1:4 0:1:4-1:4
+# 48
+accepted
+value [(Bad @1:1-1:20) (Bad @1:21-1:28)]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" or \";\", found \",\"" :expected ["\"+\"" "\";\""] :found "\",\""}
+strict error 1:7: expected "+" or ";", found ","
+tokens 2:1:1-1:2 8:1:3-1:4 10:1:5-1:6 9:1:7-1:8 10:1:9-1:10 8:1:11-1:12 8:1:13-1:14 2:1:15-1:16 10:1:17-1:18 4:1:19-1:20 10:1:21-1:22 8:1:23-1:24 8:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 49
+accepted
+value [(Bad @1:1-1:2) (Bad @1:3-1:12) (Bad @1:13-1:28) (Bad @1:29-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 9:1:3-1:4 3:1:5-1:6 8:1:7-1:8 8:1:9-1:10 4:1:11-1:12 9:1:13-1:14 10:1:15-1:16 2:1:17-1:18 3:1:19-1:20 10:1:21-1:22 8:1:23-1:24 6:1:25-1:26 4:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 50
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 51
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 8:1:5-1:6 10:1:7-1:8 10:1:9-1:10 10:1:11-1:12 2:1:13-1:14 1:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 52
+accepted
+value [(Bad @1:1-1:6) (Expr (BadExpr @1:7-1:10)) (Bad @1:13-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected \"(\" after `for`, found \"}\"" :expected ["\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 10:1:3-1:4 4:1:5-1:6 8:1:7-1:8 10:1:9-1:10 4:1:11-1:12 7:1:13-1:16 6:1:17-1:18 2:1:19-1:20 1:1:21-1:22 7:1:23-1:26 10:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 53
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected an expr or \")\" after `(`, found \"}\"" :expected ["ID" "\"(\"" "\")\""] :found "\"}\""}
+strict error 1:3: expected an expr after `(`, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 7:1:5-1:8 7:1:9-1:12 4:1:13-1:14 2:1:15-1:16 8:1:17-1:18 6:1:19-1:20 5:1:21-1:22 8:1:23-1:24 7:1:25-1:28 4:1:29-1:30 3:1:31-1:32 9:1:33-1:34 0:1:34-1:34
+# 54
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 55
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 10:1:3-1:4 8:1:5-1:6 4:1:7-1:8 2:1:9-1:10 10:1:11-1:12 10:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 56
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 57
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 2:1:3-1:4 6:1:5-1:6 9:1:7-1:8 3:1:9-1:10 8:1:11-1:12 2:1:13-1:14 8:1:15-1:16 9:1:17-1:18 5:1:19-1:20 2:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 58
+accepted
+value [(Bad @1:1-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 1:1:3-1:4 10:1:5-1:6 7:1:7-1:10 4:1:11-1:12 0:1:12-1:12
+# 59
+accepted
+value [(Bad @1:1-1:14) (Bad @1:15-1:18) (Bad @1:19-1:26)]
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 8:1:3-1:4 10:1:5-1:6 3:1:7-1:8 8:1:9-1:10 3:1:11-1:12 4:1:13-1:14 3:1:15-1:16 4:1:17-1:18 2:1:19-1:20 9:1:21-1:22 3:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 60
+accepted
+value [(Bad @1:1-1:6) (Bad @1:7-1:18)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 4:1:5-1:6 9:1:7-1:8 2:1:9-1:10 10:1:11-1:12 10:1:13-1:14 8:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 61
+accepted
+value [(Bad @1:1-1:4) (Bad @1:5-1:6) (Bad @1:7-1:20) (Bad @1:21-1:28)]
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:1:3-1:4 4:1:5-1:6 3:1:7-1:8 7:1:9-1:12 2:1:13-1:14 9:1:15-1:16 8:1:17-1:18 4:1:19-1:20 10:1:21-1:22 2:1:23-1:24 2:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 62
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 8:1:5-1:6 6:1:7-1:8 4:1:9-1:10 4:1:11-1:12 1:1:13-1:14 8:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 63
+accepted
+value [(Bad @1:1-1:20)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 1:1:7-1:8 7:1:9-1:12 8:1:13-1:14 5:1:15-1:16 5:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 64
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 7:1:5-1:8 6:1:9-1:10 9:1:11-1:12 4:1:13-1:14 2:1:15-1:16 5:1:17-1:18 5:1:19-1:20 9:1:21-1:22 8:1:23-1:24 3:1:25-1:26 9:1:27-1:28 4:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 65
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:7: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 66
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 3:1:7-1:8 4:1:9-1:10 3:1:11-1:12 6:1:13-1:14 10:1:15-1:16 3:1:17-1:18 9:1:19-1:20 1:1:21-1:22 9:1:23-1:24 5:1:25-1:26 0:1:26-1:26
+# 67
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 3:1:5-1:6 4:1:7-1:8 10:1:9-1:10 4:1:11-1:12 8:1:13-1:14 9:1:15-1:16 0:1:16-1:16
+# 68
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 10:1:3-1:4 6:1:5-1:6 5:1:7-1:8 4:1:9-1:10 4:1:11-1:12 8:1:13-1:14 9:1:15-1:16 2:1:17-1:18 7:1:19-1:22 0:1:22-1:22
+# 69
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 6:1:3-1:4 1:1:5-1:6 2:1:7-1:8 8:1:9-1:10 7:1:11-1:14 2:1:15-1:16 8:1:17-1:18 2:1:19-1:20 4:1:21-1:22 8:1:23-1:24 3:1:25-1:26 0:1:26-1:26
+# 70
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr or \";\" after `for (`, found \"}\"" :expected ["ID" "\";\"" "\"(\""] :found "\"}\""}
+strict error 1:7: expected an expr or ";" after `for (`, found "}"
+tokens 7:1:1-1:4 8:1:5-1:6 6:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 9:1:15-1:16 9:1:17-1:18 4:1:19-1:20 7:1:21-1:24 4:1:25-1:26 0:1:26-1:26
+# 71
+accepted
+value [(Bad @1:1-1:10) (Block [(Bad @1:13-1:14)])]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 4:1:9-1:10 5:1:11-1:12 4:1:13-1:14 7:1:15-1:18 6:1:19-1:20 0:1:20-1:20
+# 72
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 7:1:3-1:6 10:1:7-1:8 8:1:9-1:10 10:1:11-1:12 8:1:13-1:14 2:1:15-1:16 8:1:17-1:18 3:1:19-1:20 4:1:21-1:22 1:1:23-1:24 6:1:25-1:26 8:1:27-1:28 4:1:29-1:30 8:1:31-1:32 0:1:32-1:32
+# 73
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 5:1:3-1:4 2:1:5-1:6 4:1:7-1:8 5:1:9-1:10 6:1:11-1:12 1:1:13-1:14 1:1:15-1:16 8:1:17-1:18 4:1:19-1:20 10:1:21-1:22 4:1:23-1:24 10:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 74
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 75
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 0:1:2-1:2
+# 76
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 77
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 0:1:2-1:2
+# 78
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 6:1:3-1:4 9:1:5-1:6 0:1:6-1:6
+# 79
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"(\" before \";\"" :expected ["\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:27-1:28 :message "expected \"+\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:7: expected "(" before ";"
+tokens 5:1:1-1:2 7:1:3-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 9:1:13-1:14 3:1:15-1:16 8:1:17-1:18 4:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 4:1:27-1:28 7:1:29-1:32 0:1:32-1:32
+# 80
+accepted
+value [(Bad @1:1-1:14) (Bad @1:15-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 7:1:3-1:6 2:1:7-1:8 8:1:9-1:10 8:1:11-1:12 4:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 81
+rejected
+error {SyntaxError :loc @1:8-1:8 :message "expected an expr or \")\" after `(`, found end of input" :expected ["ID" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:8: expected an expr or ")" after `(`, found end of input
+tokens 8:1:1-1:2 8:1:3-1:4 2:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 82
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 83
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \")\"" :expected ["\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "(" after `for`, found ")"
+tokens 7:1:1-1:4 10:1:5-1:6 2:1:7-1:8 5:1:9-1:10 6:1:11-1:12 2:1:13-1:14 6:1:15-1:16 4:1:17-1:18 9:1:19-1:20 6:1:21-1:22 10:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 84
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 1:1:3-1:4 10:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 85
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 8:1:3-1:4 5:1:5-1:6 1:1:7-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1:14 10:1:15-1:16 6:1:17-1:18 10:1:19-1:20 8:1:21-1:22 10:1:23-1:24 0:1:24-1:24
+# 86
+rejected
+error {SyntaxError :loc @1:9-1:12 :message "expected \"+\", \"(\" or \")\", found \"for\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"for\""}
+strict error 1:9: expected "+", "(" or ")", found "for"
+tokens 8:1:1-1:2 8:1:3-1:4 8:1:5-1:6 2:1:7-1:8 7:1:9-1:12 0:1:12-1:12
+# 87
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 2:1:1-1:2 4:1:3-1:4 1:1:5-1:6 7:1:7-1:10 2:1:11-1:12 3:1:13-1:14 1:1:15-1:16 0:1:16-1:16
+# 88
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:4: expected "+", "(" or ")", found end of input
+tokens 8:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 89
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 9:1:5-1:6 2:1:7-1:8 8:1:9-1:10 2:1:11-1:12 5:1:13-1:14 9:1:15-1:16 5:1:17-1:18 7:1:19-1:22 0:1:22-1:22
+# 90
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 4:1:3-1:4 1:1:5-1:6 2:1:7-1:8 0:1:8-1:8
+# 91
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 8:1:1-1:2 1:1:3-1:4 9:1:5-1:6 9:1:7-1:8 8:1:9-1:10 4:1:11-1:12 7:1:13-1:16 2:1:17-1:18 9:1:19-1:20 10:1:21-1:22 2:1:23-1:24 3:1:25-1:26 8:1:27-1:28 0:1:28-1:28
+# 92
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 10:1:7-1:8 0:1:8-1:8
+# 93
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 6:1:5-1:6 10:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 94
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 5:1:3-1:4 9:1:5-1:6 1:1:7-1:8 5:1:9-1:10 1:1:11-1:12 0:1:12-1:12
+# 95
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 7:1:7-1:10 6:1:11-1:12 8:1:13-1:14 5:1:15-1:16 10:1:17-1:18 8:1:19-1:20 10:1:21-1:22 4:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 96
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 97
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 8:1:3-1:4 1:1:5-1:6 6:1:7-1:8 6:1:9-1:10 8:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 98
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 8:1:5-1:6 10:1:7-1:8 9:1:9-1:10 8:1:11-1:12 10:1:13-1:14 1:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 99
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 100
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 101
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 8:1:5-1:6 10:1:7-1:8 3:1:9-1:10 1:1:11-1:12 6:1:13-1:14 1:1:15-1:16 5:1:17-1:18 0:1:18-1:18
+# 102
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:4: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 103
+accepted
+value [(Bad @1:1-1:8) (Bad @1:9-1:10)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 10:1:3-1:4 6:1:5-1:6 4:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 104
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:1:3-1:4 10:1:5-1:6 0:1:6-1:6
+# 105
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+strict error 1:3: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 8:1:11-1:12 3:1:13-1:14 10:1:15-1:16 2:1:17-1:18 10:1:19-1:20 5:1:21-1:22 5:1:23-1:24 0:1:24-1:24
+# 106
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:1 has no matching \")\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:5: expected ")" before ";"; "(" at 1:1 has no matching ")"
+tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 8:1:7-1:8 3:1:9-1:10 9:1:11-1:12 5:1:13-1:14 2:1:15-1:16 9:1:17-1:18 0:1:18-1:18
+# 107
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:10-1:10 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 3:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 108
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:4: expected an expr after `(`, found end of input
+tokens 5:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 109
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected an expr after `(`, found \"for\"" :expected ["ID" "\"(\""] :found "\"for\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found "for"
+tokens 8:1:1-1:2 7:1:3-1:6 6:1:7-1:8 10:1:9-1:10 4:1:11-1:12 4:1:13-1:14 1:1:15-1:16 0:1:16-1:16
+# 110
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 4:1:5-1:6 8:1:7-1:8 4:1:9-1:10 4:1:11-1:12 4:1:13-1:14 4:1:15-1:16 3:1:17-1:18 6:1:19-1:20 8:1:21-1:22 8:1:23-1:24 8:1:25-1:26 8:1:27-1:28 0:1:28-1:28
+# 111
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input" :expected ["\"+\"" "\";\"" "\"(\""] :found "end of input"}
+strict error 1:2: expected ";" at end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 112
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 3:1:3-1:4 4:1:5-1:6 9:1:7-1:8 5:1:9-1:10 0:1:10-1:10
+# 113
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:27-1:28 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 7:1:3-1:6 10:1:7-1:8 2:1:9-1:10 2:1:11-1:12 5:1:13-1:14 4:1:15-1:16 8:1:17-1:18 8:1:19-1:20 1:1:21-1:22 10:1:23-1:24 6:1:25-1:26 1:1:27-1:28 1:1:29-1:30 5:1:31-1:32 0:1:32-1:32
+# 114
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 10:1:19-1:20 9:1:21-1:22 8:1:23-1:24 8:1:25-1:26 7:1:27-1:30 7:1:31-1:34 0:1:34-1:34
+# 115
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected an expr or \")\" after `(`, found \"{\"" :expected ["ID" "\"(\"" "\")\""] :found "\"{\""}
+strict error 1:11: expected an expr or ")" after `(`, found "{"
+tokens 7:1:1-1:4 8:1:5-1:6 2:1:7-1:8 8:1:9-1:10 5:1:11-1:12 5:1:13-1:14 3:1:15-1:16 10:1:17-1:18 8:1:19-1:20 4:1:21-1:22 4:1:23-1:24 7:1:25-1:28 0:1:28-1:28
+# 116
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 8:1:5-1:6 8:1:7-1:8 10:1:9-1:10 4:1:11-1:12 10:1:13-1:14 10:1:15-1:16 10:1:17-1:18 3:1:19-1:20 1:1:21-1:22 6:1:23-1:24 0:1:24-1:24
+# 117
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected \"+\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 7:1:3-1:6 5:1:7-1:8 4:1:9-1:10 8:1:11-1:12 8:1:13-1:14 2:1:15-1:16 4:1:17-1:18 6:1:19-1:20 8:1:21-1:22 10:1:23-1:24 2:1:25-1:26 7:1:27-1:30 8:1:31-1:32 7:1:33-1:36 0:1:36-1:36
+# 118
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected an expr or \")\" after `(`, found \"{\"" :expected ["ID" "\"(\"" "\")\""] :found "\"{\""}
+strict error 1:3: expected ID before ";"
+tokens 5:1:1-1:2 4:1:3-1:4 4:1:5-1:6 5:1:7-1:8 8:1:9-1:10 2:1:11-1:12 8:1:13-1:14 5:1:15-1:16 2:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 119
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 120
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 4:1:7-1:8 5:1:9-1:10 5:1:11-1:12 4:1:13-1:14 10:1:15-1:16 4:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 121
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"for\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"for\""}
+strict error 1:3: expected ";" before "for"
+tokens 2:1:1-1:2 7:1:3-1:6 2:1:7-1:8 6:1:9-1:10 8:1:11-1:12 8:1:13-1:14 10:1:15-1:16 3:1:17-1:18 10:1:19-1:20 0:1:20-1:20
+# 122
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 8:1:3-1:4 10:1:5-1:6 3:1:7-1:8 1:1:9-1:10 0:1:10-1:10
+# 123
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 6:1:7-1:8 7:1:9-1:12 6:1:13-1:14 3:1:15-1:16 2:1:17-1:18 1:1:19-1:20 8:1:21-1:22 5:1:23-1:24 2:1:25-1:26 2:1:27-1:28 4:1:29-1:30 1:1:31-1:32 7:1:33-1:36 0:1:36-1:36
+# 124
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected \")\" before \";\"; \"(\" at 1:3 has no matching \")\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 2:1:5-1:6 4:1:7-1:8 10:1:9-1:10 2:1:11-1:12 8:1:13-1:14 10:1:15-1:16 5:1:17-1:18 9:1:19-1:20 4:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 125
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 8:1:5-1:6 8:1:7-1:8 10:1:9-1:10 4:1:11-1:12 3:1:13-1:14 8:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 126
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 3:1:9-1:10 3:1:11-1:12 4:1:13-1:14 10:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 127
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 128
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:5: expected "(" after `for`, found ")"
+tokens 7:1:1-1:4 10:1:5-1:6 4:1:7-1:8 2:1:9-1:10 9:1:11-1:12 6:1:13-1:14 8:1:15-1:16 2:1:17-1:18 5:1:19-1:20 5:1:21-1:22 6:1:23-1:24 0:1:24-1:24
+# 129
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:11: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 6:1:15-1:16 4:1:17-1:18 4:1:19-1:20 8:1:21-1:22 5:1:23-1:24 1:1:25-1:26 8:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 130
+accepted
+value [(Bad @1:1-1:16) (Bad @1:17-1:20) (Bad @1:21-1:22) (Bad @1:23-1:24)]
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 4:1:15-1:16 8:1:17-1:18 4:1:19-1:20 4:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 131
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 5:1:3-1:4 7:1:5-1:8 1:1:9-1:10 2:1:11-1:12 7:1:13-1:16 4:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 132
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an expr, end of input, \"{\" or \"for\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:30-1:30 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 10:1:9-1:10 8:1:11-1:12 8:1:13-1:14 8:1:15-1:16 4:1:17-1:18 5:1:19-1:20 4:1:21-1:22 8:1:23-1:24 8:1:25-1:26 8:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 133
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 3:1:3-1:4 2:1:5-1:6 7:1:7-1:10 8:1:11-1:12 7:1:13-1:16 3:1:17-1:18 8:1:19-1:20 8:1:21-1:22 4:1:23-1:24 3:1:25-1:26 5:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 134
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:3: expected an expr after `(`, found "}"
+tokens 8:1:1-1:2 6:1:3-1:4 4:1:5-1:6 8:1:7-1:8 6:1:9-1:10 2:1:11-1:12 8:1:13-1:14 10:1:15-1:16 10:1:17-1:18 6:1:19-1:20 7:1:21-1:24 5:1:25-1:26 10:1:27-1:28 8:1:29-1:30 7:1:31-1:34 0:1:34-1:34
+# 135
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:10-1:10 :message "expected an expr or \";\" after `for (`, found end of input" :expected ["ID" "\";\"" "\"(\""] :found "end of input"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 5:1:3-1:4 7:1:5-1:8 8:1:9-1:10 0:1:10-1:10
+# 136
+accepted
+value [(Bad @1:1-1:2) (Bad @1:3-1:8) (Bad @1:9-1:16)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 10:1:5-1:6 4:1:7-1:8 7:1:9-1:12 10:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 137
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found \"}\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+", ";" or "(", found "}"
+tokens 2:1:1-1:2 6:1:3-1:4 8:1:5-1:6 4:1:7-1:8 10:1:9-1:10 6:1:11-1:12 3:1:13-1:14 1:1:15-1:16 2:1:17-1:18 6:1:19-1:20 0:1:20-1:20
+# 138
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 5:1:3-1:4 4:1:5-1:6 5:1:7-1:8 10:1:9-1:10 0:1:10-1:10
+# 139
+accepted
+value [(Bad @1:1-1:2) (Bad @1:3-1:14)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 10:1:5-1:6 6:1:7-1:8 7:1:9-1:12 4:1:13-1:14 0:1:14-1:14
+# 140
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:5: expected "(" after `for`, found ")"
+tokens 7:1:1-1:4 10:1:5-1:6 10:1:7-1:8 10:1:9-1:10 4:1:11-1:12 3:1:13-1:14 10:1:15-1:16 6:1:17-1:18 2:1:19-1:20 6:1:21-1:22 2:1:23-1:24 4:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 141
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 6:1:3-1:4 2:1:5-1:6 10:1:7-1:8 8:1:9-1:10 4:1:11-1:12 5:1:13-1:14 7:1:15-1:18 2:1:19-1:20 10:1:21-1:22 0:1:22-1:22
+# 142
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 9:1:5-1:6 8:1:7-1:8 4:1:9-1:10 6:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 143
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:7: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 10:1:7-1:8 8:1:9-1:10 4:1:11-1:12 2:1:13-1:14 6:1:15-1:16 0:1:16-1:16
+# 144
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 3:1:5-1:6 7:1:7-1:10 2:1:11-1:12 0:1:12-1:12
+# 145
+accepted
+value [(Bad @1:1-1:2) (Block []) (Bad @1:13-1:20)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 5:1:3-1:4 8:1:5-1:6 8:1:7-1:8 1:1:9-1:10 6:1:11-1:12 7:1:13-1:16 10:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 146
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:3: expected an expr after `(`, found "}"
+tokens 8:1:1-1:2 6:1:3-1:4 4:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 147
+accepted
+value [(Bad @1:1-1:8) (Bad @1:9-1:10)]
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 4:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 148
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 9:1:3-1:4 1:1:5-1:6 8:1:7-1:8 10:1:9-1:10 10:1:11-1:12 8:1:13-1:14 6:1:15-1:16 1:1:17-1:18 4:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 149
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `+`, found \",\"" :expected ["ID" "\"(\""] :found "\",\""}
+strict error 1:5: expected an expr after `+`, found ","
+tokens 2:1:1-1:2 3:1:3-1:4 9:1:5-1:6 0:1:6-1:6
+# 150
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:10 :message "expected an expr or \")\" after `(`, found \"for\"" :expected ["ID" "\"(\"" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:30 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 8:1:5-1:6 7:1:7-1:10 4:1:11-1:12 10:1:13-1:14 9:1:15-1:16 1:1:17-1:18 6:1:19-1:20 4:1:21-1:22 4:1:23-1:24 8:1:25-1:26 8:1:27-1:28 6:1:29-1:30 0:1:30-1:30
+# 151
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected an expr after `(`, found \"for\"" :expected ["ID" "\"(\""] :found "\"for\""}
+strict error 1:3: expected an expr after `(`, found "for"
+tokens 8:1:1-1:2 7:1:3-1:6 10:1:7-1:8 0:1:8-1:8
+# 152
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 4:1:5-1:6 2:1:7-1:8 8:1:9-1:10 8:1:11-1:12 4:1:13-1:14 8:1:15-1:16 8:1:17-1:18 1:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 153
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 154
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 8:1:3-1:4 4:1:5-1:6 8:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:14 7:1:15-1:18 5:1:19-1:20 5:1:21-1:22 4:1:23-1:24 1:1:25-1:26 8:1:27-1:28 0:1:28-1:28
+# 155
+accepted
+value [(Bad @1:1-1:6) (Bad @1:7-1:18) (Block []) (Bad @1:25-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:23-1:24 :message "expected \";\" before \"}\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"}\""}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 6:1:3-1:4 4:1:5-1:6 2:1:7-1:8 9:1:9-1:10 3:1:11-1:12 10:1:13-1:14 8:1:15-1:16 4:1:17-1:18 5:1:19-1:20 2:1:21-1:22 6:1:23-1:24 2:1:25-1:26 5:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 156
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:3: expected an expr after `(`, found "}"
+tokens 8:1:1-1:2 6:1:3-1:4 9:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 157
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 158
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 159
+accepted
+value [(Bad @1:1-1:4) (Bad @1:5-1:6) (Bad @1:7-1:14)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" or \")\" after `(...`, found \";\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 4:1:5-1:6 8:1:7-1:8 8:1:9-1:10 2:1:11-1:12 4:1:13-1:14 0:1:14-1:14
+# 160
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 9:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 161
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"{\""}
+strict error 1:3: expected ";" before "{"
+tokens 2:1:1-1:2 5:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 162
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:5: expected "(" after `for`, found ")"
+tokens 7:1:1-1:4 10:1:5-1:6 4:1:7-1:8 4:1:9-1:10 10:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 163
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 7:1:3-1:6 4:1:7-1:8 1:1:9-1:10 10:1:11-1:12 0:1:12-1:12
+# 164
+accepted
+value [(Bad @1:1-1:10) (Bad @1:11-1:22)]
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 5:1:3-1:4 2:1:5-1:6 3:1:7-1:8 4:1:9-1:10 10:1:11-1:12 8:1:13-1:14 8:1:15-1:16 9:1:17-1:18 8:1:19-1:20 4:1:21-1:22 0:1:22-1:22
+# 165
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 1:1:3-1:4 10:1:5-1:6 2:1:7-1:8 7:1:9-1:12 8:1:13-1:14 5:1:15-1:16 2:1:17-1:18 10:1:19-1:20 0:1:20-1:20
+# 166
+accepted
+value [(Bad @1:1-1:28) (Bad @1:29-1:30)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+strict error 1:3: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 5:1:3-1:4 8:1:5-1:6 5:1:7-1:8 10:1:9-1:10 8:1:11-1:12 6:1:13-1:14 8:1:15-1:16 7:1:17-1:20 10:1:21-1:22 7:1:23-1:26 4:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 167
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 168
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 5:1:3-1:4 8:1:5-1:6 2:1:7-1:8 10:1:9-1:10 5:1:11-1:12 1:1:13-1:14 0:1:14-1:14
+# 169
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 2:1:3-1:4 1:1:5-1:6 9:1:7-1:8 7:1:9-1:12 5:1:13-1:14 4:1:15-1:16 4:1:17-1:18 9:1:19-1:20 5:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 170
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found \"}\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:12-1:12 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:3: expected "+", ";" or "(", found "}"
+tokens 2:1:1-1:2 6:1:3-1:4 4:1:5-1:6 5:1:7-1:8 8:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 171
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 172
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 173
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"}\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected ";" before "}"
+tokens 5:1:1-1:2 2:1:3-1:4 6:1:5-1:6 2:1:7-1:8 4:1:9-1:10 1:1:11-1:12 5:1:13-1:14 10:1:15-1:16 1:1:17-1:18 2:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 174
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 175
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 2:1:1-1:2 1:1:3-1:4 4:1:5-1:6 10:1:7-1:8 6:1:9-1:10 8:1:11-1:12 0:1:12-1:12
+# 176
+accepted
+value [(Bad @1:1-1:2) (Bad @1:3-1:4)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 177
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected ID, \"{\", \"}\", \"for\" or \"(\" after `{`, found \")\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 5:1:5-1:6 5:1:7-1:8 10:1:9-1:10 10:1:11-1:12 9:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 178
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" or \";\", found ID" :expected ["\"+\"" "\";\""] :found "ID"}
+strict error 1:7: expected "+" or ";", found ID
+tokens 2:1:1-1:2 8:1:3-1:4 10:1:5-1:6 2:1:7-1:8 7:1:9-1:12 0:1:12-1:12
+# 179
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 8:1:3-1:4 6:1:5-1:6 10:1:7-1:8 7:1:9-1:12 4:1:13-1:14 8:1:15-1:16 3:1:17-1:18 2:1:19-1:20 2:1:21-1:22 5:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 180
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:12 :message "expected \"+\", \"(\" or \")\", found \"for\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 8:1:5-1:6 2:1:7-1:8 7:1:9-1:12 4:1:13-1:14 2:1:15-1:16 10:1:17-1:18 6:1:19-1:20 4:1:21-1:22 1:1:23-1:24 4:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 181
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr, end of input, \"{\" or \"for\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 10:1:7-1:8 4:1:9-1:10 8:1:11-1:12 8:1:13-1:14 8:1:15-1:16 10:1:17-1:18 8:1:19-1:20 10:1:21-1:22 8:1:23-1:24 8:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 182
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 5:1:7-1:8 8:1:9-1:10 3:1:11-1:12 4:1:13-1:14 3:1:15-1:16 9:1:17-1:18 9:1:19-1:20 10:1:21-1:22 10:1:23-1:24 6:1:25-1:26 5:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 183
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 9:1:3-1:4 10:1:5-1:6 8:1:7-1:8 10:1:9-1:10 8:1:11-1:12 1:1:13-1:14 4:1:15-1:16 6:1:17-1:18 0:1:18-1:18
+# 184
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID, \"{\", \"}\", \"for\" or \"(\" after `{`, found \")\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected ID, "{", "}", "for" or "(" after `{`, found ")"
+tokens 5:1:1-1:2 10:1:3-1:4 2:1:5-1:6 4:1:7-1:8 2:1:9-1:10 8:1:11-1:12 8:1:13-1:14 2:1:15-1:16 2:1:17-1:18 4:1:19-1:20 8:1:21-1:22 1:1:23-1:24 5:1:25-1:26 7:1:27-1:30 0:1:30-1:30
+# 185
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:23-1:24 :message "expected \"+\" or \";\", found ID" :expected ["\"+\"" "\";\""] :found "ID"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 9:1:5-1:6 2:1:7-1:8 2:1:9-1:10 2:1:11-1:12 6:1:13-1:14 4:1:15-1:16 2:1:17-1:18 8:1:19-1:20 10:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 186
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 8:1:5-1:6 10:1:7-1:8 8:1:9-1:10 10:1:11-1:12 0:1:12-1:12
+# 187
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:20-1:20 :message "expected \"+\", \";\" or \"(\", found end of input" :expected ["\"+\"" "\";\"" "\"(\""] :found "end of input"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 5:1:5-1:6 6:1:7-1:8 2:1:9-1:10 4:1:11-1:12 7:1:13-1:16 8:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 188
+accepted
+value [(Bad @1:1-1:12) (Bad @1:13-1:26) (Bad @1:27-1:28)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 4:1:11-1:12 1:1:13-1:14 5:1:15-1:16 7:1:17-1:20 3:1:21-1:22 5:1:23-1:24 4:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 189
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 6:1:3-1:4 10:1:5-1:6 3:1:7-1:8 10:1:9-1:10 10:1:11-1:12 5:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 190
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 4:1:5-1:6 7:1:7-1:10 8:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 191
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:1 has no matching \")\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:5: expected ")" before ";"; "(" at 1:1 has no matching ")"
+tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 10:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 192
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:9: expected ID before ";"
+tokens 2:1:1-1:2 3:1:3-1:4 2:1:5-1:6 4:1:7-1:8 4:1:9-1:10 10:1:11-1:12 2:1:13-1:14 8:1:15-1:16 3:1:17-1:18 7:1:19-1:22 8:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 193
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before \";\"" :expected ["\"(\""] :found "\";\""}
+strict error 1:5: expected "(" before ";"
+tokens 7:1:1-1:4 4:1:5-1:6 8:1:7-1:8 10:1:9-1:10 10:1:11-1:12 10:1:13-1:14 7:1:15-1:18 4:1:19-1:20 4:1:21-1:22 4:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 194
+accepted
+value [(Expr (Name "b"))]
+strict ok [(Expr (Name "b"))]
+tokens 2:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 195
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 0:1:2-1:2
+# 196
+accepted
+value [(Bad @1:1-1:20) (Bad @1:21-1:22) (Bad @1:23-1:24) (Expr (Name "f"))]
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \")\"" :expected ["\"(\""] :found "\")\""}
+strict error 1:5: expected "(" after `for`, found ")"
+tokens 7:1:1-1:4 10:1:5-1:6 2:1:7-1:8 10:1:9-1:10 5:1:11-1:12 3:1:13-1:14 10:1:15-1:16 3:1:17-1:18 4:1:19-1:20 4:1:21-1:22 4:1:23-1:24 2:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 197
+accepted
+value [(Bad @1:1-1:16)]
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\", \"(\", \",\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\",\"" "\")\""] :found "ID"}
+strict error 1:7: expected "+", "(", "," or ")", found ID
+tokens 2:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 8:1:11-1:12 5:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 198
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 9:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 199
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:3: expected ID before ";"
+tokens 5:1:1-1:2 4:1:3-1:4 10:1:5-1:6 4:1:7-1:8 10:1:9-1:10 5:1:11-1:12 8:1:13-1:14 2:1:15-1:16 2:1:17-1:18 3:1:19-1:20 5:1:21-1:22 6:1:23-1:24 4:1:25-1:26 10:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 200
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID, \"{\", \"}\", \"for\" or \"(\" after `{`, found \")\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:3: expected ID, "{", "}", "for" or "(" after `{`, found ")"
+tokens 5:1:1-1:2 10:1:3-1:4 5:1:5-1:6 10:1:7-1:8 10:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 201
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `(`, found \",\"" :expected ["ID" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:7: expected an expr after `(`, found ","
+tokens 8:1:1-1:2 8:1:3-1:4 8:1:5-1:6 9:1:7-1:8 2:1:9-1:10 8:1:11-1:12 8:1:13-1:14 8:1:15-1:16 4:1:17-1:18 2:1:19-1:20 4:1:21-1:22 1:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 202
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 5:1:5-1:6 8:1:7-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 203
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 4:1:5-1:6 5:1:7-1:8 3:1:9-1:10 7:1:11-1:14 2:1:15-1:16 2:1:17-1:18 8:1:19-1:20 2:1:21-1:22 10:1:23-1:24 10:1:25-1:26 4:1:27-1:28 0:1:28-1:28
+# 204
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 9:1:3-1:4 2:1:5-1:6 2:1:7-1:8 5:1:9-1:10 10:1:11-1:12 2:1:13-1:14 8:1:15-1:16 8:1:17-1:18 9:1:19-1:20 0:1:20-1:20
+# 205
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 206
+rejected
+error {SyntaxError :loc @1:5-1:8 :message "expected an expr or \")\" after `(`, found \"for\"" :expected ["ID" "\"(\"" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:28-1:28 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:5: expected an expr or ")" after `(`, found "for"
+tokens 2:1:1-1:2 8:1:3-1:4 7:1:5-1:8 4:1:9-1:10 9:1:11-1:12 10:1:13-1:14 6:1:15-1:16 10:1:17-1:18 8:1:19-1:20 10:1:21-1:22 4:1:23-1:24 8:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 207
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 10:1:9-1:10 8:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 208
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected ID before \",\"" :expected ["ID" "\"(\"" "\")\""] :found "\",\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 2:1:11-1:12 8:1:13-1:14 9:1:15-1:16 4:1:17-1:18 10:1:19-1:20 0:1:20-1:20
+# 209
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "expected an expr, end of input, \"{\" or \"for\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 5:1:5-1:6 8:1:7-1:8 6:1:9-1:10 2:1:11-1:12 4:1:13-1:14 2:1:15-1:16 4:1:17-1:18 10:1:19-1:20 6:1:21-1:22 10:1:23-1:24 0:1:24-1:24
+# 210
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" or \";\", found \",\"" :expected ["\"+\"" "\";\""] :found "\",\""}
+strict error 1:5: expected "+" or ";", found ","
+tokens 5:1:1-1:2 2:1:3-1:4 9:1:5-1:6 8:1:7-1:8 6:1:9-1:10 4:1:11-1:12 4:1:13-1:14 3:1:15-1:16 2:1:17-1:18 2:1:19-1:20 0:1:20-1:20
+# 211
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \"+\"" :expected ["\"(\""] :found "\"+\""}
+strict error 1:5: expected "(" after `for`, found "+"
+tokens 7:1:1-1:4 3:1:5-1:6 6:1:7-1:8 8:1:9-1:10 8:1:11-1:12 10:1:13-1:14 2:1:15-1:16 9:1:17-1:18 7:1:19-1:22 0:1:22-1:22
+# 212
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:5: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 2:1:7-1:8 8:1:9-1:10 7:1:11-1:14 5:1:15-1:16 0:1:16-1:16
+# 213
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 1:1:7-1:8 6:1:9-1:10 0:1:10-1:10
+# 214
+accepted
+value [(Bad @1:1-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 8:1:3-1:4 6:1:5-1:6 8:1:7-1:8 9:1:9-1:10 2:1:11-1:12 9:1:13-1:14 7:1:15-1:18 7:1:19-1:22 2:1:23-1:24 1:1:25-1:26 3:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 215
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 1:1:5-1:6 10:1:7-1:8 2:1:9-1:10 8:1:11-1:12 8:1:13-1:14 8:1:15-1:16 3:1:17-1:18 4:1:19-1:20 4:1:21-1:22 10:1:23-1:24 4:1:25-1:26 3:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 216
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 217
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:1:3-1:4 4:1:5-1:6 10:1:7-1:8 0:1:8-1:8
+# 218
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 219
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 220
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected an expr or \";\" after `for (`, found \"for\"" :expected ["ID" "\";\"" "\"(\""] :found "\"for\""}
+strict error 1:7: expected an expr or ";" after `for (`, found "for"
+tokens 7:1:1-1:4 8:1:5-1:6 7:1:7-1:10 8:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 221
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 10:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 9:1:13-1:14 8:1:15-1:16 4:1:17-1:18 4:1:19-1:20 4:1:21-1:22 8:1:23-1:24 9:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 222
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 8:1:5-1:6 4:1:7-1:8 2:1:9-1:10 6:1:11-1:12 3:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 223
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:14 :message "expected \"+\", \"(\" or \")\", found \"for\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"for\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 9:1:3-1:4 4:1:5-1:6 8:1:7-1:8 2:1:9-1:10 7:1:11-1:14 0:1:14-1:14
+# 224
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 225
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr or \")\" after `(`, found \"{\"" :expected ["ID" "\"(\"" "\")\""] :found "\"{\""}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected an expr or ")" after `(`, found "{"
+tokens 2:1:1-1:2 8:1:3-1:4 5:1:5-1:6 8:1:7-1:8 9:1:9-1:10 9:1:11-1:12 4:1:13-1:14 2:1:15-1:16 2:1:17-1:18 4:1:19-1:20 1:1:21-1:22 10:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 226
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" or \";\", found \",\"" :expected ["\"+\"" "\";\""] :found "\",\""}
+strict error 1:5: expected "+" or ";", found ","
+tokens 5:1:1-1:2 2:1:3-1:4 9:1:5-1:6 5:1:7-1:8 2:1:9-1:10 9:1:11-1:12 2:1:13-1:14 9:1:15-1:16 2:1:17-1:18 2:1:19-1:20 2:1:21-1:22 8:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 227
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:12-1:12 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 5:1:5-1:6 4:1:7-1:8 8:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 228
+accepted
+value [(Bad @1:1-1:2) (Bad @1:3-1:24)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 6:1:5-1:6 7:1:7-1:10 9:1:11-1:12 8:1:13-1:14 9:1:15-1:16 10:1:17-1:18 8:1:19-1:20 10:1:21-1:22 4:1:23-1:24 0:1:24-1:24
+# 229
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 230
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:24-1:24 :message "expected an expr or \")\" after `(`, found end of input" :expected ["ID" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 5:1:3-1:4 10:1:5-1:6 4:1:7-1:8 10:1:9-1:10 9:1:11-1:12 4:1:13-1:14 5:1:15-1:16 4:1:17-1:18 8:1:19-1:20 2:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 231
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 232
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:3 has no matching \")\"" :expected ["ID" "\"(\"" "\")\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected ")" before ";"; "(" at 1:3 has no matching ")"
+tokens 2:1:1-1:2 8:1:3-1:4 4:1:5-1:6 3:1:7-1:8 1:1:9-1:10 8:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 233
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:30-1:30 :message "expected \"}\" after `{ ...`, found end of input" :expected ["\"}\""] :found "end of input"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 4:1:5-1:6 4:1:7-1:8 5:1:9-1:10 5:1:11-1:12 2:1:13-1:14 4:1:15-1:16 1:1:17-1:18 4:1:19-1:20 4:1:21-1:22 2:1:23-1:24 4:1:25-1:26 2:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 234
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 2:1:3-1:4 7:1:5-1:8 4:1:9-1:10 10:1:11-1:12 5:1:13-1:14 2:1:15-1:16 2:1:17-1:18 0:1:18-1:18
+# 235
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 5:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 236
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 1:1:5-1:6 4:1:7-1:8 6:1:9-1:10 9:1:11-1:12 8:1:13-1:14 4:1:15-1:16 0:1:16-1:16
+# 237
+accepted
+value [(Bad @1:1-1:6) (Bad @1:7-1:8)]
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 0:1:8-1:8
+# 238
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 239
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 6:1:3-1:4 8:1:5-1:6 3:1:7-1:8 4:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 240
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 8:1:3-1:4 5:1:5-1:6 8:1:7-1:8 6:1:9-1:10 9:1:11-1:12 4:1:13-1:14 4:1:15-1:16 10:1:17-1:18 1:1:19-1:20 1:1:21-1:22 8:1:23-1:24 1:1:25-1:26 8:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 241
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 7:1:9-1:12 2:1:13-1:14 2:1:15-1:16 7:1:17-1:20 2:1:21-1:22 6:1:23-1:24 10:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 242
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 2:1:3-1:4 2:1:5-1:6 5:1:7-1:8 5:1:9-1:10 9:1:11-1:12 5:1:13-1:14 1:1:15-1:16 9:1:17-1:18 4:1:19-1:20 2:1:21-1:22 7:1:23-1:26 8:1:27-1:28 0:1:28-1:28
+# 243
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 1:1:5-1:6 8:1:7-1:8 8:1:9-1:10 1:1:11-1:12 10:1:13-1:14 7:1:15-1:18 9:1:19-1:20 0:1:20-1:20
+# 244
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 4:1:3-1:4 8:1:5-1:6 2:1:7-1:8 1:1:9-1:10 9:1:11-1:12 2:1:13-1:14 9:1:15-1:16 3:1:17-1:18 0:1:18-1:18
+# 245
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 246
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 5:1:5-1:6 10:1:7-1:8 9:1:9-1:10 6:1:11-1:12 5:1:13-1:14 10:1:15-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 247
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 248
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 2:1:3-1:4 7:1:5-1:8 3:1:9-1:10 4:1:11-1:12 8:1:13-1:14 10:1:15-1:16 10:1:17-1:18 1:1:19-1:20 4:1:21-1:22 10:1:23-1:24 4:1:25-1:26 10:1:27-1:28 0:1:28-1:28
+# 249
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected ID before ";"
+tokens 5:1:1-1:2 4:1:3-1:4 8:1:5-1:6 8:1:7-1:8 8:1:9-1:10 8:1:11-1:12 4:1:13-1:14 4:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 250
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: unexpected character '$'
+tokens 5:1:1-1:2 8:1:3-1:4 1:1:5-1:6 0:1:6-1:6
+# 251
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 8:1:3-1:4 10:1:5-1:6 9:1:7-1:8 8:1:9-1:10 10:1:11-1:12 1:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 8:1:21-1:22 4:1:23-1:24 8:1:25-1:26 3:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 252
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 10:1:3-1:4 7:1:5-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 5:1:15-1:16 4:1:17-1:18 8:1:19-1:20 4:1:21-1:22 4:1:23-1:24 4:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 253
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:5: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 8:1:7-1:8 5:1:9-1:10 9:1:11-1:12 8:1:13-1:14 4:1:15-1:16 10:1:17-1:18 6:1:19-1:20 4:1:21-1:22 4:1:23-1:24 2:1:25-1:26 10:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 254
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 9:1:3-1:4 8:1:5-1:6 1:1:7-1:8 9:1:9-1:10 9:1:11-1:12 2:1:13-1:14 2:1:15-1:16 8:1:17-1:18 4:1:19-1:20 5:1:21-1:22 9:1:23-1:24 4:1:25-1:26 7:1:27-1:30 0:1:30-1:30
+# 255
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \",\"" :expected ["ID" "\"(\""] :found "\",\""}
+strict error 1:5: expected an expr after `(`, found ","
+tokens 5:1:1-1:2 8:1:3-1:4 9:1:5-1:6 4:1:7-1:8 10:1:9-1:10 2:1:11-1:12 9:1:13-1:14 8:1:15-1:16 2:1:17-1:18 7:1:19-1:22 3:1:23-1:24 4:1:25-1:26 4:1:27-1:28 10:1:29-1:30 2:1:31-1:32 0:1:32-1:32
+# 256
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:5: expected an expr after `(`, found "}"
+tokens 8:1:1-1:2 8:1:3-1:4 6:1:5-1:6 10:1:7-1:8 4:1:9-1:10 3:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 257
+accepted
+value [(Bad @1:1-1:30)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 5:1:3-1:4 8:1:5-1:6 3:1:7-1:8 6:1:9-1:10 6:1:11-1:12 10:1:13-1:14 9:1:15-1:16 5:1:17-1:18 8:1:19-1:20 10:1:21-1:22 10:1:23-1:24 7:1:25-1:28 4:1:29-1:30 0:1:30-1:30
+# 258
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:23-1:24 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 10:1:3-1:4 9:1:5-1:6 3:1:7-1:8 2:1:9-1:10 5:1:11-1:12 10:1:13-1:14 4:1:15-1:16 8:1:17-1:18 8:1:19-1:20 2:1:21-1:22 1:1:23-1:24 10:1:25-1:26 5:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 259
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 260
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 1:1:5-1:6 8:1:7-1:8 1:1:9-1:10 4:1:11-1:12 1:1:13-1:14 10:1:15-1:16 8:1:17-1:18 3:1:19-1:20 3:1:21-1:22 2:1:23-1:24 10:1:25-1:26 3:1:27-1:28 0:1:28-1:28
+# 261
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 8:1:5-1:6 0:1:6-1:6
+# 262
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 8:1:5-1:6 10:1:7-1:8 8:1:9-1:10 4:1:11-1:12 9:1:13-1:14 10:1:15-1:16 9:1:17-1:18 4:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 263
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 9:1:3-1:4 2:1:5-1:6 4:1:7-1:8 9:1:9-1:10 2:1:11-1:12 1:1:13-1:14 8:1:15-1:16 9:1:17-1:18 8:1:19-1:20 8:1:21-1:22 2:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 264
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 8:1:5-1:6 8:1:7-1:8 1:1:9-1:10 4:1:11-1:12 4:1:13-1:14 4:1:15-1:16 8:1:17-1:18 4:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 265
+accepted
+value [(Bad @1:1-1:6) (Bad @1:7-1:8) (Bad @1:9-1:10)]
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:5: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 8:1:3-1:4 4:1:5-1:6 4:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 266
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \"}\"" :expected ["\"(\""] :found "\"}\""}
+strict error 1:5: expected "(" after `for`, found "}"
+tokens 7:1:1-1:4 6:1:5-1:6 2:1:7-1:8 10:1:9-1:10 10:1:11-1:12 2:1:13-1:14 2:1:15-1:16 0:1:16-1:16
+# 267
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:17-1:18 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 4:1:5-1:6 8:1:7-1:8 4:1:9-1:10 8:1:11-1:12 8:1:13-1:14 8:1:15-1:16 5:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 268
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:5: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 3:1:7-1:8 0:1:8-1:8
+# 269
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"for\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"for\""}
+strict error 1:3: expected ";" before "for"
+tokens 2:1:1-1:2 7:1:3-1:6 4:1:7-1:8 6:1:9-1:10 8:1:11-1:12 4:1:13-1:14 10:1:15-1:16 0:1:16-1:16
+# 270
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 5:1:3-1:4 5:1:5-1:6 2:1:7-1:8 1:1:9-1:10 9:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 271
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \"}\" at end of input; \"{\" at 1:1 has no matching \"}\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "end of input"}
+strict error 1:2: expected "}" at end of input; "{" at 1:1 has no matching "}"
+tokens 5:1:1-1:2 0:1:2-1:2
+# 272
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 4:1:5-1:6 4:1:7-1:8 8:1:9-1:10 9:1:11-1:12 9:1:13-1:14 1:1:15-1:16 10:1:17-1:18 10:1:19-1:20 4:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 273
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 274
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 275
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 276
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 2:1:3-1:4 7:1:5-1:8 2:1:9-1:10 10:1:11-1:12 0:1:12-1:12
+# 277
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 278
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 0:1:4-1:4
+# 279
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 8:1:3-1:4 10:1:5-1:6 3:1:7-1:8 4:1:9-1:10 10:1:11-1:12 9:1:13-1:14 5:1:15-1:16 8:1:17-1:18 9:1:19-1:20 10:1:21-1:22 9:1:23-1:24 10:1:25-1:26 0:1:26-1:26
+# 280
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 5:1:3-1:4 1:1:5-1:6 4:1:7-1:8 2:1:9-1:10 1:1:11-1:12 3:1:13-1:14 5:1:15-1:16 7:1:17-1:20 0:1:20-1:20
+# 281
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 7:1:3-1:6 8:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 282
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 6:1:3-1:4 2:1:5-1:6 8:1:7-1:8 10:1:9-1:10 4:1:11-1:12 7:1:13-1:16 6:1:17-1:18 4:1:19-1:20 10:1:21-1:22 8:1:23-1:24 5:1:25-1:26 6:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 283
+rejected
+error {SyntaxError :loc @1:7-1:10 :message "expected an expr or \";\" after `for (`, found \"for\"" :expected ["ID" "\";\"" "\"(\""] :found "\"for\""}
+strict error 1:7: expected an expr or ";" after `for (`, found "for"
+tokens 7:1:1-1:4 8:1:5-1:6 7:1:7-1:10 0:1:10-1:10
+# 284
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 3:1:3-1:4 8:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 285
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before \";\"" :expected ["\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:12-1:12 :message "expected \";\" at end of input" :expected ["\"+\"" "\";\"" "\"(\""] :found "end of input"}
+strict error 1:5: expected "(" before ";"
+tokens 7:1:1-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 2:1:11-1:12 0:1:12-1:12
+# 286
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 8:1:3-1:4 7:1:5-1:8 4:1:9-1:10 6:1:11-1:12 3:1:13-1:14 2:1:15-1:16 6:1:17-1:18 0:1:18-1:18
+# 287
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+error {SyntaxError :loc @1:17-1:18 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:29-1:30 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 8:1:7-1:8 2:1:9-1:10 4:1:11-1:12 8:1:13-1:14 8:1:15-1:16 4:1:17-1:18 3:1:19-1:20 1:1:21-1:22 9:1:23-1:24 10:1:25-1:26 4:1:27-1:28 1:1:29-1:30 0:1:30-1:30
+# 288
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before \";\"" :expected ["\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:20-1:20 :message "expected an expr or \")\" after `(`, found end of input" :expected ["ID" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:5: expected "(" before ";"
+tokens 7:1:1-1:4 4:1:5-1:6 5:1:7-1:8 7:1:9-1:12 8:1:13-1:14 8:1:15-1:16 2:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 289
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 290
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID, \"{\", \"}\", \"for\" or \"(\" after `{`, found \")\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:3: expected ID, "{", "}", "for" or "(" after `{`, found ")"
+tokens 5:1:1-1:2 10:1:3-1:4 8:1:5-1:6 3:1:7-1:8 2:1:9-1:10 2:1:11-1:12 2:1:13-1:14 10:1:15-1:16 0:1:16-1:16
+# 291
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 5:1:1-1:2 1:1:3-1:4 3:1:5-1:6 2:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 292
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 1:1:3-1:4 10:1:5-1:6 0:1:6-1:6
+# 293
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 5:1:3-1:4 4:1:5-1:6 4:1:7-1:8 10:1:9-1:10 4:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 294
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected \";\" at end of input" :expected ["\"+\"" "\";\"" "\"(\""] :found "end of input"}
+strict error 1:2: expected ";" at end of input
+tokens 2:1:1-1:2 0:1:2-1:2
+# 295
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 296
+accepted
+value [(Bad @1:1-1:18)]
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 6:1:7-1:8 9:1:9-1:10 2:1:11-1:12 10:1:13-1:14 2:1:15-1:16 4:1:17-1:18 0:1:18-1:18
+# 297
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr or \")\" after `(`, found \"+\"; \"(\" at 1:5 has no matching \")\"" :expected ["ID" "\"(\"" "\")\""] :found "\"+\""}
+error {SyntaxError :loc @1:23-1:24 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:7: expected an expr or ")" after `(`, found "+"; "(" at 1:5 has no matching ")"
+tokens 5:1:1-1:2 2:1:3-1:4 8:1:5-1:6 3:1:7-1:8 8:1:9-1:10 8:1:11-1:12 2:1:13-1:14 4:1:15-1:16 4:1:17-1:18 8:1:19-1:20 2:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 298
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 299
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:5: expected ID before ";"
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 2:1:7-1:8 4:1:9-1:10 8:1:11-1:12 6:1:13-1:14 2:1:15-1:16 8:1:17-1:18 8:1:19-1:20 2:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 300
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 8:1:5-1:6 9:1:7-1:8 10:1:9-1:10 8:1:11-1:12 4:1:13-1:14 7:1:15-1:18 3:1:19-1:20 7:1:21-1:24 7:1:25-1:28 3:1:29-1:30 10:1:31-1:32 3:1:33-1:34 0:1:34-1:34
+# 301
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 302
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 303
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 10:1:5-1:6 8:1:7-1:8 0:1:8-1:8
+# 304
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 5:1:5-1:6 3:1:7-1:8 2:1:9-1:10 7:1:11-1:14 4:1:15-1:16 7:1:17-1:20 3:1:21-1:22 3:1:23-1:24 1:1:25-1:26 5:1:27-1:28 10:1:29-1:30 5:1:31-1:32 6:1:33-1:34 0:1:34-1:34
+# 305
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 0:1:2-1:2
+# 306
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected \"+\", \"(\" or \")\", found \"}\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"}\""}
+strict error 1:11: expected "+", "(" or ")", found "}"
+tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 8:1:7-1:8 2:1:9-1:10 6:1:11-1:12 2:1:13-1:14 8:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 307
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 9:1:9-1:10 2:1:11-1:12 4:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 308
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 7:1:5-1:8 10:1:9-1:10 2:1:11-1:12 5:1:13-1:14 2:1:15-1:16 2:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 309
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 310
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 2:1:7-1:8 6:1:9-1:10 10:1:11-1:12 8:1:13-1:14 2:1:15-1:16 4:1:17-1:18 2:1:19-1:20 2:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 311
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 8:1:5-1:6 6:1:7-1:8 4:1:9-1:10 8:1:11-1:12 10:1:13-1:14 8:1:15-1:16 2:1:17-1:18 4:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 312
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 7:1:5-1:8 7:1:9-1:12 2:1:13-1:14 0:1:14-1:14
+# 313
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 314
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 8:1:9-1:10 5:1:11-1:12 5:1:13-1:14 8:1:15-1:16 3:1:17-1:18 10:1:19-1:20 0:1:20-1:20
+# 315
+rejected
+error {SyntaxError :loc @1:16-1:16 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:16: expected an expr after `(`, found end of input
+tokens 7:1:1-1:4 8:1:5-1:6 2:1:7-1:8 8:1:9-1:10 10:1:11-1:12 4:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 316
+accepted
+value [(Bad @1:1-1:4)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 317
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected an expr after `(`, found \"for\"" :expected ["ID" "\"(\""] :found "\"for\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found "for"
+tokens 8:1:1-1:2 7:1:3-1:6 4:1:7-1:8 8:1:9-1:10 9:1:11-1:12 1:1:13-1:14 7:1:15-1:18 7:1:19-1:22 8:1:23-1:24 2:1:25-1:26 10:1:27-1:28 9:1:29-1:30 5:1:31-1:32 4:1:33-1:34 10:1:35-1:36 0:1:36-1:36
+# 318
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "+" or ";", found ")"
+tokens 5:1:1-1:2 2:1:3-1:4 10:1:5-1:6 8:1:7-1:8 5:1:9-1:10 5:1:11-1:12 9:1:13-1:14 1:1:15-1:16 4:1:17-1:18 8:1:19-1:20 4:1:21-1:22 4:1:23-1:24 3:1:25-1:26 8:1:27-1:28 2:1:29-1:30 0:1:30-1:30
+# 319
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:16 :message "expected an expr or \")\" after `(`, found \"for\"" :expected ["ID" "\"(\"" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:27-1:30 :message "expected \"+\", \"(\" or \")\", found \"for\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"for\""}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 1:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 8:1:11-1:12 7:1:13-1:16 2:1:17-1:18 4:1:19-1:20 8:1:21-1:22 8:1:23-1:24 2:1:25-1:26 7:1:27-1:30 1:1:31-1:32 5:1:33-1:34 0:1:34-1:34
+# 320
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 3:1:3-1:4 5:1:5-1:6 8:1:7-1:8 6:1:9-1:10 0:1:10-1:10
+# 321
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 322
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 323
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 324
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 325
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr or \")\" after `(`, found \"{\"" :expected ["ID" "\"(\"" "\")\""] :found "\"{\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected an expr or ")" after `(`, found "{"
+tokens 2:1:1-1:2 8:1:3-1:4 5:1:5-1:6 1:1:7-1:8 8:1:9-1:10 4:1:11-1:12 8:1:13-1:14 3:1:15-1:16 4:1:17-1:18 8:1:19-1:20 9:1:21-1:22 4:1:23-1:24 10:1:25-1:26 6:1:27-1:28 3:1:29-1:30 0:1:30-1:30
+# 326
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 4:1:3-1:4 8:1:5-1:6 4:1:7-1:8 10:1:9-1:10 4:1:11-1:12 7:1:13-1:16 2:1:17-1:18 3:1:19-1:20 2:1:21-1:22 6:1:23-1:24 4:1:25-1:26 10:1:27-1:28 8:1:29-1:30 8:1:31-1:32 0:1:32-1:32
+# 327
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected ID before ";"
+tokens 5:1:1-1:2 4:1:3-1:4 8:1:5-1:6 8:1:7-1:8 4:1:9-1:10 8:1:11-1:12 4:1:13-1:14 8:1:15-1:16 4:1:17-1:18 4:1:19-1:20 8:1:21-1:22 0:1:22-1:22
+# 328
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 329
+accepted
+value [(Bad @1:1-1:10)]
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: unexpected character '$'
+tokens 8:1:1-1:2 1:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 330
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected ";" before "{"
+tokens 2:1:1-1:2 5:1:3-1:4 8:1:5-1:6 5:1:7-1:8 4:1:9-1:10 3:1:11-1:12 1:1:13-1:14 8:1:15-1:16 8:1:17-1:18 6:1:19-1:20 4:1:21-1:22 6:1:23-1:24 0:1:24-1:24
+# 331
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 4:1:3-1:4 2:1:5-1:6 2:1:7-1:8 8:1:9-1:10 4:1:11-1:12 6:1:13-1:14 10:1:15-1:16 9:1:17-1:18 3:1:19-1:20 6:1:21-1:22 5:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 332
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 333
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 334
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 1:1:3-1:4 2:1:5-1:6 7:1:7-1:10 3:1:11-1:12 6:1:13-1:14 4:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 335
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 336
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:27-1:28 :message "expected \")\" before \";\"; \"(\" at 1:25 has no matching \")\"" :expected ["ID" "\"(\"" "\")\""] :found "\";\""}
+error {SyntaxError :loc @1:31-1:32 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 7:1:3-1:6 7:1:7-1:10 2:1:11-1:12 8:1:13-1:14 4:1:15-1:16 10:1:17-1:18 2:1:19-1:20 4:1:21-1:22 2:1:23-1:24 8:1:25-1:26 4:1:27-1:28 2:1:29-1:30 1:1:31-1:32 8:1:33-1:34 0:1:34-1:34
+# 337
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\" or \";\", found \")\"" :expected ["\"+\"" "\";\""] :found "\")\""}
+strict error 1:3: expected "+" or ";", found ")"
+tokens 2:1:1-1:2 10:1:3-1:4 8:1:5-1:6 10:1:7-1:8 8:1:9-1:10 2:1:11-1:12 10:1:13-1:14 3:1:15-1:16 4:1:17-1:18 6:1:19-1:20 2:1:21-1:22 2:1:23-1:24 5:1:25-1:26 8:1:27-1:28 4:1:29-1:30 0:1:30-1:30
+# 338
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 2:1:9-1:10 2:1:11-1:12 10:1:13-1:14 0:1:14-1:14
+# 339
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr or \")\" after `(`, found \"+\"; \"(\" at 1:3 has no matching \")\"" :expected ["ID" "\"(\"" "\")\""] :found "\"+\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected an expr or ")" after `(`, found "+"; "(" at 1:3 has no matching ")"
+tokens 2:1:1-1:2 8:1:3-1:4 3:1:5-1:6 1:1:7-1:8 4:1:9-1:10 6:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 8:1:19-1:20 9:1:21-1:22 8:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 340
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr after `+`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+strict error 1:5: expected an expr after `+`, found "}"
+tokens 2:1:1-1:2 3:1:3-1:4 6:1:5-1:6 8:1:7-1:8 5:1:9-1:10 4:1:11-1:12 5:1:13-1:14 4:1:15-1:16 3:1:17-1:18 2:1:19-1:20 10:1:21-1:22 2:1:23-1:24 8:1:25-1:26 3:1:27-1:28 5:1:29-1:30 0:1:30-1:30
+# 341
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 4:1:5-1:6 4:1:7-1:8 1:1:9-1:10 8:1:11-1:12 1:1:13-1:14 3:1:15-1:16 0:1:16-1:16
+# 342
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 343
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 10:1:3-1:4 5:1:5-1:6 2:1:7-1:8 4:1:9-1:10 1:1:11-1:12 8:1:13-1:14 10:1:15-1:16 10:1:17-1:18 3:1:19-1:20 8:1:21-1:22 0:1:22-1:22
+# 344
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 5:1:5-1:6 1:1:7-1:8 1:1:9-1:10 10:1:11-1:12 10:1:13-1:14 7:1:15-1:18 2:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 345
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:11: unexpected character '$'
+tokens 7:1:1-1:4 8:1:5-1:6 4:1:7-1:8 10:1:9-1:10 1:1:11-1:12 2:1:13-1:14 7:1:15-1:18 10:1:19-1:20 6:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 346
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 6:1:3-1:4 6:1:5-1:6 2:1:7-1:8 1:1:9-1:10 1:1:11-1:12 2:1:13-1:14 8:1:15-1:16 2:1:17-1:18 8:1:19-1:20 8:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 347
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 348
+accepted
+value [(Bad @1:1-1:4) (Bad @1:5-1:8) (Bad @1:9-1:14) (Bad @1:15-1:20) (Bad @1:21-1:24) (Bad @1:25-1:26)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 3:1:5-1:6 4:1:7-1:8 10:1:9-1:10 10:1:11-1:12 4:1:13-1:14 7:1:15-1:18 4:1:19-1:20 9:1:21-1:22 4:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 349
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: unexpected character '$'
+tokens 1:1:1-1:2 10:1:3-1:4 10:1:5-1:6 4:1:7-1:8 4:1:9-1:10 5:1:11-1:12 0:1:12-1:12
+# 350
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 8:1:5-1:6 3:1:7-1:8 7:1:9-1:12 3:1:13-1:14 2:1:15-1:16 2:1:17-1:18 10:1:19-1:20 2:1:21-1:22 0:1:22-1:22
+# 351
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected an expr or \")\" after `(`, found \"{\"" :expected ["ID" "\"(\"" "\")\""] :found "\"{\""}
+strict error 1:5: expected an expr or ")" after `(`, found "{"
+tokens 2:1:1-1:2 8:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 352
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 353
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 2:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 354
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:10-1:10 :message "expected \"+\", \"(\" or \")\", found end of input" :expected ["\"+\"" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:3: expected an expr after `(`, found "}"
+tokens 8:1:1-1:2 6:1:3-1:4 4:1:5-1:6 8:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 355
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 8:1:3-1:4 5:1:5-1:6 10:1:7-1:8 4:1:9-1:10 4:1:11-1:12 4:1:13-1:14 9:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 356
+accepted
+value [(Bad @1:1-1:16) (Bad @1:17-1:20)]
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 2:1:5-1:6 8:1:7-1:8 8:1:9-1:10 6:1:11-1:12 2:1:13-1:14 4:1:15-1:16 8:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 357
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \";\" before \"{\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"{\""}
+strict error 1:5: expected ";" before "{"
+tokens 5:1:1-1:2 2:1:3-1:4 5:1:5-1:6 7:1:7-1:10 0:1:10-1:10
+# 358
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before ID" :expected ["\"(\""] :found "ID"}
+strict error 1:5: expected "(" before ID
+tokens 7:1:1-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 10:1:11-1:12 9:1:13-1:14 8:1:15-1:16 8:1:17-1:18 5:1:19-1:20 8:1:21-1:22 5:1:23-1:24 4:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 359
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 360
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 6:1:5-1:6 2:1:7-1:8 3:1:9-1:10 10:1:11-1:12 8:1:13-1:14 9:1:15-1:16 1:1:17-1:18 0:1:18-1:18
+# 361
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:19-1:20 :message "expected \")\" before \";\"; \"(\" at 1:15 has no matching \")\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 10:1:5-1:6 8:1:7-1:8 8:1:9-1:10 4:1:11-1:12 4:1:13-1:14 8:1:15-1:16 2:1:17-1:18 4:1:19-1:20 6:1:21-1:22 6:1:23-1:24 5:1:25-1:26 1:1:27-1:28 0:1:28-1:28
+# 362
+accepted
+value [(Bad @1:1-1:10) (Bad @1:11-1:12) (Bad @1:13-1:20)]
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found \"}\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected "+", ";" or "(", found "}"
+tokens 2:1:1-1:2 6:1:3-1:4 1:1:5-1:6 8:1:7-1:8 4:1:9-1:10 4:1:11-1:12 10:1:13-1:14 6:1:15-1:16 2:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 363
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\" or \";\", found \"(\"" :expected ["\"+\"" "\";\""] :found "\"(\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 8:1:5-1:6 10:1:7-1:8 8:1:9-1:10 2:1:11-1:12 7:1:13-1:16 4:1:17-1:18 8:1:19-1:20 5:1:21-1:22 4:1:23-1:24 4:1:25-1:26 0:1:26-1:26
+# 364
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:19-1:20 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 1:1:3-1:4 4:1:5-1:6 8:1:7-1:8 10:1:9-1:10 8:1:11-1:12 6:1:13-1:14 2:1:15-1:16 10:1:17-1:18 1:1:19-1:20 2:1:21-1:22 6:1:23-1:24 2:1:25-1:26 0:1:26-1:26
+# 365
+rejected
+error {SyntaxError :loc @1:11-1:12 :message "expected an expr after `(`, found \",\"" :expected ["ID" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:20-1:20 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:11: expected an expr after `(`, found ","
+tokens 2:1:1-1:2 4:1:3-1:4 2:1:5-1:6 4:1:7-1:8 8:1:9-1:10 9:1:11-1:12 4:1:13-1:14 8:1:15-1:16 8:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 366
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected \"+\" or \";\", found ID" :expected ["\"+\"" "\";\""] :found "ID"}
+strict error 1:7: expected "+" or ";", found ID
+tokens 2:1:1-1:2 8:1:3-1:4 10:1:5-1:6 2:1:7-1:8 8:1:9-1:10 0:1:10-1:10
+# 367
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" after `for`, found \",\"" :expected ["\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "(" after `for`, found ","
+tokens 7:1:1-1:4 9:1:5-1:6 2:1:7-1:8 10:1:9-1:10 1:1:11-1:12 3:1:13-1:14 2:1:15-1:16 5:1:17-1:18 2:1:19-1:20 4:1:21-1:22 8:1:23-1:24 9:1:25-1:26 0:1:26-1:26
+# 368
+rejected
+error {SyntaxError :loc @1:6-1:6 :message "expected \";\" at end of input" :expected ["\"+\"" "\";\"" "\"(\""] :found "end of input"}
+strict error 1:6: expected ";" at end of input
+tokens 5:1:1-1:2 6:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 369
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \")\" before \";\"; \"(\" at 1:7 has no matching \")\"" :expected ["ID" "\"(\"" "\")\""] :found "\";\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 4:1:3-1:4 2:1:5-1:6 8:1:7-1:8 4:1:9-1:10 10:1:11-1:12 6:1:13-1:14 10:1:15-1:16 3:1:17-1:18 4:1:19-1:20 4:1:21-1:22 9:1:23-1:24 3:1:25-1:26 2:1:27-1:28 0:1:28-1:28
+# 370
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 3:1:5-1:6 10:1:7-1:8 8:1:9-1:10 8:1:11-1:12 3:1:13-1:14 0:1:14-1:14
+# 371
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 7:1:3-1:6 4:1:7-1:8 10:1:9-1:10 2:1:11-1:12 8:1:13-1:14 1:1:15-1:16 0:1:16-1:16
+# 372
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"{\"" :expected ["ID" "\"(\""] :found "\"{\""}
+strict error 1:3: expected an expr after `(`, found "{"
+tokens 8:1:1-1:2 5:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+# 373
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \")\" before \";\"; \"(\" at 1:1 has no matching \")\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:5: expected ")" before ";"; "(" at 1:1 has no matching ")"
+tokens 8:1:1-1:2 2:1:3-1:4 4:1:5-1:6 6:1:7-1:8 4:1:9-1:10 0:1:10-1:10
+# 374
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected an expr after `+`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:4: expected an expr after `+`, found end of input
+tokens 2:1:1-1:2 3:1:3-1:4 0:1:4-1:4
+# 375
+accepted
+value [(Bad @1:1-1:6) (Bad @1:7-1:12)]
+error {SyntaxError :loc @1:1-1:2 :message "expected \"{\" before \"}\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected "{" before "}"
+tokens 6:1:1-1:2 1:1:3-1:4 4:1:5-1:6 9:1:7-1:8 2:1:9-1:10 4:1:11-1:12 0:1:12-1:12
+# 376
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 5:1:5-1:6 2:1:7-1:8 4:1:9-1:10 5:1:11-1:12 1:1:13-1:14 8:1:15-1:16 8:1:17-1:18 6:1:19-1:20 8:1:21-1:22 3:1:23-1:24 1:1:25-1:26 0:1:26-1:26
+# 377
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 378
+accepted
+value [(Bad @1:1-1:2)]
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 0:1:2-1:2
+# 379
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:25-1:26 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 9:1:5-1:6 4:1:7-1:8 8:1:9-1:10 4:1:11-1:12 5:1:13-1:14 3:1:15-1:16 6:1:17-1:18 10:1:19-1:20 10:1:21-1:22 9:1:23-1:24 1:1:25-1:26 8:1:27-1:28 0:1:28-1:28
+# 380
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr or \";\" after `for (`, found \"}\"" :expected ["ID" "\";\"" "\"(\""] :found "\"}\""}
+strict error 1:7: expected an expr or ";" after `for (`, found "}"
+tokens 7:1:1-1:4 8:1:5-1:6 6:1:7-1:8 0:1:8-1:8
+# 381
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"for\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"for\""}
+strict error 1:3: expected ";" before "for"
+tokens 2:1:1-1:2 7:1:3-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 2:1:13-1:14 8:1:15-1:16 8:1:17-1:18 4:1:19-1:20 3:1:21-1:22 6:1:23-1:24 6:1:25-1:26 8:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 382
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 383
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 10:1:5-1:6 0:1:6-1:6
+# 384
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 8:1:3-1:4 8:1:5-1:6 10:1:7-1:8 4:1:9-1:10 10:1:11-1:12 8:1:13-1:14 0:1:14-1:14
+# 385
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 0:1:2-1:2
+# 386
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:3-1:4 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:21-1:22 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 1:1:3-1:4 4:1:5-1:6 10:1:7-1:8 4:1:9-1:10 10:1:11-1:12 7:1:13-1:16 10:1:17-1:18 10:1:19-1:20 1:1:21-1:22 6:1:23-1:24 10:1:25-1:26 5:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 387
+accepted
+value [(Expr (BadExpr @1:1-1:10)) (Bad @1:13-1:14) (Bad @1:15-1:16) (Bad @1:17-1:20)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \"+\"" :expected ["ID" "\"(\""] :found "\"+\""}
+strict error 1:3: expected an expr after `(`, found "+"
+tokens 8:1:1-1:2 3:1:3-1:4 2:1:5-1:6 2:1:7-1:8 10:1:9-1:10 4:1:11-1:12 4:1:13-1:14 4:1:15-1:16 8:1:17-1:18 4:1:19-1:20 0:1:20-1:20
+# 388
+rejected
+error {SyntaxError :loc @1:13-1:14 :message "expected \"+\" or \";\", found ID" :expected ["\"+\"" "\";\""] :found "ID"}
+strict error 1:13: expected "+" or ";", found ID
+tokens 5:1:1-1:2 8:1:3-1:4 2:1:5-1:6 3:1:7-1:8 2:1:9-1:10 10:1:11-1:12 2:1:13-1:14 2:1:15-1:16 9:1:17-1:18 4:1:19-1:20 10:1:21-1:22 9:1:23-1:24 8:1:25-1:26 0:1:26-1:26
+# 389
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 390
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 8:1:3-1:4 8:1:5-1:6 8:1:7-1:8 9:1:9-1:10 2:1:11-1:12 9:1:13-1:14 1:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:22 10:1:23-1:24 10:1:25-1:26 5:1:27-1:28 8:1:29-1:30 0:1:30-1:30
+# 391
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 0:1:2-1:2
+# 392
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected ID before \"+\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected ID before "+"
+tokens 5:1:1-1:2 5:1:3-1:4 3:1:5-1:6 10:1:7-1:8 4:1:9-1:10 2:1:11-1:12 2:1:13-1:14 1:1:15-1:16 10:1:17-1:18 0:1:18-1:18
+# 393
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 6:1:3-1:4 9:1:5-1:6 10:1:7-1:8 10:1:9-1:10 8:1:11-1:12 0:1:12-1:12
+# 394
+rejected
+error {SyntaxError :loc @1:2-1:2 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:2: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 0:1:2-1:2
+# 395
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found ID" :expected ["\"+\"" "\";\"" "\"(\""] :found "ID"}
+strict error 1:3: expected "+", ";" or "(", found ID
+tokens 2:1:1-1:2 2:1:3-1:4 0:1:4-1:4
+# 396
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 397
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 9:1:3-1:4 3:1:5-1:6 10:1:7-1:8 8:1:9-1:10 2:1:11-1:12 8:1:13-1:14 2:1:15-1:16 10:1:17-1:18 3:1:19-1:20 10:1:21-1:22 2:1:23-1:24 0:1:24-1:24
+# 398
+accepted
+value [(Expr (Name "b")) (Bad @1:5-1:6)]
+error {SyntaxError :loc @1:5-1:6 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:5: expected ID before ";"
+tokens 2:1:1-1:2 4:1:3-1:4 4:1:5-1:6 0:1:6-1:6
+# 399
+rejected
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:9: expected "+", "(" or ")", found ID
+tokens 5:1:1-1:2 8:1:3-1:4 8:1:5-1:6 2:1:7-1:8 2:1:9-1:10 4:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 400
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:5-1:6 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 5:1:3-1:4 1:1:5-1:6 5:1:7-1:8 2:1:9-1:10 5:1:11-1:12 2:1:13-1:14 9:1:15-1:16 3:1:17-1:18 4:1:19-1:20 3:1:21-1:22 9:1:23-1:24 0:1:24-1:24
+# 401
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \"+\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\"+\""}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before "+"
+tokens 3:1:1-1:2 2:1:3-1:4 8:1:5-1:6 2:1:7-1:8 8:1:9-1:10 10:1:11-1:12 8:1:13-1:14 4:1:15-1:16 1:1:17-1:18 8:1:19-1:20 0:1:20-1:20
+# 402
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 8:1:3-1:4 2:1:5-1:6 2:1:7-1:8 4:1:9-1:10 4:1:11-1:12 2:1:13-1:14 0:1:14-1:14
+# 403
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 404
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 10:1:5-1:6 10:1:7-1:8 2:1:9-1:10 8:1:11-1:12 1:1:13-1:14 4:1:15-1:16 9:1:17-1:18 0:1:18-1:18
+# 405
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"(\" or \")\", found ID" :expected ["\"+\"" "\"(\"" "\")\""] :found "ID"}
+strict error 1:5: expected "+", "(" or ")", found ID
+tokens 8:1:1-1:2 2:1:3-1:4 2:1:5-1:6 5:1:7-1:8 9:1:9-1:10 6:1:11-1:12 8:1:13-1:14 3:1:15-1:16 4:1:17-1:18 6:1:19-1:20 0:1:20-1:20
+# 406
+accepted
+value [(Bad @1:1-1:4)]
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 0:1:4-1:4
+# 407
+rejected
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr or \")\" after `(`, found \"+\"; \"(\" at 1:5 has no matching \")\"" :expected ["ID" "\"(\"" "\")\""] :found "\"+\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:7: expected an expr or ")" after `(`, found "+"; "(" at 1:5 has no matching ")"
+tokens 8:1:1-1:2 2:1:3-1:4 8:1:5-1:6 3:1:7-1:8 1:1:9-1:10 5:1:11-1:12 4:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 408
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"+\", \"(\" or \")\", found \"}\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"}\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:17-1:18 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:5: expected "+", "(" or ")", found "}"
+tokens 8:1:1-1:2 2:1:3-1:4 6:1:5-1:6 1:1:7-1:8 10:1:9-1:10 6:1:11-1:12 8:1:13-1:14 2:1:15-1:16 1:1:17-1:18 8:1:19-1:20 10:1:21-1:22 3:1:23-1:24 0:1:24-1:24
+# 409
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \";\" before \"{\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"{\""}
+error {SyntaxError :loc @1:7-1:8 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected ";" before "{"
+tokens 2:1:1-1:2 5:1:3-1:4 4:1:5-1:6 1:1:7-1:8 8:1:9-1:10 8:1:11-1:12 9:1:13-1:14 2:1:15-1:16 4:1:17-1:18 10:1:19-1:20 8:1:21-1:22 0:1:22-1:22
+# 410
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \";\"" :expected ["ID" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ";"
+tokens 8:1:1-1:2 4:1:3-1:4 5:1:5-1:6 8:1:7-1:8 8:1:9-1:10 8:1:11-1:12 1:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 411
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 2:1:5-1:6 5:1:7-1:8 8:1:9-1:10 2:1:11-1:12 5:1:13-1:14 9:1:15-1:16 4:1:17-1:18 8:1:19-1:20 7:1:21-1:24 5:1:25-1:26 9:1:27-1:28 0:1:28-1:28
+# 412
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \",\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\",\""}
+error {SyntaxError :loc @1:9-1:10 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ","
+tokens 9:1:1-1:2 7:1:3-1:6 8:1:7-1:8 1:1:9-1:10 8:1:11-1:12 0:1:12-1:12
+# 413
+accepted
+value []
+strict ok []
+tokens 0:1:1-1:1
+# 414
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"for\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"for\""}
+strict error 1:3: expected ";" before "for"
+tokens 2:1:1-1:2 7:1:3-1:6 2:1:7-1:8 2:1:9-1:10 0:1:10-1:10
+# 415
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:24-1:24 :message "expected an expr or \")\" after `(`, found end of input" :expected ["ID" "\"(\"" "\")\""] :found "end of input"}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 2:1:3-1:4 2:1:5-1:6 4:1:7-1:8 8:1:9-1:10 5:1:11-1:12 10:1:13-1:14 1:1:15-1:16 2:1:17-1:18 4:1:19-1:20 2:1:21-1:22 8:1:23-1:24 0:1:24-1:24
+# 416
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 10:1:3-1:4 8:1:5-1:6 2:1:7-1:8 6:1:9-1:10 2:1:11-1:12 8:1:13-1:14 8:1:15-1:16 0:1:16-1:16
+# 417
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 6:1:3-1:4 2:1:5-1:6 0:1:6-1:6
+# 418
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:7-1:8 :message "expected an expr after `+`, found \"}\"" :expected ["ID" "\"(\""] :found "\"}\""}
+error {SyntaxError :loc @1:15-1:16 :message "expected \")\" before \";\"; \"(\" at 1:11 has no matching \")\"" :expected ["\"+\"" "\")\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 2:1:3-1:4 3:1:5-1:6 6:1:7-1:8 4:1:9-1:10 8:1:11-1:12 2:1:13-1:14 4:1:15-1:16 4:1:17-1:18 5:1:19-1:20 3:1:21-1:22 0:1:22-1:22
+# 419
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected an expr after `(`, found \")\"" :expected ["ID" "\"(\""] :found "\")\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected an expr after `(`, found ")"
+tokens 8:1:1-1:2 10:1:3-1:4 8:1:5-1:6 4:1:7-1:8 10:1:9-1:10 1:1:11-1:12 9:1:13-1:14 0:1:14-1:14
+# 420
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected ID before \";\"" :expected ["ID" "\"{\"" "\"}\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:3: expected ID before ";"
+tokens 5:1:1-1:2 4:1:3-1:4 5:1:5-1:6 0:1:6-1:6
+# 421
+rejected
+error {SyntaxError :loc @1:3-1:4 :message "expected \"+\", \";\" or \"(\", found \"}\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"}\""}
+strict error 1:3: expected "+", ";" or "(", found "}"
+tokens 2:1:1-1:2 6:1:3-1:4 2:1:5-1:6 5:1:7-1:8 5:1:9-1:10 8:1:11-1:12 2:1:13-1:14 5:1:15-1:16 6:1:17-1:18 10:1:19-1:20 10:1:21-1:22 10:1:23-1:24 0:1:24-1:24
+# 422
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected end of input, ID, \"{\", \"for\" or \"(\", found \")\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\")\""}
+strict error 1:1: expected end of input, ID, "{", "for" or "(", found ")"
+tokens 10:1:1-1:2 8:1:3-1:4 10:1:5-1:6 3:1:7-1:8 5:1:9-1:10 6:1:11-1:12 2:1:13-1:14 2:1:15-1:16 2:1:17-1:18 9:1:19-1:20 7:1:21-1:24 8:1:25-1:26 10:1:27-1:28 10:1:29-1:30 0:1:30-1:30
+# 423
+rejected
+error {SyntaxError :loc @1:4-1:4 :message "expected an expr after `(`, found end of input" :expected ["ID" "\"(\""] :found "end of input"}
+strict error 1:4: expected an expr after `(`, found end of input
+tokens 8:1:1-1:2 8:1:3-1:4 0:1:4-1:4
+# 424
+rejected
+error {SyntaxError :loc @1:3-1:6 :message "expected \";\" before \"for\"" :expected ["\"+\"" "\";\"" "\"(\""] :found "\"for\""}
+error {SyntaxError :loc @1:15-1:16 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:3: expected ";" before "for"
+tokens 2:1:1-1:2 7:1:3-1:6 10:1:7-1:8 8:1:9-1:10 10:1:11-1:12 2:1:13-1:14 1:1:15-1:16 2:1:17-1:18 3:1:19-1:20 0:1:20-1:20
+# 425
+rejected
+error {SyntaxError :loc @1:5-1:6 :message "expected \"(\" before \";\"" :expected ["\"(\""] :found "\";\""}
+strict error 1:5: expected "(" before ";"
+tokens 7:1:1-1:4 4:1:5-1:6 8:1:7-1:8 6:1:9-1:10 8:1:11-1:12 8:1:13-1:14 6:1:15-1:16 4:1:17-1:18 8:1:19-1:20 5:1:21-1:22 0:1:22-1:22
+# 426
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+error {SyntaxError :loc @1:9-1:10 :message "expected \"+\", \"(\" or \")\", found \"{\"" :expected ["\"+\"" "\"(\"" "\")\""] :found "\"{\""}
+error {SyntaxError :loc @1:11-1:12 :message "unexpected character '$'" :expected [] :found "'$'"}
+error {SyntaxError :loc @1:13-1:14 :message "unexpected character '$'" :expected [] :found "'$'"}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 8:1:5-1:6 2:1:7-1:8 5:1:9-1:10 1:1:11-1:12 1:1:13-1:14 6:1:15-1:16 8:1:17-1:18 0:1:18-1:18
+# 427
+rejected
+error {SyntaxError :loc @1:1-1:2 :message "expected ID before \";\"" :expected ["end of input" "ID" "\"{\"" "\"for\"" "\"(\""] :found "\";\""}
+strict error 1:1: expected ID before ";"
+tokens 4:1:1-1:2 4:1:3-1:4 5:1:5-1:6 4:1:7-1:8 8:1:9-1:10 4:1:11-1:12 3:1:13-1:14 10:1:15-1:16 4:1:17-1:18 0:1:18-1:18

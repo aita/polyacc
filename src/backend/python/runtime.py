@@ -1343,10 +1343,12 @@ class _Shared(_t.NamedTuple):
     kernel_ptr: "_array.array[int]"
     kernel_items: "_array.array[int]"
     # Records for syntax error messages (see _syntax_error): where the list of the categories that a state
-    # expects starts in cats, what was just read (an index into strs), +close / -close for bracket states
+    # expects starts in cats, what was just read (an index into strs), +close / -close for bracket states, and
+    # for an opening bracket the category in cats of what can come before the closing one
     err_expects: "_array.array[int]"
     err_ctx: "_array.array[int]"
     err_bracket: "_array.array[int]"
+    err_inside: "_array.array[int]"
     # Categories: the number of the name in cat_names, the number of terminals, the terminals. A list of
     # them: its length, then where each starts in cats. The names are indexes into strs
     cats: "_array.array[int]"
@@ -1831,7 +1833,7 @@ class HandlingError(Checkpoint):
     _consume: bool
 
     def resume(self) -> Checkpoint:
-        env = _close(self)
+        env = _leave(self)
         return _recover(self) if env is None else _decide(env)
 
 
@@ -1972,27 +1974,67 @@ def _decide(env: Env) -> Checkpoint:
     return AboutToReduce(env, -code - 2)
 
 
-def _close(h: HandlingError) -> Env | None:
-    """Recovery drops tokens until one fits, but not past the end of the brackets around the error: if
-    the token closes them, what has the error goes, and the parser continues inside the brackets without
-    it. None if this is not so."""
+def _in_category(t: _ParseTables, at: int, kind: int) -> bool:
+    """Whether a terminal is in the category that starts at ``at`` in cats."""
+    cats = t.shared.cats
+    return kind in cats[at + 2 : at + 2 + cats[at + 1]]
+
+
+def _leave(h: HandlingError) -> Env | None:
+    """Recovery drops tokens until one fits, but not past the end of what has the error:
+
+    - if the token closes the brackets around it, what has the error goes, and the parser continues inside
+      the brackets without it;
+    - if the token cannot be in these brackets, they were not closed, and the parser continues where it takes
+      the token outside of them, after an error symbol in place of what has the brackets if it takes one there.
+
+    None if this is not so."""
     e = h.env
     t = e._tables
     la = e._lookahead
-    if la is None or h._consume or h._pop > 0 or h.error is not None or e._err_shifts != _ERR_SHIFTS or e._nest > 0 or t.brackets[la.kind] != -1:
+    if la is None or h._consume or h._pop > 0 or h.error is not None or e._err_shifts != _ERR_SHIFTS or e._nest > 0:
+        return None
+    kind = la.kind
+    closes = t.brackets[kind] == -1
+    if not (closes or t.recovers):
         return None
     budget = _TRIAL_STEPS
     closed: list[int] = []
+    # Whether the parser is outside of the brackets around the error
+    left = False
+    lo, hi = e._top.loc.start, e._top.loc.end
     top = e._top.below
     while top is not None and budget > 0:
-        st, _, budget = _repair_step(t, top, la.kind, budget - 1)
-        if st != 2:
-            return _unread(e, top)
-        b = t.shared.err_bracket[t.error[top.state]]
+        budget -= 1
+        if closes:
+            st, _, budget = _repair_step(t, top, kind, budget)
+            if st != 2:
+                return _unread(e, top)
+        if closes or left:
+            code = _row(t, top.state).get(1)
+            if code is not None and code >= 0:
+                st, _, budget = _repair_step(t, _Frame(code, None, NO_LOC, top), kind, budget)
+                if st != 2:
+                    #@fx
+                    error = _Frame(code, h._info, Loc(lo, hi), top, 0, top.states)
+                    return Env(t, error, la, e._externs, _ERR_SHIFTS, e._errors, 0, e._max_depth, top.states)
+                    #@plain
+                    #- return Env(t, _Frame(code, h._info, Loc(lo, hi), top), la, e._externs, _ERR_SHIFTS, e._errors, 0, e._max_depth)
+                    #@end
+        r = t.error[top.state]
+        b = t.shared.err_bracket[r]
         if b < 0:
             closed.append(-b)
-        elif b > 0 and (not closed or closed.pop() != b):
-            return None
+        elif b > 0 and closed and closed[-1] == b:
+            closed.pop()
+        elif b > 0:
+            if closed or not t.recovers or b == kind or _in_category(t, t.shared.err_inside[r], kind):
+                return None
+            left = True
+        if top.loc.start.offset < lo.offset:
+            lo = top.loc.start
+        if top.loc.end.offset > hi.offset:
+            hi = top.loc.end
         top = top.below
     return None
 
@@ -2636,7 +2678,7 @@ def _go_on(t: _ParseTables, cp: Checkpoint, it: _abc.Iterator[Token], limit: int
                 since = 0
                 cp = InputNeeded(env)
                 continue
-            env = _close(cp)
+            env = _leave(cp)
             if env is not None:
                 cp = _decide(env)
                 continue
@@ -3355,23 +3397,46 @@ class _Glr:
             known[i] = found
         return found
 
-    def bracket_place(self, kind: int) -> int | None:
-        """The last place within the innermost open brackets where a stack takes a terminal that closes them."""
+    def leave_place(self, kind: int) -> tuple[int, bool] | None:
+        """Where the parser goes on if the token ends what has the error, as _leave: the place, and whether
+        the error symbol comes first there."""
+        t = self.t
+        closes = t.brackets[kind] == -1
+        if not (closes or t.recovers):
+            return None
         work = self.limited()
         closed = 0
+        left = False
         for i in range(len(self.history) - 1, -1, -1):
             if closed == 0:
-                takes = _glr_takes(self.t, self.history[i], kind, work)
-                if takes is None:
-                    return None
-                if takes:
-                    return i
+                if closes:
+                    takes = _glr_takes(t, self.history[i], kind, work)
+                    if takes is None:
+                        return None
+                    if takes:
+                        return i, False
+                if (closes or left) and i + 1 < len(self.history):
+                    # Whether a stack takes the error symbol, and then the token
+                    work.done += 1
+                    nodes = _glr_reduce(t, self.history[i], 1, work)
+                    if nodes is None:
+                        return None
+                    to = _glr_shift(t, nodes, Token(1, None, NO_LOC, ""), work)
+                    takes = _glr_takes(t, to, kind, work) if to else False
+                    if takes is None:
+                        return None
+                    if takes:
+                        return i, True
             work.done += 1
             if work.done > work.max:
                 return None
             closed += self.bracket(i)
             if closed > 0:
-                return None
+                r = t.error[self.history[i][0].state]
+                if not t.recovers or t.shared.err_bracket[r] == kind or _in_category(t, t.shared.err_inside[r], kind):
+                    return None
+                closed = 0
+                left = True
         return None
 
     def bracket(self, place: int) -> int:
@@ -3395,7 +3460,15 @@ class _Glr:
         if place is None:
             return False
         self.nest = max(self.nest + self.t.brackets[tok.kind], 0) if again else 0
-        start = tok.loc.start
+        self.shift_error(place, tok.loc, info)
+        self.err_shifts = _ERR_SHIFTS
+        if not again and tok.kind != 1:
+            self.buf.insert(0, tok)
+        return True
+
+    def shift_error(self, place: int, last: Loc, info: SyntaxErrorInfo) -> None:
+        """Go back to the place, and shift the error symbol instead of what was read since and what is at last."""
+        start = last.start
         if place + 1 < len(self.history):
             leaf = self.history[place + 1][0].edges[0].leaf
             assert leaf is not None
@@ -3405,12 +3478,8 @@ class _Glr:
         work.num = self.work.num
         nodes = _glr_reduce(self.t, self.history[-1], 1, work)
         assert nodes is not None
-        self.history.append(_glr_shift(self.t, nodes, Token(1, info, Loc(start, tok.loc.end), ""), work))
+        self.history.append(_glr_shift(self.t, nodes, Token(1, info, Loc(start, last.end), ""), work))
         self.work.num = work.num
-        self.err_shifts = _ERR_SHIFTS
-        if not again and tok.kind != 1:
-            self.buf.insert(0, tok)
-        return True
 
 
 # Gets what the chosen readings are made of: the tokens (True) and productions (False)
@@ -3501,10 +3570,15 @@ def _glr_run(
                 continue
         if error is not None:
             errors.append(error)
-        if p.err_shifts == _ERR_SHIFTS and p.nest == 0 and t.brackets[kind] == -1:
-            place = p.bracket_place(kind)
-            if place is not None:
-                p.back(place)
+        if p.err_shifts == _ERR_SHIFTS and p.nest == 0:
+            to_place = p.leave_place(kind)
+            if to_place is not None:
+                if to_place[1]:
+                    # What was dropped ends where the last symbol ends
+                    end = p.history[-1][0].end
+                    p.shift_error(to_place[0], Loc(end, end), errors[-1])
+                else:
+                    p.back(to_place[0])
                 buf.insert(0, tok)
                 continue
         if t.recovers and p.recover(tok, errors[-1]):

@@ -668,10 +668,11 @@ impl<'a> Emitter<'a> {
         for e in &t.errors {
             let _ = writeln!(
                 out,
-                "    TyErrInfo {{ expects: {}, ctx: {}, bracket: {} }},",
+                "    TyErrInfo {{ expects: {}, ctx: {}, bracket: {}, inside: {} }},",
                 e.expects,
                 rs_str(&e.ctx),
-                e.bracket
+                e.bracket,
+                e.inside
             );
         }
         let names: Vec<String> = t.cat_names.iter().map(|x| rs_str(x)).collect();
