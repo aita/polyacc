@@ -181,7 +181,8 @@ extern ocaml "Ast"
 type loc = { line, column, end_line, end_column }
 
 type Expr { kind as desc, loc } =
-  | Num | Bin { left as lhs, op, right as rhs } as Binary
+  | Num
+  | Bin { left as lhs, op, right as rhs } as Binary
 
 type Op = Add | Sub
 ```
@@ -218,6 +219,9 @@ $ ocamlopt ast.ml arith.ml eval.ml -o eval
 $ ./eval
 7, up to column 11
 ```
+
+When the spec changes, `polypact types arith.polypact --update arith.types` adds what is new to the table and takes out
+what is gone, and `polypact fmt` formats tables as it does specs.
 
 The compiler checks that the types are really those that the table says. Two things are not possible: a location inside
 a list, an option, a map or a tuple of such a type, and a field `loc: loc` in one of its constructors.

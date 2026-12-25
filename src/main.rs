@@ -126,6 +126,8 @@ usage:
                                            the spec, to edit and give to `polypact build --types`:
                                            names that differ (`Expr as expression`), and without
                                            the types that are to be generated
+                 --update <file>           Bring a table up to date with the spec: what is new is
+                                           added, and what is gone taken out. Your names stay
   polypact ir     <spec> [-o <file>]
                                            Write the backend IR (polypact::ir::Ir) as an
                                            S-expression, for debugging and tools (see docs/IR.md)
@@ -153,7 +155,7 @@ const HINT: &str = "`polypact help` lists the commands and their options";
 /// The options that take a value
 const VALUE_OPTS: &[&str] = &[
     "--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init",
-    "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root", "--types", "--module",
+    "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root", "--types", "--module", "--update",
 ];
 
 const FLAGS: &[&str] = &[
@@ -173,7 +175,7 @@ fn options_of(cmd: &str) -> Option<&'static [&'static str]> {
         "generate" => &["--start", "--count", "--seed", "--depth", "-F", "--json", "-o"],
         "graph" => &["--rules", "--lexer", "--state", "--depth", "-F"],
         "build" => &["--target", "-t", "-o", "--opt", "--cython", "--types"],
-        "types" => &["--target", "-t", "-o", "--module"],
+        "types" => &["--target", "-t", "-o", "--module", "--update"],
         "ir" => &["-o", "--json", "--width", "--indent", "--compact", "--code"],
         _ => return None,
     })
@@ -626,6 +628,46 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                 .map(|&(o, c)| format!("{} {}", g.terminals[o].name, g.terminals[c].name))
                 .collect();
             println!("\n# bracket pairs\n  {}", if pairs.is_empty() { "(none)".to_string() } else { pairs.join(", ") });
+            ExitCode::SUCCESS
+        }
+        "types" if opt("--update").is_some() => {
+            let path = opt("--update").unwrap();
+            if let Some(o) = ["-o", "--module"].into_iter().find(|o| opt(o).is_some()) {
+                polypact::report!("error: `--update` changes the table in place, without `{}`", o);
+                return ExitCode::from(2);
+            }
+            let src = match std::fs::read_to_string(&path) {
+                Ok(s) => s,
+                Err(e) => {
+                    polypact::report!("error: cannot read {}: {}", path, e);
+                    return ExitCode::from(2);
+                }
+            };
+            let Some(lang) = polypact::host::edit::target(&src) else {
+                polypact::report!("error: {} is not a table of types: these start with `extern ocaml \"Module\"`", path);
+                return ExitCode::from(2);
+            };
+            let mut diags = polypact::diag::Diagnostics::new();
+            let Some(u) = polypact::host::edit::update(&src, target.as_deref().unwrap_or(&lang), &checked.types, &mut diags) else {
+                let file = SourceFile::new(&path, src.as_str());
+                for d in &diags.items {
+                    polypact::report!("{}", if short { diag::render_short(&file, d) } else { diag::render(&file, d) });
+                }
+                return ExitCode::from(1);
+            };
+            if u.table != src {
+                if let Err(e) = polypact::files::write_named(std::path::Path::new(&path), &u.table) {
+                    polypact::report!("error: cannot write {}: {}", path, e);
+                    return ExitCode::from(2);
+                }
+            }
+            u.changes.iter().for_each(|c| println!("{}", c));
+            if u.changes.is_empty() {
+                println!("{} is up to date", path);
+            }
+            if !u.generated.is_empty() {
+                println!("not in the table, so generated: {}", u.generated.join(", "));
+            }
             ExitCode::SUCCESS
         }
         "types" => {

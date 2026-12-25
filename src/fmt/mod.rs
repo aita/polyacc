@@ -14,7 +14,7 @@ use crate::diag::Diagnostics;
 /// The default line width
 pub const DEFAULT_WIDTH: usize = 100;
 
-/// Format a spec. A spec with syntax errors is not formatted: its diagnostics are returned.
+/// Format a spec, or a table of the host's types ([`crate::host`]). A spec with syntax errors is not formatted: its diagnostics are returned.
 pub fn format(src: &str, width: usize) -> Result<String, Diagnostics> {
     crate::on_own_stack(|| format_here(src, width))
 }
@@ -22,6 +22,13 @@ pub fn format(src: &str, width: usize) -> Result<String, Diagnostics> {
 fn format_here(src: &str, width: usize) -> Result<String, Diagnostics> {
     let mut diags = Diagnostics::new();
     let toks = crate::lexer::lex(src, &mut diags);
+    if crate::host::edit::is_table(&toks) {
+        let target = crate::host::edit::target(src).unwrap_or_default();
+        return match crate::host::parse(src, &target, &mut diags) {
+            Some(_) => Ok(crate::host::edit::format(src, &toks, width)),
+            None => Err(diags),
+        };
+    }
     let spec = crate::parser::parse_part(toks.clone(), &mut diags);
     match spec {
         Some(spec) if !diags.has_errors() => Ok(printer::print(src, &toks, &spec, width)),

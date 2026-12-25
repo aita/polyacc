@@ -17,6 +17,8 @@
 //! not what the backend makes of the spec's.
 //! A variant type without `{ kind, loc }` has no location in the host.
 
+pub mod edit;
+
 use crate::diag::Diagnostics;
 use crate::elab::types::{Payload, Ty, TypeDecl, TypeId, TypeKind, TypeTable};
 use crate::lexer::{Tok, Token};
@@ -353,44 +355,36 @@ pub fn template(target: &str, module: &str, types: &TypeTable) -> String {
     out
 }
 
-/// `a, b, c`, in lines of up to 100 columns that start with `indent`
-fn fill(items: &[String], indent: &str, first: &str, sep: &str) -> String {
-    let mut out = String::new();
-    let mut line = format!("{}{}", indent, first);
-    for (k, x) in items.iter().enumerate() {
-        let x = if k == 0 { x.clone() } else { format!("{}{}", sep, x) };
-        if line.len() + x.len() > 100 && k > 0 {
-            out += &format!("{}\n", line.trim_end());
-            line = format!("{}{}", indent, x.trim_start());
-        } else {
-            line += &x;
-        }
-    }
-    format!("{}{}\n", out, line)
-}
-
+/// The declaration of a type with the usual names, after an empty line
 fn decl(d: &TypeDecl) -> String {
+    let width = crate::fmt::DEFAULT_WIDTH;
     match &d.kind {
         TypeKind::Record(fs) => {
             let names: Vec<String> = fs.iter().map(|f| f.name.clone()).collect();
-            let one = format!("\ntype {} = {{ {} }}\n", d.name, names.join(", "));
-            if one.len() <= 102 {
-                return one;
+            let one = format!("type {} = {{ {} }}", d.name, names.join(", "));
+            if crate::fmt::doc::width(&one) <= width {
+                return format!("\n{}\n", one);
             }
             let all: String = names.iter().map(|n| format!("  {},\n", n)).collect();
             format!("\ntype {} = {{\n{}}}\n", d.name, all)
         }
         TypeKind::Variant(cs) => {
-            let ctors: Vec<String> = cs
-                .iter()
-                .map(|c| match &c.payload {
-                    Payload::Record(fs) => format!("{} {{ {} }}", c.name, fs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")),
-                    _ => c.name.clone(),
-                })
-                .collect();
-            format!("\ntype {}{} =\n{}", d.name, if is_node(d) { " { kind, loc }" } else { "" }, fill(&ctors, "  ", "| ", " | "))
+            let ctors: Vec<String> = cs.iter().map(ctor).collect();
+            let one = format!("type {} = {}", d.name, ctors.join(" | "));
+            if !is_node(d) && crate::fmt::doc::width(&one) <= width {
+                return format!("\n{}\n", one);
+            }
+            format!("\ntype {}{} =\n{}", d.name, if is_node(d) { " { kind, loc }" } else { "" }, edit::fill(&ctors, width))
         }
         TypeKind::Pending => String::new(),
+    }
+}
+
+/// A constructor with its fields, if they have names
+fn ctor(c: &crate::elab::types::Ctor) -> String {
+    match &c.payload {
+        Payload::Record(fs) => format!("{} {{ {} }}", c.name, fs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")),
+        _ => c.name.clone(),
     }
 }
 
@@ -426,7 +420,7 @@ rule s = | \"x\" -> Only { args: [] }
         assert_eq!(
             t,
             "extern ocaml \"Syntax.Ast\"\n\ntype loc = { line, column, end_line, end_column }\n\ntype Lit { kind, loc } =\n  | Int | None_\n
-type Op =\n  | Add | Sub\n\ntype Expr { kind, loc } =\n  | Bin { op, left } | Const | Many\n\ntype Arg = { name, value, at }\n\ntype Only = { args }\n"
+type Op = Add | Sub\n\ntype Expr { kind, loc } =\n  | Bin { op, left }\n  | Const | Many\n\ntype Arg = { name, value, at }\n\ntype Only = { args }\n"
         );
         let h = read(&t).unwrap();
         assert_eq!(h.types.iter().flatten().count(), 5);

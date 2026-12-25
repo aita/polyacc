@@ -772,6 +772,8 @@ fn command_line_mistakes() {
         (&["types", spec], 2, "error: `polypact types` needs --target ocaml"),
         (&["types", spec, "--target", "rust", "--module", "m"], 2, "error: `polypact types` is only for --target ocaml so far, not rust"),
         (&["types", spec, "--target", "ocaml"], 2, "error: `polypact types` needs --module"),
+        (&["types", spec, "--update", "Cargo.toml"], 2, "error: Cargo.toml is not a table of types"),
+        (&["types", spec, "--update", "x", "-o", "y"], 2, "error: `--update` changes the table in place, without `-o`"),
         (&["types", spec, "--target", "ocaml", "--module", "M", "-o", "Cargo.toml"], 2, "error: Cargo.toml exists already"),
         (&["build", spec, "--target", "ocaml", "--types", "tests/none.types"], 2, "error: cannot read tests/none.types"),
         (&["run", spec, "--max-errors=1", "-e", "+ 1; + 2"], 1, "<-e>:1:1: error: "),
@@ -786,6 +788,28 @@ fn command_line_mistakes() {
     let (code, out, _) = polypact(&["--version"], None);
     assert_eq!((code, out), (0, format!("polypact {}\n", env!("CARGO_PKG_VERSION"))));
     assert_eq!(polypact(&["run", "--help"], None).0, 0);
+}
+
+/// A table of types that the host has is changed in place, and only if the spec did
+#[test]
+fn types_of_the_host() {
+    let dir = polypact::files::temp_dir(&format!("polypact-types-{}", std::process::id())).unwrap();
+    let path = dir.join("host.types");
+    let (file, spec) = (path.to_str().unwrap(), "tests/ocaml/host.polypact");
+    let table = std::fs::read_to_string("tests/ocaml/host.types").unwrap();
+    std::fs::write(&path, &table).unwrap();
+    assert_eq!(polypact(&["fmt", "--check", file], None).0, 0, "tests/ocaml/host.types is not formatted");
+    // (The spec has warnings)
+    let update = || {
+        let (code, out, _) = polypact(&["types", spec, "--update", file], None);
+        assert_eq!(code, 0);
+        out
+    };
+    assert_eq!(update(), format!("{} is up to date\nnot in the table, so generated: Part\n", file));
+    std::fs::write(&path, table.replace("Let | ", "Let | Old | ").replace(", at as where", "")).unwrap();
+    assert_eq!(update(), "added the field `at` to `Arg`\nremoved the constructor `Old` from `Stmt`\nnot in the table, so generated: Part\n");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), table.replace("at as where", "at"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// `polypact locale` lists the messages of the spec also if it has no locale yet
