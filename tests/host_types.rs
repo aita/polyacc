@@ -104,3 +104,39 @@ fn go() {
     let dir = run("go", &Build { target: "go", files, commands });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The errors for a table for tests/ocaml/host.polypact, without the file
+fn refused(target: &str, table: &str) -> String {
+    let dir = polypact::files::temp_dir(&format!("polypact-host-bad-{}-{}", target, std::process::id())).unwrap();
+    let file = dir.join("t.types");
+    std::fs::write(&file, table).unwrap();
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ocaml/host.polypact");
+    let r = Command::new(env!("CARGO_BIN_EXE_polypact")).arg("build").arg(spec).args(["--short", "--target", target, "--types"]).arg(&file).arg("-o").arg(&dir).run();
+    assert_eq!(r.status.code(), Some(1), "{}", table);
+    std::fs::remove_dir_all(&dir).unwrap();
+    let all = String::from_utf8(r.stderr).unwrap();
+    all.lines().filter_map(|l| l.split_once("t.types:")).map(|(_, l)| format!("{}\n", l.trim())).collect()
+}
+
+#[test]
+fn rust() {
+    if !have("rust") {
+        return;
+    }
+    let files = &[("host_ast.rs", "host_ast.rs"), ("host_test.rs", "host_test.rs")];
+    let dir = run("rust", &Build { target: "rust", files, commands: &["rustc --edition 2021 -A dead_code -D warnings host_test.rs", "./host_test"] });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rust_mistakes() {
+    let all = |module: &str, expr: &str, op: &str| {
+        let loc = "type loc = { line, column, end_line, end_column }";
+        let types = "type Lit = Int | Str | Null\ntype Arg = { name, value, at }\ntype Stmt { kind, loc } = Let | Eval | Block";
+        refused("rust", &format!("extern rust \"{}\"\n{}\n{}\ntype Expr{} = Const | Name | Bin | Call\ntype Op{} = Add | Sub\n", module, loc, types, expr, op))
+    };
+    assert_eq!(all("crate:ast", " { kind, loc }", ""), "`crate:ast` is not the path of a Rust module\n");
+    assert_eq!(all("crate::ast", " { kind, loc }", " as fn"), "`fn` cannot be the name of a type in Rust\n");
+    assert_eq!(all("ast", " { kind }", " as Lit"), "the actions read the location of a `Expr`, which it does not have in the table: write `type Expr { kind, loc } =`\n`Lit` and `Op` are the same type in the table, which they cannot be in Rust\n");
+    assert!(all("ast", " { loc }", "").contains("error: these are the fields with the constructor and the location: `{ kind, loc }` or `{ kind }`"));
+}

@@ -40,6 +40,9 @@ fn items(toks: &[Token]) -> Vec<Item> {
         let start = i;
         if word(&toks[i], "extern") {
             i += 3;
+            if i < n && word(&toks[i], "as") {
+                i += 2;
+            }
             out.push(Item { all: start..i, head: start..i, eq: None, record: false, parts: vec![] });
             continue;
         }
@@ -151,7 +154,7 @@ impl<'a> Printer<'a> {
         for i in r.clone() {
             let t = &self.toks[i];
             let after = (i > r.start).then(|| &self.toks[i - 1].tok);
-            if !(after.is_none() || matches!(t.tok, Tok::Comma | Tok::LParen | Tok::RParen) || after == Some(&Tok::LParen) || t.tok == Tok::RBrace && (after == Some(&Tok::LBrace) || after == Some(&Tok::Comma))) {
+            if !(after.is_none() || matches!(t.tok, Tok::Comma | Tok::LParen | Tok::RParen | Tok::Colon | Tok::Dot) || matches!(after, Some(Tok::LParen | Tok::Dot)) || t.tok == Tok::RBrace && (after == Some(&Tok::LBrace) || after == Some(&Tok::Comma))) {
                 out.push(' ');
             }
             if matches!(t.tok, Tok::RBrace | Tok::RParen) && out.ends_with(',') {
@@ -556,6 +559,17 @@ rule s = | \"x\" -> Arg { name: \"\", value: None, at: $loc }
         let u = updated_for("python", "extern python \"a\"\ntype loc type Expr { loc } type Lit as L = {}type Op as type");
         assert_eq!(u.table, "extern python \"a\"\ntype loc\ntype Expr { loc } = Const(_0) | Many(_0)\ntype Lit as L = Int(_0)\ntype Op as type\n");
         assert_eq!(u.changes.len(), 4);
+    }
+
+    #[test]
+    fn names_of_c_cpp_and_rust() {
+        for t in [
+            "extern cpp \"ast.hpp\" as ast\n\ntype Lit { kind, loc } = Int(num) | None_\n",
+            "extern c \"ast.h\" as My\ntype Lit { kind, u, loc } = Int(n) as LIT_INT.num | None_\n",
+            "extern rust \"crate::ast\"\ntype Lit { kind as desc: Desc, loc } = Int | None_\n",
+        ] {
+            assert_eq!(fmt(&t.replace(": Desc", ":Desc").replace(".num", " . num").replace(", ", " ,")), t);
+        }
     }
 
     #[test]

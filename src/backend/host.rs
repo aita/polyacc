@@ -217,6 +217,25 @@ pub fn problems(table: &HostTypes, c: &Checked, code: &Code, lang: &str, loc: &s
     out
 }
 
+/// What the targets whose trees are in an arena cannot have in a table: two types that are one in the host, and that of
+/// the diagnostics
+pub fn generated_only(table: &HostTypes, c: &Checked, lang: &str) -> Vec<String> {
+    let mut out = vec![];
+    for (k, (t, d)) in table.types.iter().zip(&c.types.decls).enumerate() {
+        let Some(t) = t else { continue };
+        if c.diagnostic_type.is_some_and(|x| x.0 as usize == k) {
+            out.push(format!("`{}` is the type of the diagnostics, which is always generated in {}: take it out of the table", d.name, lang));
+        }
+        let host = |t: &crate::host::HostType| (t.module.clone(), t.space.clone(), t.name.host.clone().unwrap_or_else(|| t.name.name.clone()));
+        for (u, e) in table.types.iter().zip(&c.types.decls).take(k).filter_map(|(u, e)| Some((u.as_ref()?, e))) {
+            if host(t) == host(u) {
+                out.push(format!("`{}` and `{}` are the same type in the table, which they cannot be in {}", e.name, d.name, lang));
+            }
+        }
+    }
+    out
+}
+
 fn has_loc(t: &Ty) -> bool {
     match t {
         Ty::Loc => true,

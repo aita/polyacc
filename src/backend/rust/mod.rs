@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod style;
 mod types;
 #[cfg(test)]
@@ -212,9 +213,13 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
     vec![]
 }
 
+pub use host::problems as host_problems;
+
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
-    let p = Program::new(c, g, &style::RustStyle);
-    let x = Cx::new(&p, g);
+    let mut p = Program::new(c, g, &style::RustStyle);
+    let hosts = host::RustHosts::new(c);
+    hosts.apply(&mut p.names);
+    let x = Cx::new(&p, g, hosts);
     let dialects = dialects(c, g, v);
     let mut e = Emitter { c, g, v, x: &x, tables: layout::parse_layout(c, g, v), lex: (!c.lexers.is_empty()).then(|| layout::lex_layout(c, dialects.as_ref())), dialects, out: String::new() };
     e.emit_all();

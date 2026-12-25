@@ -24,7 +24,7 @@ use crate::span::Span;
 use std::collections::HashSet;
 
 /// The targets that take tables so far
-pub const TARGETS: [&str; 5] = ["ocaml", "python", "ts", "java", "go"];
+pub const TARGETS: [&str; 6] = ["ocaml", "python", "ts", "java", "go", "rust"];
 
 /// The name of the target in tables, if it takes them
 pub fn target(name: &str) -> Option<&'static str> {
@@ -32,6 +32,8 @@ pub fn target(name: &str) -> Option<&'static str> {
         "ml" => "ocaml",
         "py" => "python",
         "typescript" => "ts",
+        "rs" => "rust",
+        "c++" => "cpp",
         n => n,
     };
     TARGETS.into_iter().find(|t| *t == name)
@@ -76,10 +78,16 @@ pub struct HostType {
     /// The module that has it
     pub module: String,
     pub name: Name,
-    /// The names of the fields of a variant type that say which constructor it is (OCaml, where a value is a record of
-    /// the constructor and the location, and TypeScript), and where: `{ kind, loc }`
+    /// What the names of the module start with: `extern cpp "ast.hpp" as ast` (the namespace; for C, the prefix)
+    pub space: Option<String>,
+    /// The names of the fields of a variant type that say which constructor it is (OCaml, Rust and C++, where a value is
+    /// a record of the constructor and the location, TypeScript and C), and where: `{ kind, loc }`
     pub tag: Option<Name>,
     pub loc: Option<Name>,
+    /// Rust: the enum of the constructors, `{ kind: Desc, loc }`
+    pub tag_type: Option<String>,
+    /// C: the union of the constructors, `{ kind, u, loc }`. None: it has no name
+    pub union: Option<Name>,
     pub kind: HostKind,
 }
 
@@ -179,6 +187,35 @@ impl Parser<'_> {
         Some(s)
     }
 
+    /// C: `EXPR_BINARY.bin`, a constant and a member of the union
+    fn member(&mut self, n: &mut Name) -> Option<()> {
+        if let (Some(host), "c", Tok::Dot) = (&mut n.host, self.target, self.tok()) {
+            self.next();
+            *host += &format!(".{}", self.host_name()?);
+        }
+        Some(())
+    }
+
+    /// What is around the constructors: `{ kind, loc }`, for Rust also `{ kind: Desc, loc }`
+    fn parts(&mut self, tag_type: &mut Option<String>) -> Option<Vec<Name>> {
+        if self.target != "rust" {
+            return self.names();
+        }
+        self.expect(Tok::LBrace)?;
+        let mut out = vec![];
+        while !self.eat(&Tok::RBrace) {
+            out.push(self.name("the name of a field")?);
+            if out.last().is_some_and(|n| n.name == "kind") && self.eat(&Tok::Colon) {
+                *tag_type = Some(self.host_name()?);
+            }
+            if !self.eat(&Tok::Comma) {
+                self.expect(Tok::RBrace)?;
+                break;
+            }
+        }
+        Some(out)
+    }
+
     /// `{ a, b as c }`
     fn names(&mut self) -> Option<Vec<Name>> {
         self.expect(Tok::LBrace)?;
@@ -210,7 +247,7 @@ impl Parser<'_> {
 
     fn table(&mut self) -> Option<Vec<HostType>> {
         let mut out = vec![];
-        let mut module = None;
+        let (mut module, mut space) = (None, None);
         while *self.tok() != Tok::Eof {
             if self.is_word("extern") {
                 self.next();
@@ -221,7 +258,11 @@ impl Parser<'_> {
                 }
                 let Tok::Str(s) = self.tok().clone() else { return self.expected("the module that has the types, as a string") };
                 self.next();
-                module = Some(s);
+                (module, space) = (Some(s), None);
+                if matches!(self.target, "cpp" | "c") && self.is_word("as") {
+                    self.next();
+                    space = Some(self.host_name()?);
+                }
             } else if self.is_word("type") {
                 let Some(m) = &module else {
                     self.diags.error(self.span(), format!("the module of the type is missing: a table starts with `extern {} \"Module\"`", self.target));
@@ -229,7 +270,8 @@ impl Parser<'_> {
                 };
                 let m = m.clone();
                 self.next();
-                out.push(self.decl(m)?);
+                let t = self.decl(m)?;
+                out.push(HostType { space: space.clone(), ..t });
             } else {
                 return self.expected("`extern` or `type`");
             }
@@ -240,15 +282,23 @@ impl Parser<'_> {
     fn decl(&mut self, module: String) -> Option<HostType> {
         let name = self.name("the name of a type")?;
         let at = self.span();
-        let (mut tag, mut loc) = (None, None);
+        let (mut tag, mut loc, mut tag_type, mut union) = (None, None, None, None);
         if *self.tok() == Tok::LBrace {
-            let parts = self.names()?;
+            let parts = self.parts(&mut tag_type)?;
             let names: Vec<&str> = parts.iter().map(|n| n.name.as_str()).collect();
             let (ok, what) = match self.target {
                 "ocaml" => (names == ["kind", "loc"], "these are the fields with the constructor and the location: `{ kind, loc }`, with `as` if they have other names"),
                 "ts" => (
                     [&["kind"][..], &["kind", "loc"]].contains(&&names[..]),
                     "these are the fields with the name of the constructor and the location: `{ kind, loc }`, or `{ kind }` if there is no location, with `as` if they have other names",
+                ),
+                "rust" | "cpp" => (
+                    [&["kind"][..], &["kind", "loc"]].contains(&&names[..]),
+                    "these are the fields with the constructor and the location: `{ kind, loc }` or `{ kind }`, with `as` if they have other names",
+                ),
+                "c" => (
+                    [&["kind"][..], &["kind", "u"], &["kind", "loc"], &["kind", "u", "loc"]].contains(&&names[..]),
+                    "these are the fields with the constant of the constructor, the union and the location: `{ kind, u, loc }`, with `as` if they have other names, without `u` if the union has no name, and without `loc` if there is no location",
                 ),
                 _ => (names == ["loc"], "this is the field with the location: `{ loc }`, with `as` if it has another name"),
             };
@@ -257,20 +307,24 @@ impl Parser<'_> {
                 return None;
             }
             for n in parts {
-                let part = if n.name == "loc" { &mut loc } else { &mut tag };
+                let part = match &n.name[..] {
+                    "loc" => &mut loc,
+                    "u" => &mut union,
+                    _ => &mut tag,
+                };
                 *part = Some(n);
             }
         }
         if !self.eat(&Tok::Eq) {
             // All names are the same. (`load` makes a record of it if it is one)
-            return Some(HostType { module, name, tag, loc, kind: HostKind::Variant(vec![]) });
+            return Some(HostType { module, space: None, name, tag, loc, tag_type, union, kind: HostKind::Variant(vec![]) });
         }
         if *self.tok() == Tok::LBrace {
             if tag.is_some() || loc.is_some() {
                 self.diags.error(at, "a record has no `{ .. }` here: its fields are all in the braces after `=`");
                 return None;
             }
-            return Some(HostType { module, name, tag, loc, kind: HostKind::Record(self.names()?) });
+            return Some(HostType { module, space: None, name, tag, loc, tag_type, union, kind: HostKind::Record(self.names()?) });
         }
         self.eat(&Tok::Bar);
         let mut ctors = vec![];
@@ -279,12 +333,13 @@ impl Parser<'_> {
             let fields = if *self.tok() == Tok::LBrace { self.names()? } else { vec![] };
             let positions = if *self.tok() == Tok::LParen { self.positions()? } else { vec![] };
             self.rename(&mut name)?;
+            self.member(&mut name)?;
             ctors.push(HostCtor { name, fields, positions });
             if !self.eat(&Tok::Bar) {
                 break;
             }
         }
-        Some(HostType { module, name, tag, loc, kind: HostKind::Variant(ctors) })
+        Some(HostType { module, space: None, name, tag, loc, tag_type, union, kind: HostKind::Variant(ctors) })
     }
 }
 
@@ -448,21 +503,26 @@ fn decl(target: &str, d: &TypeDecl) -> String {
 
 /// The usual names of the fields of a variant type around the constructor's
 fn node(target: &str) -> &'static str {
-    if matches!(target, "ocaml" | "ts") { " { kind, loc }" } else { " { loc }" }
+    match target {
+        "ocaml" | "ts" | "rust" | "cpp" => " { kind, loc }",
+        "c" => " { kind, u, loc }",
+        _ => " { loc }",
+    }
 }
 
-/// The constructors whose fields have names in the host but not in the spec, with their number: the table should have these
+/// The constructors whose fields have names in the host but not in the spec, with their number: the table should have these.
+/// They have none in OCaml either, and need none in Rust
 fn positional<'a>(target: &str, d: &'a TypeDecl) -> impl Iterator<Item = (&'a str, usize)> {
     let cs = match &d.kind {
-        TypeKind::Variant(cs) if target != "ocaml" => &cs[..],
+        TypeKind::Variant(cs) if !matches!(target, "ocaml" | "rust") => &cs[..],
         _ => &[],
     };
     cs.iter().filter(|c| !matches!(c.payload, Payload::Record(_))).map(|c| (c.name.as_str(), c.payload.tys().len())).filter(|&(_, n)| n > 0)
 }
 
-/// `(_0, _1)`: fields without names in the spec. They have none in OCaml either. Else these are those that the parser uses, to be edited
+/// `(_0, _1)`: fields without names in the spec, with those that the parser uses, to be edited
 fn positions(target: &str, n: usize) -> String {
-    if target == "ocaml" || n == 0 {
+    if matches!(target, "ocaml" | "rust") {
         return String::new();
     }
     format!("({})", (0..n).map(|k| format!("{}{}", position(target), k)).collect::<Vec<_>>().join(", "))
@@ -563,6 +623,23 @@ type Expr { kind, loc } = Bin { op, left as lhs } | Const | Many\ntype Arg = { n
         let of = |lit: &str| read_for("python", &format!("extern python \"A\"\ntype Lit = {} | None_", lit)).err().unwrap_or_default();
         assert_eq!(of("Int(value) as Number"), "");
         assert_eq!(of("Int(a, b)"), "t.types:2:12: error: `Int` has 1 field(s) in the spec, not 2\n");
+    }
+
+    #[test]
+    fn what_is_around_constructors() {
+        let read = |target: &str, head: &str, lit: &str| {
+            let t = format!("extern {}\ntype loc = {{ line, column, end_line, end_column }}\ntype Lit {} = {} | None_", head, lit.split('=').next().unwrap(), lit.split('=').nth(1).unwrap());
+            let t = read_for(target, &t)?.types.into_iter().flatten().next().unwrap();
+            let HostKind::Variant(cs) = &t.kind else { panic!() };
+            let int = cs[0].name.host.clone();
+            Ok::<_, String>((t.space, t.tag_type, t.union.map(|n| n.host(|n| n.to_string())), int))
+        };
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(read("rust", "rust \"ast\"", "{ kind as desc: Desc, loc }=Int"), Ok((None, some("Desc"), None, None)));
+        assert_eq!(read("cpp", "cpp \"ast.hpp\" as ast", "{ kind }=Int as I"), Ok((some("ast"), None, None, some("I"))));
+        assert_eq!(read("c", "c \"ast.h\" as My", "{ kind, u as data, loc }=Int as LIT_INT.num"), Ok((some("My"), None, some("data"), some("LIT_INT.num"))));
+        assert!(read("cpp", "cpp \"ast.hpp\"", "{ kind, u, loc }=Int").unwrap_err().contains("`{ kind, loc }` or `{ kind }`"));
+        assert!(read("cpp", "cpp \"ast.hpp\"", "{ kind: Desc }=Int").unwrap_err().contains("expected `}`, found `:`"));
     }
 
     #[test]

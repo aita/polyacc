@@ -339,7 +339,7 @@ wrote sums/sums.go (28 states in 2 tables, 10 productions)
 | `-o <dir>` | The directory for the files, which get [their usual names](#names-of-the-output). Default: the current one |
 | `--cython` | Python only: also write [an extension module](python.md#a-faster-parser-with-cython) |
 | `--opt <key>=<value>` | An option of the target. OCaml has `int=int` and `int=int64` ([which integers to use](ocaml.md#integers)), Python `style=full` and `style=plain` ([a module for compilers of typed Python](python.md#a-module-for-compilers-of-typed-python)). All have options for [names](#names-of-the-output) |
-| `--types <file>` | A table of the types that your code has already, for [OCaml](ocaml.md#types-that-you-have-already), [Python](python.md#types-that-you-have-already), [TypeScript](typescript.md#types-that-you-have-already), [Java](java.md#types-that-you-have-already) and [Go](go.md#types-that-you-have-already) |
+| `--types <file>` | A table of the types that your code has already, for [OCaml](ocaml.md#types-that-you-have-already), [Python](python.md#types-that-you-have-already), [TypeScript](typescript.md#types-that-you-have-already), [Java](java.md#types-that-you-have-already), [Go](go.md#types-that-you-have-already) and [Rust](rust.md#types-that-you-have-already) |
 
 The files are named after the grammar: `calc.py`, `calc.go`, `calc.rs`, `calc.h` and `calc.c`,
 `calc.hpp` and `calc.cpp`, `calc.ml`, `calc.ts`, `calc/Calc.java`. Files that exist are overwritten, and
@@ -381,13 +381,14 @@ A name that the target cannot have gets a `_` at the end: a keyword, for C++ als
 the spec. Edit it and give it to `polypact build --types` for [OCaml](ocaml.md#types-that-you-have-already),
 [Python](python.md#types-that-you-have-already),
 [TypeScript](typescript.md#types-that-you-have-already),
-[Java](java.md#types-that-you-have-already) and
-[Go](go.md#types-that-you-have-already). Other targets do not have this yet.
+[Java](java.md#types-that-you-have-already),
+[Go](go.md#types-that-you-have-already) and
+[Rust](rust.md#types-that-you-have-already). C and C++ do not have this yet.
 
 | Option | |
 |---|---|
 | `--target <target>`, `-t` | The language of the module |
-| `--module <name>` | The module, such as `Ast` (OCaml), `syntax.ast` (Python), `./ast.ts` (TypeScript), `com.example.ast` (Java) or `example.com/ast` (Go) |
+| `--module <name>` | The module, such as `Ast` (OCaml), `syntax.ast` (Python), `./ast.ts` (TypeScript), `com.example.ast` (Java), `example.com/ast` (Go) or `crate::ast` (Rust) |
 | `-o <file>` | Write the table to a file, which must not exist yet: your edits would be lost |
 | `--update <file>` | Instead of the others: bring this table up to date with the spec, in place. What the spec no longer has is taken out, and types that those in the table contain are added. Your names and comments stay |
 

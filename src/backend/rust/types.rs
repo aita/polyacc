@@ -1,5 +1,6 @@
 //! Types in Rust: how they are written, their definitions, S-expressions and copies.
 
+use super::host::RustHosts;
 use super::{rs_str, Emitter};
 use crate::emit::names::CtorNames;
 use crate::emit::Program;
@@ -23,14 +24,16 @@ pub struct Cx<'a> {
     pub p: &'a Program<'a>,
     /// The type of each token's value
     pub tokens: Vec<TyId>,
+    /// The types that the host has already
+    pub host: RustHosts,
 }
 
 impl<'a> Cx<'a> {
-    pub fn new(p: &'a Program<'a>, g: &Grammar) -> Cx<'a> {
+    pub fn new(p: &'a Program<'a>, g: &Grammar, host: RustHosts) -> Cx<'a> {
         let mut types = p.code.types.clone();
         let tokens = g.terminals[FIRST_TOKEN..].iter().map(|t| types.of(&t.ty)).collect();
         assert_eq!(types.all.len(), p.code.types.all.len(), "`facts` has the types of all symbols");
-        Cx { p, tokens }
+        Cx { p, tokens, host }
     }
 
     pub fn types(&self) -> &'a Types {
@@ -51,8 +54,11 @@ impl<'a> Cx<'a> {
         &self.p.names.types[def].name
     }
 
-    /// `ExprKind` or `DefData`: what a handle refers to
-    pub fn inner(&self, def: usize) -> &'a str {
+    /// `ExprKind` or `DefData`: what a handle refers to. Of the host: the enum with the constructors
+    pub fn inner(&self, def: usize) -> &str {
+        if self.host.get(def).is_some() {
+            return self.host.kind(def).unwrap_or(self.name(def));
+        }
         self.p.names.types[def].parts.get(if self.kind(def) == Kind::Variant { "Kind" } else { "Data" }).expect("a handle")
     }
 
@@ -92,11 +98,22 @@ impl<'a> Cx<'a> {
             Type::Loc => "Loc".into(),
             Type::Unit => "()".into(),
             Type::Named(d) if self.kind(*d) == Kind::Enum => self.name(*d).into(),
+            Type::Named(d) if self.host.get(*d).is_some() => format!("{}{}", r, self.host_ty(*d, lt)),
             Type::Named(d) => format!("{}<{}>", self.name(*d), lt),
             Type::List(x) => format!("{}[{}]", r, self.ty_in(*x, a)),
             Type::Option(x) => format!("Option<{}>", self.ty_in(*x, a)),
             Type::Map(k, v) => format!("Map<{}, {}, {}>", lt, self.ty_in(*k, a), self.ty_in(*v, a)),
             Type::Tuple(ts) => format!("({},)", ts.iter().map(|t| self.ty_in(*t, a)).collect::<Vec<_>>().join(", ")),
+        }
+    }
+
+    /// `C`, `C(a, b)` or `C { x: a, y: b }`, with this for each field
+    pub fn shape(&self, def: usize, ctor: usize, c: &CtorDef, n: &CtorNames, part: impl Fn(usize) -> String) -> String {
+        let parts = (0..c.fields.len()).map(part);
+        match self.host.labeled(def, ctor, c.labeled) {
+            _ if c.fields.is_empty() => n.name.clone(),
+            true => format!("{} {{ {} }}", n.name, n.fields.iter().zip(parts).map(|(f, p)| format!("{}: {}", f, p)).collect::<Vec<_>>().join(", ")),
+            false => format!("{}({})", n.name, parts.collect::<Vec<_>>().join(", ")),
         }
     }
 
@@ -114,22 +131,17 @@ impl<'a> Cx<'a> {
     }
 }
 
-/// `C`, `C(a, b)` or `C { x: a, y: b }`, with this for each field
-fn shape(c: &CtorDef, n: &CtorNames, part: impl Fn(usize) -> String) -> String {
-    let parts = (0..c.fields.len()).map(part);
-    match c.labeled {
-        _ if c.fields.is_empty() => n.name.clone(),
-        true => format!("{} {{ {} }}", n.name, n.fields.iter().zip(parts).map(|(f, p)| format!("{}: {}", f, p)).collect::<Vec<_>>().join(", ")),
-        false => format!("{}({})", n.name, parts.collect::<Vec<_>>().join(", ")),
-    }
-}
-
 impl Emitter<'_> {
     pub(super) fn types(&mut self) {
         let x = self.x;
+        self.host_locs();
         for (i, d) in x.types().defs.iter().enumerate() {
             let (name, names) = (x.name(i), &x.p.names.types[i]);
             let ctors = || names.ctors.iter().zip(x.types().ctors(i));
+            if x.host.get(i).is_some() {
+                self.host_type(i);
+                continue;
+            }
             match x.kind(i) {
                 Kind::Enum => {
                     self.line(format!("/// The enum `{}`.", d.name));
@@ -163,10 +175,11 @@ impl Emitter<'_> {
                     self.line("#[derive(Clone, Copy, Debug, PartialEq)]");
                     self.line(format!("pub enum {} {{", kind_a));
                     let mut copies = Vec::new();
-                    for (n, ct) in ctors() {
-                        self.line(format!("    {},", shape(ct, n, |j| x.ty(ct.fields[j].ty))));
+                    for (k, (n, ct)) in ctors().enumerate() {
+                        let shape = |part: &dyn Fn(usize) -> String| x.shape(i, k, ct, n, part);
+                        self.line(format!("    {},", shape(& |j| x.ty(ct.fields[j].ty))));
                         // (Bound to `f0`, ...: a field may be called `a`, like the arena)
-                        copies.push(format!("{}::{} => {}::{},", kind, shape(ct, n, |j| format!("f{}", j)), kind, shape(ct, n, |j| format!("f{}.copy_into(a)", j))));
+                        copies.push(format!("{}::{} => {}::{},", kind, shape(&|j| format!("f{}", j)), kind, shape(&|j| format!("f{}.copy_into(a)", j))));
                     }
                     self.line("}");
                     self.line("");
@@ -257,6 +270,7 @@ impl Emitter<'_> {
 
     pub(super) fn sexp(&mut self) {
         let x = self.x;
+        (0..x.types().defs.len()).filter(|i| x.host.get(*i).is_some()).for_each(|i| self.host_sexp(i));
         let mut out = String::new();
         let mut line = |s: String| {
             out.push_str(&s);
@@ -279,7 +293,7 @@ impl Emitter<'_> {
             out.push(format!("{}out.push_str({});", indent, rs_str(&end)));
             out
         };
-        for (i, d) in x.types().defs.iter().enumerate() {
+        for (i, d) in x.types().defs.iter().enumerate().filter(|(i, _)| x.host.get(*i).is_none()) {
             let (name, names) = (x.name(i), &x.p.names.types[i]);
             let ctors = || names.ctors.iter().zip(x.types().ctors(i));
             match x.kind(i) {
@@ -298,8 +312,8 @@ impl Emitter<'_> {
                     line(format!("impl ToSexp for {}<'_> {{", name));
                     line("    fn sexp(&self, out: &mut String) {".into());
                     line("        match &self.kind {".into());
-                    for (n, ct) in ctors() {
-                        let pat = shape(ct, n, |j| format!("ty_f{}", j));
+                    for (k, (n, ct)) in ctors().enumerate() {
+                        let pat = x.shape(i, k, ct, n, |j| format!("ty_f{}", j));
                         line(format!("            {}::{} => {{", x.inner(i), pat));
                         write("                ", "(", &ct.name, ")", &ct.fields, &|j| format!("ty_f{}", j)).into_iter().for_each(&mut line);
                         line("            }".into());
