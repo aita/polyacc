@@ -22,6 +22,7 @@ pub mod files;
 pub mod fmt;
 pub mod generate;
 pub mod grammar;
+pub mod host;
 pub mod imports;
 pub mod interp;
 pub mod ir;
@@ -261,6 +262,16 @@ pub fn compile_ocaml(name: &str, src: &str) -> Result<backend::OutputFile, Vec<S
 /// diagnostics in one-line format.
 pub fn compile_ocaml_with(name: &str, src: &str, opts: backend::ocaml::OcamlOptions) -> Result<backend::OutputFile, Vec<String>> {
     compile(name, src, backend::ocaml::unsupported, |c, g, v| backend::ocaml::generate_with(c, g, v, &opts))
+}
+
+/// Read a table of the types that the host's code has already ([`host`]), for a checked spec. On error, return
+/// the diagnostics (`short`: in one-line format)
+pub fn read_types(name: &str, src: &str, target: &str, c: &elab::Checked, short: bool) -> Result<host::HostTypes, Vec<String>> {
+    let mut diags = Diagnostics::new();
+    host::load(src, target, &c.types, &mut diags).ok_or_else(|| {
+        let file = SourceFile::new(name, src);
+        diags.items.iter().map(|d| if short { diag::render_short(&file, d) } else { diag::render(&file, d) }).collect()
+    })
 }
 
 /// Generate a C parser (`<name>.h` and `<name>.c`) from a spec. On error, return the diagnostics in one-line format.

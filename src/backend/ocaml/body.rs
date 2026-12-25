@@ -8,11 +8,14 @@
 //! meant if it knows the type that is expected, or that of the record. Here `known` says that it
 //! does; where it does not, the type is written.
 
+use super::host::Host;
 use super::types::{Cx, Kind};
 use super::{comment, ml_float, ml_int, ml_str, KEYWORDS};
 use crate::emit::{locals, logic, nest, Conditional, Def, EffectsInExpr, NestPolicy, Place, Plan};
 use crate::elab::Level;
 use crate::ir::code::*;
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 /// `int64`: Pact's `int` is `int64`, else OCaml's `int`, whose operations can fail
 pub const fn policy(int64: bool) -> NestPolicy {
@@ -305,6 +308,8 @@ struct Body<'a> {
     symbols: usize,
     /// The number of reports so far
     reports: usize,
+    /// Variables of patterns that are locations of the host's type
+    host_locs: RefCell<HashSet<VarId>>,
 }
 
 impl<'a> Body<'a> {
@@ -316,7 +321,7 @@ impl<'a> Body<'a> {
         };
         let taken = |s: &str| KEYWORDS.contains(&s) || LOCALS.contains(&s);
         let names = locals(f, &plan, &legal, &taken);
-        Body { x, f, plan, names, others, symbols: 0, reports: 0 }
+        Body { x, f, plan, names, others, symbols: 0, reports: 0, host_locs: Default::default() }
     }
 
     /// The externs: `x_` is them, but in actions and guards of a spec with effects they are in it
@@ -586,6 +591,7 @@ impl<'a> Body<'a> {
             Atom::Lit(l) => self.literal(l),
             Atom::Here => e("loc_", ATOM),
             Atom::RhsLoc(j) => e(self.symbol(*j, "l"), ATOM),
+            Atom::Var(v) if self.host_locs.borrow().contains(v) => e(format!("ty_of_host {}", self.names[v.index()]), APPLY),
             Atom::Var(v) if self.plan.place(*v) == Place::Name => e(&self.names[v.index()], ATOM),
             Atom::Var(v) => match self.plan.def(*v) {
                 Def::Op(op) => self.op_of(op, known, self.ty(*v)),
@@ -593,6 +599,45 @@ impl<'a> Body<'a> {
                 Def::Param | Def::Part(..) => unreachable!("it has a name"),
             },
         }
+    }
+
+    /// A location as the host has it. One that comes from there stays as it is
+    fn host_loc(&self, a: &Atom) -> E {
+        if let Atom::Var(v) = a {
+            if self.host_locs.borrow().contains(v) {
+                return e(&self.names[v.index()], ATOM);
+            }
+            if self.plan.place(*v) == Place::InPlace {
+                if let Def::Op(op) = self.plan.def(*v) {
+                    if let Some(x) = self.host_loc_op(op) {
+                        return x;
+                    }
+                }
+            }
+        }
+        e(format!("ty_to_host {}", self.atom(a, true).at(ATOM)), APPLY)
+    }
+
+    /// The location that the operation reads from a value of the host's, as it is there
+    fn host_loc_op(&self, op: &Op) -> Option<E> {
+        let (of, field) = match op {
+            Op::Prim(Prim::LocOf, xs) => {
+                let Type::Named(d) = self.x.types().get(self.atom_ty(&xs[0])?) else { return None };
+                (&xs[0], &self.x.hosts.get(*d)?.node.as_ref()?.1)
+            }
+            Op::Field { of, ty, field } if self.x.hosts.get(*ty).is_some() && *self.x.types().get(self.x.types().fields(*ty)[*field].ty) == Type::Loc => {
+                (of, &self.x.p.names.types[*ty].record.fields[*field])
+            }
+            _ => return None,
+        };
+        Some(e(format!("{}.{}", self.typed(of).at(ATOM), field), ATOM))
+    }
+
+    /// The values of the fields of a constructor or record of type `ty`
+    fn field_values(&self, ty: usize, fs: &[Field], xs: &[Atom], p: u8) -> Vec<String> {
+        let host = self.x.hosts.get(ty).is_some();
+        let value = |(f, a): (&Field, &Atom)| if host && *self.x.types().get(f.ty) == Type::Loc { self.host_loc(a) } else { self.atom(a, true) };
+        fs.iter().zip(xs).map(|x| value(x).at(p)).collect()
     }
 
     fn literal(&self, l: &Lit) -> E {
@@ -637,10 +682,13 @@ impl<'a> Body<'a> {
         let x = self.x;
         // A function applied to these
         let apply = |f: &str, xs: &[Atom], known: bool| e(format!("{} {}", f, self.atoms(xs, known, ATOM).join(" ")), APPLY);
-        let fields = |names: &[String], xs: &[Atom]| {
-            let all: Vec<String> = names.iter().zip(self.atoms(xs, true, OR)).map(|(f, v)| if *f == v { v } else { format!("{} = {}", f, v) }).collect();
+        let fields = |names: &[String], xs: Vec<String>| {
+            let all: Vec<String> = names.iter().zip(xs).map(|(f, v)| if *f == v { v } else { format!("{} = {}", f, v) }).collect();
             all.join("; ")
         };
+        if let Some(l) = self.host_loc_op(op) {
+            return e(format!("ty_of_host {}", l.at(ATOM)), APPLY);
+        }
         match op {
             Op::Prim(p, xs) => self.prim(*p, xs),
             Op::Arith(a, xs, at) => {
@@ -676,10 +724,16 @@ impl<'a> Body<'a> {
                 let def = &x.types().ctors(*ty)[*ctor];
                 let kind = match &args[..] {
                     [] => names.name.clone(),
-                    args if def.labeled => format!("{} {{ {} }}", names.name, fields(&names.fields, args)),
-                    [a] => format!("{} {}", names.name, self.atom(a, true).at(ATOM)),
-                    args => format!("{} ({})", names.name, self.atoms(args, true, OR).join(", ")),
+                    args if def.labeled => format!("{} {{ {} }}", names.name, fields(&names.fields, self.field_values(*ty, &def.fields, args, OR))),
+                    [_] => format!("{} {}", names.name, self.field_values(*ty, &def.fields, args, ATOM)[0]),
+                    args => format!("{} ({})", names.name, self.field_values(*ty, &def.fields, args, OR).join(", ")),
                 };
+                if let Some(h) = x.hosts.get(*ty) {
+                    return match &h.node {
+                        Some((k, l)) => e(format!("{{ {} = {}; {} = {} }}", k, kind, l, self.host_loc(loc.as_ref().expect("a location")).at(OR)), ATOM),
+                        None => e(kind, if args.is_empty() { ATOM } else { APPLY }),
+                    };
+                }
                 match loc {
                     Some(l) => e(format!("{{ kind = {}; loc = {} }}", kind, self.atom(l, true).at(OR)), ATOM),
                     // Its own field has the location
@@ -688,7 +742,7 @@ impl<'a> Body<'a> {
             }
             Op::Record { ty, fields: xs } => {
                 let source = if x.kind(*ty) == Kind::SyntaxError && !x.p.c.locales.is_empty() { "; source = \"\"" } else { "" };
-                e(format!("{{ {}{} }}", fields(&x.p.names.types[*ty].record.fields, xs), source), ATOM)
+                e(format!("{{ {}{} }}", fields(&x.p.names.types[*ty].record.fields, self.field_values(*ty, x.types().fields(*ty), xs, OR)), source), ATOM)
             }
             Op::Field { of, ty, field } => e(format!("{}.{}", self.typed(of).at(ATOM), x.p.names.types[*ty].record.fields[*field]), ATOM),
             Op::Tuple(xs) => e(format!("({})", self.atoms(xs, known, OR).join(", ")), ATOM),
@@ -773,10 +827,16 @@ impl<'a> Body<'a> {
                 Some(t) => e(format!("ty_loc_of_{} {}", t, self.typed(&xs[0]).at(ATOM)), APPLY),
                 None => e(format!("{}.loc", self.typed(&xs[0]).at(ATOM)), ATOM),
             },
+            Prim::WithLoc if self.host_of(&xs[1]).is_some() => match &self.host_of(&xs[1]).unwrap().node {
+                Some((_, l)) => e(format!("{{ {} with {} = {} }}", self.typed(&xs[1]).at(ATOM), l, self.host_loc(&xs[0]).at(OR)), ATOM),
+                None => a(1),
+            },
             Prim::WithLoc => match own(1) {
                 Some(t) => e(format!("ty_at_{} {} {}", t, a(0).at(ATOM), self.typed(&xs[1]).at(ATOM)), APPLY),
                 None => e(format!("{{ {} with loc = {} }}", self.typed(&xs[1]).at(ATOM), a(0).at(OR)), ATOM),
             },
+            // (A location that was the host's has no offset)
+            Prim::SameStart if self.x.hosts.loc.is_some() => apply("ty_same_start", &[0, 1]),
             Prim::SameStart => e(format!("({} : loc).start = ({} : loc).start", a(0).at(OR), a(1).at(OR)), COMPARE),
             Prim::MapGet => apply("Pmap.find_opt", &[1, 0]),
             Prim::MapSet => apply("Pmap.add", &[1, 2, 0]),
@@ -794,9 +854,21 @@ impl<'a> Body<'a> {
             .collect()
     }
 
+    /// The host's type of the value, if it has one
+    fn host_of(&self, a: &Atom) -> Option<&Host> {
+        match self.x.types().get(self.atom_ty(a)?) {
+            Type::Named(d) => self.x.hosts.get(*d),
+            _ => None,
+        }
+    }
+
     fn scrutinee(&self, a: &Atom, by_kind: bool) -> E {
         let x = self.typed(a);
-        if by_kind { e(format!("{}.kind", x.at(ATOM)), ATOM) } else { x }
+        let kind = self.host_of(a).map_or(Some("kind"), |h| h.node.as_ref().map(|(k, _)| k.as_str()));
+        match kind {
+            Some(k) if by_kind => e(format!("{}.{}", x.at(ATOM), k), ATOM),
+            _ => x,
+        }
     }
 
     /// `by_kind`: for the `kind` of the value
@@ -819,6 +891,7 @@ impl<'a> Body<'a> {
             Pat::Enum { ty, ctor } => e(x.ctor(*ty, *ctor), ATOM),
             Pat::Ctor { ty, ctor, args } => {
                 let names = &x.p.names.types[*ty].ctors[*ctor];
+                self.bind_host_locs(*ty, &x.types().ctors(*ty)[*ctor].fields, args);
                 let kind = match &args[..] {
                     [] => e(&names.name, ATOM),
                     args if args.iter().all(ignored) => e(format!("{} _", names.name), APPLY),
@@ -826,16 +899,36 @@ impl<'a> Body<'a> {
                     [a] => e(format!("{} {}", names.name, self.pat(a, false).at(ATOM)), APPLY),
                     args => e(format!("{} ({})", names.name, self.pats(args, ", ", CONS)), APPLY),
                 };
-                if by_kind { kind } else { e(format!("{{ kind = {}; _ }}", kind.s), ATOM) }
+                match x.hosts.get(*ty) {
+                    _ if by_kind => kind,
+                    None => e(format!("{{ kind = {}; _ }}", kind.s), ATOM),
+                    Some(Host { node: Some((k, _)), .. }) => e(format!("{{ {} = {}; _ }}", k, kind.s), ATOM),
+                    Some(_) => kind,
+                }
             }
             Pat::Record { fields: ps, .. } if ps.iter().all(ignored) => e("_", ATOM),
-            Pat::Record { ty, fields: ps } => e(fields(&x.p.names.types[*ty].record.fields, ps), ATOM),
+            Pat::Record { ty, fields: ps } => {
+                self.bind_host_locs(*ty, x.types().fields(*ty), ps);
+                e(fields(&x.p.names.types[*ty].record.fields, ps), ATOM)
+            }
             Pat::Tuple(ps) => e(format!("({})", self.pats(ps, ", ", CONS)), ATOM),
             Pat::List { items, rest: None } => e(format!("[{}]", self.pats(items, "; ", CONS)), ATOM),
             Pat::List { items, rest: Some(r) } if items.is_empty() => self.pat(r, false),
             Pat::List { items, rest: Some(r) } => e(format!("{} :: {}", self.pats(items, " :: ", CONS + 1), self.pat(r, false).at(CONS)), CONS),
             Pat::None => e("None", ATOM),
             Pat::Some(p) => e(format!("Some {}", self.pat(p, false).at(ATOM)), APPLY),
+        }
+    }
+
+    /// Note the variables for locations in a value of the host's
+    fn bind_host_locs(&self, ty: usize, fs: &[Field], ps: &[Pat]) {
+        if self.x.hosts.get(ty).is_none() {
+            return;
+        }
+        for (_, p) in fs.iter().zip(ps).filter(|(f, _)| *self.x.types().get(f.ty) == Type::Loc) {
+            if let Pat::Bind(v, _) = p {
+                self.host_locs.borrow_mut().insert(*v);
+            }
         }
     }
 

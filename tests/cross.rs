@@ -2453,7 +2453,7 @@ fn check_c(cx: &Cx) {
 
 /// OCaml with `int64` (bit-identical), or with the default 63-bit `int` (see `compare_native`)
 fn check_ocaml(cx: &Cx, int64: bool) {
-    let opts = polypact::backend::ocaml::OcamlOptions { int64 };
+    let opts = polypact::backend::ocaml::OcamlOptions { int64, ..Default::default() };
     let ml = polypact::compile_ocaml_with(cx.spec.path, cx.src, opts).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let module = ml.path.trim_end_matches(".ml").to_string();
     let has_ext = !cx.spec.ml_externs.is_empty();
@@ -4551,7 +4551,7 @@ fn ocaml_ints() {
     let src = std::fs::read_to_string(root.join("tests/ocaml/ints.polypact")).unwrap();
     for (mode, int64) in [("int", false), ("int64", true)] {
         let dir = polypact::files::temp_dir(&format!("polypact-ml-{}-ints-{}", std::process::id(), mode)).unwrap();
-        let ml = polypact::compile_ocaml_with("tests/ocaml/ints.polypact", &src, polypact::backend::ocaml::OcamlOptions { int64 })
+        let ml = polypact::compile_ocaml_with("tests/ocaml/ints.polypact", &src, polypact::backend::ocaml::OcamlOptions { int64, ..Default::default() })
             .unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(dir.join(&ml.path), &ml.contents).unwrap();
         std::fs::copy(root.join("tests/ocaml/ints_test.ml"), dir.join("main.ml")).unwrap();
@@ -4566,6 +4566,38 @@ fn ocaml_ints() {
         assert_eq!(String::from_utf8(r.stdout).unwrap(), expected, "OCaml ints, int={}", mode);
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// Values in types written by hand, by a table (`polypact build --types`)
+#[test]
+fn ocaml_host_types() {
+    if !have("ocaml") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ocaml");
+    let dir = polypact::files::temp_dir(&format!("polypact-ml-{}-host", std::process::id())).unwrap();
+    let r = Command::new(env!("CARGO_BIN_EXE_polypact"))
+        .args(["build", "host.polypact", "--target", "ocaml", "--types", "host.types", "-o"])
+        .arg(&dir)
+        .current_dir(&root)
+        .run();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    for (from, to) in [("host_ast.ml", "host_ast.ml"), ("host_test.ml", "main.ml")] {
+        std::fs::copy(root.join(from), dir.join(to)).unwrap();
+    }
+    let r = Command::new("ocamlopt")
+        .args(["-w", "+a-4-9-40-41-42-44-45-70", "-warn-error", "+a", "host_ast.ml", "host.ml", "main.ml", "-o", "t"])
+        .current_dir(&dir)
+        .run();
+    assert!(r.status.success(), "ocamlopt failed:\n{}", String::from_utf8_lossy(&r.stderr));
+    let r = Command::new(dir.join("t")).current_dir(&dir).run();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let out = String::from_utf8(r.stdout).unwrap();
+    if std::env::var_os("BLESS").is_some() {
+        std::fs::write(root.join("host.expected"), &out).unwrap();
+    }
+    assert_eq!(out, std::fs::read_to_string(root.join("host.expected")).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Compile the C files and run the program in `dir`, with sanitizers when available.

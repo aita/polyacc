@@ -1,0 +1,78 @@
+// Values in the types of tests/ocaml/host_ast.ml, by the table host.types
+grammar Host
+
+type Lit = Int(int) | Str(string) | Null
+
+type Op = Add | Sub
+
+type Expr =
+  | Const(Lit)
+  | Name(string)
+  | Bin { op: Op, left: Expr, right: Expr }
+  | Call(Expr, List<Arg>)
+
+type Arg = { name: Option<string>, value: Expr, at: loc }
+
+type Stmt =
+  | Let(string, Expr)
+  | Eval(Expr)
+  | Block(List<Stmt>)
+
+// Not in the table
+type Part = Pos(Expr) | Named(Arg)
+
+extern known(string, Expr) -> bool
+
+token NUM(int)       = /[0-9]+/ -> parse_int($text)
+token NAME(string)   = /[a-z]+/
+token STRING(string) = /"[^"]*"/ -> slice($text, 1, len($text) - 1)
+token "let" "null" "=" "+" "-" "(" ")" "{" "}" "," ";"
+skip /[ \n]+/
+
+start stmts expr
+
+precedence =
+  left "+" "-"
+
+fn arg(p: Part, l: loc) -> Arg =
+  match p with
+  | Pos(e) -> Arg { name: None, value: e, at: l }
+  | Named(a) -> a
+
+fn args(ps: List<Part>, l: loc) -> List<Arg> =
+  match ps with
+  | [] -> []
+  | [p, ..ps] -> [arg(p, l), ..args(ps, l)]
+
+fn show(e: Expr) -> string =
+  match e with
+  | Const(Int(n)) -> int_to_string(n)
+  | Const(Str(s)) -> s
+  | Const(Null) -> "null"
+  | Name(n) -> n
+  | Bin { op: Add, left: Const(Int(0)), right: r } -> show(r)
+  | Bin { op, left, right } -> show(left) ++ (if op == Add then "+" else "-") ++ show(right)
+  | Call(f, [Arg { name: Some(n), .. }, .._]) -> show(f) ++ "(" ++ n ++ "=)"
+  | Call(f, _) -> show(f) ++ "()"
+
+rule stmts = | ss=stmt* -> ss
+
+rule stmt =
+  | "let" n=NAME "=" e=expr ";" ->
+      if known(n, e) then fail("`" ++ n ++ "` is known: " ++ show(e), loc: loc_of(e)) else Let(n, e)
+  | e=expr ";"       -> Eval(e)
+  | "{" ss=stmt* "}" -> Block(ss)
+
+rule expr =
+  | n=NUM                                       -> Const(Int(n))
+  | s=STRING                                    -> Const(Str(s))
+  | "null"                                      -> Const(Null)
+  | n=NAME                                      -> Name(n)
+  | a=expr "+" b=expr                           -> Bin { op: Add, left: a, right: b }
+  | a=expr "-" b=expr                           -> Bin { op: Sub, left: a, right: b }
+  | f=expr "(" ps=separated_list(",", part) ")" -> Call(f, args(ps, $loc))
+  | "(" e=expr ")"                              -> e
+
+rule part =
+  | e=expr            -> Pos(e)
+  | n=NAME "=" e=expr -> Named(Arg { name: Some(n), value: e, at: loc_of(e) })

@@ -115,10 +115,17 @@ usage:
                                            (python, rust, ocaml, ts, c, cpp), package (go, java),
                                            class (java), namespace (cpp), prefix (c), as in
                                            package=com.example.calc
+                 [--types <file>]          OCaml: make the values of the types that your code has
+                                           already, as this table says (see `polypact types`)
                  [--cython]                Python: also write _polypact_<module>.pyx, the parser and
                                            its AST classes for Cython (cythonize -i), which the
                                            module uses when built beside it
                  [--opt <key>=<value>]     An option of an added backend (repeatable)
+  polypact types  <spec> --target ocaml --module <name> [-o <file>]
+                                           Print a table that says that this module has the types of
+                                           the spec, to edit and give to `polypact build --types`:
+                                           names that differ (`Expr as expression`), and without
+                                           the types that are to be generated
   polypact ir     <spec> [-o <file>]
                                            Write the backend IR (polypact::ir::Ir) as an
                                            S-expression, for debugging and tools (see docs/IR.md)
@@ -146,7 +153,7 @@ const HINT: &str = "`polypact help` lists the commands and their options";
 /// The options that take a value
 const VALUE_OPTS: &[&str] = &[
     "--target", "-t", "-o", "--opt", "--start", "-e", "--state", "--depth", "-F", "-W", "--indent", "--width", "--count", "--seed", "--init",
-    "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root",
+    "--glr-limit", "--lenient", "--locale", "--max-errors", "--max-depth", "--import-root", "--types", "--module",
 ];
 
 const FLAGS: &[&str] = &[
@@ -165,7 +172,8 @@ fn options_of(cmd: &str) -> Option<&'static [&'static str]> {
         ],
         "generate" => &["--start", "--count", "--seed", "--depth", "-F", "--json", "-o"],
         "graph" => &["--rules", "--lexer", "--state", "--depth", "-F"],
-        "build" => &["--target", "-t", "-o", "--opt", "--cython"],
+        "build" => &["--target", "-t", "-o", "--opt", "--cython", "--types"],
+        "types" => &["--target", "-t", "-o", "--module"],
         "ir" => &["-o", "--json", "--width", "--indent", "--compact", "--code"],
         _ => return None,
     })
@@ -620,7 +628,33 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
             println!("\n# bracket pairs\n  {}", if pairs.is_empty() { "(none)".to_string() } else { pairs.join(", ") });
             ExitCode::SUCCESS
         }
+        "types" => {
+            match target.as_deref() {
+                Some("ocaml" | "ml") => {}
+                Some(t) => {
+                    polypact::report!("error: `polypact types` is only for --target ocaml so far, not {}", t);
+                    return ExitCode::from(2);
+                }
+                None => {
+                    polypact::report!("error: `polypact types` needs --target ocaml");
+                    return ExitCode::from(2);
+                }
+            }
+            let Some(module) = opt("--module") else {
+                polypact::report!("error: `polypact types` needs --module, the module that has the types");
+                return ExitCode::from(2);
+            };
+            if let Some(p) = out_path.as_deref().filter(|p| std::path::Path::new(p).exists()) {
+                polypact::report!("error: {} exists already, and is not replaced since it may have been edited", p);
+                return ExitCode::from(2);
+            }
+            polypact::ir::write_out(&polypact::host::template("ocaml", &module, &checked.types), out_path.as_deref())
+        }
         "build" => {
+            if opt("--types").is_some() && !matches!(target.as_deref(), Some("ocaml" | "ml")) {
+                polypact::report!("error: --types is only for --target ocaml so far");
+                return ExitCode::from(2);
+            }
             match target.as_deref() {
                 Some(tgt @ ("python" | "py" | "go" | "rust" | "rs" | "c" | "cpp" | "c++" | "ocaml" | "ml" | "ts" | "typescript" | "java")) => {
                     type Gen = fn(&Checked, &polypact::grammar::Grammar, &polypact::grammar::Variants) -> Vec<polypact::backend::OutputFile>;
@@ -656,6 +690,27 @@ pub fn run_with(all: Vec<String>, backends: &[Box<dyn polypact::plugin::Backend>
                         return ExitCode::from(2);
                     }
                     checked.output = names;
+                    if let Some(path) = opt("--types") {
+                        let src = match std::fs::read_to_string(&path) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                polypact::report!("error: cannot read {}: {}", path, e);
+                                return ExitCode::from(2);
+                            }
+                        };
+                        match polypact::read_types(&path, &src, "ocaml", &checked, short) {
+                            Ok(t) => ml_opts.types = Some(t),
+                            Err(e) => {
+                                e.iter().for_each(|e| polypact::report!("{}", e));
+                                return ExitCode::from(1);
+                            }
+                        }
+                        let problems = polypact::backend::ocaml::host_problems(&checked, &g, ml_opts.types.as_ref().unwrap());
+                        if !problems.is_empty() {
+                            problems.iter().for_each(|p| polypact::report!("error: {}: {}", path, p));
+                            return ExitCode::from(1);
+                        }
+                    }
                     let mut files = if matches!(tgt, "ocaml" | "ml") {
                         vec![polypact::backend::ocaml::generate_with(&checked, &g, &tables, &ml_opts)]
                     } else if py_opts.plain {

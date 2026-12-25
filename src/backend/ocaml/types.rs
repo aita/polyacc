@@ -18,6 +18,7 @@ pub enum Kind {
 
 /// What the parts of the backend read
 pub struct Cx<'a> {
+    pub hosts: super::host::Hosts,
     pub p: &'a Program<'a>,
     /// Pact's `int` is `int64`, else OCaml's `int`
     pub int64: bool,
@@ -48,6 +49,11 @@ impl<'a> Cx<'a> {
         &self.p.names.types[def].ctors[ctor].name
     }
 
+    /// The OCaml type of a declared type
+    pub fn ml_def(&self, def: usize) -> String {
+        self.hosts.get(def).map_or_else(|| self.name(def).into(), |h| h.ml.clone())
+    }
+
     /// The type of the diagnostics in reports: `unit` if none are declared
     pub fn diag(&self) -> &'a str {
         self.p.c.diagnostic_type.map_or("unit", |d| self.name(d.0 as usize))
@@ -62,7 +68,7 @@ impl<'a> Cx<'a> {
             Type::Str => "string".into(),
             Type::Loc => "loc".into(),
             Type::Unit => "unit".into(),
-            Type::Named(d) => self.name(*d).into(),
+            Type::Named(d) => self.ml_def(*d),
             Type::List(x) => format!("{} list", self.ml_atom(*x)),
             Type::Option(x) => format!("{} option", self.ml_atom(*x)),
             Type::Map(k, v) => format!("({}, {}) Pmap.t", self.ml(*k), self.ml(*v)),
@@ -105,6 +111,9 @@ impl Emitter<'_> {
         let x = self.x;
         let mut defs: Vec<String> = Vec::new();
         for (k, d) in x.types().defs.iter().enumerate() {
+            if x.hosts.get(k).is_some() {
+                continue;
+            }
             let names = &x.p.names.types[k];
             match (x.kind(k), &d.kind) {
                 (Kind::Enum, _) => {
@@ -149,7 +158,7 @@ impl Emitter<'_> {
     pub(super) fn own_locs(&mut self) {
         let x = self.x;
         for (k, d) in x.types().defs.iter().enumerate() {
-            let TypeDefKind::Variant(cs) = &d.kind else { continue };
+            let (TypeDefKind::Variant(cs), None) = (&d.kind, x.hosts.get(k)) else { continue };
             let own: Vec<&str> = cs.iter().enumerate().filter(|(_, c)| c.own_loc.is_some()).map(|(i, _)| x.ctor(k, i)).collect();
             if own.is_empty() {
                 continue;
@@ -169,7 +178,8 @@ impl Emitter<'_> {
         let x = self.x;
         let mut defs = Vec::new();
         // The expression that writes a constructor or record, whose field j is `at(j)`
-        let write = |open: &str, name: &str, close: &str, fields: &[Field], at: &dyn Fn(usize) -> String| {
+        // (`host`: of a type of the host)
+        let write = |open: &str, name: &str, close: &str, fields: &[Field], host: bool, at: &dyn Fn(usize) -> String| {
             if fields.is_empty() {
                 let text = if open == "(" { name.to_string() } else { format!("{}{}{}", open, name, close) };
                 return format!("Buffer.add_string b {}", ml_str(&text));
@@ -178,12 +188,14 @@ impl Emitter<'_> {
             for (j, f) in fields.iter().enumerate() {
                 let label = f.name.as_ref().map_or(String::new(), |n| format!(":{} ", n));
                 let before = if j == 0 { format!("{}{} {}", open, name, label) } else { format!(" {}", label) };
-                out += &format!("Buffer.add_string b {}; {} b {}; ", ml_str(&before), x.sexp_fn(f.ty), at(j));
+                let v = if host && *x.types().get(f.ty) == Type::Loc { format!("(ty_of_host {})", at(j)) } else { at(j) };
+                out += &format!("Buffer.add_string b {}; {} b {}; ", ml_str(&before), x.sexp_fn(f.ty), v);
             }
             format!("{}Buffer.add_string b {}", out, ml_str(close))
         };
         for (k, d) in x.types().defs.iter().enumerate() {
             let names = &x.p.names.types[k];
+            let host = x.hosts.get(k).is_some();
             let body = match (x.kind(k), &d.kind) {
                 (Kind::Enum, TypeDefKind::Variant(cs)) => {
                     let arms: Vec<String> = cs.iter().zip(&names.ctors).map(|(c, n)| format!("{} -> {}", n.name, ml_str(&c.name))).collect();
@@ -201,25 +213,29 @@ impl Emitter<'_> {
                         } else {
                             format!("{} ({})", n.name, vars.join(", "))
                         };
-                        arms += &format!("\n  | {} -> {}", pat, write("(", &c.name, ")", &c.fields, &|j| format!("f{}", j)));
+                        arms += &format!("\n  | {} -> {}", pat, write("(", &c.name, ")", &c.fields, host, &|j| format!("f{}", j)));
                     }
-                    format!("match v.kind with{}", arms)
+                    let of = match x.hosts.get(k) {
+                        None => "v.kind".to_string(),
+                        Some(h) => h.node.as_ref().map_or("v".into(), |(kind, _)| format!("v.{}", kind)),
+                    };
+                    format!("match {} with{}", of, arms)
                 }
-                (Kind::Record, TypeDefKind::Record(fs)) => write("{", &d.name, "}", fs, &|j| format!("v.{}", names.record.fields[j])),
+                (Kind::Record, TypeDefKind::Record(fs)) => write("{", &d.name, "}", fs, host, &|j| format!("v.{}", names.record.fields[j])),
                 _ => continue,
             };
-            defs.push((&names.name, body));
+            defs.push((&names.name, x.ml_def(k), body));
         }
-        for (i, (name, body)) in defs.iter().enumerate() {
-            self.line(format!("{} ty_sx_{} (b : Buffer.t) (v : {}) : unit =\n  {}", if i == 0 { "let rec" } else { "and" }, name, name, body));
+        for (i, (name, ty, body)) in defs.iter().enumerate() {
+            self.line(format!("{} ty_sx_{} (b : Buffer.t) (v : {}) : unit =\n  {}", if i == 0 { "let rec" } else { "and" }, name, ty, body));
             self.line("");
         }
         if !defs.is_empty() {
             self.line("(** The canonical S-expression of a value (identical in every target language; locations of");
             self.line("    constructors are left out). *)");
         }
-        for (name, _) in &defs {
-            self.line(format!("let sexp_{} (v : {}) : string = ty_sexp ty_sx_{} v", name, name, name));
+        for (name, ty, _) in &defs {
+            self.line(format!("let sexp_{} (v : {}) : string = ty_sexp ty_sx_{} v", name, ty, name));
         }
         self.line("");
     }

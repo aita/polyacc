@@ -20,6 +20,7 @@ use std::fmt::Write as _;
 use types::Cx;
 
 mod body;
+mod host;
 pub mod style;
 mod types;
 #[cfg(test)]
@@ -32,11 +33,13 @@ const INT_NATIVE: &str = include_str!("native.ml");
 const INT_INT64: &str = include_str!("int64.ml");
 
 /// Options of the OCaml generator (`polypact build -t ocaml --opt int=int64`)
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OcamlOptions {
     /// Pact's `int` is `int64` (bit-identical with the other targets) instead of OCaml's 63-bit
     /// `int`, where a result that does not fit is the action error "integer overflow"
     pub int64: bool,
+    /// The types that a module of the user's has already (`--types`)
+    pub types: Option<crate::host::HostTypes>,
 }
 
 impl OcamlOptions {
@@ -88,13 +91,19 @@ pub fn unsupported(_c: &Checked, _g: &Grammar) -> Vec<String> {
     vec![]
 }
 
+/// Why the types of a table cannot be used
+pub fn host_problems(c: &Checked, g: &Grammar, types: &crate::host::HostTypes) -> Vec<String> {
+    host::problems(types, c, &crate::lower::lower(c, g, false))
+}
+
 pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     generate_with(c, g, v, &OcamlOptions::default())
 }
 
 pub fn generate_with(c: &Checked, g: &Grammar, v: &Variants, opts: &OcamlOptions) -> OutputFile {
-    let p = Program::new(c, g, &style::OcamlStyle);
-    let x = Cx { p: &p, int64: opts.int64, policy: body::policy(opts.int64).or_flat() };
+    let mut p = Program::new(c, g, &style::OcamlStyle);
+    let hosts = opts.types.as_ref().map(|t| host::Hosts::new(t, c, &mut p.names)).unwrap_or_default();
+    let x = Cx { hosts, p: &p, int64: opts.int64, policy: body::policy(opts.int64).or_flat() };
     let passes = |i: usize| matches!(p.code.actions[i], ProdAction::Pick(0)) && g.prods[i].rhs.len() == 1;
     // (GLR, and tokens read as the state has it, need each state on the way)
     let folds = !c.glr && !c.has_effects();
@@ -388,6 +397,7 @@ impl<'a> Emitter<'a> {
         self.line("");
         self.token_kinds();
         self.types();
+        self.out.push_str(&self.x.hosts.conversions());
         self.externs();
         self.states();
         self.out.push_str(engine);

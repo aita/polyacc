@@ -1195,7 +1195,7 @@ pub fn code_command(c: &Checked, g: &Grammar, out: Option<&str>) -> std::process
 }
 
 /// Write the text to a file, or standard output
-fn write_out(text: &str, out: Option<&str>) -> std::process::ExitCode {
+pub fn write_out(text: &str, out: Option<&str>) -> std::process::ExitCode {
     use std::process::ExitCode;
     match out {
         None | Some("-") => {

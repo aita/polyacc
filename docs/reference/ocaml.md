@@ -128,6 +128,100 @@ The types:
 - OCaml's `=` compares the locations too.
 - A name that is a keyword or taken gets a `_` at the end.
 
+## Types that you have already
+
+If your program has a module with the types of the tree, the parser can make values of those, and nothing has to be
+converted. The spec still says what the tree looks like, as for any target. A table says which types your
+module has, and what is called otherwise there. With this spec
+
+```pact file=arith.polypact
+grammar Arith
+
+type Expr =
+  | Num(int)
+  | Bin { left: Expr, op: Op, right: Expr }
+
+type Op = Add | Sub
+
+token NUM(int) = /[0-9]+/ -> parse_int($text)
+token "+" "-"
+skip /[ \n]+/
+
+start expr
+
+rule expr =
+  | n=NUM             -> Num(n)
+  | a=expr o=op n=NUM -> Bin { left: a, op: o, right: Num(n) }
+
+rule op =
+  | "+" -> Add
+  | "-" -> Sub
+```
+
+and these types
+
+```ocaml file=ast.ml
+type loc = { line : int; column : int; end_line : int; end_column : int }
+type op = Add | Sub
+type expr = { desc : desc; loc : loc }
+and desc = Num of int | Binary of { lhs : expr; op : op; rhs : expr }
+```
+
+begin with the table that `polypact types` makes from the spec, as if all names were the same:
+
+```console
+$ polypact types arith.polypact --target ocaml --module Ast -o arith.types
+```
+
+Then give the names of your module with `as`, where they are others, and take out the types that it does not have:
+
+```text file=arith.types
+extern ocaml "Ast"
+
+type loc = { line, column, end_line, end_column }
+
+type Expr { kind as desc, loc } =
+  | Num | Bin { left as lhs, op, right as rhs } as Binary
+
+type Op = Add | Sub
+```
+
+- `extern ocaml "Ast"` names the module of the types after it, up to the next `extern`. It can be one in another, as in
+  `"Syntax.Ast"`.
+- `type loc` has the names of the four numbers of a location: lines and columns, which count from 1. In OCaml they are of
+  type `int`. It is needed if some type has a location.
+- `{ kind as desc, loc }` after the name of a variant type is for one whose values are records of what they are and where.
+  Without it, the constructors are the type itself, and have no location.
+- The names are those of the spec, and all of a type must be there. Fields without names in the spec, as in `Num(int)`, are
+  left out. The order does not matter.
+- A type that is not in the table is generated as before. A type in the table can only contain others that are in it.
+- The names that `as` does not give are those that the parser would use itself: types in small letters, so `Expr` is `expr`.
+
+With the table, `Arith.parse_expr` returns an `Ast.expr`:
+
+```ocaml file=eval.ml
+let rec eval (e : Ast.expr) =
+  match e.desc with
+  | Num n -> n
+  | Binary { lhs; op = Add; rhs } -> eval lhs + eval rhs
+  | Binary { lhs; op = Sub; rhs } -> eval lhs - eval rhs
+
+let () =
+  let e = Arith.parse_expr "10 - 4 + 1" in
+  Printf.printf "%d, up to column %d\n" (eval e) e.loc.end_column
+```
+
+```console
+$ polypact build arith.polypact --target ocaml --types arith.types
+wrote ./arith.ml (8 states, 5 productions)
+$ ocamlopt ast.ml arith.ml eval.ml -o eval
+$ ./eval
+7, up to column 11
+```
+
+The compiler checks that the types are really those that the table says. Two things are not possible: a location inside
+a list, an option, a map or a tuple of such a type, and a field `loc: loc` in one of its constructors.
+
 ## Externs
 
 `externs` is a record with a function for each `extern`. A function raises `Action_error message` to
