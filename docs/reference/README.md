@@ -24,4 +24,4 @@ How things are written, and what they do. If you are new to polypact, start with
 - The API of each target: [C](c.md), [C++](cpp.md), [Go](go.md), [Java](java.md), [OCaml](ocaml.md),
   [Python](python.md), [Rust](rust.md), [TypeScript](typescript.md)
 
-polypact is not released yet, and Pact may still change.
+Pact and the generated APIs may still change between 0.x versions.

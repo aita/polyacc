@@ -5,7 +5,7 @@ syntax tree to build, in a small language called Pact, and polypact generates a 
 for it, in Python, Go, Rust, C, C++, OCaml, TypeScript or Java. The generated code needs nothing but
 the standard library of its language.
 
-> polypact is in development. There is no release yet, and Pact may still change.
+> polypact is young: Pact and the generated APIs may still change between 0.x versions.
 
 ## What makes it different
 
@@ -34,9 +34,7 @@ the standard library of its language.
 You need [Rust](https://rustup.rs) 1.83 or later. polypact has no dependencies.
 
 ```sh install
-git clone https://github.com/aita/polypact
-cd polypact
-cargo install --path .
+cargo install polypact
 ```
 
 This puts the command `polypact` in Cargo's directory for programs, usually `~/.cargo/bin`.
