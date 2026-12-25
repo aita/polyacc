@@ -287,7 +287,101 @@ reduce  sums -> list(line)
 accept  [(Num 0)]
 ```
 
-GLR parsers cannot be traced.
+### Traces of GLR parsers
+
+A [GLR parser](rules.md#glr-parsers) follows several stacks at once. The trace gives them numbers. This is an
+input with two readings, and a grammar that prefers one:
+
+```pact file=casts.polypact
+#[glr]
+#[expect(1)]
+grammar Casts
+
+type Expr =
+  | Name(string)
+  | Neg(Expr)
+  | Sub(Expr, Expr)
+  | Cast(string, Expr)
+
+token NAME(string) = /[a-z]+/
+token "(" ")" "-"
+skip / /
+
+start expr
+
+rule expr =
+  | e=unary            -> e
+  | a=expr "-" b=unary -> Sub(a, b)
+
+rule unary =
+  | x=NAME                           -> Name(x)
+  | "-" e=unary                      -> Neg(e)
+  | "(" e=expr ")"                   -> e
+  | #[prefer] "(" t=NAME ")" e=unary -> Cast(t, e)
+```
+
+```console
+$ polypact run casts.polypact -e '(a) - b' --trace
+  #1 state 0
+read    "(" "(" at 1:1-1:2
+shift   "("  #1
+  #1 state 1
+read    NAME "a" at 1:2-1:3
+shift   NAME  #1
+  #1 state 4
+read    ")" ")" at 1:3-1:4
+reduce  #1 unary -> NAME  at 1:2-1:3
+  #2 state 10
+reduce  #2 expr -> unary  at 1:2-1:3
+  #2 state 5
+shift   ")"  #1 #2
+  #1 state 8
+  #2 state 12
+read    "-" "-" at 1:5-1:6
+reduce  #2 unary -> "(" expr ")"  at 1:1-1:4
+  #2 state 10
+reduce  #2 expr -> unary  at 1:1-1:4
+  #2 state 3
+shift   "-"  #1 #2
+  #1 state 2
+  #2 state 7
+read    NAME "b" at 1:7-1:8
+shift   NAME  #1 #2
+join    #1 #2  state 9
+  #1 state 9
+read    end of input "" at 1:8-1:8
+reduce  #1 unary -> NAME  at 1:7-1:8
+  #1 state 11
+reduce  #1 unary -> NAME  at 1:7-1:8
+  #2 state 13
+reduce  #1 unary -> "-" unary  at 1:5-1:8
+  #1 state 14
+reduce  #2 expr -> expr "-" unary  at 1:1-1:8
+  #2 state 3
+reduce  #1 unary -> "(" NAME ")" unary  at 1:1-1:8
+  #1 state 10
+reduce  #1 expr -> unary  at 1:1-1:8
+merge   #2 #1  expr at 1:1-1:8
+choose  expr at 1:1-1:8
+    expr "-" unary
+  * unary  (1 preferred)
+accept  (Cast "a" (Neg (Name "b")))
+```
+
+A stack keeps its number when it goes on. If it can do more than one thing, the others get the lowest numbers that are free.
+
+| | |
+|---|---|
+| `reduce  #1 expr -> unary  at 1:2-1:3` | Stack 1 makes a reduction. The state that follows says which stack this gives. There is a line for each of the stacks that joined before |
+| `shift   "-"  #1 #2` | These stacks take the token. The states after it are those of all stacks that are left |
+| `drop    #2` | This stack ends here, as others take the token and it does not |
+| `join    #1 #2  state 5` | The stacks came to the same state, and go on as one |
+| `merge   #1 #2  expr at 1:1-1:8` | They read the same text as the same symbol, in different ways |
+| `choose  expr at 1:1-1:8` | At the end: the ways to read this text, with a `*` at the one that is chosen, and how many `#[prefer]` are in each |
+| `tie     expr at 1:1-1:8` | Several are the best, so the input is ambiguous |
+
+- Actions run at the end, so reductions have no values, and `accept` shows that of the whole.
+- Reductions before an error are not shown, as the parser takes them back.
 
 ## `polypact locale`
 

@@ -54,6 +54,42 @@ fn compare(name: &str) -> (usize, usize, usize, usize) {
     (wrong, same, of_lr, of_glr)
 }
 
+/// A traced parse is the same parse, for every GLR parser of the cross-language tests
+#[test]
+fn traces() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cross/conformance.manifest");
+    let entries = read_manifest(&std::fs::read_to_string(&manifest).unwrap(), manifest.parent().unwrap()).unwrap();
+    let (mut accepted, mut rejected, mut seen) = (0, 0, std::collections::BTreeSet::new());
+    for e in entries {
+        let text = std::fs::read_to_string(&e.path).unwrap();
+        if !text.contains("\n#[glr]") {
+            continue;
+        }
+        let it = interp(&e.name, &text);
+        for case in cases(&e, it.checked()).unwrap() {
+            // (Long ones take a while to print)
+            if case.input.len() > 2000 {
+                continue;
+            }
+            let p = it.parse(case.config, &case.start, &case.input, 0).unwrap();
+            let mut out = String::new();
+            let ok = it.trace_errors(case.config, &case.start, &case.input, false, 0, &mut out).unwrap();
+            assert_eq!(ok, p.ok(), "{}: {}\n{}", e.name, case.input, out);
+            match &p.value {
+                Some(v) => assert!(out.contains(&format!("\naccept  {}\n", it.to_sexp(v))), "{}: {}\n{}", e.name, case.input, out),
+                None => assert!(out.contains("\nreject  ") || out.contains("\nstop    "), "{}: {}\n{}", e.name, case.input, out),
+            }
+            seen.extend(out.lines().filter(|l| !l.starts_with(' ')).map(|l| l.split(' ').next().unwrap().to_string()));
+            *(if ok { &mut accepted } else { &mut rejected }) += 1;
+        }
+    }
+    println!("{} accepted, {} rejected: {:?}", accepted, rejected, seen);
+    assert!(accepted > 50 && rejected > 50);
+    for step in ["choose", "drop", "error", "insert", "join", "merge", "recover", "repair", "skip", "tie"] {
+        assert!(seen.contains(step), "{}", step);
+    }
+}
+
 #[test]
 fn as_lr() {
     // With `error`, with it and `#[repair]`, with neither. In how many of 100 inputs the errors have to be the

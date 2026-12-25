@@ -613,6 +613,7 @@ $ polypact run ambiguous.polypact -e '3 - 2 - 1'
   between, it takes one of them, always the same, and does not report it.
 - Errors of actions come after all syntax errors, as the actions run at the end. `error` does not catch
   them: a value that depends on a failed action is missing, and so is that of the parse.
+- [`--trace`](cli.md#traces-of-glr-parsers) shows what the parser tries, and which readings it chooses.
 - A GLR parser has no [checkpoint API](api.md#the-checkpoint-api), and no [effects](effects.md).
 
 ## Error messages

@@ -352,6 +352,29 @@ fn graphviz() {
 }
 
 #[test]
+fn trace_glr() {
+    let dir = polypact::files::temp_dir(&format!("polypact-run-trace-glr-{}", std::process::id())).unwrap();
+    let spec = dir.join("sums.polypact");
+    let src = "#[glr]\n#[expect(1)]\ngrammar Sums\ntoken N(int) = /[0-9]+/ -> parse_int($text)\ntoken \"-\"\nskip / /\nstart e\n\
+               rule e = | n=N -> trace(n) | a=e \"-\" b=e -> a - b\n";
+    std::fs::write(&spec, src).unwrap();
+    let run = |input: &str, more: &[&str]| polypact(&[&["run", spec.to_str().unwrap(), "-e", input][..], more].concat(), None);
+    let (code, out, err) = run("3 - 2 - 1", &["--trace"]);
+    assert_eq!((code, err.as_str()), (1, ""));
+    let tail = "tie     e at 1:1-1:10\n  * e@1:1-1:6 \"-\" e@1:9-1:10\n  * e@1:1-1:2 \"-\" e@1:5-1:10\n\
+                error   1:1: ambiguous input: 2 ways to read this as an e\nreject  1:1: ambiguous input: 2 ways to read this as an e\n";
+    assert!(out.ends_with(tail), "{}", out);
+    // Values and `trace` come at the end, and the items after their state
+    let (code, out, _) = run("3 - 2", &["--trace-items"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("\nshift   \"-\"  #1\n  #1 state ") && out.contains("\n    e -> e \"-\" . e\n"), "{}", out);
+    assert!(out.ends_with("\ntrace   1:1-1:2: 3\ntrace   1:5-1:6: 2\naccept  1\n"), "{}", out);
+    let (_, out, _) = run("3 - $ -", &["--trace", "--max-errors=1"]);
+    assert!(out.ends_with("\nerror   1:5: unexpected character '$'\nstop    after 1 error\n"), "{}", out);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn trace_builtin() {
     let (code, out, err) = polypact(&["run", "tests/run/trace.polypact", "-e", "1 + 2", "--compact"], None);
     assert_eq!(code, 0);

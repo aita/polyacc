@@ -3368,19 +3368,67 @@ struct TyGWork {
     max: u64,
     queue: Vec<TyGItem>,
     empty: Vec<usize>,
+    // #if trace
+    /// The reductions in their order: an edge, and which of its readings
+    made: Vec<(usize, usize)>,
+    // #end
 }
 
 impl TyGWork {
     fn new(max: u64) -> Self {
-        TyGWork { work: 0, max, queue: vec![], empty: vec![] }
+        TyGWork {
+            work: 0,
+            max,
+            queue: vec![],
+            empty: vec![],
+            // #if trace
+            made: vec![],
+            // #end
+        }
     }
 }
+
+// #if trace
+/// What the GLR parser does, for `polypact run --trace`. What it only tries is not told, nor the reductions before an error,
+/// which it takes back
+enum TyGlrEvent<'s, 'a> {
+    Start,
+    Read(&'s Token<'a>),
+    /// A symbol that a repair made up
+    Insert(&'static str),
+    /// The reductions that terminal `kind` caused, as in TyGWork
+    Reduced(usize, &'s [(usize, usize)]),
+    /// A symbol was pushed. The frontier is that after it. None: one that a repair made up, by a nonterminal
+    Pushed(Option<usize>),
+    /// None: it is not reported
+    Error(Option<&'s SyntaxError>),
+    /// What a repair does, and whether the value is kept
+    Repair(&'s str, bool),
+    /// It went back to the frontier
+    Recover,
+    /// The token is left out
+    Skip,
+    /// The input was read as the edge, whose readings have scores. The first one of the best does, if true
+    Done(usize, bool),
+}
+// #end
 
 /// Make every reduction that terminal `kind` allows on the stacks that end in the nodes `frontier`, and add
 /// the nodes they lead to. False if there are too many.
 fn ty_glr_reduce(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &mut Vec<usize>, kind: usize, w: &mut TyGWork) -> bool {
     let live = frontier.len();
-    let TyGWork { work, max, queue, empty } = w;
+    // #if trace
+    w.made.clear();
+    // #end
+    let TyGWork {
+        work,
+        max,
+        queue,
+        empty,
+        // #if trace
+        made,
+        // #end
+    } = w;
     // What is older than this token
     let (old_nodes, old_edges) = (frontier[0], g.edges.len());
     let end = g.nodes[old_nodes].end;
@@ -3412,6 +3460,9 @@ fn ty_glr_reduce(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &mut Vec<usize>
             let Some(m) = frontier[live..].iter().copied().find(|&x| g.nodes[x].state == s2) else {
                 let m = g.node(s2, end);
                 let e = g.edge(m, pred, None, vec![d]);
+                // #if trace
+                made.push((e, 0));
+                // #end
                 if pred >= old_nodes {
                     empty.push(e);
                 }
@@ -3433,9 +3484,15 @@ fn ty_glr_reduce(t: &TyParseTables, g: &mut TyGss<'_>, frontier: &mut Vec<usize>
             if let Some(old) = old {
                 // Another reading of the same symbol over the same input
                 g.edges[old].derivs.push(d);
+                // #if trace
+                made.push((old, g.edges[old].derivs.len() - 1));
+                // #end
                 continue;
             }
             let e = g.edge(m, pred, None, vec![d]);
+            // #if trace
+            made.push((e, 0));
+            // #end
             // Paths through the new edge may allow reductions already done elsewhere: from its
             // node, and from those that readings of nothing lead there from
             for &xn in frontier.iter() {
@@ -3834,9 +3891,19 @@ impl<'a> TyGlr<'a> {
         let start = self.history.get(place + 1).map_or(last.start, |&(dropped, _)| self.g.edges[self.g.nodes[dropped].edges[0]].leaf.as_ref().unwrap().loc.start);
         self.back(place);
         let error = Token { kind: 1, value: ty_err_val(x, info), loc: Loc { start, end: last.end }, text: "" };
-        ty_glr_reduce(t, &mut self.g, &mut self.frontier, 1, &mut TyGWork::new(u64::MAX));
+        let mut w = TyGWork::new(u64::MAX);
+        // #if trace
+        x.tell(t, &self.g, &self.frontier, TyGlrEvent::Recover);
+        // #end
+        ty_glr_reduce(t, &mut self.g, &mut self.frontier, 1, &mut w);
+        // #if trace
+        x.tell(t, &self.g, &self.frontier, TyGlrEvent::Reduced(1, &w.made));
+        // #end
         let next = ty_glr_push(&mut self.g, &self.frontier, |s| ty_glr_actions(t, s, 1).filter_map(ty_glr_shift), Some(&error), error.loc.end);
         self.go(next);
+        // #if trace
+        x.tell(t, &self.g, &self.frontier, TyGlrEvent::Pushed(Some(1)));
+        // #end
     }
 }
 
@@ -3854,6 +3921,9 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
     let mut p = TyGlr { g: TyGss { nodes: vec![], edges: vec![] }, frontier: vec![], history: vec![], error_places: vec![], err_shifts: 0, nest: 0, pending: Default::default(), buf: Default::default() };
     let start = p.g.node(state, NO_LOC.end);
     p.go(vec![start]);
+    // #if trace
+    x.tell(t, &p.g, &p.frontier, TyGlrEvent::Start);
+    // #end
     let mut errors: Vec<SyntaxError> = Vec::new();
     // Reductions so far, and how many the tokens so far may take
     let mut w = TyGWork::new(0);
@@ -3862,27 +3932,48 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
     let mut lost = false;
     loop {
         let mut made = false;
+        // #if trace
+        let read = p.pending.is_empty();
+        // #end
         let tok = match p.pending.pop_front() {
             Some(TyInsert { nt: Some(nt), tok }) => {
                 let to = ty_glr_push(&mut p.g, &p.frontier, |s| t.goto_opt(s, nt).into_iter(), Some(&tok), tok.loc.end);
                 p.go(to);
+                // #if trace
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Insert(t.nt_names[nt]));
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Pushed(None));
+                // #end
                 continue;
             }
             Some(TyInsert { nt: None, tok }) => {
+                // #if trace
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Insert(t.term_names[tok.kind]));
+                // #end
                 made = lost;
                 tok
             }
             None => p.buf.pop_front().unwrap_or_else(&mut next),
         };
+        // #if trace
+        if read {
+            x.tell(t, &p.g, &p.frontier, TyGlrEvent::Read(&tok));
+        }
+        // #end
         let kind = tok.kind;
         if kind == 1 {
             // An error token from the lexer has already been diagnosed
             let info = ty_token_error(&tok);
+            // #if trace
+            x.tell(t, &p.g, &p.frontier, TyGlrEvent::Error(Some(&info)));
+            // #end
             errors.push(info.clone());
             if errors.len() >= max {
                 return (None, errors);
             }
             if !(t.recovers && p.recover(t, &tok, &info, x)) {
+                // #if trace
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Skip);
+                // #end
                 // Leave it out
                 lost = true;
                 p.err_shifts = TY_ERR_SHIFTS;
@@ -3900,6 +3991,11 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
         if kind == 0 {
             if let Some(&n) = p.frontier.iter().find(|&&n| ty_glr_actions(t, p.g.nodes[n].state, 0).any(|c| c == -1)) {
                 let root = p.g.nodes[n].edges[0];
+                // #if trace
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Reduced(kind, &w.made));
+                ty_glr_scores(t, &mut p.g, root);
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Done(root, !errors.is_empty()));
+                // #end
                 let value = ty_glr_eval(t, &mut p.g, root, &mut errors, max, ty_max_depth(max_depth), x, seen);
                 return (value.filter(|_| !lost), errors);
             }
@@ -3910,7 +4006,13 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
             for e in &mut p.g.edges[shifted..] {
                 e.void = made;
             }
+            // #if trace
+            x.tell(t, &p.g, &p.frontier, TyGlrEvent::Reduced(kind, &w.made));
+            // #end
             p.go(to);
+            // #if trace
+            x.tell(t, &p.g, &p.frontier, TyGlrEvent::Pushed(Some(kind)));
+            // #end
             p.err_shifts = p.err_shifts.saturating_sub(1);
             continue;
         }
@@ -3918,6 +4020,9 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
         let info = (p.err_shifts == 0).then(|| ty_glr_syntax_error(t, &mut p.g, &p.frontier, live, &tok));
         p.g.undo(mark);
         p.frontier.truncate(live);
+        // #if trace
+        x.tell(t, &p.g, &p.frontier, TyGlrEvent::Error(info.as_ref()));
+        // #end
         if errors.len() + usize::from(info.is_some()) >= max {
             errors.extend(info);
             return (None, errors);
@@ -3925,6 +4030,11 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
         let mut repair = |p: &mut TyGlr<'a>, keep| {
             let how = ty_apply_repair(t, keep, TyGlrTrial { t, g: &mut p.g }, &p.frontier, &tok, &mut p.pending, &mut p.buf, &mut next, x);
             p.g.undo(mark);
+            // #if trace
+            if let Some(how) = &how {
+                x.tell(t, &p.g, &p.frontier, TyGlrEvent::Repair(how, keep));
+            }
+            // #end
             how
         };
         if t.repair {
@@ -3943,6 +4053,9 @@ fn ty_glr_parse<'a>(t: &'static TyParseTables, state: usize, mut tokens: impl It
                     p.shift_error(t, place, Loc { start: end, end }, &last, x);
                 } else {
                     p.back(place);
+                    // #if trace
+                    x.tell(t, &p.g, &p.frontier, TyGlrEvent::Recover);
+                    // #end
                 }
                 p.buf.push_front(tok);
                 continue;

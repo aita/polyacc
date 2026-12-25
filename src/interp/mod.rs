@@ -1154,7 +1154,7 @@ impl Interp {
     /// compute, errors and how the parser goes on after them, repairs too. The steps are those of `parse`, up to
     /// `max_errors` errors (0: the default). With `items`, the
     /// LR(0) kernel items of each state entered are written too. Returns whether the input was
-    /// accepted without errors. Not available for GLR parsers.
+    /// accepted without errors.
     pub fn trace_errors(&self, config: usize, start: &str, text: &str, items: bool, max_errors: usize, out: &mut String) -> Result<bool, String> {
         *self.m.log.borrow_mut() = Some(Vec::new());
         let r = self.trace_steps(config, start, text, items, max_errors, out);
@@ -1164,7 +1164,7 @@ impl Interp {
 
     fn trace_steps(&self, config: usize, start: &str, text: &str, items: bool, max_errors: usize, out: &mut String) -> Result<bool, String> {
         if self.m.c.glr {
-            return Err("tracing is not available for GLR parsers".into());
+            return self.trace_glr(config, start, text, items, max_errors, out);
         }
         let (t, state) = self.start(config, start)?;
         let toks = self.tokenize(config, text)?;
@@ -1261,9 +1261,7 @@ impl Interp {
                     let item = env.production(*production);
                     let next = steps.step(&cp);
                     // `trace(e)` in the action
-                    for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
-                        let _ = writeln!(out, "trace   {}", line);
-                    }
+                    self.trace_log(out);
                     let after = match &next {
                         Checkpoint::InputNeeded(e) | Checkpoint::Shifting { before: e, .. } | Checkpoint::AboutToReduce { env: e, .. } => Some(e),
                         _ => None,
@@ -1326,9 +1324,7 @@ impl Interp {
                             let _ = writeln!(out, "recover");
                         }
                     }
-                    for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
-                        let _ = writeln!(out, "trace   {}", line);
-                    }
+                    self.trace_log(out);
                     let errors = match &next {
                         Checkpoint::Shifting { after, .. } => after.errors(),
                         Checkpoint::Rejected { errors, .. } => errors.clone(),
@@ -1346,17 +1342,7 @@ impl Interp {
                 Checkpoint::Accepted { value, errors, .. } => {
                     let v = self.m.val(&value.0);
                     let _ = writeln!(out, "accept  {}", self.to_sexp(&v));
-                    // `#[check(f)]` runs on the value, as in the parse functions
-                    let checked = self.check(start, &v);
-                    for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
-                        let _ = writeln!(out, "trace   {}", line);
-                    }
-                    // The check's reports, as `polypact run` shows them: `error[FN01] 1:9: message`
-                    for r in &checked {
-                        let head = format!("{}{}", r.level, self.code(r).map(|c| format!("[{}]", c)).unwrap_or_default());
-                        let _ = writeln!(out, "{:<7} {}:{}: {}", head, r.loc.start.line, r.loc.start.col, r.message);
-                    }
-                    return Ok(errors.is_empty() && !checked.iter().any(|r| r.level == Level::Error));
+                    return Ok(self.trace_check(start, &v, out) && errors.is_empty());
                 }
                 Checkpoint::Rejected { error, .. } => {
                     let _ = writeln!(out, "reject  {}", error);
@@ -1364,6 +1350,48 @@ impl Interp {
                 }
             };
         }
+    }
+
+    /// `#[check(f)]` runs on the value, as in the parse functions. Whether there are no errors
+    fn trace_check(&self, start: &str, v: &Val, out: &mut String) -> bool {
+        let checked = self.check(start, v);
+        self.trace_log(out);
+        // The check's reports, as `polypact run` shows them: `error[FN01] 1:9: message`
+        for r in &checked {
+            let head = format!("{}{}", r.level, self.code(r).map(|c| format!("[{}]", c)).unwrap_or_default());
+            let _ = writeln!(out, "{:<7} {}:{}: {}", head, r.loc.start.line, r.loc.start.col, r.message);
+        }
+        !checked.iter().any(|r| r.level == Level::Error)
+    }
+
+    /// What `trace(e)` wrote since the last time
+    fn trace_log(&self, out: &mut String) {
+        for line in self.m.log.borrow_mut().as_mut().map(std::mem::take).unwrap_or_default() {
+            let _ = writeln!(out, "trace   {}", line);
+        }
+    }
+
+    /// The steps of a GLR parser, which runs the actions at the end
+    fn trace_glr(&self, config: usize, start: &str, text: &str, items: bool, max_errors: usize, out: &mut String) -> Result<bool, String> {
+        let (t, state) = self.start(config, start)?;
+        let toks = self.tokenize(config, text)?;
+        let limits = (self.glr_limit.get(), max_errors, self.max_depth.get());
+        let (v, errors, shown) = rt::trace_glr(t, state, toks, limits, items, out);
+        self.trace_log(out);
+        for e in &errors[shown..] {
+            let _ = writeln!(out, "error   {}", e);
+        }
+        let Some(v) = v else {
+            let n = errors.len();
+            let _ = match n >= if max_errors == 0 { rt::MAX_ERRORS } else { max_errors } {
+                true => writeln!(out, "stop    after {} error{}", n, if n == 1 { "" } else { "s" }),
+                false => writeln!(out, "reject  {}", errors.first().map_or_else(String::new, |e| e.to_string())),
+            };
+            return Ok(false);
+        };
+        let v = self.m.val(&v);
+        let _ = writeln!(out, "accept  {}", self.to_sexp(&v));
+        Ok(self.trace_check(start, &v, out) && errors.is_empty())
     }
 }
 

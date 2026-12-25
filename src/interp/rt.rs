@@ -45,6 +45,18 @@ pub type Host = Rc<std::cell::RefCell<Value>>;
 struct TyCx<'a> {
     x: &'a dyn Externs,
     s: &'a Host,
+    /// Gets the steps of a GLR parser
+    watch: Option<&'a TyGlrWatch<'a>>,
+}
+
+type TyGlrWatch<'a> = dyn for<'g, 's, 't> Fn(&TyParseTables, &TyGss<'g>, &[usize], TyGlrEvent<'s, 't>) + 'a;
+
+impl TyCx<'_> {
+    fn tell(&self, t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], event: TyGlrEvent<'_, '_>) {
+        if let Some(watch) = self.watch {
+            watch(t, g, frontier, event);
+        }
+    }
 }
 
 /// The states of all handlers, a `Vec<Val>`. What a spec does not have is empty: the interpreter
@@ -97,6 +109,8 @@ type TyLexTrans = TyNums<4>;
 type TyLexAccept = TyNums<4>;
 type TyReadRow = TyNums<4>;
 type TyReadStep = TyNums<4>;
+
+mod glr_trace;
 
 include!("../backend/rust/runtime.rs");
 include!("../backend/rust/strings.rs");
@@ -364,7 +378,7 @@ pub fn dialects(d: &Dialects, c: &Checked, v: &Variants, tables: &[ParseTables],
 /// The nearest configuration that takes the text after these errors, and why the chosen one does not. `limits`: of a
 /// GLR parser and of the depth. `states`: of the handlers at the start
 pub fn dialect(d: OtherDialects, t: ParseTables, chosen: usize, state: usize, text: &str, limits: (usize, usize), errors: &[SyntaxError], states: Value) -> Option<(usize, Vec<SyntaxError>)> {
-    if ty_misread(errors) { ty_dialect(d.0, chosen, state, text, limits.0, limits.1, TyCx { x: &NO_EXTERNS, s: t.1 }, states) } else { None }
+    if ty_misread(errors) { ty_dialect(d.0, chosen, state, text, limits.0, limits.1, TyCx { x: &NO_EXTERNS, s: t.1, watch: None }, states) } else { None }
 }
 
 /// The errors with `why` in place of those of the grammar
@@ -391,7 +405,7 @@ pub fn plain_token(kind: usize, text: &str, loc: Loc) -> Token<'_> {
 pub fn tokenize(l: LexTables, text: &str) -> (Vec<Token<'_>>, SkippedList) {
     // Conversions do not use the states
     thread_local!(static NO_STATES: &'static Host = Box::leak(Box::new(Host::new(std::cell::RefCell::new(unit())))));
-    let mut lexer = ty_lexer_new(l.0, text, TyCx { x: &NO_EXTERNS, s: NO_STATES.with(|s| *s) });
+    let mut lexer = ty_lexer_new(l.0, text, TyCx { x: &NO_EXTERNS, s: NO_STATES.with(|s| *s), watch: None });
     (lexer.by_ref().collect(), lexer.skipped)
 }
 
@@ -405,7 +419,7 @@ pub const GLR_LIMIT: usize = TY_GLR_LIMIT;
 /// This is the loop that goes on after errors from the start, without the fast one: externs and `trace`
 /// are seen here, so nothing runs twice.
 pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<Token<'_>>, max_errors: usize, max_depth: usize, states: Value) -> (Option<Value>, Vec<SyntaxError>) {
-    let cx = TyCx { x: &NO_EXTERNS, s: t.1 };
+    let cx = TyCx { x: &NO_EXTERNS, s: t.1, watch: None };
     let (v, errors) = match glr_limit {
         Some(limit) => ty_glr_run(t.0, state, tokens.into_iter(), max_errors, limit, max_depth, cx),
         None => ty_go_on(t.0, ty_start(t.0, state, cx, states).with_max_depth(max_depth), &mut tokens.into_iter(), None, max_errors),
@@ -413,9 +427,24 @@ pub fn run(t: ParseTables, glr_limit: Option<usize>, state: usize, tokens: Vec<T
     (v.map(|v| v.0), errors)
 }
 
+/// The errors after which a parse stops, unless the caller says otherwise
+pub const MAX_ERRORS: usize = TY_MAX_ERRORS;
+
+/// `run` for a GLR parser, with its steps in `out`. The errors that the actions make come after the steps: the second number
+/// is how many of the errors are in `out`. The limits are those of `run`: reductions per token, errors, and depth
+pub fn trace_glr(t: ParseTables, state: usize, tokens: Vec<Token<'_>>, (limit, max_errors, max_depth): (usize, usize, usize), items: bool, out: &mut String) -> (Option<Value>, Vec<SyntaxError>, usize) {
+    let trace = std::cell::RefCell::new(glr_trace::GlrTrace::new(items));
+    let watch = |t: &TyParseTables, g: &TyGss<'_>, frontier: &[usize], e: TyGlrEvent<'_, '_>| trace.borrow_mut().event(t, g, frontier, e);
+    let cx = TyCx { x: &NO_EXTERNS, s: t.1, watch: Some(&watch) };
+    let (v, errors) = ty_glr_run(t.0, state, tokens.into_iter(), max_errors, limit, max_depth, cx);
+    let trace = trace.borrow();
+    out.push_str(&trace.out);
+    (v.map(|v| v.0), errors, trace.errors)
+}
+
 /// The checkpoint API's start
 pub fn start<'a>(t: ParseTables, state: usize, states: Value) -> Checkpoint<'a> {
-    ty_start(t.0, state, TyCx { x: &NO_EXTERNS, s: t.1 }, states)
+    ty_start(t.0, state, TyCx { x: &NO_EXTERNS, s: t.1, watch: None }, states)
 }
 
 /// What a step of a parse that goes on after errors is going to do, or has done
