@@ -1,6 +1,6 @@
 [package]
 name = "polypact"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 # src/main.rs is the library module `polypact::cli`; the binary is src/bin/polypact.rs
