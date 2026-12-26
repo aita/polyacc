@@ -105,3 +105,9 @@ typedef int int T; T x;
 // typedef holds until the end of its declaration
 typedef int T; int U; typedef; T x; U y;
 typedef int A, B; A a; B b; int A; A c;
+// Attributes after the parenthesis of a declarator
+int (__attribute__((ms_abi)) *f)(int); int *(__attribute__((a)) __attribute__((b)) *const g[2])(int), (__attribute__((c)) h);
+typedef int T; void f(int (__attribute__((a)) *)(T), int (__attribute__((a)) x), int (__attribute__((a)) T), int (__attribute__((a)) T x)); T y;
+typedef int T; void f(void) { int x = sizeof(int (__attribute__((a)) *)(T)); int (__attribute__((a)) T)(int); T = 1; }
+int (__attribute__((a)) f)(a) int a; { return a; }
+int ([[a]] *f)(int); int g(int ([[a]] int x));
