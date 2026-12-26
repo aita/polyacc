@@ -156,8 +156,8 @@ for i, line in enumerate(open(sys.argv[1], encoding="utf-8")):
     emit(start, src)
 "##;
 
-/// For a plain module (`--opt style=plain`), after the functions of `PY_DRIVER`: the first error, the result with
-/// `max_errors=1`, and the tokens. Its values are printed as those of the full module, of which they have
+/// For a plain module (`--opt style=plain`), after the functions of `PY_DRIVER`: the first error, or the states at the
+/// end and the reports; the result without `reports`; and the tokens. Its values are printed as those of the full module, of which they have
 /// the names.
 const PY_PLAIN: &str = r##"
 import dataclasses, enum, importlib.util
@@ -178,6 +178,11 @@ def class_of(v: object, to: object) -> object:
 def convert(v: object, to: object) -> object:
     if isinstance(v, enum.Enum):
         return class_of(v, to)[v.name]
+    if type(v).__name__ == "Map":
+        made = to.Map()
+        for k, x in v.items():
+            made = made.set(convert(k, to), convert(x, to))
+        return made
     if isinstance(v, tuple) and hasattr(v, "_fields"):
         return class_of(v, to)(*(convert(x, to) for x in v))
     if isinstance(v, tuple):
@@ -202,14 +207,40 @@ Y = tuple(type("E", (p.Externs,), {n: extern(getattr(x, n)) for n in names})() f
 def at(q: object) -> str:
     return f"{q.start.line}:{q.start.col}-{q.end.line}:{q.end.col}"
 
+# What the actions of the last parse got
+hosts: list = []
+if HANDLERS:
+    Host = p._Host
+    p._Host = lambda *args: (hosts.append(Host(*args)), hosts[-1])[1]
+    fields = [f.name for f in dataclasses.fields(p.States)]
+
 def emit(start: str, src: str) -> None:
+    start, _, k = start.partition("@")
+    kw = {"features": convert(FEATURES[int(k)], p)} if k else {}
+    start, on = start.rstrip("!"), start.endswith("!")
+    if on:
+        kw["states"] = convert(states(), p)
+        given = repr([m.to_sexp(convert(getattr(kw["states"], f), m)) for f in fields])
+    parse = getattr(p, "parse_" + start)
+    checks = "reports" in parse.__code__.co_varnames
+    reports: list = []
     try:
-        v = getattr(p, "parse_" + start)(src, *Y)
-        print("strict ok " + sexp(convert(v, m)))
+        v = parse(src, *Y, **kw, **({"reports": reports} if checks else {}))
+        for h, f in zip(HANDLERS, fields if HANDLERS else []):
+            print(f"state {h} " + sexp(convert(getattr(hosts[-1].states, f), m)))
+        for d in reports:
+            ds = "-" if d.diagnostic is None else sexp(convert(d.diagnostic, m))
+            print(f"report {d.level.value} {d.loc.start.line}:{d.loc.start.col} {ds} {plain(d.message)}")
     except p.ParseError as e:
+        assert not reports
         print("error " + sexp(convert(e.error, m)))
+    try:
+        print("strict ok " + sexp(convert(parse(src, *Y, **kw), m)))
+    except p.ParseError as e:
         print("strict error " + plain(str(e)))
-    toks = p.tokenize(src, *Y)
+    if on:
+        assert given == repr([m.to_sexp(convert(getattr(kw["states"], f), m)) for f in fields])
+    toks = p.tokenize(src, *Y, **(kw if TOKENS_VARY else {}))
     print("tokens " + " ".join(f"{t.kind}:{at(t.loc)}" for t in toks))
     for t in toks:
         assert src[t.loc.start.offset : t.loc.end.offset] == t.text, t
@@ -2013,9 +2044,17 @@ fn conformance_init(name: &str) -> Option<String> {
 
 /// The interpreter's output for the cases.
 fn interpret(spec: &Spec, src: &str, cases: &[(String, String)]) -> String {
+    interpret_as(spec, src, cases, true)
+}
+
+/// `dialects`: whether an error says which other configuration accepts the text
+fn interpret_as(spec: &Spec, src: &str, cases: &[(String, String)], dialects: bool) -> String {
     let out = polypact::check(spec.path, src);
     let (c, (g, v)) = (out.checked.unwrap(), out.grammar.unwrap());
-    let it = polypact::interp::Interp::new(c, g, v);
+    let mut it = polypact::interp::Interp::new(c, g, v);
+    if !dialects {
+        it.forget_dialects();
+    }
     // The externs of the specs that have some, as in the drivers' EXTERNS
     polypact::conformance::set_conformance_externs(&it);
     let configs: Vec<usize> = spec.features.iter().map(|f| it.config(&rust_features(f[2])).unwrap()).collect();
@@ -2089,41 +2128,47 @@ fn check_python_plain(cx: &Cx, dir: &Path, driver: &str) {
     };
     // Of the full output what such a parser gives
     let part = |out: &str| {
-        let mut failed = false;
         let mut lines = String::new();
-        for l in out.lines() {
-            // It repairs nothing
-            let l = &match l.split_once(" (repaired by ") {
-                Some((l, rest)) => format!("{}{}", l, rest.find(")\" :expected").map_or("", |i| &rest[i + 1..])),
-                None => l.to_string(),
-            };
-            let error = l.starts_with("error ");
+        for case in out.split_inclusive('\n').fold(Vec::<Vec<&str>>::new(), |mut cases, l| {
             if l.starts_with("# ") {
-                failed = false;
+                cases.push(vec![]);
             }
-            if l.starts_with("# ") || l.starts_with("strict ") || l.starts_with("tokens") || error && !failed {
+            cases.last_mut().unwrap().push(l.trim_end_matches('\n'));
+            cases
+        }) {
+            lines += &format!("{}\n", case[0]);
+            let error = case.iter().position(|l| l.starts_with("error "));
+            for l in case[1..].iter().enumerate().filter(|(i, l)| match l.split(' ').next().unwrap() {
+                "strict" | "tokens" => true,
+                "error" => error == Some(i + 1),
+                "report" | "state" => error.is_none(),
+                _ => false,
+            }) {
+                // It repairs nothing, and has one error
+                let l = l.1.split_once(" (and ").map_or(*l.1, |x| x.0);
+                let l = match l.split_once(" (repaired by ") {
+                    Some((l, rest)) => format!("{}{}", l, rest.find(")\" :expected").map_or("", |i| &rest[i + 1..])),
+                    None => l.to_string(),
+                };
                 lines += &format!("{}\n", l);
             }
-            failed |= error;
         }
         lines
     };
-    // A list of 100,000 elements would take minutes: `[x, ..rest]` is a copy there (docs/reference/python.md)
+    let want = |cases: &[(String, String)]| big_stack(&|| interpret_as(cx.spec, cx.src, cases, false));
+    // Putting 100,000 elements in front of a list would take minutes: `[x, ..rest]` is a copy there (docs/reference/python.md)
     let long = |c: &(String, String)| cx.name == "stacks" && c.1.len() > 100_000;
-    if !cx.cases.iter().any(long) {
-        compare(cx.name, "plain Python", cx.cases, &part(cx.want), &run(cx.inputs));
-    } else {
+    if cx.cases.iter().any(long) {
         let cases: Vec<_> = cx.cases.iter().filter(|c| !long(c)).cloned().collect();
         let inputs = dir.join("plain.jsonl");
         std::fs::write(&inputs, cases.iter().map(|(s, t)| format!("[{}, {}]\n", json_str(s), json_str(t))).collect::<String>()).unwrap();
-        let want = big_stack(&|| interpret(cx.spec, cx.src, &cases));
-        compare(cx.name, "plain Python", &cases, &part(&want), &run(&inputs));
+        compare(cx.name, "plain Python", &cases, &part(&want(&cases)), &run(&inputs));
+    } else {
+        compare(cx.name, "plain Python", cx.cases, &part(&if cx.dialects { want(cx.cases) } else { cx.want.to_string() }), &run(cx.inputs));
     }
     if !cx.surrogates_cases.is_empty() {
         let cases: Vec<_> = cx.surrogates_cases.iter().map(|(s, t)| (s.clone(), t.replace(is_surrogate, "\u{fffd}"))).collect();
-        let want = big_stack(&|| interpret(cx.spec, cx.src, &cases));
-        let want = if cx.repair && !cx.handlers.is_empty() { without_repaired_states(&want) } else { want };
-        compare(cx.name, "plain Python (surrogates)", &cases, &part(&want), &run(cx.surrogates));
+        compare(cx.name, "plain Python (surrogates)", &cases, &part(&want(&cases)), &run(cx.surrogates));
     }
     // (Names of that spec are any of the host's)
     if cx.name != "reserved" {

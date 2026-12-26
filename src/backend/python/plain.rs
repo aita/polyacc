@@ -1,19 +1,20 @@
 //! `--opt style=plain`: a module for compilers of a typed subset of Python (docs/DESIGN.md §6.3). It has
 //! the parsing loop and nothing else, and no `Any`: the values on the stack are in a class for each type,
-//! and where the lowered code knows that a value is of a constructor, a function checks it.
+//! and where the lowered code knows that a value is of a constructor, a function checks it. What the
+//! runtime (`plain.py`) has only for some specs is between the marks of `backend::select`.
 //!
 //! Types and actions are printed by `types.rs` and `body.rs`, as for the full module.
 
-use super::types::Cx;
+use super::types::{beside, Cx};
 use super::{program, py_str, style, tuple_body, Emitter, BUILTINS, RUNTIME, STRINGS};
-use crate::backend::{action_code, error_info, layout, runtime_for, OutputFile};
+use crate::backend::{action_code, error_info, layout, runtime_for, select, OutputFile};
 use crate::elab::types::Builtin;
 use crate::elab::{Checked, Convert};
 use crate::emit::Program;
 use crate::grammar::{GSym, Grammar, Variants, FIRST_TOKEN};
 use crate::ir::code::*;
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const PLAIN: &str = include_str!("plain.py");
 
@@ -53,7 +54,7 @@ impl Plain {
         }
         Plain {
             ids,
-            called: called(&p.code),
+            called: called(&p.code, true),
             wrapped: Default::default(),
             somes: Default::default(),
             narrowed: Default::default(),
@@ -109,8 +110,9 @@ fn name(p: &Program, t: &Type) -> String {
     }
 }
 
-/// Which functions the actions and the values of tokens call, also through others
-fn called(code: &Code) -> Vec<bool> {
+/// Which functions the actions, the guards and the values of tokens call, also through others, and with
+/// `checks` those of `#[check]`
+fn called(code: &Code, checks: bool) -> Vec<bool> {
     struct Calls(Vec<usize>);
     impl Visit for Calls {
         fn stmt(&mut self, s: &Stmt) {
@@ -120,7 +122,10 @@ fn called(code: &Code) -> Vec<bool> {
         }
     }
     let mut out = vec![false; code.funs.len()];
-    let mut todo: Vec<usize> = code.actions.iter().filter_map(|a| if let ProdAction::Run(f) = a { Some(f.index()) } else { None }).chain(code.tokens.iter().map(|f| f.index())).collect();
+    let mut todo: Vec<usize> = code.actions.iter().filter_map(|a| if let ProdAction::Run(f) = a { Some(f.index()) } else { None }).chain(code.tokens.iter().chain(&code.guards).map(|f| f.index()))
+        .chain(code.handlers.iter().map(|h| h.init.index()))
+        .chain(code.checks.iter().flatten().filter(|_| checks).map(|f| f.index()))
+        .collect();
     while let Some(f) = todo.pop() {
         if !std::mem::replace(&mut out[f], true) {
             let mut calls = Calls(vec![]);
@@ -145,16 +150,11 @@ pub fn unsupported(c: &Checked, g: &Grammar) -> Vec<String> {
         }
     };
     refuse(c.glr, "`#[glr]` is");
-    refuse(!c.effects.is_empty(), "effects are");
-    refuse(!c.guards.is_empty(), "guarded terminals are");
     refuse(c.uses_contexts() || special, "lexical contexts are");
     refuse(!c.kept.is_empty(), "skips with a name are");
     refuse(!c.locales.is_empty(), "locales are");
-    refuse(!c.features.is_empty(), "features are");
-    refuse(c.rules.iter().any(|r| r.check.is_some()), "`#[check]` is");
-    refuse(p.code.types.all.iter().any(|t| matches!(t, Type::Map(..))), "maps are");
     refuse(super::types::has_some(&p), "options in options are");
-    let called = called(&p.code);
+    let called = called(&p.code, false);
     refuse(p.code.funs.iter().zip(called).any(|(f, called)| called && f.flags.reports), "reports in actions are");
     out
 }
@@ -226,6 +226,24 @@ pub fn generate(c: &Checked, g: &Grammar, v: &Variants) -> OutputFile {
     OutputFile { path: format!("{}.py", super::module(c)), contents: e.out }
 }
 
+/// Whether the tables are in the form for many configurations: rows without the most frequent reduction, and
+/// a `_Tables` for each configuration
+fn compact(c: &Checked) -> bool {
+    !c.features.is_empty() || c.has_effects()
+}
+
+/// The row of a lexer state: where most classes lead, and the others
+fn sparse(row: &[u64]) -> (u64, Vec<(usize, i64)>) {
+    let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
+    row.iter().for_each(|&s| *counts.entry(s).or_default() += 1);
+    let most = counts.iter().rev().max_by_key(|x| x.1).map_or(0, |x| *x.0);
+    (most, row.iter().enumerate().filter(|x| *x.1 != most).map(|(k, &s)| (k, s as i64)).collect())
+}
+
+fn dict(row: &[(usize, i64)]) -> String {
+    format!("{{{}}}", row.iter().map(|(k, x)| format!("{}: {}", k, x)).collect::<Vec<_>>().join(", "))
+}
+
 impl Emitter<'_> {
     /// The whole file
     fn plain(&mut self, tokens: &[TyId]) {
@@ -235,8 +253,12 @@ impl Emitter<'_> {
         if self.hides(BUILTINS) || self.hides(&["list"]) {
             self.line("import builtins as _builtins");
         }
-        self.line("import collections.abc as _abc\nimport dataclasses as _dc\nimport enum as _enum\nimport re as _re\n\n");
-        let mut parts = PLAIN.split("\n#@@SHARED@@\n#@@PARSER@@\n");
+        let maps = self.x.p.code.types.all.iter().any(|t| matches!(t, Type::Map(..)));
+        self.line(format!("import collections.abc as _abc\nimport dataclasses as _dc\nimport enum as _enum\nimport re as _re\n{}\n", if maps { "import typing as _t\n" } else { "" }));
+        let compact = compact(c);
+        let on: Vec<&str> = [("map", maps), ("compact", compact), ("fx", c.has_effects()), ("plain-tokens", compact && !c.has_effects())].iter().filter(|x| x.1).map(|x| x.0).collect();
+        let runtime = select(PLAIN, &on);
+        let mut parts = runtime.split("\n#@@SHARED@@\n#@@PARSER@@\n");
         let (head, rest) = (parts.next().unwrap(), parts.next().expect("the parts of plain.py"));
         let (lexer, parser) = rest.split_once("#@@PARSER@@\n").expect("the parts of plain.py");
         self.out.push_str(head);
@@ -256,18 +278,28 @@ impl Emitter<'_> {
         self.line("\n");
         self.types();
         self.plain_externs();
+        self.plain_features();
+        self.plain_reports();
+        self.plain_states();
         // The actions tell which wrappers and helpers there have to be
         let (x, pl) = (self.x, self.x.plain.as_ref().expect("a plain module"));
         let mut code = String::new();
         super::body::functions(x, &mut code);
         super::body::tokens(x, &mut code);
         let actions = super::body::plain_actions(x, pl, &mut code);
+        if c.has_effects() {
+            super::body::guards(x, &mut code);
+        }
         if lexes {
             code += &self.plain_convert(tokens);
         }
         code += &self.plain_api();
         self.plain_helpers(pl);
         self.out.push_str(&code);
+        if self.out.contains("raise _Unreachable()") {
+            let at = self.out.find("\n\nclass TokenKind:").expect("the terminals");
+            self.out.insert_str(at, "\n\nclass _Unreachable(Exception):\n    \"\"\"What a match does not have.\"\"\"\n");
+        }
         self.plain_tables(&actions);
         if lexes {
             self.plain_lexer();
@@ -283,6 +315,117 @@ impl Emitter<'_> {
         for (x, name) in self.x.p.code.externs.iter().zip(names) {
             let params: String = x.params.iter().enumerate().map(|(i, p)| format!(", a{}: {}", i, self.x.ann_beside(*p, names))).collect();
             self.line(format!("\n    def {}(self{}) -> {}:\n        raise NotImplementedError()", name, params, self.x.ann_beside(x.ret, names)));
+        }
+        self.line("\n");
+    }
+
+    /// `Features`, the settings of the spec's `feature` declarations
+    fn plain_features(&mut self) {
+        let c = self.c;
+        if c.features.is_empty() {
+            return;
+        }
+        for (f, x) in c.features.iter().zip(&self.n.feature).filter(|(f, _)| !f.is_bool()) {
+            self.line(format!("class {}(_enum.Enum):\n    \"\"\"Values of feature `{}`, the default first.\"\"\"\n", x.ty, f.name));
+            for (i, v) in x.values.iter().enumerate() {
+                self.line(format!("    {} = {}", v, i));
+            }
+            self.line("\n");
+        }
+        let fields: Vec<String> = self.n.feature.iter().map(|x| x.field.clone()).collect();
+        self.line(format!("@_dc.dataclass\nclass {}:\n    \"\"\"Which grammar the parser accepts: the spec's `feature` declarations.\"\"\"\n", self.n.features));
+        let mut number = vec![];
+        for ((f, x), s) in c.features.iter().zip(&self.n.feature).zip(crate::backend::feature_strides(c)) {
+            if f.is_bool() {
+                self.line(format!("    {}: {} = False", x.field, beside("bool", &fields)));
+                number.push(format!("({} if features.{} else 0)", s, x.field));
+            } else {
+                self.line(format!("    {}: {} = {}.{}", x.field, x.ty, x.ty, x.values[0]));
+                let arms: Vec<String> = x.values.iter().enumerate().skip(1).map(|(i, v)| format!("{} if features.{} is {}.{} else ", i * s, x.field, x.ty, v)).collect();
+                number.push(format!("({}0)", arms.concat()));
+            }
+        }
+        self.line(format!("\n\ndef _config(features: {} | None) -> int:\n    \"\"\"The number of a configuration.\"\"\"\n    if features is None:\n        return 0\n    return {}\n\n", self.n.features, number.join(" + ")));
+    }
+
+    /// What a `#[check]` function reports, and the levels of the spec's `diagnostic` declarations
+    fn plain_reports(&mut self) {
+        let c = self.c;
+        if c.rules.iter().all(|r| r.check.is_none()) {
+            return;
+        }
+        let diagnostics = c.diagnostic_type.map(|t| &self.n.types[t.0 as usize]);
+        let any = diagnostics.map_or("None".into(), |t| format!("{} | None", t.name));
+        self.line("class Level(_enum.Enum):\n    \"\"\"The level of a report of a `#[check]` function.\"\"\"\n\n    NONE = \"none\"\n    WARNING = \"warning\"\n    ERROR = \"error\"\n\n");
+        self.line("@_dc.dataclass\nclass Report:\n    \"\"\"What a `#[check]` function reported: the level (never `Level.NONE`), the diagnostic if one was given, the\n    message and where.\"\"\"\n");
+        self.line(format!("    level: Level\n    diagnostic: {}\n    message: str\n    loc: Loc\n\n", any));
+        if let Some(t) = diagnostics {
+            self.line("@_dc.dataclass\nclass DiagnosticInfo:\n    \"\"\"A `diagnostic` declaration: its code (None if it has none) and its name in kebab-case.\"\"\"\n\n    code: str | None\n    name: str\n\n");
+            let all = c.diagnostics.iter().map(|d| format!("DiagnosticInfo({}, {})", d.code.as_deref().map_or("None".into(), py_str), py_str(&d.kebab())));
+            self.line(format!("DIAGNOSTICS: list[DiagnosticInfo] = {}\n\n", list(all, "")));
+            self.line(format!("def _diagnostic_index(d: {}) -> int:", t.name));
+            for (i, d) in c.diagnostics.iter().enumerate() {
+                self.line(format!("    if isinstance(d, {}):\n        return {}", t.ctors[d.ctor].name, i));
+            }
+            self.line("    raise TypeError(\"not a diagnostic of the grammar\")\n\n");
+            self.line(format!("def diagnostic_info(d: {}) -> DiagnosticInfo:\n    \"\"\"The declaration of a diagnostic: its code and name.\"\"\"\n    return DIAGNOSTICS[_diagnostic_index(d)]\n\n", t.name));
+            let fields = self.n.level_fields.clone();
+            self.line(format!("@_dc.dataclass\nclass {}:\n    \"\"\"The level each diagnostic is reported at. None (the default) keeps the level the check function reports it\n    at; `Level.NONE` drops it.\"\"\"\n", self.n.levels));
+            for f in &fields {
+                self.line(format!("    {}: Level | None = None", f));
+            }
+            self.line(beside("\n    def get(self, index: int) -> Level | None:", &fields));
+            self.line("        \"\"\"The level of the diagnostic with this index in DIAGNOSTICS, if it is set.\"\"\"");
+            self.line(beside("        levels: list[Level | None] = ", &fields) + &list(fields.iter().map(|f| format!("self.{}", f)), "        "));
+            self.line("        return levels[index]");
+            self.line(beside("\n    def set(self, name_or_code: str, level: Level) -> bool:", &fields));
+            self.line("        \"\"\"Set the level of the diagnostic with this name or code; False if there is none.\"\"\"");
+            for (d, f) in c.diagnostics.iter().zip(&fields) {
+                let code = d.code.as_ref().map_or(String::new(), |x| format!(" or name_or_code == {}", py_str(x)));
+                self.line(format!("        if name_or_code == {}{}:\n            self.{} = level\n            return True", py_str(&d.kebab()), code, f));
+            }
+            self.line("        return False\n\n");
+        }
+        let levels = if diagnostics.is_some() { format!("{} | None", self.n.levels) } else { "None".into() };
+        self.line(format!("class _Reporter:\n    \"\"\"The collector of the reports of a check function.\"\"\"\n\n    def __init__(self, levels: {}, out: list[Report]) -> None:\n        self.levels = levels\n        self.out = out\n", levels));
+        self.line(format!("    def level(self, level: Level, d: {}) -> Level:\n        \"\"\"The level of a report of d: the one that is set for it, if any.\"\"\"", any));
+        if diagnostics.is_some() {
+            self.line("        if d is None or self.levels is None:\n            return level\n        chosen = self.levels.get(_diagnostic_index(d))\n        return level if chosen is None else chosen\n");
+        } else {
+            self.line("        return level\n");
+        }
+        self.line(format!("    def add(self, level: Level, d: {}, message: str, loc: Loc) -> None:\n        self.out.append(Report(level, d, message, loc))\n\n", any));
+    }
+
+    /// The states of the handlers, and what actions and guards get
+    fn plain_states(&mut self) {
+        let (c, x, n) = (self.c, self.x, self.n);
+        if !c.has_effects() {
+            return;
+        }
+        let handlers = &x.p.code.handlers;
+        if !handlers.is_empty() {
+            self.line(format!("@_dc.dataclass\nclass {}:\n    \"\"\"The states of the handlers. initial_states gives those that the spec starts with.\"\"\"\n", n.states));
+            for (h, f) in handlers.iter().zip(&n.state) {
+                self.line(format!("    # The state of handler `{}`\n    {}: {}", h.name, f, x.ann_beside(h.state, &n.state)));
+            }
+            let ext = !c.externs.is_empty();
+            let (param, arg) = if ext { ("externs: Externs", "externs") } else { ("", "Externs()") };
+            self.line(format!("\n\ndef initial_states({}) -> {}:\n    \"\"\"The states of the handlers that the spec starts with.\"\"\"", param, n.states));
+            let all: Vec<String> = handlers.iter().map(|h| {
+                let s = super::body::shape(x, h.init);
+                format!("{}({})", x.fun(h.init), [s.externs.then_some(arg), s.loc.then_some("NO_LOC")].into_iter().flatten().collect::<Vec<_>>().join(", "))
+            }).collect();
+            let value = format!("return {}({})", n.states, all.join(", "));
+            if handlers.iter().any(|h| x.p.code.fun(h.init).flags.fails != When::Never || super::body::shape(x, h.init).externs) {
+                self.line(format!("    try:\n        {}\n    except ActionError as e:\n        raise ParseError(SyntaxErrorInfo(NO_LOC, e.message, [], \"\")) from None\n    except _ActionError as e:\n        raise ParseError(SyntaxErrorInfo(e.loc, e.message, [], \"\")) from None\n\n", value));
+            } else {
+                self.line(format!("    {}\n\n", value));
+            }
+        }
+        self.line("@_dc.dataclass\nclass _Host:\n    \"\"\"What actions and guards get.\"\"\"\n\n    externs: Externs");
+        if !handlers.is_empty() {
+            self.line(format!("    states: {}", n.states));
         }
         self.line("\n");
     }
@@ -357,7 +500,7 @@ impl Emitter<'_> {
                     let i = self.n.funs.iter().position(|f| f.trim_start_matches('_') == name).expect("a function");
                     let f = &x.p.code.funs[i];
                     let s = super::body::shape(x, FunId(i as u32));
-                    let mut params: Vec<String> = [(s.externs, "externs: Externs"), (s.loc, "at: Loc")].iter().filter(|p| p.0).map(|p| p.1.to_string()).collect();
+                    let mut params: Vec<String> = [(s.externs, "externs: Externs"), (s.loc, "at: Loc"), (s.reports, "reporter: _Reporter")].iter().filter(|p| p.0).map(|p| p.1.to_string()).collect();
                     params.extend(f.params.iter().enumerate().map(|(k, p)| format!("a{}: {}", k, x.ann(f.vars[p.var.index()].ty))));
                     let args: Vec<&str> = params.iter().map(|p| p.split(':').next().unwrap()).collect();
                     let call = format!("{}({})", self.n.funs[i], args.join(", "));
@@ -384,14 +527,17 @@ impl Emitter<'_> {
         self.line(format!("_PROD_LEVELS: list[int] = {}", nums(nesting.iter().map(|d| d.0))));
         let of = nesting.iter().map(|d| format!("[{}]", d.1.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ")));
         self.line(format!("_PROD_NESTED: list[list[int]] = {}", list(of, "")));
-        self.line(format!("_ACTION_FNS: list[_abc.Callable[[list[Value], list[Loc], Loc, Externs], Value]] = {}", list(actions.iter().cloned(), "")));
+        let host = if c.has_effects() { "_Host" } else { "Externs" };
+        self.line(format!("_ACTION_FNS: list[_abc.Callable[[list[Value], list[Loc], Loc, {}], Value]] = {}", host, list(actions.iter().cloned(), "")));
+        if compact(c) {
+            return self.plain_configs();
+        }
         self.line("# The distinct rows of the tables, and the row of each state. Actions: >= 0 shift, -1 accept, <= -2 reduce\n# (production = -code - 2)\n_NO_ACTION = -1000000000");
-        let dict = |row: Vec<(usize, i64)>| format!("{{{}}}", row.iter().map(|(k, x)| format!("{}: {}", k, x)).collect::<Vec<_>>().join(", "));
         let (rows, ids) = intern(t.action.iter().map(|r| r.iter().map(|(&k, a)| (k, action_code(a))).collect::<Vec<_>>()));
-        self.line(format!("_ACTIONS: list[dict[int, int]] = {}", list(rows.into_iter().map(dict), "")));
+        self.line(format!("_ACTIONS: list[dict[int, int]] = {}", list(rows.iter().map(|r| dict(r)), "")));
         self.line(format!("_ACTION_ROW: list[int] = {}", nums(ids)));
         let (rows, ids) = intern(t.goto.iter().map(|r| r.iter().map(|(&k, &s)| (k, s as i64)).collect::<Vec<_>>()));
-        self.line(format!("_GOTOS: list[dict[int, int]] = {}", list(rows.into_iter().map(dict), "")));
+        self.line(format!("_GOTOS: list[dict[int, int]] = {}", list(rows.iter().map(|r| dict(r)), "")));
         self.line(format!("_GOTO_ROW: list[int] = {}", nums(ids)));
         let l = &layout::parse_layout(c, g, self.v).configs[0];
         self.line("# The states from this one on only reduce, by these productions, whatever the next token is");
@@ -414,32 +560,168 @@ impl Emitter<'_> {
         debug_assert!(g.prods.iter().all(|p| p.rhs.iter().all(|x| matches!(x, GSym::T(_) | GSym::N(_)))));
     }
 
+    /// The tables of all configurations
+    fn plain_configs(&mut self) {
+        let (c, g) = (self.c, self.g);
+        let l = layout::parse_layout(c, g, self.v);
+        let show = |xs: &[usize]| xs.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ");
+        self.line("# The distinct rows of the tables. Actions: >= 0 shift, -1 accept, <= -2 reduce (production = -code - 2).\n# A state has a row with its most frequent reduction left out, and the terminals that cause that\n_NO_ACTION = -1000000000");
+        let (act, act_rows) = l.act_rows(g);
+        let count = act.ptr.len() - 1;
+        let cells = |r: usize| (act.ptr[r]..act.ptr[r + 1]).map(|i| (act.columns[i], act.codes[i])).collect::<Vec<_>>();
+        let (rows, row_ids) = intern((0..count).map(cells));
+        let (sets, set_ids) = intern((0..count).map(|r| act.defaults[act.default_ptr[r]..act.default_ptr[r + 1]].to_vec()));
+        self.line(format!("_ACTIONS: list[dict[int, int]] = {}", list(rows.iter().map(|r| dict(r)), "")));
+        self.line(format!("_REDUCED_ON: list[set[int]] = {}", list(sets.iter().map(|s| if s.is_empty() { "set()".into() } else { format!("{{{}}}", show(s)) }), "")));
+        let (goto, goto_rows) = l.goto_rows(g);
+        self.line(format!("_GOTOS: list[dict[int, int]] = {}", list((0..goto.ptr.len() - 1).map(|r| dict(&(goto.ptr[r]..goto.ptr[r + 1]).map(|i| (goto.columns[i], goto.codes[i])).collect::<Vec<_>>())), "")));
+        // What messages need
+        let cats: Vec<usize> = l.cats.values.iter().map(|&x| x as usize).collect();
+        let (starts, lists) = intern(l.errors.iter().flat_map(|e| cats[e.expects + 1..e.expects + 1 + cats[e.expects]].to_vec()));
+        let mut at = 0;
+        let expects: Vec<String> = l.errors.iter().map(|e| {
+            let n = cats[e.expects];
+            at += n;
+            format!("[{}]", show(&lists[at - n..at]))
+        }).collect();
+        self.line("# For messages. Categories: a name for the terminals that something can start with. Of each kind of state: the\n# categories that it expects, what was just read, +close / -close for a bracket");
+        self.line(format!("_CATEGORIES: list[tuple[str, list[int]]] = {}", list(starts.iter().map(|&s| format!("({}, [{}])", py_str(&l.cat_names[cats[s]]), show(&cats[s + 2..s + 2 + cats[s + 1]]))), "")));
+        self.line(format!("_EXPECTS: list[list[int]] = {}", list(expects, "")));
+        self.line(format!("_CONTEXTS: list[str] = {}", list(l.errors.iter().map(|e| py_str(&e.ctx)), "")));
+        self.line(format!("_BRACKETS: list[int] = {}", list(l.errors.iter().map(|e| e.bracket.to_string()), "")));
+        let fx = c.has_effects();
+        if fx {
+            let k = &l.classify;
+            let pairs = |xs: Vec<(usize, usize)>| dict(&xs.into_iter().map(|(a, b)| (a, b as i64)).collect::<Vec<_>>());
+            self.line("# How a token is read. The column of each terminal that has guarded occurrences; the steps: a 0 and the production\n# of a reduction, or the number of guards to try and for each twice the terminal that stands for the guarded\n# occurrence, plus 1 if it must be shown first that the stack can take it; and the terminal of its token");
+            self.line(format!("_BASES: dict[int, int] = {}", pairs(k.bases.iter().enumerate().filter(|x| *x.1 > 0).map(|(t, b)| (t, b - 1)).collect())));
+            self.line(format!("_STEPS: list[int] = {}", nums(if k.steps.values.is_empty() { vec![0] } else { k.steps.values.iter().map(|&x| x as usize).collect() })));
+            self.line(format!("_HIDDEN: dict[int, int] = {}", pairs(k.hidden.clone())));
+        }
+        self.line("\n\n@_dc.dataclass\nclass _Tables:\n    \"\"\"The tables of a configuration.\"\"\"\n");
+        self.line("    # The states from this one on only reduce, whatever the next token is\n    reducing: int");
+        self.line("    # Of each state: its rows in _ACTIONS and _REDUCED_ON, its most frequent reduction, its row in _GOTOS, its kind for\n    # messages\n    actions: list[int]\n    reduced_on: list[int]\n    reduce: list[int]\n    gotos: list[int]\n    errors: list[int]");
+        self.line("    # The bracket that a state is entered on\n    opening: dict[int, str]");
+        if fx {
+            self.line("    # Of each state and column of _BASES: where the step starts in _STEPS, or 0\n    reads: list[int]");
+        }
+        self.line("\n\n_TABLES: list[_Tables] = [");
+        for (i, (s, (_, t))) in l.configs.iter().zip(&self.v.tables).enumerate() {
+            let of = |x: &layout::Nums| x.values.iter().map(|&x| x as usize).collect::<Vec<_>>();
+            let rows = of(&act_rows[i]);
+            let errors = of(&s.error);
+            let symbol = |s: usize| t.states[s].kernel.iter().find(|i| i.1 > 0).map_or("", |&(p, dot)| g.sym_name(g.prods[p].rhs[dot - 1]));
+            let opening: Vec<String> = (0..t.states.len()).filter(|&s| l.errors[errors[s]].bracket > 0).map(|s| format!("{}: {}", s, py_str(symbol(s)))).collect();
+            let numbers = |xs: Vec<usize>| list(xs.into_iter().map(|x| x.to_string()), "        ");
+            let mut parts = vec![s.reducing.to_string(), numbers(rows.iter().map(|&r| row_ids[r]).collect()), numbers(rows.iter().map(|&r| set_ids[r]).collect()), numbers(of(&s.act_default)), numbers(of(&goto_rows[i])), numbers(errors)];
+            parts.push(format!("{{{}}}", opening.join(", ")));
+            if fx {
+                parts.push(numbers(of(&l.classify.rows[i])));
+            }
+            self.line(format!("    _Tables(\n        {},\n    ),", parts.join(",\n        ")));
+        }
+        self.line("]");
+        if !c.features.is_empty() {
+            self.line(format!("# By the number of the configuration\n_BY_CONFIG: list[int] = {}", nums(self.v.by_config.iter().copied())));
+        }
+        self.line("\n");
+    }
+
     fn plain_lexer(&mut self) {
         let l = layout::lex_layout(self.c, None);
         let num = |xs: &[u64]| xs.iter().map(|&x| x as usize).collect::<Vec<_>>();
         self.line("# The class of each byte; of each state, the next state by class (0: none), and 1 (skip), a terminal or 0");
         self.line(format!("_LEX_CLASS: list[int] = {}", nums(num(&l.class.values))));
-        let rows = l.trans.values.chunks(l.num_classes).map(|r| format!("[{}]", tuple_body(&r.iter().map(|x| x.to_string()).collect::<Vec<_>>()).trim_end_matches(',')));
-        self.line(format!("_LEX_TRANS: list[list[int]] = {}", list(rows, "")));
+        if compact(self.c) {
+            let (other, rows): (Vec<_>, Vec<_>) = l.trans.values.chunks(l.num_classes).map(sparse).unzip();
+            self.line("# (The state that most classes lead to is apart)");
+            self.line(format!("_LEX_TRANS: list[dict[int, int]] = {}", list(rows.iter().map(|r| dict(r)), "")));
+            self.line(format!("_LEX_OTHER: list[int] = {}", nums(num(&other))));
+        } else {
+            let rows = l.trans.values.chunks(l.num_classes).map(|r| format!("[{}]", tuple_body(&r.iter().map(|x| x.to_string()).collect::<Vec<_>>()).trim_end_matches(',')));
+            self.line(format!("_LEX_TRANS: list[list[int]] = {}", list(rows, "")));
+        }
         self.line(format!("_LEX_ACCEPT: list[int] = {}", nums(num(&l.accept.values))));
-        self.line(format!("_LEX_START = {}\n\n", l.starts[0]));
+        if self.c.tokens_vary {
+            self.line(format!("# By the number of the configuration\n_LEX_STARTS: list[int] = {}\n\n", nums(self.c.lexer_by_config.iter().map(|&k| l.starts[k]))));
+        } else {
+            self.line(format!("_LEX_START = {}\n\n", l.starts[0]));
+        }
     }
 
     fn plain_api(&self) -> String {
-        let (c, pl) = (self.c, self.x.plain.as_ref().unwrap());
+        let (c, pl, n) = (self.c, self.x.plain.as_ref().unwrap(), self.n);
         let (param, arg) = if c.externs.is_empty() { ("", "Externs()") } else { (", externs: Externs", "externs") };
+        let (multi, checked) = (!c.features.is_empty(), c.rules.iter().any(|r| r.check.is_some()));
         let mut out = String::new();
+        // The start state of the lexer
+        let first = match (compact(c), c.tokens_vary) {
+            (false, _) => "",
+            (_, false) => ", _LEX_START",
+            _ => ", _LEX_STARTS[_config(features)]",
+        };
+        let features = if multi { format!(", features: {} | None = None", n.features) } else { String::new() };
         if !c.lexers.is_empty() {
-            out += &format!("def tokenize(text: str{}) -> list[Token]:\n    \"\"\"Split the input into tokens. The last token is EOF.\"\"\"\n    return _lex(text, {})\n\n\n", param, arg);
+            let features = if c.tokens_vary { &features } else { "" };
+            out += &format!("def tokenize(text: str{}{}) -> list[Token]:\n    \"\"\"Split the input into tokens. The last token is EOF.\"\"\"\n    return _lex(text, {}{})\n\n\n", param, features, arg, first);
+        }
+        // What the parse functions take besides the externs, and what is said about it
+        let (mut params, mut doc) = (features, String::new());
+        if !n.states.is_empty() {
+            params += &format!(", states: {} | None = None", n.states);
+            doc += "\n    The handlers start with `states`, which does not change.";
+        }
+        if !n.levels.is_empty() && checked {
+            params += &format!(", levels: {} | None = None", n.levels);
+        }
+        if checked {
+            params += ", reports: list[Report] | None = None";
         }
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let (r, ty) = (&c.rules[rule], self.x.p.rules[rule]);
-            let (base, ret) = (&self.n.starts[k].base, self.x.ann(ty));
-            let call = |tokens: &str| pl.get(ty, &format!("_parse({}, {}, max_depth, {})", tokens, self.v.tables[0].1.start_states[k], arg));
-            if !c.lexers.is_empty() {
-                out += &format!("def parse_{}(text: str{}, max_depth: int = 1000) -> {}:\n    \"\"\"Parse the whole input as `{}`. Raises ParseError at the first error.\"\"\"\n    return {}\n\n\n", base, param, ret, r.name, call(&format!("_lex(text, {})", arg)));
+            let (base, ret) = (&n.starts[k].base, self.x.ann(ty));
+            let state = self.v.tables[0].1.start_states[k];
+            let check = r.check.is_some().then(|| self.x.p.code.checks[k]).flatten();
+            let doc = match check {
+                Some(_) => format!("{}\n    `reports` gets what the check function reports. Without it, a report of an error is a ParseError too.", doc),
+                None => doc.clone(),
+            };
+            let end = if doc.is_empty() { "" } else { "\n    " };
+            let body = |tokens: &str| {
+                if !compact(c) {
+                    let value = pl.get(ty, &format!("_parse({}, {}, max_depth, {})", tokens, state, arg));
+                    return match check {
+                        None => format!("    return {}\n", value),
+                        Some(_) => format!("    value = {}\n", value),
+                    };
+                }
+                let tables = if multi { "_TABLES[_BY_CONFIG[_config(features)]]" } else { "_TABLES[0]" };
+                let mut s = String::new();
+                let mut host = arg.to_string();
+                if c.has_effects() {
+                    host = format!("_Host({}", arg);
+                    if !n.states.is_empty() {
+                        s += &format!("    s = initial_states({}) if states is None else states\n", if c.externs.is_empty() { "" } else { "externs" });
+                        host += &format!(", {}({})", n.states, n.state.iter().map(|f| format!("s.{}", f)).collect::<Vec<_>>().join(", "));
+                    }
+                    host += ")";
+                }
+                let value = pl.get(ty, &format!("_parse({}, {}, {}, max_depth, {})", tables, tokens, state, host));
+                s + &format!("    {} {}\n", if check.is_some() { "value =" } else { "return" }, value)
+            };
+            let checking = check.map_or(String::new(), |_| format!("    _check_{}(value, {}, {}, reports)\n    return value\n", base, arg, if n.levels.is_empty() { "None" } else { "levels" }));
+            if let Some(f) = check {
+                let levels = if n.levels.is_empty() { "None".into() } else { format!("{} | None", n.levels) };
+                out += &format!("def _check_{}(value: {}, externs: Externs, levels: {}, reports: list[Report] | None) -> None:\n", base, ret, levels);
+                out += "    r = _Reporter(levels, [] if reports is None else reports)\n    try:\n";
+                out += &format!("        {}(externs, NO_LOC, r, value)\n", self.x.fun(f));
+                out += "    except ActionError as e:\n        r.add(Level.ERROR, None, e.message, NO_LOC)\n    except _ActionError as e:\n        r.add(Level.ERROR, None, e.message, e.loc)\n";
+                out += "    if reports is None:\n        for report in r.out:\n            if report.level is Level.ERROR:\n                raise ParseError(SyntaxErrorInfo(report.loc, report.message, [], \"\"))\n\n\n";
             }
-            out += &format!("def parse_{}_tokens(tokens: list[Token]{}, max_depth: int = 1000) -> {}:\n    \"\"\"Parse the tokens of an external lexer. EOF (kind 0) may be left out at the end.\"\"\"\n    return {}\n\n\n", base, param, ret, call("tokens"));
+            if !c.lexers.is_empty() {
+                out += &format!("def parse_{}(text: str{}{}, max_depth: int = 1000) -> {}:\n    \"\"\"Parse the whole input as `{}`. Raises ParseError at the first error.{}{}\"\"\"\n{}{}\n\n", base, param, params, ret, r.name, doc, end, body(&format!("_lex(text, {}{})", arg, first)), checking);
+            }
+            out += &format!("def parse_{}_tokens(tokens: list[Token]{}{}, max_depth: int = 1000) -> {}:\n    \"\"\"Parse the tokens of an external lexer. EOF (kind 0) may be left out at the end.\"\"\"\n{}{}\n\n", base, param, params, ret, body("tokens"), checking);
         }
         out
     }

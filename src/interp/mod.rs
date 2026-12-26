@@ -791,6 +791,12 @@ impl Interp {
         self.max_depth.set(levels);
     }
 
+    /// Do not look, at an error, for a configuration that accepts the text (as a generator does that has no
+    /// such tables)
+    pub fn forget_dialects(&mut self) {
+        self.dialects = None;
+    }
+
     /// Parse text of another configuration as that, and report at this level what is not of the chosen one
     /// (None: these are syntax errors).
     pub fn set_lenient(&self, level: Option<Level>) {

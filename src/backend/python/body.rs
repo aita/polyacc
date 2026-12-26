@@ -161,15 +161,17 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
 
 /// `_guard`: whether the guard of a hidden terminal holds for a token
 pub fn guards(x: &Cx, out: &mut String) {
+    let types = |x: &Cx| if x.plain.is_some() { ("Value", "_Host") } else { ("_t.Any", "_t.Any") };
     let mut cases = String::new();
     for (h, k) in hidden(x) {
         let f = x.p.code.fun(x.p.code.guards[k]);
         let mut b = Body::new(x, f, None);
         b.function();
-        let _ = write!(out, "def _g{}(__v: _t.Any, __loc: Loc, __x: _t.Any) -> bool:\n    # {}\n{}\n\n", k, f.name, b.out);
+        let (value, host) = types(x);
+        let _ = write!(out, "def _g{}(__v: {}, __loc: Loc, __x: {}) -> bool:\n    # {}\n{}\n\n", k, value, host, f.name, b.out);
         let _ = write!(cases, "    if kind == {}:\n        return _g{}(v, loc, x)\n", h, k);
     }
-    let _ = write!(out, "def _guard(kind: int, v: _t.Any, loc: Loc, x: _Host) -> bool:\n{}    return False\n\n\n", cases);
+    let _ = write!(out, "def _guard(kind: int, v: {}, loc: Loc, x: _Host) -> bool:\n{}    return False\n\n\n", types(x).0, cases);
 }
 
 /// The hidden terminals and their guards
@@ -196,11 +198,12 @@ pub fn plain_actions(x: &Cx, pl: &Plain, out: &mut String) -> Vec<String> {
     let mut names: HashMap<FunId, String> = HashMap::new();
     let mut done: HashSet<String> = HashSet::new();
     let mut all = vec![];
+    let host = if x.p.c.has_effects() { "_Host" } else { "Externs" };
     for (p, a) in x.p.code.actions.iter().enumerate() {
         let list = x.p.nonterms[x.p.g.prods[p].lhs];
         let mut make = |name: String, body: &dyn Fn() -> String| {
             if done.insert(name.clone()) {
-                let _ = write!(out, "def {}(__v: list[Value], __l: list[Loc], __loc: Loc, __x: Externs) -> Value:\n{}\n\n", name, body());
+                let _ = write!(out, "def {}(__v: list[Value], __l: list[Loc], __loc: Loc, __x: {}) -> Value:\n{}\n\n", name, host, body());
             }
             name
         };
@@ -455,7 +458,7 @@ impl<'a> Body<'a> {
     fn externs(&self) -> &'static str {
         match self.cy {
             Some(_) => "externs(a)",
-            None if self.x.p.c.has_effects() && matches!(self.f.kind, FunKind::Action | FunKind::Guard) => "__x[0]",
+            None if self.x.p.c.has_effects() && matches!(self.f.kind, FunKind::Action | FunKind::Guard) => if self.x.plain.is_some() { "__x.externs" } else { "__x[0]" },
             None => "__x",
         }
     }
@@ -463,7 +466,7 @@ impl<'a> Body<'a> {
     /// The value of a symbol of the right-hand side
     fn rhs(&self, j: usize, ty: TyId) -> String {
         if self.f.kind == FunKind::Guard && self.cy.is_none() {
-            return "__v".into();
+            return self.x.plain.as_ref().map_or("__v".into(), |pl| pl.get(ty, "__v"));
         }
         match &self.x.plain {
             _ if self.cy.is_some() => format!("V(a, {})", j),
@@ -725,7 +728,11 @@ impl<'a> Body<'a> {
             Stm::Result(_) | Stm::Switch { .. } => unreachable!("not asked for"),
             Stm::SetState(h, a) => {
                 let v = self.atom(a).s;
-                self.line(if self.cy.is_some() { format!("set_state(a, {}, {})", h, v) } else { format!("__x[{}] = {}", h + 1, v) });
+                self.line(match (self.cy, &self.x.plain) {
+                    (Some(_), _) => format!("set_state(a, {}, {})", h, v),
+                    (_, Some(_)) => format!("__x.states.{} = {}", self.x.p.names.state[*h], v),
+                    _ => format!("__x[{}] = {}", h + 1, v),
+                });
             }
         }
     }
@@ -744,7 +751,7 @@ impl<'a> Body<'a> {
             self.line("return result");
         } else {
             match &self.x.plain {
-                Some(pl) if !self.f.is_function() => self.line(format!("return {}", pl.wrap(self.f.ret, &s))),
+                Some(pl) if self.f.kind == FunKind::Action => self.line(format!("return {}", pl.wrap(self.f.ret, &s))),
                 _ => self.line(format!("return {}", s)),
             }
         }
@@ -1420,13 +1427,13 @@ impl<'a> Body<'a> {
         if self.cy.is_some() {
             all.push("a".to_string());
         } else {
-            all.extend(s.externs.then(|| if self.has(|s| s.externs) { self.externs().to_string() } else { "None".into() }));
+            all.extend(s.externs.then(|| if self.has(|s| s.externs) { self.externs().to_string() } else { if self.x.plain.is_some() { "Externs()" } else { "None" }.into() }));
         }
         all.extend(s.loc.then(|| if self.x.p.code.fun(f).flags.uses_loc.holds(POLICY.int) { self.atom(at).s } else { "NO_LOC".into() }));
         all.extend(s.reports.then(|| match (self.has(|s| s.reports), self.cy) {
             (true, _) => self.reporter().to_string(),
             (_, Some(_)) => "None".into(),
-            (_, None) => "_Reporter(None)".into(),
+            (_, None) => if self.x.plain.is_some() { "_Reporter(None, [])" } else { "_Reporter(None)" }.into(),
         }));
         all.extend(self.atoms(args));
         let externs = !self.x.p.code.fun(f).flags.externs.is_empty();
@@ -1460,9 +1467,9 @@ impl<'a> Body<'a> {
         let at = at.filter(|at| self.elsewhere(at));
         if let (Some(at), Some(pl)) = (at, &self.x.plain) {
             args.insert(0, self.atom(at).s);
-            let name = match f.strip_prefix("__x.") {
+            let name = match f.strip_prefix(self.externs()).and_then(|f| f.strip_prefix('.')) {
                 Some(ext) => {
-                    args.insert(1, "__x".into());
+                    args.insert(1, self.externs().into());
                     format!("x_{}", ext)
                 }
                 None => f.trim_start_matches('_').to_string(),
@@ -1618,6 +1625,7 @@ impl<'a> Body<'a> {
             Op::Call { fun, args, at } => self.call(*fun, args, at),
             Op::Extern { ext, args, at } => self.host(&format!("{}.{}", self.externs(), x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
             Op::RangeLoc { lo, hi } => e(format!("_range_loc(__l, {}, {}, __loc)", lo, hi), POSTFIX),
+            Op::State(h) if x.plain.is_some() => e(format!("__x.states.{}", x.p.names.state[*h]), POSTFIX),
             Op::State(h) => e(if self.cy.is_some() { format!("state(a, {})", h) } else { format!("__x[{}]", h + 1) }, POSTFIX).any(self.cy.is_none()),
             Op::Trace(..) => unreachable!("only in the interpreter"),
         }
