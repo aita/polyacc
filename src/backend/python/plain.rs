@@ -240,6 +240,18 @@ fn sparse(row: &[u64]) -> (u64, Vec<(usize, i64)>) {
     (most, row.iter().enumerate().filter(|x| *x.1 != most).map(|(k, &s)| (k, s as i64)).collect())
 }
 
+/// The text with other words for these
+fn rename(text: &str, names: &[(&str, String)]) -> String {
+    let words = text.split_inclusive(|c: char| !c.is_alphanumeric() && c != '_');
+    let mut out = String::new();
+    for w in words {
+        let word = w.trim_end_matches(|c: char| !c.is_alphanumeric() && c != '_');
+        out += names.iter().find(|n| n.0 == word).map_or(word, |n| &n.1);
+        out += &w[word.len()..];
+    }
+    out
+}
+
 fn dict(row: &[(usize, i64)]) -> String {
     format!("{{{}}}", row.iter().map(|(k, x)| format!("{}: {}", k, x)).collect::<Vec<_>>().join(", "))
 }
@@ -253,15 +265,22 @@ impl Emitter<'_> {
         if self.hides(BUILTINS) || self.hides(&["list"]) {
             self.line("import builtins as _builtins");
         }
-        let maps = self.x.p.code.types.all.iter().any(|t| matches!(t, Type::Map(..)));
-        self.line(format!("import collections.abc as _abc\nimport dataclasses as _dc\nimport enum as _enum\nimport re as _re\n{}\n", if maps { "import typing as _t\n" } else { "" }));
+        self.line("import collections.abc as _abc\nimport dataclasses as _dc\nimport enum as _enum\nimport re as _re\n\n");
         let compact = compact(c);
-        let on: Vec<&str> = [("map", maps), ("compact", compact), ("fx", c.has_effects()), ("plain-tokens", compact && !c.has_effects())].iter().filter(|x| x.1).map(|x| x.0).collect();
+        let on: Vec<&str> = [("compact", compact), ("fx", c.has_effects()), ("plain-tokens", compact && !c.has_effects())].iter().filter(|x| x.1).map(|x| x.0).collect();
         let runtime = select(PLAIN, &on);
         let mut parts = runtime.split("\n#@@SHARED@@\n#@@PARSER@@\n");
         let (head, rest) = (parts.next().unwrap(), parts.next().expect("the parts of plain.py"));
-        let (lexer, parser) = rest.split_once("#@@PARSER@@\n").expect("the parts of plain.py");
+        let (lexer, rest) = rest.split_once("#@@PARSER@@\n").expect("the parts of plain.py");
+        let (parser, map) = rest.split_once("#@@MAP@@\n").expect("the parts of plain.py");
         self.out.push_str(head);
+        // A class for each type of a map: compilers know its values better than those of a generic one
+        for (i, t) in self.x.p.code.types.all.iter().enumerate() {
+            if let Type::Map(k, v) = t {
+                let names = [("_SPEC", self.x.p.code.types.show(TyId(i as u32))), ("_Map", self.x.ann(TyId(i as u32))), ("_K", self.x.ann(*k)), ("_V", self.x.ann(*v))];
+                self.line(format!("\n\n{}", rename(map.trim_end(), &names)));
+            }
+        }
         self.out.push_str(&shared(c, SHARED));
         let lexes = !c.lexers.is_empty();
         if lexes {
@@ -527,6 +546,9 @@ impl Emitter<'_> {
         self.line(format!("_PROD_LEVELS: list[int] = {}", nums(nesting.iter().map(|d| d.0))));
         let of = nesting.iter().map(|d| format!("[{}]", d.1.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ")));
         self.line(format!("_PROD_NESTED: list[list[int]] = {}", list(of, "")));
+        self.line("# Whether it is that of its only symbol, with the same depth");
+        let same = g.prods.iter().zip(&nesting).zip(actions).map(|((p, d), a)| if p.rhs.len() == 1 && a == "_p_pick_0" && d.0 == 0 && d.1 == [-1] { "True" } else { "False" });
+        self.line(format!("_PROD_SAME: list[bool] = {}", list(same.map(String::from), "")));
         let host = if c.has_effects() { "_Host" } else { "Externs" };
         self.line(format!("_ACTION_FNS: list[_abc.Callable[[list[Value], list[Loc], Loc, {}], Value]] = {}", host, list(actions.iter().cloned(), "")));
         if compact(c) {
@@ -652,7 +674,7 @@ impl Emitter<'_> {
     fn plain_api(&self) -> String {
         let (c, pl, n) = (self.c, self.x.plain.as_ref().unwrap(), self.n);
         let (param, arg) = if c.externs.is_empty() { ("", "Externs()") } else { (", externs: Externs", "externs") };
-        let (multi, checked) = (!c.features.is_empty(), c.rules.iter().any(|r| r.check.is_some()));
+        let multi = !c.features.is_empty();
         let mut out = String::new();
         // The start state of the lexer
         let first = match (compact(c), c.tokens_vary) {
@@ -671,12 +693,6 @@ impl Emitter<'_> {
             params += &format!(", states: {} | None = None", n.states);
             doc += "\n    The handlers start with `states`, which does not change.";
         }
-        if !n.levels.is_empty() && checked {
-            params += &format!(", levels: {} | None = None", n.levels);
-        }
-        if checked {
-            params += ", reports: list[Report] | None = None";
-        }
         for (k, &(rule, _)) in self.g.starts.iter().enumerate() {
             let (r, ty) = (&c.rules[rule], self.x.p.rules[rule]);
             let (base, ret) = (&n.starts[k].base, self.x.ann(ty));
@@ -686,6 +702,13 @@ impl Emitter<'_> {
                 Some(_) => format!("{}\n    `reports` gets what the check function reports. Without it, a report of an error is a ParseError too.", doc),
                 None => doc.clone(),
             };
+            let mut params = params.clone();
+            if check.is_some() {
+                if !n.levels.is_empty() {
+                    params += &format!(", levels: {} | None = None", n.levels);
+                }
+                params += ", reports: list[Report] | None = None";
+            }
             let end = if doc.is_empty() { "" } else { "\n    " };
             let body = |tokens: &str| {
                 if !compact(c) {

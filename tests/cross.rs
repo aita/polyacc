@@ -160,7 +160,7 @@ for i, line in enumerate(open(sys.argv[1], encoding="utf-8")):
 /// end and the reports; the result without `reports`; and the tokens. Its values are printed as those of the full module, of which they have
 /// the names.
 const PY_PLAIN: &str = r##"
-import dataclasses, enum, importlib.util
+import dataclasses, enum, importlib.util, typing
 
 sys.setrecursionlimit(200000)
 spec = importlib.util.spec_from_file_location("plain_MODULE", "plain/MODULE.py")
@@ -175,34 +175,50 @@ def class_of(v: object, to: object) -> object:
         name = name.removesuffix("_")
     return getattr(to, name)
 
-def convert(v: object, to: object) -> object:
+# The class of the maps of a type in the plain module, from the annotation (a field's, or a result's)
+def maps_in(hint: object) -> list:
+    if isinstance(hint, type) and hasattr(hint, "_root"):
+        return [hint]
+    return [x for a in typing.get_args(hint) for x in maps_in(a)]
+
+def convert(v: object, to: object, hint: object = None) -> object:
     if isinstance(v, enum.Enum):
         return class_of(v, to)[v.name]
-    if type(v).__name__ == "Map":
-        made = to.Map()
+    if hasattr(v, "_root"):
+        [cls] = [m.Map] if to is m else maps_in(hint)
+        values = None if to is m else typing.get_type_hints(cls.set)["v"]
+        made = cls()
         for k, x in v.items():
-            made = made.set(convert(k, to), convert(x, to))
+            made = made.set(convert(k, to), convert(x, to, values))
         return made
     if isinstance(v, tuple) and hasattr(v, "_fields"):
-        return class_of(v, to)(*(convert(x, to) for x in v))
+        cls = class_of(v, to)
+        hints = list(typing.get_type_hints(cls).values()) if to is p else [None] * len(v)
+        return cls(*(convert(x, to, h) for x, h in zip(v, hints)))
     if isinstance(v, tuple):
-        return tuple(convert(x, to) for x in v)
+        return tuple(convert(x, to, h) for x, h in zip(v, typing.get_args(hint) or [None] * len(v)))
     if isinstance(v, (list, m.FrozenList)):
-        return [convert(x, to) for x in v] if to is p else m.FrozenList(convert(x, to) for x in v)
+        return [convert(x, to, hint) for x in v] if to is p else m.FrozenList(convert(x, to) for x in v)
     if dataclasses.is_dataclass(v):
-        return class_of(v, to)(**{f.name: convert(getattr(v, f.name), to) for f in dataclasses.fields(v)})
+        cls = class_of(v, to)
+        hints = typing.get_type_hints(cls) if to is p else {}
+        # (`field` is `field_` in the plain module)
+        fields = {"field_" if to is p and f.name == "field" else f.name: getattr(v, f.name) for f in dataclasses.fields(v)}
+        if to is m and not hasattr(cls, "field_") and "field_" in fields:
+            fields["field"] = fields.pop("field_")
+        return cls(**{n: convert(x, to, hints.get(n)) for n, x in fields.items()})
     return v
 
-def extern(f: object) -> object:
+def extern(f: object, hint: object) -> object:
     def call(_self: object, *args: object) -> object:
         try:
-            return convert(f(*(convert(a, m) for a in args)), p)
+            return convert(f(*(convert(a, m) for a in args)), p, hint)
         except m.ActionError as e:
             raise p.ActionError(e.message)
     return call
 
 names = [n for n in vars(p.Externs) if n[:2] != "__"]
-Y = tuple(type("E", (p.Externs,), {n: extern(getattr(x, n)) for n in names})() for x in X)
+Y = tuple(type("E", (p.Externs,), {n: extern(getattr(x, n), typing.get_type_hints(getattr(p.Externs, n)).get("return")) for n in names})() for x in X)
 
 def at(q: object) -> str:
     return f"{q.start.line}:{q.start.col}-{q.end.line}:{q.end.col}"
@@ -2172,7 +2188,7 @@ fn check_python_plain(cx: &Cx, dir: &Path, driver: &str) {
     }
     // (Names of that spec are any of the host's)
     if cx.name != "reserved" {
-        for word in ["Any", "cast(", "getattr(", "__new__", "frozen"] {
+        for word in ["Any", "cast(", "getattr(", "__new__", "frozen", "Generic[", "\n    field: ", "\n    __A"] {
             assert!(!py.contents.contains(word), "{}: `{}` in the plain Python module", cx.name, word);
         }
     }

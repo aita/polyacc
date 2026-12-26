@@ -210,8 +210,8 @@ fn options_of_built_in_targets() {
     assert_eq!((code, err.trim()), (2, "error: unknown option `int` for --target go"));
     let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "python", "-o", d, "--opt", "style=fast"]);
     assert_eq!((code, err.trim()), (2, "error: unknown value `fast` for the Python option `style` (full or plain)"));
-    let (code, _, err) = polypact(&["build", "tests/cross/dialects.polypact", "-t", "python", "-o", d, "--opt", "style=plain"]);
-    assert_eq!((code, err.trim()), (1, "error: features are not supported by the Python backend with `--opt style=plain`"));
+    let (code, _, err) = polypact(&["build", "tests/cross/glr.polypact", "-t", "python", "-o", d, "--opt", "style=plain"]);
+    assert_eq!((code, err.trim()), (1, "error: `#[glr]` is not supported by the Python backend with `--opt style=plain`"));
     let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "ocaml", "-o", d, "--opt", "int"]);
     assert_eq!((code, err.trim()), (2, "error: --opt takes <key>=<value>, not `int`"));
     let (code, _, err) = polypact(&["build", "examples/calc/calc.polypact", "-t", "ocaml", "-o", d, "--opt", "int=int64"]);

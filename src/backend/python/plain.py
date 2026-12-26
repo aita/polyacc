@@ -77,86 +77,6 @@ class Token:
     loc: Loc
     text: str
 
-# #if map
-
-
-_K = _t.TypeVar("_K")
-_V = _t.TypeVar("_V")
-
-
-class Map(_t.Generic[_K, _V]):
-    """A map that never changes (`Map<K, V>` in the spec): `set` and `remove` return another one.
-
-    The versions of a map share one dict: the newest has it, each older one has the change that turns the dict
-    back into that version, and the version after it. Using an older version moves the dict back to it. So the
-    usual use, where only the newest version is used, costs a dict operation."""
-
-    def __init__(self) -> None:
-        self._dict: dict[_K, _V] = {}
-        # Of a version that is not the newest: the key, its value here (none: it has no such key), the next one
-        self._keys: list[_K] = []
-        self._olds: list[_V] = []
-        self._next: Map[_K, _V] | None = None
-
-    def _root(self) -> dict[_K, _V]:
-        path: list[Map[_K, _V]] = []
-        m = self
-        while m._next is not None:
-            path.append(m)
-            m = m._next
-        d = m._dict
-        while len(path) > 0:
-            v = path.pop()
-            k = v._keys[0]
-            m._keys = [k]
-            m._olds = [d[k]] if k in d else []
-            m._next = v
-            if len(v._olds) > 0:
-                d[k] = v._olds[0]
-            elif k in d:
-                del d[k]
-            v._keys = []
-            v._olds = []
-            v._next = None
-            m = v
-        return d
-
-    def _after(self, k: _K) -> "Map[_K, _V]":
-        """The version after this one, before k is changed in the dict."""
-        new: Map[_K, _V] = Map()
-        new._dict = self._dict
-        self._keys = [k]
-        self._olds = [self._dict[k]] if k in self._dict else []
-        self._next = new
-        return new
-
-    def get(self, k: _K) -> _V | None:
-        """The value of k, or None."""
-        return self._root().get(k)
-
-    def set(self, k: _K, v: _V) -> "Map[_K, _V]":
-        """This map with k bound to v."""
-        d = self._root()
-        new = self._after(k)
-        d[k] = v
-        return new
-
-    def remove(self, k: _K) -> "Map[_K, _V]":
-        """This map without k."""
-        d = self._root()
-        if k not in d:
-            return self
-        new = self._after(k)
-        del d[k]
-        return new
-
-    def items(self) -> list[tuple[_K, _V]]:
-        """The entries, in no particular order."""
-        return list(self._root().items())
-
-    def __len__(self) -> int:
-        return len(self._root())
-# #end
 #@@SHARED@@
 #@@PARSER@@
 # ---------------- Lexing ----------------
@@ -375,7 +295,7 @@ def _syntax_error(t: _Tables, states: list[int], locs: list[Loc], tok: Token) ->
 # #end
 # #if compact
     row = t.errors[state]
-    kinds = [k for k in _ACTIONS[t.actions[state]]] + [k for k in _REDUCED_ON[t.reduced_on[state]]]
+    kinds = [k for k in _ACTIONS[t.actions[state]]] + sorted(_REDUCED_ON[t.reduced_on[state]])
     kinds = [k for k in sorted(kinds) if k != 1 and len(_feed(t, states, k)) > 0]
 # #end
     # Tokens whose insertion would let the parser take this one
@@ -492,7 +412,9 @@ def _parse(t: _Tables, tokens: list[Token], state: int, max_depth: int, externs:
                 raise ParseError(_syntax_error(states, locs, tok))
 # #end
 # #if plain-tokens
-            code = _action(t, state, tok.kind)
+            code = _ACTIONS[t.actions[state]].get(tok.kind, _NO_ACTION)
+            if code == _NO_ACTION:
+                code = _action(t, state, tok.kind)
             if code == _NO_ACTION:
                 raise ParseError(_syntax_error(t, states, locs, tok))
 # #end
@@ -521,6 +443,8 @@ def _parse(t: _Tables, tokens: list[Token], state: int, max_depth: int, externs:
                         except _ActionError as e:
                             raise ParseError(SyntaxErrorInfo(e.loc, e.message, [], "")) from None
             if code == _NO_ACTION:
+                code = _ACTIONS[t.actions[state]].get(kind, _NO_ACTION)
+            if code == _NO_ACTION:
                 code = _action(t, state, kind)
             if code == _NO_ACTION:
                 if len(before) > 0:
@@ -543,6 +467,17 @@ def _parse(t: _Tables, tokens: list[Token], state: int, max_depth: int, externs:
             if code == -1:
                 return values[-1]
             p = -code - 2
+        if _PROD_SAME[p]:
+            # The value, the location and the depth are those of the only symbol
+            del states[-1]
+# #if !compact
+            state = _GOTOS[_GOTO_ROW[states[-1]]][_PROD_LHS[p]]
+# #end
+# #if compact
+            state = _GOTOS[t.gotos[states[-1]]][_PROD_LHS[p]]
+# #end
+            states.append(state)
+            continue
         n = _PROD_LEN[p]
         base = len(states) - n
         if n > 0:
@@ -572,3 +507,77 @@ def _parse(t: _Tables, tokens: list[Token], state: int, max_depth: int, externs:
         values.append(value)
         locs.append(loc)
         depths.append(depth)
+#@@MAP@@
+class _Map:
+    """A `_SPEC` of the spec, which never changes: `set` and `remove` return another one.
+
+    The versions of a map share one dict: the newest has it, each older one has the change that turns the dict
+    back into that version, and the version after it. Using an older version moves the dict back to it. So the
+    usual use, where only the newest version is used, costs a dict operation."""
+
+    def __init__(self) -> None:
+        self._dict: dict[_K, _V] = {}
+        # Of a version that is not the newest: the key, its value here (none: it has no such key), the next one
+        self._keys: list[_K] = []
+        self._olds: list[_V] = []
+        self._next: _Map | None = None
+
+    def _root(self) -> dict[_K, _V]:
+        path: list[_Map] = []
+        m = self
+        while m._next is not None:
+            path.append(m)
+            m = m._next
+        d = m._dict
+        while len(path) > 0:
+            v = path.pop()
+            k = v._keys[0]
+            m._keys = [k]
+            m._olds = [d[k]] if k in d else []
+            m._next = v
+            if len(v._olds) > 0:
+                d[k] = v._olds[0]
+            elif k in d:
+                del d[k]
+            v._keys = []
+            v._olds = []
+            v._next = None
+            m = v
+        return d
+
+    def _after(self, k: _K) -> _Map:
+        """The version after this one, before k is changed in the dict."""
+        new = _Map()
+        new._dict = self._dict
+        self._keys = [k]
+        self._olds = [self._dict[k]] if k in self._dict else []
+        self._next = new
+        return new
+
+    def get(self, k: _K) -> _V | None:
+        """The value of k, or None."""
+        d = self._root()
+        return d[k] if k in d else None
+
+    def set(self, k: _K, v: _V) -> _Map:
+        """This map with k bound to v."""
+        d = self._root()
+        new = self._after(k)
+        d[k] = v
+        return new
+
+    def remove(self, k: _K) -> _Map:
+        """This map without k."""
+        d = self._root()
+        if k not in d:
+            return self
+        new = self._after(k)
+        del d[k]
+        return new
+
+    def items(self) -> list[tuple[_K, _V]]:
+        """The entries, in no particular order."""
+        return list(self._root().items())
+
+    def __len__(self) -> int:
+        return len(self._root())

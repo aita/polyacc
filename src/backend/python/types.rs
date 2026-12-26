@@ -99,6 +99,8 @@ impl<'a> Cx<'a> {
             Type::Unit => "tuple[()]".into(),
             Type::Named(d) => self.p.names.types[*d].name.clone(),
             Type::List(x) => format!("{}[{}]", if self.plain.is_some() { "list" } else { "FrozenList" }, self.ann(*x)),
+            // (Each has a class of its own, see plain.rs)
+            Type::Map(..) if self.plain.is_some() => format!("M{}", &self.plain.as_ref().unwrap().id(t)[1..]),
             Type::Map(k, v) => format!("Map[{}, {}]", self.ann(*k), self.ann(*v)),
             Type::Option(x) if self.wraps(t) => format!("Some[{}] | None", self.ann(*x)),
             Type::Option(x) => format!("{} | None", self.ann(*x)),

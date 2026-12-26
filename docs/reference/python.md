@@ -368,21 +368,34 @@ milk High (12, 24)
 What is different:
 
 - The parser stops at the first error, as with `max_errors=1`. `ParseError` has it as `error`. There
-  are no repairs, no checkpoints and no `to_sexp`. The only option is
-  [`max_depth`](api.md#the-limit-of-nesting).
+  are no repairs, no checkpoints and no `to_sexp`. The options are those that the spec needs, in this
+  order, and [`max_depth`](api.md#the-limit-of-nesting): `parse_unit(text, externs, features, states,
+  levels, reports, max_depth)`.
+- An error does not say that another setting of a [feature](spec.md#feature) accepts the text.
+- `States` can be changed. The parser starts with a copy of the one that it is given.
+- The reports of [`#[check]`](expressions.md#checks) are added to the list `reports`, those that are
+  errors too, and nothing is raised for them. Without a list, the first that is an error is raised as
+  a `ParseError`.
+- Each type of a map has a class of its own, `Map_str_int` for `Map<string, int>`. It has `get`, `set`,
+  `remove`, `items` and `len()`, and no order that is promised.
+- A member with the name `field` is `field_`. In `TokenKind`, a name that starts with `__` has one `_`
+  there: `_INLINE` for a token `__INLINE`.
 - A location is the last argument of a constructor, and has to be given: `notes.Line(loc)`.
 - `Externs` is a class to derive from.
 - A token holds its value in a class for its type: `Token(TokenKind.STRING, V_str("milk"), loc,
   text)`, and `Value()` if it has none.
-- Specs with [features](spec.md#feature), [`#[check]`](expressions.md#checks), maps, options in
-  options, [`#[glr]`](rules.md#glr-parsers), effects, guarded terminals, lexical contexts, skips with
-  a name, or locales are refused.
-- The rest of a list, `[x, ..rest]`, is a copy, and so is `[x, ..xs]`. The time of a function that goes
-  through a list in this way grows with the square of its length: 0.2 seconds for 10,000 elements,
-  4 seconds for 30,000. Lists that rules make, such as `stmt*`, are not affected.
+- Specs with [`#[glr]`](rules.md#glr-parsers), lexical contexts, skips with a name, locales, or options
+  in options are refused.
+- Functions of the spec recurse as deep as the values that they walk, and the module does not change
+  Python's limit: see [below](#deep-nesting).
+- `[x, ..xs]` in a function makes a copy of `xs`, so the time to build a list in this way grows with the
+  square of its length: 0.2 seconds for 10,000 elements, 4 seconds for 30,000. So does that of a function
+  that calls itself with the rest of a list, unless this is the last thing that it does. Comprehensions,
+  lists such as `stmt*`, and rules that add to their own list (`xs=items x=item -> [x, ..xs]`) are not
+  affected.
 - A text with many comments or strings that are never closed is slow to split into tokens.
 
-Without a compiler such a module is slower than the usual one, by about half.
+Without a compiler such a module takes about one and a half times as long as the usual one.
 
 ## Deep nesting
 

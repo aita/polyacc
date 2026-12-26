@@ -1,0 +1,90 @@
+// What a plain module (`--opt style=plain`) has only for some specs: features, handlers, guards, maps and
+// `#[check]`; and rules that add to a list of their own, which grows in place there
+grammar PlainAll
+
+#[default(new)]
+feature std = | old | mid | new
+feature more
+
+type Item =
+  | Type(string)
+  | Use(string)
+  | Word { name: string, seen: int }
+  | Num(int)
+  | Lists(List<List<Item>>)
+
+type Unit = { items: List<Item>, count: int }
+
+diagnostic(W1) Twice { name: string }
+diagnostic Big { n: int, limit: int }
+diagnostic NoItems
+
+extern limit(string) -> int
+
+effect Names = | is_type(string) -> bool | define(string) -> int | total() -> int
+
+type Known = { names: Map<string, int>, count: int }
+
+handler Table(s: Known = Known { names: map_set(map_empty(), "T", limit("T")), count: 1 }) : Names =
+  | is_type(n) -> has(s.names, n)
+  | define(n) -> s := Known { names: map_set(s.names, n, s.count + 1), count: s.count + 1 }; s.count
+  | total()    -> s.count
+
+fn has(m: Map<string, int>, n: string) -> bool =
+  match map_get(m, n) with Some(_) -> true | None -> false
+
+token IDENT(string) = /[a-zA-Z]+/
+token NUM(int)      = /[0-9]+/ -> parse_int($text)
+token "type" ";" "<" ">" "[" "]" "(" ")" "{" "}" ","
+#[when(more)]
+token "?"
+skip /[ \n]+/
+
+start unit
+start whole
+
+#[check(lint)]
+rule unit = | xs=list(item) -> Unit { items: xs, count: total() }
+
+rule item =
+  | "type" n=IDENT ";"                    -> let _ = define(n) in Type(n)
+  | n=IDENT if is_type(n) ";"             -> Use(n)
+  | n=IDENT ";"                           -> Word { name: n, seen: total() }
+  | n=NUM ";"                             -> Num(n)
+  | #[when(std >= mid)] "<" xs=front ">"  -> Lists([xs])
+  | #[when(std >= mid)] "[" xs=back "]"   -> Lists([xs, reverse(xs)])
+  | #[when(std >= new)] "(" xs=right ")"  -> Lists([[Num(len(xs)), ..xs], xs])
+  | #[when(std >= new)] "{" xs=nested "}" -> Lists(reverse(xs))
+  | #[when(more)] "?" x=picked "?"        -> Lists([x])
+
+rule one = | n=NUM -> small(n) | n=IDENT -> Use(n)
+
+fn small(n: int) -> Item = if n > 99 then fail("too big: " ++ int_to_string(n)) else Num(n)
+
+rule whole = | xs=front -> xs
+
+// The rule adds in front, at the end, and in front of what follows
+rule front = | -> [] | xs=front x=one -> [x, ..xs] | xs=front a=one "," b=one -> [b, a, ..xs]
+rule back =
+  | x=one -> [x] | xs=back "," x=one -> xs ++ [x] | xs=back ";" y=one x=one -> xs ++ [y, x]
+rule right = | x=one ";" -> [x] | x=one "," xs=right -> [x, ..xs]
+
+// Lists of lists that grow; and one that starts with the list of another rule
+rule nested = | xs=front "<" -> [xs] | all=nested xs=back "<" -> [xs, ..all]
+rule picked = | xs=front -> xs | xs=picked ";" x=one -> xs ++ [x]
+
+fn lint(u: Unit) -> () =
+  match u.items with [] -> warning(NoItems, "nothing") | _ -> each(u.items, map_empty())
+
+fn each(xs: List<Item>, seen: Map<string, int>) -> () =
+  match xs with
+  | [] -> ()
+  | [Num(13), ..] -> fail("unlucky")
+  | [Num(n), ..rest] ->
+      let max = limit("num")
+      if n > max then error(Big { n: n, limit: max }, "too big") else ()
+      each(rest, seen)
+  | [Type(n), ..rest] ->
+      if has(seen, n) then warning(Twice { name: n }, n ++ " again") else ()
+      each(rest, map_set(seen, n, 1))
+  | [_, ..rest] -> each(rest, seen)
