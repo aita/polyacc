@@ -130,6 +130,7 @@ diagnostic(PC0808) JumpIntoStatementExpression
 diagnostic(PC0809) SwitchIntoStatementExpression
 diagnostic(PC0810) NonVariableInForLoop { name: string }
 diagnostic(PC0811) TagInForLoop { tag: string }  // e.g. "struct s"
+diagnostic(PC0812) LeaveOutside
 
 // 09 Constant expressions (warnings)
 diagnostic(PC0901) DuplicateCase { value: int }
@@ -182,12 +183,14 @@ type CkSwitch = {
   firsts: List<int>,
   ranges: List<(int, int)>,
 }
-// breakable: true for a loop, false for a switch (innermost first); sxs: the statement expressions
+// breakable: true for a loop, false for a switch (innermost first); sxs: the statement expressions;
+// tries: how many `__try` blocks
 type CkFn = {
   labels: List<CkLabels>,
   switches: List<CkSwitch>,
   breakable: List<bool>,
   sxs: List<int>,
+  tries: int,
 }
 type CkUse = {
   use_labels: List<CkLabels>,
@@ -2155,6 +2158,11 @@ fn in_loop(bs: List<bool>) -> bool =
   | [] -> false
   | [b, ..rest] -> b || in_loop(rest)
 
+fn add_tries(n: int, st: CkState) -> CkState =
+  match st.fun with
+  | Some(f) -> set_fun(st, { f with tries: f.tries + n })
+  | None -> st
+
 fn breakable(st: CkState) -> List<bool> = match st.fun with Some(f) -> f.breakable | None -> []
 
 fn push_sx(st: CkState) -> CkState =
@@ -2762,6 +2770,7 @@ fn function_def(f: FunctionDef, st0: CkState) -> CkState =
         switches: [],
         breakable: [],
         sxs: [],
+        tries: 0,
       }
       let st3 = push(
         { st2 with
@@ -2902,6 +2911,22 @@ fn stmt(s: Stmt, st: CkState) -> CkState =
   | AsmStmt { code: Asm { quals, sections, .. } } ->
       asm_sections(sections, 0, has_goto(quals), loc_of(s), st)
   | Attributed { body: x, .. } -> stmt(x, st)
+  | TryExcept { body, filter, handler } ->
+      let st1 = add_tries(1, st)
+      let st2 = close_block(fun_labels(st1), item_list(body, open_block(body, st1)))
+      let st3 = expr(filter, add_tries(-1, st2))
+      close_block(fun_labels(st3), item_list(handler, open_block(handler, st3)))
+  | TryFinally { body, finalizer } ->
+      let st1 = add_tries(1, st)
+      let st2 = close_block(fun_labels(st1), item_list(body, open_block(body, st1)))
+      let st3 = add_tries(-1, st2)
+      close_block(fun_labels(st3), item_list(finalizer, open_block(finalizer, st3)))
+  | Leave ->
+      match st.fun with
+      | Some(CkFn { tries: 0, .. }) ->
+          error(LeaveOutside, "'__leave' statement not in a __try block", loc: loc_of(s))
+      | _ -> ()
+      st
 
 fn asm_sections(ss: List<List<AsmItem>>, i: int, goto: bool, pos: loc, st: CkState) -> CkState =
   match ss with

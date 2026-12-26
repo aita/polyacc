@@ -67,7 +67,8 @@ type Expr =
   | IntConst { text: string }                            // literals keep their spelling (suffixes, hex, octal, ...)
   | FloatConst { text: string }
   | CharConst { text: string }
-  | StringLit { parts: List<string> }                    // adjacent string literals, each still quoted
+  // Adjacent string literals, each still quoted; __FUNCTION__ and the like of Microsoft C as they are
+  | StringLit { parts: List<string> }
   | BoolConst { value: bool }                            // C23 true / false
   | Missing                                              // an expression that is not there: a syntax error
   | Nullptr                                              // C23
@@ -247,6 +248,10 @@ type Stmt =
   | Return { value: Option<Expr> }
   | AsmStmt { code: Asm }
   | Attributed { attrs: List<Attribute>, body: Stmt }
+  // Microsoft's `__try { ... } __except (filter) { ... }`, `__try { ... } __finally { ... }` and `__leave;`
+  | TryExcept { body: List<BlockItem>, filter: Expr, handler: List<BlockItem> }
+  | TryFinally { body: List<BlockItem>, finalizer: List<BlockItem> }
+  | Leave
 
 // With c23 or gnu, a label in a block is an item of its own (it may precede a declaration or `}`);
 // otherwise it is part of a labeled statement.
@@ -429,6 +434,11 @@ token "__asm" "__asm__" "__attribute" "__attribute__" "__extension__" "__inline"
       "__auto_type" "__label__" "__int128" "__float128" "__float80" "__ibm128" "__bf16"
       "__builtin_va_arg" "__builtin_offsetof" "__builtin_types_compatible_p"
       "__builtin_convertvector"
+// Microsoft's keywords that are no macros for GNU C. GCC has none of them, and `__try` or
+// `__FUNCTION__` may be identifiers, so they have reserved names of their own here: a preprocessor
+// defines `__try` as `__seh_try`, `__FUNCTION__` as `__ms_FUNCTION__` and so on
+token "__seh_try" "__seh_except" "__seh_finally" "__seh_leave" "__ms_FUNCTION__" "__ms_FUNCTIONW__"
+      "__ms_FUNCSIG__" "__ms_FUNCDNAME__"
 #[when(gnu)]
 token "asm"
 
@@ -473,7 +483,7 @@ rule primary_expression =
   | n=I_CONSTANT                 -> IntConst { text: n }
   | f=F_CONSTANT                 -> FloatConst { text: f }
   | c=CHAR_CONSTANT              -> CharConst { text: c }
-  | ss=strings                   -> StringLit { parts: ss }
+  | ss=string_part+              -> StringLit { parts: ss }
   | "true"                       -> BoolConst { value: true }
   | "false"                      -> BoolConst { value: false }
   | "nullptr"                    -> Nullptr
@@ -493,6 +503,13 @@ rule primary_expression =
 
 #[name = "a string literal"]
 rule strings = | ss=STRING_LITERAL+ -> ss
+
+// In Microsoft C, the names of the function are string literals: `__FUNCTION__ ": failed"`
+#[name = "a string literal"]
+rule string_part =
+  | s=STRING_LITERAL -> s
+  | "__ms_FUNCTION__" -> "__FUNCTION__" | "__ms_FUNCTIONW__" -> "L__FUNCTION__"
+  | "__ms_FUNCSIG__"  -> "__FUNCSIG__"  | "__ms_FUNCDNAME__" -> "__FUNCDNAME__"
 
 #[name = "a member designator"]
 rule offsetof_part =
@@ -536,18 +553,20 @@ rule member_name = | x=IDENT -> x | x=typedef_ident -> x
 
 #[name = "an expression"]
 rule unary_expression =
-  | e=postfix_expression                         -> e
-  | "++" e=unary_expression                      -> PreInc { arg: e }
-  | "--" e=unary_expression                      -> PreDec { arg: e }
-  | o=unary_operator e=cast_expression           -> Unary { op: o, arg: e }
-  | "sizeof" e=unary_expression                  -> SizeofExpr { arg: e }
-  | "sizeof" "(" t=type_name ")"                 -> SizeofType { ty: t }
-  | alignof_keyword "(" t=type_name ")"          -> AlignofType { ty: t }
-  | gnu_alignof e=unary_expression               -> AlignofExpr { arg: e }
-  | "&&" x=member_name                           -> LabelAddr { label: x }
-  | "__extension__" e=cast_expression            -> e
+  | e=postfix_expression                                    -> e
+  | "++" e=unary_expression                                 -> PreInc { arg: e }
+  | "--" e=unary_expression                                 -> PreDec { arg: e }
+  | o=unary_operator e=cast_expression                      -> Unary { op: o, arg: e }
+  | "sizeof" e=unary_expression                             -> SizeofExpr { arg: e }
+  | "sizeof" "(" t=type_name ")"                            -> SizeofType { ty: t }
+  | alignof_keyword "(" t=type_name ")"                     -> AlignofType { ty: t }
+  | gnu_alignof e=unary_expression                          -> AlignofExpr { arg: e }
+  | #[when(gnu)] "_Alignof" e=unary_expression              -> AlignofExpr { arg: e }
+  | #[when(gnu && std >= c23)] "alignof" e=unary_expression -> AlignofExpr { arg: e }
+  | "&&" x=member_name                                      -> LabelAddr { label: x }
+  | "__extension__" e=cast_expression                       -> e
   | #[when(!gnu)]  // strict modes: a statement expression needs __extension__
-    "__extension__" "(" b=compound_statement ")" -> StmtExpr { body: b }
+    "__extension__" "(" b=compound_statement ")"            -> StmtExpr { body: b }
 
 #[inline]
 rule unary_operator =
@@ -776,6 +795,14 @@ rule balanced_token =
   | "__builtin_offsetof"           -> ATok { text: "__builtin_offsetof" }
   | "__builtin_types_compatible_p" -> ATok { text: "__builtin_types_compatible_p" }
   | "__builtin_convertvector"      -> ATok { text: "__builtin_convertvector" }
+  | "__seh_try"                    -> ATok { text: "__seh_try" }
+  | "__seh_except"                 -> ATok { text: "__seh_except" }
+  | "__seh_finally"                -> ATok { text: "__seh_finally" }
+  | "__seh_leave"                  -> ATok { text: "__seh_leave" }
+  | "__ms_FUNCTION__"              -> ATok { text: "__ms_FUNCTION__" }
+  | "__ms_FUNCTIONW__"             -> ATok { text: "__ms_FUNCTIONW__" }
+  | "__ms_FUNCSIG__"               -> ATok { text: "__ms_FUNCSIG__" }
+  | "__ms_FUNCDNAME__"             -> ATok { text: "__ms_FUNCDNAME__" }
   | "asm" -> ATok { text: "asm" } | "." -> ATok { text: "." } | "->" -> ATok { text: "->" }
   | "++" -> ATok { text: "++" } | "--" -> ATok { text: "--" } | "&" -> ATok { text: "&" }
   | "*" -> ATok { text: "*" } | "+" -> ATok { text: "+" } | "-" -> ATok { text: "-" }
@@ -1348,6 +1375,11 @@ rule unlabeled_statement =
   | "return" ";"                                      -> Return { value: None }
   | "return" e=expression ";"                         -> Return { value: Some(e) }
   | a=asm_statement                                   -> AsmStmt { code: a }
+  | "__seh_try" b=compound_statement "__seh_except" "(" f=expression ")" h=compound_statement ->
+      TryExcept { body: b, filter: f, handler: h }
+  | "__seh_try" b=compound_statement "__seh_finally" h=compound_statement ->
+      TryFinally { body: b, finalizer: h }
+  | "__seh_leave" ";"                                 -> Leave
 
 // A declaration in a `for` (without attributes before it, which would make `for (__extension__`
 // ambiguous)
