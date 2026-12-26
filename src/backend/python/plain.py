@@ -97,6 +97,55 @@ def _advance(data: bytes, pos: Pos, start: int, end: int) -> Pos:
 
 
 # #if !compact
+def _match(data: bytes, start: int, seen: set[int]) -> tuple[int, int]:
+# #end
+# #if compact
+def _match(data: bytes, start: int, seen: set[int], first: int) -> tuple[int, int]:
+# #end
+    """The longest token from start on, as in _lex: its end, and its kind or 0. The scan may look far ahead for
+    nothing: a comment that is never closed is known to be none only at the end of the input. So that the next one
+    does not do this again, what such a scan came through (every 32 bytes, a position and state after which no token
+    ended) is in seen, and a scan that comes there stops."""
+    n = len(data)
+    states = len(_LEX_ACCEPT)
+    end = i = start
+# #if !compact
+    state = last = _LEX_START
+# #end
+# #if compact
+    state = last = first
+# #end
+    kind = 0
+    while i < n:
+# #if !compact
+        state = _LEX_TRANS[state][_LEX_CLASS[data[i]]]
+# #end
+# #if compact
+        state = _LEX_TRANS[state].get(_LEX_CLASS[data[i]], _LEX_OTHER[state])
+# #end
+        if state == 0:
+            break
+        i += 1
+        if _LEX_ACCEPT[state] != 0:
+            kind = _LEX_ACCEPT[state]
+            end = i
+            last = state
+        elif i & 31 == 0 and i * states + state in seen:
+            break
+    if i - end > 64:
+        for j in range(end + 1, i):
+# #if !compact
+            last = _LEX_TRANS[last][_LEX_CLASS[data[j - 1]]]
+# #end
+# #if compact
+            last = _LEX_TRANS[last].get(_LEX_CLASS[data[j - 1]], _LEX_OTHER[last])
+# #end
+            if j & 31 == 0:
+                seen.add(j * states + last)
+    return end, kind
+
+
+# #if !compact
 def _lex(text: str, externs: Externs) -> list[Token]:
 # #end
 # #if compact
@@ -108,6 +157,9 @@ def _lex(text: str, externs: Externs, first: int) -> list[Token]:
     out: list[Token] = []
     pos = START_POS
     end = 0
+    # What _match remembers, which scans before far_end need
+    seen: set[int] = set()
+    far_end = 0
     while end < n:
         start = i = end
 # #if !compact
@@ -117,7 +169,7 @@ def _lex(text: str, externs: Externs, first: int) -> list[Token]:
         state = first
 # #end
         kind = 0
-        while i < n:
+        while i < n and start >= far_end:
 # #if !compact
             state = _LEX_TRANS[state][_LEX_CLASS[data[i]]]
 # #end
@@ -130,6 +182,14 @@ def _lex(text: str, externs: Externs, first: int) -> list[Token]:
             if _LEX_ACCEPT[state] != 0:
                 kind = _LEX_ACCEPT[state]
                 end = i
+        if i - end > 64 or start < far_end:
+# #if !compact
+            end, kind = _match(data, start, seen)
+# #end
+# #if compact
+            end, kind = _match(data, start, seen, first)
+# #end
+            far_end = max(far_end, i)
         if kind == 0:
             # Lexical error: skip one character and hand an error token to the parser
             ch, width = _bad_char(raw, start)

@@ -393,7 +393,6 @@ What is different:
   that calls itself with the rest of a list, unless this is the last thing that it does. Comprehensions,
   lists such as `stmt*`, and rules that add to their own list (`xs=items x=item -> [x, ..xs]`) are not
   affected.
-- A text with many comments or strings that are never closed is slow to split into tokens.
 
 Without a compiler such a module takes about one and a half times as long as the usual one.
 

@@ -133,6 +133,7 @@ const DIALECT_KINDS: &[Kind] = &[
 const KNOWN: &[(&str, &str, &str)] = &[
     // DESIGN.md section 6.2
     ("ts", "prepending", "a list that users see is an array, which `[x, ..xs]` copies"),
+    ("plain python", "prepending", "a list is a `list`, which `[x, ..xs]` copies"),
     // (C++ and Cython too)
     ("c", "search for a long text", "the search compares at each place; in most specs what is looked for is a short literal"),
     ("ocaml", "search for a long text", "as in C"),
@@ -238,7 +239,7 @@ fn lenient(driver: &str, src: &str) -> String {
 }
 
 fn run(tool: &str, parser: Parser) {
-    if !have(tool) {
+    if !have(if tool == "plain python" { "python" } else { tool }) {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -254,7 +255,7 @@ fn run(tool: &str, parser: Parser) {
         Parser::Glr => ("-glr", " with GLR"),
         Parser::Dialects => ("-dialects", " with dialects"),
     };
-    let name = format!("growth{}-{}", of_name, tool);
+    let name = format!("growth{}-{}", of_name, tool.replace(' ', "-"));
     let lang = format!("{}{}", tool, of_lang);
     let kinds = match parser {
         Parser::Glr => GLR_KINDS,
@@ -309,7 +310,7 @@ fn run(tool: &str, parser: Parser) {
                 with(c, f)
             });
         }
-        "python" | "cython" => {
+        "python" | "cython" | "plain python" => {
             // (The extension's builds are kept by the name of the module)
             let module = match parser {
                 Parser::Plain => "growth",
@@ -322,7 +323,8 @@ fn run(tool: &str, parser: Parser) {
             let path = dir.join(format!("{}.polypact", module));
             let src = src.replacen("grammar Growth", &format!("grammar {}", polypact::backend::camel_case(module)), 1);
             std::fs::write(&path, &src).unwrap();
-            let py = polypact::compile_python(&path.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+            let compile = if tool == "plain python" { polypact::compile_python_plain } else { polypact::compile_python };
+            let py = compile(&path.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
             std::fs::write(dir.join(&py.path), &py.contents).unwrap();
             std::fs::write(dir.join("main.py"), main("main.py")).unwrap();
             if tool == "cython" && !common::install_extension(&path, module, &dir) {
@@ -342,6 +344,12 @@ fn run(tool: &str, parser: Parser) {
 fn with(mut c: Command, file: &Path) -> Command {
     c.arg(file);
     c
+}
+
+/// The module of `--opt style=plain` has no repairs, and no `Parser::Dialects` as it does not try them
+#[test]
+fn growth_python_plain() {
+    run("plain python", Parser::Plain);
 }
 
 macro_rules! growth {
