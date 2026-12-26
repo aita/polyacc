@@ -111,3 +111,9 @@ typedef int T; void f(int (__attribute__((a)) *)(T), int (__attribute__((a)) x),
 typedef int T; void f(void) { int x = sizeof(int (__attribute__((a)) *)(T)); int (__attribute__((a)) T)(int); T = 1; }
 int (__attribute__((a)) f)(a) int a; { return a; }
 int ([[a]] *f)(int); int g(int ([[a]] int x));
+// Microsoft's exceptions and names of functions
+int f(int a) { __seh_try { if (a) __seh_leave; __seh_try { return 1; } __seh_finally { __seh_leave; } } __seh_except (a ? 1 : 0) { int b = a; } return 0; }
+void f(void) { __seh_leave; __seh_try { } __seh_except (1) { __seh_leave; } }
+void f(void) { __seh_try { } } int x;
+const char *s = __ms_FUNCTION__ ": " __ms_FUNCSIG__; int n = sizeof(__ms_FUNCTIONW__) + sizeof __ms_FUNCDNAME__;
+int x = _Alignof(x) + _Alignof x + __alignof__(x) + _Alignof(int);

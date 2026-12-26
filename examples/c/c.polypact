@@ -67,7 +67,8 @@ type Expr =
   | IntConst { text: string }                            // literals keep their spelling (suffixes, hex, octal, ...)
   | FloatConst { text: string }
   | CharConst { text: string }
-  | StringLit { parts: List<string> }                    // adjacent string literals, each still quoted
+  // Adjacent string literals, each still quoted; __FUNCTION__ and the like of Microsoft C as they are
+  | StringLit { parts: List<string> }
   | BoolConst { value: bool }                            // C23 true / false
   | Missing                                              // an expression that is not there: a syntax error
   | Nullptr                                              // C23
@@ -104,7 +105,7 @@ type GenericAssoc =
   | AssocType { ty: TypeName, value: Expr }
   | AssocDefault { value: Expr }
 
-type OffsetofPart = OField { name: string } | OIndex { index: Expr }
+type OffsetofPart = OField { name: string } | OIndex { index: Expr } | OArrow { name: string }  // `a->x`: a[0].x
 
 // ---------- AST: attributes ----------
 
@@ -241,12 +242,17 @@ type Stmt =
   | DoWhile { body: Stmt, cond: Expr }
   | For { init: ForInit, cond: Option<Expr>, step: Option<Expr>, body: Stmt }
   | Goto { label: string }
-  | GotoPtr { target: Expr }  // GNU `goto *p;`
+  | GotoPtr { target: Expr }                       // GNU `goto *p;`
   | Continue
   | Break
   | Return { value: Option<Expr> }
   | AsmStmt { code: Asm }
   | Attributed { attrs: List<Attribute>, body: Stmt }
+  // Microsoft's `__try { ... } __except (filter) { ... }`, `__try { ... } __finally { ... }` and `__leave;`
+  | TryExcept { body: List<BlockItem>, filter: Expr, handler: List<BlockItem> }
+  | TryFinally { body: List<BlockItem>, finalizer: List<BlockItem> }
+  | Leave
+  | Directed { directive: Directive, body: Stmt }  // a directive between `for (...)` or `else` and what follows
 
 // With c23 or gnu, a label in a block is an item of its own (it may precede a declaration or `}`);
 // otherwise it is part of a labeled statement.
@@ -338,7 +344,11 @@ handler Scopes(
 fn predefined() -> Map<string, bool> =
   map_set(
     map_set(
-      map_set(map_set(map_empty(), "__builtin_va_list", true), "__builtin_ms_va_list", true),
+      map_set(
+        map_set(map_set(map_empty(), "__builtin_va_list", true), "__builtin_ms_va_list", true),
+        "__builtin_sysv_va_list",
+        true
+      ),
       "__int128_t",
       true
     ),
@@ -375,6 +385,12 @@ fn parameter_names(d: Direct) -> List<string> =
       if names_directly(d) then names_of(ps.params) else parameter_names(d)
   | DOldFunc { inner: d, names: xs } -> if names_directly(d) then xs else parameter_names(d)
   | DArray { inner: d, .. } | DAttrs { inner: d, .. } -> parameter_names(d)
+
+// Attributes as the first specifiers
+fn attributes_of(as: List<Attribute>, ss: List<Spec>) -> List<Spec> =
+  match as with
+  | [] -> ss
+  | [a, ..rest] -> [SAttr { attr: a }, ..attributes_of(rest, ss)]
 
 fn names_of(ps: List<Param>) -> List<string> =
   match ps with
@@ -429,6 +445,11 @@ token "__asm" "__asm__" "__attribute" "__attribute__" "__extension__" "__inline"
       "__auto_type" "__label__" "__int128" "__float128" "__float80" "__ibm128" "__bf16"
       "__builtin_va_arg" "__builtin_offsetof" "__builtin_types_compatible_p"
       "__builtin_convertvector"
+// Microsoft's keywords that are no macros for GNU C. GCC has none of them, and `__try` or
+// `__FUNCTION__` may be identifiers, so they have reserved names of their own here: a preprocessor
+// defines `__try` as `__seh_try`, `__FUNCTION__` as `__ms_FUNCTION__` and so on
+token "__seh_try" "__seh_except" "__seh_finally" "__seh_leave" "__ms_FUNCTION__" "__ms_FUNCTIONW__"
+      "__ms_FUNCSIG__" "__ms_FUNCDNAME__"
 #[when(gnu)]
 token "asm"
 
@@ -460,7 +481,7 @@ precedence =
   nonassoc "("  // `_Atomic (` starts the type specifier `_Atomic(type-name)` (6.7.2.4)
 precedence =
   nonassoc ENUM_NO_TYPE
-  nonassoc ":"  // c23: `enum E :` starts an underlying type (not a bit-field width)
+  nonassoc ":"  // `enum E :` starts an underlying type (or a bit-field width, which has rules of its own)
 
 start translation_unit
 
@@ -473,7 +494,7 @@ rule primary_expression =
   | n=I_CONSTANT                 -> IntConst { text: n }
   | f=F_CONSTANT                 -> FloatConst { text: f }
   | c=CHAR_CONSTANT              -> CharConst { text: c }
-  | ss=strings                   -> StringLit { parts: ss }
+  | ss=string_part+              -> StringLit { parts: ss }
   | "true"                       -> BoolConst { value: true }
   | "false"                      -> BoolConst { value: false }
   | "nullptr"                    -> Nullptr
@@ -494,14 +515,24 @@ rule primary_expression =
 #[name = "a string literal"]
 rule strings = | ss=STRING_LITERAL+ -> ss
 
+// In Microsoft C, the names of the function are string literals: `__FUNCTION__ ": failed"`
+#[name = "a string literal"]
+rule string_part =
+  | s=STRING_LITERAL -> s
+  | "__ms_FUNCTION__" -> "__FUNCTION__" | "__ms_FUNCTIONW__" -> "L__FUNCTION__"
+  | "__ms_FUNCSIG__"  -> "__FUNCSIG__"  | "__ms_FUNCDNAME__" -> "__FUNCDNAME__"
+
 #[name = "a member designator"]
 rule offsetof_part =
   | "." x=member_name    -> OField { name: x }
+  | "->" x=member_name   -> OArrow { name: x }
   | "[" e=expression "]" -> OIndex { index: e }
 
 #[name = "a generic association"]
 rule generic_association =
   | t=type_name ":" e=assignment_expression -> AssocType { ty: t, value: e }
+  | s=enum_before_colon e=assignment_expression ->
+      AssocType { ty: TypeName { specs: s, decl: None }, value: e }
   | "default" ":" e=assignment_expression   -> AssocDefault { value: e }
 
 #[name = "an expression"]
@@ -516,7 +547,7 @@ rule postfix_expression =
   | a=postfix_expression "--"                  -> PostDec { arg: a }
   | #[when(std >= c99 || gnu)]
     "(" t=type_name ")" is=braced_initializers -> CompoundLit { storage: [], ty: t, inits: is }
-  | #[when(std >= c23)]
+  | #[when(std >= c23 || gnu)]
     "(" ss=compound_literal_storage+ t=type_name ")" is=braced_initializers ->
       CompoundLit { storage: ss, ty: t, inits: is }
 
@@ -536,18 +567,20 @@ rule member_name = | x=IDENT -> x | x=typedef_ident -> x
 
 #[name = "an expression"]
 rule unary_expression =
-  | e=postfix_expression                         -> e
-  | "++" e=unary_expression                      -> PreInc { arg: e }
-  | "--" e=unary_expression                      -> PreDec { arg: e }
-  | o=unary_operator e=cast_expression           -> Unary { op: o, arg: e }
-  | "sizeof" e=unary_expression                  -> SizeofExpr { arg: e }
-  | "sizeof" "(" t=type_name ")"                 -> SizeofType { ty: t }
-  | alignof_keyword "(" t=type_name ")"          -> AlignofType { ty: t }
-  | gnu_alignof e=unary_expression               -> AlignofExpr { arg: e }
-  | "&&" x=member_name                           -> LabelAddr { label: x }
-  | "__extension__" e=cast_expression            -> e
+  | e=postfix_expression                                    -> e
+  | "++" e=unary_expression                                 -> PreInc { arg: e }
+  | "--" e=unary_expression                                 -> PreDec { arg: e }
+  | o=unary_operator e=cast_expression                      -> Unary { op: o, arg: e }
+  | "sizeof" e=unary_expression                             -> SizeofExpr { arg: e }
+  | "sizeof" "(" t=type_name ")"                            -> SizeofType { ty: t }
+  | alignof_keyword "(" t=type_name ")"                     -> AlignofType { ty: t }
+  | gnu_alignof e=unary_expression                          -> AlignofExpr { arg: e }
+  | #[when(gnu)] "_Alignof" e=unary_expression              -> AlignofExpr { arg: e }
+  | #[when(gnu && std >= c23)] "alignof" e=unary_expression -> AlignofExpr { arg: e }
+  | "&&" x=member_name                                      -> LabelAddr { label: x }
+  | "__extension__" e=cast_expression                       -> e
   | #[when(!gnu)]  // strict modes: a statement expression needs __extension__
-    "__extension__" "(" b=compound_statement ")" -> StmtExpr { body: b }
+    "__extension__" "(" b=compound_statement ")"            -> StmtExpr { body: b }
 
 #[inline]
 rule unary_operator =
@@ -776,6 +809,14 @@ rule balanced_token =
   | "__builtin_offsetof"           -> ATok { text: "__builtin_offsetof" }
   | "__builtin_types_compatible_p" -> ATok { text: "__builtin_types_compatible_p" }
   | "__builtin_convertvector"      -> ATok { text: "__builtin_convertvector" }
+  | "__seh_try"                    -> ATok { text: "__seh_try" }
+  | "__seh_except"                 -> ATok { text: "__seh_except" }
+  | "__seh_finally"                -> ATok { text: "__seh_finally" }
+  | "__seh_leave"                  -> ATok { text: "__seh_leave" }
+  | "__ms_FUNCTION__"              -> ATok { text: "__ms_FUNCTION__" }
+  | "__ms_FUNCTIONW__"             -> ATok { text: "__ms_FUNCTIONW__" }
+  | "__ms_FUNCSIG__"               -> ATok { text: "__ms_FUNCSIG__" }
+  | "__ms_FUNCDNAME__"             -> ATok { text: "__ms_FUNCDNAME__" }
   | "asm" -> ATok { text: "asm" } | "." -> ATok { text: "." } | "->" -> ATok { text: "->" }
   | "++" -> ATok { text: "++" } | "--" -> ATok { text: "--" } | "&" -> ATok { text: "&" }
   | "*" -> ATok { text: "*" } | "+" -> ATok { text: "+" } | "-" -> ATok { text: "-" }
@@ -813,8 +854,9 @@ rule declaration =
       end_declaration()
       let (x, s) = p
       Declaration { attrs: a, specs: s, inits: is, extension: x, loc: $loc }
-  | x=static_assert_declaration -> StaticAssertDecl { assertion: x }
-  | #[when(std >= c23)]  // `enum E : int;` (only as a declaration of its own)
+  | x=static_assert_declaration                         -> StaticAssertDecl { assertion: x }
+  | leading "__extension__" x=static_assert_declaration -> StaticAssertDecl { assertion: x }
+  | #[when(std >= c23 || gnu)]  // `enum E : int;` (only as a declaration of its own)
     a=leading "enum" as=attribute_specifier* x=member_name u=enum_type ";" ->
       Declaration {
         attrs: a,
@@ -831,6 +873,7 @@ rule declaration =
 rule declaration_specifiers_ext =
   | s=declaration_specifiers                     -> (false, s)
   | "__extension__" p=declaration_specifiers_ext -> let (_, s) = p in (true, s)
+  | "__extension__" as=attribute_specifier+ s=declaration_specifiers -> (true, attributes_of(as, s))
 
 // Specifier lists. A typedef name is a type specifier only if no other type specifier precedes
 // it, and then no other may follow (see the header). Non-type specifiers come in any order.
@@ -996,12 +1039,16 @@ rule struct_declaration_unterminated =
   | a=leading p=specifier_qualifier_list_ext ds=separated_nonempty_list(",", struct_declarator) ->
       let (x, s) = p
       Field { attrs: a, specs: s, declarators: ds, extension: x }
+  | a=leading p=specifier_qualifier_list_ext ->
+      let (x, s) = p
+      Field { attrs: a, specs: s, declarators: [], extension: x }
 
 #[name = "a member declaration"]
 rule struct_declaration_rev =
   | f=struct_declaration                           -> [f]
   | fs=struct_declaration_rev f=struct_declaration -> [f, ..fs]
   | #[when(gnu)] fs=struct_declaration_rev ";"     -> fs
+  | #[when(gnu)] ";"                               -> []
 
 #[name = "a member declaration"]
 rule struct_declaration =
@@ -1012,12 +1059,38 @@ rule struct_declaration =
     ";" ->
       let (x, s) = p
       Field { attrs: a, specs: s, declarators: ds, extension: x }
-  | x=static_assert_declaration -> FieldAssert { assertion: x }
-  | d=directive                 -> FieldDirective { directive: d }
+  | a=leading s=enum_before_colon w=constant_expression as=attribute_specifier* ds=more_members
+    ";" ->
+      Field {
+        attrs: a,
+        specs: s,
+        declarators: [FieldDeclarator { decl: None, width: Some(w), attrs: as }, ..ds],
+        extension: false,
+      }
+  | x=static_assert_declaration                         -> FieldAssert { assertion: x }
+  | leading "__extension__" x=static_assert_declaration -> FieldAssert { assertion: x }
+  | d=directive                                         -> FieldDirective { directive: d }
+
+#[name = "a declarator"]
+rule more_members =
+  |                                                        -> []
+  | "," ds=separated_nonempty_list(",", struct_declarator) -> ds
+
+// `enum E` before a `:` that starts no type: a bit-field without a name, or in `_Generic`
+#[name = "a type"]
+rule enum_before_colon =
+  | "enum" as=attribute_specifier* x=member_name ":" ->
+      [SType { spec: EnumSpec { attrs: as, tag: Some(x), underlying: None, items: None } }]
+  | qs=sq_prefix_rev "enum" as=attribute_specifier* x=member_name ":" ->
+      reverse(
+        [SType { spec: EnumSpec { attrs: as, tag: Some(x), underlying: None, items: None } }, ..qs]
+      )
 
 #[name = "a type"]
 rule specifier_qualifier_list_ext =
   | s=specifier_qualifier_list                     -> (false, s)
+  | "__extension__" as=attribute_specifier+ s=specifier_qualifier_list ->
+      (true, attributes_of(as, s))
   | "__extension__" p=specifier_qualifier_list_ext -> let (_, s) = p in (true, s)
 
 #[name = "a declarator"]
@@ -1037,10 +1110,10 @@ rule enum_specifier =
   | #[prec(ENUM_NO_TYPE)] "enum" as=attribute_specifier* x=member_name ->
       EnumSpec { attrs: as, tag: Some(x), underlying: None, items: None }
 
-// C23: a fixed underlying type (an integer type: no struct or enum with a body, which would be
+// C23 (GCC takes it before too): a fixed underlying type (an integer type: no struct or enum with a body, which would be
 // ambiguous before the enumerator list)
 #[name = "a type"]
-rule enum_type = | #[when(std >= c23)] ":" s=enum_type_specifier+ -> s
+rule enum_type = | #[when(std >= c23 || gnu)] ":" s=enum_type_specifier+ -> s
 
 #[name = "a type"]
 rule enum_type_specifier =
@@ -1193,9 +1266,9 @@ rule type_qualifier_list = | qs=type_qualifier+ -> qs
 
 #[name = "a parameter list"]
 rule parameter_type_list =
-  | ps=parameter_rev           -> Params { params: reverse(ps), variadic: false }
-  | ps=parameter_rev "," "..." -> Params { params: reverse(ps), variadic: true }
-  | #[when(std >= c23)] "..."  -> Params { params: [], variadic: true }
+  | ps=parameter_rev                 -> Params { params: reverse(ps), variadic: false }
+  | ps=parameter_rev "," "..."       -> Params { params: reverse(ps), variadic: true }
+  | #[when(std >= c23 || gnu)] "..." -> Params { params: [], variadic: true }
 
 #[name = "a parameter declaration"]
 rule parameter_rev =
@@ -1247,6 +1320,7 @@ rule direct_abstract_declarator =
   | #[when(std >= c23)] d=direct_abstract_declarator "(" open ")" ->
       leave_scope()
       DFunc { inner: d, params: Params { params: [], variadic: false } }
+  | d=direct_abstract_declarator a=attribute_specifier -> DAttrs { inner: d, attrs: [a] }
 
 #[name = "an initializer"]
 rule initializer =
@@ -1298,6 +1372,12 @@ rule static_assert_keyword = | "_Static_assert" -> () | "static_assert" -> ()
 rule statement =
   | a=leading s=statement_body -> match a with [] -> s | _ -> Attributed { attrs: a, body: s }
 
+// The body of an `if` or a loop, which a pragma may precede: `for (...)` `#pragma GCC unroll 4` `for (...) ...`
+#[name = "a statement"]
+rule substatement =
+  | s=statement                -> s
+  | d=directive s=substatement -> Directed { directive: d, body: s }
+
 #[name = "a statement"]
 rule statement_body =
   | s=unlabeled_statement   -> s
@@ -1318,36 +1398,41 @@ rule typedef_label = | x=IDENT if is_typedef(x) -> LName { name: x }
 
 #[name = "a statement"]
 rule unlabeled_statement =
-  | b=compound_statement                              -> Compound { body: b }
-  | e=expression_statement                            -> ExprStmt { expr: e }
-  | #[prec(LOWER_THAN_ELSE)] "if" "(" c=expression ")" t=statement ->
+  | b=compound_statement                                 -> Compound { body: b }
+  | e=expression_statement                               -> ExprStmt { expr: e }
+  | #[prec(LOWER_THAN_ELSE)] "if" "(" c=expression ")" t=substatement ->
       If { cond: c, if_true: t, if_false: None }
-  | "if" "(" c=expression ")" t=statement "else" f=statement ->
+  | "if" "(" c=expression ")" t=substatement "else" f=substatement ->
       If { cond: c, if_true: t, if_false: Some(f) }
-  | "switch" "(" e=expression ")" s=statement         -> Switch { cond: e, body: s }
-  | "while" "(" c=expression ")" s=statement          -> While { cond: c, body: s }
-  | "do" s=statement "while" "(" c=expression ")" ";" -> DoWhile { body: s, cond: c }
-  | "for" "(" open i=expression_statement c=expression_statement ")" s=statement ->
+  | "switch" "(" e=expression ")" s=substatement         -> Switch { cond: e, body: s }
+  | "while" "(" c=expression ")" s=substatement          -> While { cond: c, body: s }
+  | "do" s=substatement "while" "(" c=expression ")" ";" -> DoWhile { body: s, cond: c }
+  | "for" "(" open i=expression_statement c=expression_statement ")" s=substatement ->
       leave_scope()
       For { init: ForExpr { expr: i }, cond: c, step: None, body: s }
-  | "for" "(" open i=expression_statement c=expression_statement e=expression ")" s=statement ->
+  | "for" "(" open i=expression_statement c=expression_statement e=expression ")" s=substatement ->
       leave_scope()
       For { init: ForExpr { expr: i }, cond: c, step: Some(e), body: s }
   | #[when(std >= c99)]
-    "for" "(" open d=for_declaration c=expression_statement ")" s=statement ->
+    "for" "(" open d=for_declaration c=expression_statement ")" s=substatement ->
       leave_scope()
       For { init: ForDecl { decl: d }, cond: c, step: None, body: s }
   | #[when(std >= c99)]
-    "for" "(" open d=for_declaration c=expression_statement e=expression ")" s=statement ->
+    "for" "(" open d=for_declaration c=expression_statement e=expression ")" s=substatement ->
       leave_scope()
       For { init: ForDecl { decl: d }, cond: c, step: Some(e), body: s }
-  | "goto" x=member_name ";"                          -> Goto { label: x }
-  | #[when(gnu)] "goto" "*" e=expression ";"          -> GotoPtr { target: e }
-  | "continue" ";"                                    -> Continue
-  | "break" ";"                                       -> Break
-  | "return" ";"                                      -> Return { value: None }
-  | "return" e=expression ";"                         -> Return { value: Some(e) }
-  | a=asm_statement                                   -> AsmStmt { code: a }
+  | "goto" x=member_name ";"                             -> Goto { label: x }
+  | #[when(gnu)] "goto" "*" e=expression ";"             -> GotoPtr { target: e }
+  | "continue" ";"                                       -> Continue
+  | "break" ";"                                          -> Break
+  | "return" ";"                                         -> Return { value: None }
+  | "return" e=expression ";"                            -> Return { value: Some(e) }
+  | a=asm_statement                                      -> AsmStmt { code: a }
+  | "__seh_try" b=compound_statement "__seh_except" "(" f=expression ")" h=compound_statement ->
+      TryExcept { body: b, filter: f, handler: h }
+  | "__seh_try" b=compound_statement "__seh_finally" h=compound_statement ->
+      TryFinally { body: b, finalizer: h }
+  | "__seh_leave" ";"                                    -> Leave
 
 // A declaration in a `for` (without attributes before it, which would make `for (__extension__`
 // ambiguous)
