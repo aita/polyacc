@@ -11,6 +11,7 @@ use super::types::Cx;
 use super::{py_float, py_str, tuple_body, KEYWORDS};
 use crate::emit::matching::{Path, Step, Test};
 use crate::emit::{flow, locals, logic, nest, operands, Cond, Conditional, Def, EffectsInExpr, Exit, Move, NestPolicy, Place, Plan, Stm, Value};
+use crate::grammar::{GSym, Production};
 use crate::ir::code::*;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -95,6 +96,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         }
         let s = shape(x, FunId(k as u32));
         let mut b = Body::new(x, f, None);
+        b.done = f.params.last().map(|p| p.var).filter(|_| x.pushes(FunId(k as u32)));
         let mut ps = vec![];
         ps.extend(s.externs.then(|| if x.plain.is_some() { "__x: Externs" } else { "__x: _t.Any" }.to_string()));
         ps.extend(s.loc.then(|| "__loc: Loc".to_string()));
@@ -160,15 +162,17 @@ pub fn actions(x: &Cx, out: &mut String) -> Vec<String> {
 
 /// `_guard`: whether the guard of a hidden terminal holds for a token
 pub fn guards(x: &Cx, out: &mut String) {
+    let types = |x: &Cx| if x.plain.is_some() { ("Value", "_Host") } else { ("_t.Any", "_t.Any") };
     let mut cases = String::new();
     for (h, k) in hidden(x) {
         let f = x.p.code.fun(x.p.code.guards[k]);
         let mut b = Body::new(x, f, None);
         b.function();
-        let _ = write!(out, "def _g{}(__v: _t.Any, __loc: Loc, __x: _t.Any) -> bool:\n    # {}\n{}\n\n", k, f.name, b.out);
+        let (value, host) = types(x);
+        let _ = write!(out, "def _g{}(__v: {}, __loc: Loc, __x: {}) -> bool:\n    # {}\n{}\n\n", k, value, host, f.name, b.out);
         let _ = write!(cases, "    if kind == {}:\n        return _g{}(v, loc, x)\n", h, k);
     }
-    let _ = write!(out, "def _guard(kind: int, v: _t.Any, loc: Loc, x: _Host) -> bool:\n{}    return False\n\n\n", cases);
+    let _ = write!(out, "def _guard(kind: int, v: {}, loc: Loc, x: _Host) -> bool:\n{}    return False\n\n\n", types(x).0, cases);
 }
 
 /// The hidden terminals and their guards
@@ -189,40 +193,100 @@ pub fn cython_guards(x: &Cx, cy: &Cython, out: &mut String) {
     let _ = write!(out, "\ncdef bint run_guard(int kind, ty_act* a) except -1:\n{}    return False\n\n", cases);
 }
 
+/// How a rule whose value is a list adds to the list that it has read so far: `[x, ..xs]` or `xs ++ ys`, with `xs`
+/// of the same rule. In a plain module, where such an expression is a copy, the list on the stack grows
+/// instead, as those of `x*` do. No other value has it, since no action gives it away
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Grows {
+    /// The list on the stack is backwards
+    Front,
+    Back,
+}
+
+/// Of each nonterminal
+fn growing(x: &Cx) -> Vec<Option<Grows>> {
+    let g = x.p.g;
+    let of = |n: usize| {
+        let ways = g.prods_of[n].iter().map(|&p| match x.p.code.actions[p] {
+            ProdAction::Run(f) => adds(&x.p.code, f, &g.prods[p]).map(|a| a.0),
+            _ => None,
+        });
+        ways.flatten().next()
+    };
+    let started: Vec<GSym> = (0..g.prods.len()).filter(|&p| x.p.code.actions[p] == ProdAction::Accept).map(|p| g.prods[p].rhs[0]).collect();
+    (0..g.nonterms.len()).map(|n| if started.contains(&GSym::N(n)) { None } else { of(n) }).collect()
+}
+
+/// Whether the function only adds to the value of a symbol that is of the rule itself: how, and the parameter
+fn adds(code: &Code, f: FunId, p: &Production) -> Option<(Grows, VarId)> {
+    struct Uses(VarId, usize);
+    impl Visit for Uses {
+        fn atom(&mut self, a: &Atom) {
+            self.1 += (a.var() == Some(self.0)) as usize;
+        }
+    }
+    let f = code.fun(f);
+    let (Some(Stmt::Let { var, op }), End::Yield(xs)) = (f.body.stmts.last(), &f.body.end) else { return None };
+    let (how, list) = match op {
+        Op::Prepend(_, rest) => (Grows::Front, rest.var()?),
+        Op::Prim(Prim::Append, ys) => (Grows::Back, ys[0].var()?),
+        _ => return None,
+    };
+    let own = f.params.iter().any(|x| x.var == list && matches!(x.source, ParamSource::Rhs(j) if p.rhs[j] == GSym::N(p.lhs)));
+    let mut uses = Uses(list, 0);
+    f.body.visit(&mut uses);
+    (own && uses.1 == 1 && matches!(xs[..], [Atom::Var(v)] if v == *var)).then_some((how, list))
+}
+
 /// The action functions of a plain module (see `plain`), and which one each production has. They take and
 /// return the values in their wrappers
 pub fn plain_actions(x: &Cx, pl: &Plain, out: &mut String) -> Vec<String> {
-    let mut names: HashMap<FunId, String> = HashMap::new();
+    let mut names: HashMap<(FunId, Vec<usize>, Option<Grows>), String> = HashMap::new();
     let mut done: HashSet<String> = HashSet::new();
     let mut all = vec![];
+    let grows = growing(x);
+    let host = if x.p.c.has_effects() { "_Host" } else { "Externs" };
     for (p, a) in x.p.code.actions.iter().enumerate() {
-        let list = x.p.nonterms[x.p.g.prods[p].lhs];
+        let prod = &x.p.g.prods[p];
+        let list = x.p.nonterms[prod.lhs];
+        let grown = grows[prod.lhs];
+        // The symbols whose lists are backwards
+        let backwards: Vec<usize> = (0..prod.rhs.len()).filter(|&j| matches!(prod.rhs[j], GSym::N(n) if grows[n] == Some(Grows::Front))).collect();
         let mut make = |name: String, body: &dyn Fn() -> String| {
             if done.insert(name.clone()) {
-                let _ = write!(out, "def {}(__v: list[Value], __l: list[Loc], __loc: Loc, __x: Externs) -> Value:\n{}\n\n", name, body());
+                let _ = write!(out, "def {}(__v: list[Value], __l: list[Loc], __loc: Loc, __x: {}) -> Value:\n{}\n\n", name, host, body());
             }
             name
         };
         let elem = |j: usize| match x.types().get(list) {
-            Type::List(t) => pl.get(*t, &format!("__v[{}]", j)),
+            Type::List(t) => pl.get(*t, &format!("__v[{}]", j)) + if backwards.contains(&j) { "[::-1]" } else { "" },
             t => unreachable!("{:?} is no list", t),
         };
         let pick = |j: usize| move || format!("    return __v[{}]\n", j);
         let name = match a {
             ProdAction::Accept | ProdAction::Freeze => make("_p_pick_0".into(), &pick(0)),
+            ProdAction::Pick(j) if backwards.contains(j) != (grown == Some(Grows::Front)) => {
+                make(format!("_p_turn_{}_{}", j, pl.id(list)), &|| format!("    return {}\n", pl.wrap(list, &format!("{}[::-1]", pl.get(list, &format!("__v[{}]", j))))))
+            }
+            // (A list that grows must be of its own)
+            ProdAction::Pick(j) if grown == Some(Grows::Back) => {
+                make(format!("_p_copy_{}_{}", j, pl.id(list)), &|| format!("    return {}\n", pl.wrap(list, &format!("{}[:]", pl.get(list, &format!("__v[{}]", j))))))
+            }
             ProdAction::Pick(j) => make(format!("_p_pick_{}", j), &pick(*j)),
             ProdAction::BuilderNil => make(format!("_p_empty_{}", pl.id(list)), &|| format!("    return {}\n", pl.wrap(list, "[]"))),
-            ProdAction::BuilderOne => make(format!("_p_single_{}", pl.id(list)), &|| format!("    return {}\n", pl.wrap(list, &format!("[{}]", elem(0))))),
-            ProdAction::BuilderPush { list: l, elem: j } => make(format!("_p_push_{}_{}_{}", l, j, pl.id(list)), &|| {
+            ProdAction::BuilderOne => make(format!("_p_single_{}{}", pl.id(list), if backwards.contains(&0) { "_turned" } else { "" }), &|| format!("    return {}\n", pl.wrap(list, &format!("[{}]", elem(0))))),
+            ProdAction::BuilderPush { list: l, elem: j } => make(format!("_p_push_{}_{}_{}{}", l, j, pl.id(list), if backwards.contains(j) { "_turned" } else { "" }), &|| {
                 format!("    {}.append({})\n    return __v[{}]\n", pl.get(list, &format!("__v[{}]", l)), elem(*j), l)
             }),
-            ProdAction::Run(f) => match names.get(f) {
+            ProdAction::Run(f) => match names.get(&(*f, backwards.clone(), grown)) {
                 Some(name) => name.clone(),
                 None => {
                     let mut b = Body::new(x, x.p.code.fun(*f), None);
+                    b.backwards = backwards.clone();
+                    b.grows = grown.map(|how| (how, adds(&x.p.code, *f, prod).filter(|a| a.0 == how).map(|a| a.1)));
                     b.function();
                     let name = make(format!("_p_action_{}", p), &|| format!("    # {}\n{}", x.p.g.show_prod(p, None), b.out));
-                    names.insert(*f, name.clone());
+                    names.insert((*f, backwards.clone(), grown), name.clone());
                     name
                 }
             },
@@ -337,6 +401,17 @@ struct Body<'a> {
     before: RefCell<Vec<String>>,
     /// The variable of the level of the report around this place
     level: String,
+    /// In a plain module, the rests of lists that are only walked, as a rest is a copy there: the list, the
+    /// variable with the start, and how many more elements are not in it
+    rests: HashMap<VarId, (String, String, usize)>,
+    /// The variables that need a value of their own, if they are such rests
+    copied: HashSet<VarId>,
+    /// In a function of a plain module that makes the list of a comprehension: the parameter with that list
+    done: Option<VarId>,
+    /// In an action of a plain module: the symbols whose lists are backwards on the stack
+    backwards: Vec<usize>,
+    /// and, if the list that it makes grows there, how, and the parameter that it is added to
+    grows: Option<(Grows, Option<VarId>)>,
 }
 
 impl<'a> Body<'a> {
@@ -348,7 +423,7 @@ impl<'a> Body<'a> {
                 format!("u_{}", s)
             } else if KEYWORDS.contains(&s) {
                 format!("{}_", s)
-            } else if s.starts_with("_mk_") || s.starts_with("_fn_") || x.plain.is_some() && (s.starts_with("_p_") || s.starts_with("V_")) {
+            } else if s.starts_with("_mk_") || s.starts_with("_fn_") || x.plain.is_some() && (s.starts_with("_p_") || s.starts_with("V_") || s.starts_with("Map_") && !s.ends_with('_')) {
                 format!("u{}", s)
             } else {
                 s.to_string()
@@ -371,6 +446,11 @@ impl<'a> Body<'a> {
             subjects: vec![],
             before: RefCell::default(),
             level: String::new(),
+            rests: HashMap::new(),
+            copied: if x.plain.is_some() { flow::copied(f) } else { HashSet::new() },
+            done: None,
+            backwards: vec![],
+            grows: None,
         }
     }
 
@@ -427,6 +507,12 @@ impl<'a> Body<'a> {
             }
         }
         if f.loops {
+            for p in f.params.iter().filter(|p| self.x.plain.is_some() && p.walked && p.assigned) {
+                let name = self.names[p.var.index()].clone();
+                let start = self.fresh("_i");
+                self.line(format!("{} = 0  # where the rest of {} starts", start, name));
+                self.rests.insert(p.var, (name, start, 0));
+            }
             self.line("while True:");
             self.indent += 1;
         }
@@ -438,7 +524,7 @@ impl<'a> Body<'a> {
     fn externs(&self) -> &'static str {
         match self.cy {
             Some(_) => "externs(a)",
-            None if self.x.p.c.has_effects() && matches!(self.f.kind, FunKind::Action | FunKind::Guard) => "__x[0]",
+            None if self.x.p.c.has_effects() && matches!(self.f.kind, FunKind::Action | FunKind::Guard) => if self.x.plain.is_some() { "__x.externs" } else { "__x[0]" },
             None => "__x",
         }
     }
@@ -446,11 +532,15 @@ impl<'a> Body<'a> {
     /// The value of a symbol of the right-hand side
     fn rhs(&self, j: usize, ty: TyId) -> String {
         if self.f.kind == FunKind::Guard && self.cy.is_none() {
-            return "__v".into();
+            return self.x.plain.as_ref().map_or("__v".into(), |pl| pl.get(ty, "__v"));
         }
         match &self.x.plain {
             _ if self.cy.is_some() => format!("V(a, {})", j),
-            Some(pl) => pl.get(ty, &format!("__v[{}]", j)),
+            // (The list that this adds to is as it is)
+            Some(pl) => {
+                let own = matches!(self.grows, Some((_, Some(v))) if self.f.params.iter().any(|p| p.var == v && p.source == ParamSource::Rhs(j)));
+                pl.get(ty, &format!("__v[{}]", j)) + if self.backwards.contains(&j) && !own { "[::-1]" } else { "" }
+            }
             None => format!("__v[{}]", j),
         }
     }
@@ -601,6 +691,11 @@ impl<'a> Body<'a> {
             Stm::Let(v, op) => self.give(To::New(*v), &Value::Op(op)),
             Stm::Choose(v, x) => self.give(To::New(*v), x),
             Stm::Part(v, on, p) => {
+                if let Some(rest) = self.rest(on, p) {
+                    let from = start(&rest);
+                    self.rest_at(*v, rest.0, from);
+                    return;
+                }
                 self.subject(on, p, None);
                 let s = self.part(on, p).s;
                 self.line(format!("{} = {}", self.decl(*v), s));
@@ -611,6 +706,15 @@ impl<'a> Body<'a> {
                     self.subject(on, p, None);
                 }
                 let (last, tested) = alts.split_last().expect("an alternative");
+                if let Some(rest) = self.rest(on, &last.1) {
+                    let mut s = String::new();
+                    for (tests, p) in tested {
+                        s += &format!("{} if {} else ", start(&self.rest(on, p).expect("the rest of the same list")), self.tests(on, std::slice::from_ref(tests)).at(OR));
+                    }
+                    let from = s + &start(&rest);
+                    self.rest_at(*v, rest.0, from);
+                    return;
+                }
                 let mut s = String::new();
                 for (tests, p) in tested {
                     s += &format!("{} if {} else ", self.part(on, p).at(OR), self.tests(on, std::slice::from_ref(tests)).at(OR));
@@ -659,14 +763,24 @@ impl<'a> Body<'a> {
             Stm::Again(ms) => {
                 let mut held: Vec<(usize, String)> = vec![];
                 for m in ms {
-                    let name = |i: &usize| self.names[self.f.params[*i].var.index()].clone();
+                    // Of a list that is only walked, its start changes
+                    let walked = |i: &usize| self.rests.get(&self.f.params[*i].var);
+                    let name = |i: &usize| walked(i).map_or_else(|| self.names[self.f.params[*i].var.index()].clone(), |r| r.1.clone());
+                    let next = |i: &usize, a: &Atom| if walked(i).is_some() { start(&self.rest(std::slice::from_ref(a), &Path { on: 0, steps: vec![] }).expect("a rest")) } else { self.atom(a).s };
+                    if let Move::Set(i, a) = m {
+                        if let Some(lines) = self.pushed(a).filter(|_| self.done == Some(self.f.params[*i].var)) {
+                            lines.into_iter().for_each(|l| self.line(l));
+                            continue;
+                        }
+                    }
                     let s = match m {
-                        Move::Set(i, a) => format!("{} = {}", name(i), self.atom(a).s),
+                        Move::Set(i, a) => format!("{} = {}", name(i), next(i, a)),
                         Move::Hold(i, a) => {
-                            let ann = self.x.ann(self.ty(self.f.params[*i].var));
+                            let ann = if walked(i).is_some() { "int".into() } else { self.x.ann(self.ty(self.f.params[*i].var)) };
+                            let value = next(i, a);
                             let next = self.fresh("_next");
                             let ann = if self.cy.is_some() { String::new() } else { format!(": {}", ann) };
-                            let s = format!("{}{} = {}", next, ann, self.atom(a).s);
+                            let s = format!("{}{} = {}", next, ann, value);
                             held.push((*i, next));
                             s
                         }
@@ -684,7 +798,11 @@ impl<'a> Body<'a> {
             Stm::Result(_) | Stm::Switch { .. } => unreachable!("not asked for"),
             Stm::SetState(h, a) => {
                 let v = self.atom(a).s;
-                self.line(if self.cy.is_some() { format!("set_state(a, {}, {})", h, v) } else { format!("__x[{}] = {}", h + 1, v) });
+                self.line(match (self.cy, &self.x.plain) {
+                    (Some(_), _) => format!("set_state(a, {}, {})", h, v),
+                    (_, Some(_)) => format!("__x.states.{} = {}", self.x.p.names.state[*h], v),
+                    _ => format!("__x[{}] = {}", h + 1, v),
+                });
             }
         }
     }
@@ -692,6 +810,60 @@ impl<'a> Body<'a> {
     /// The collector of the reports
     fn reporter(&self) -> &'static str {
         if self.cy.is_some() { "reporter" } else { "__r" }
+    }
+
+    /// Return the value of a rule whose list grows on the stack
+    fn grown(&mut self, how: Grows, onto: Option<VarId>, v: &Value) {
+        let op = match v {
+            Value::Op(op) => Some(Op::clone(op)),
+            Value::Atom(a) => a.var().filter(|v| self.plan.place(*v) == Place::InPlace).and_then(|v| match self.plan.def(v) {
+                Def::Op(op) => Some(Op::clone(op)),
+                _ => None,
+            }),
+            Value::Cond(_) => None,
+        };
+        let (list, xs) = match (&op, onto) {
+            (Some(Op::Prepend(xs, list)), Some(l)) if list.var() == Some(l) => (Some(l), Some(xs.clone())),
+            (Some(Op::Prim(Prim::Append, xs)), Some(l)) if xs[0].var() == Some(l) => match xs[1].var().filter(|v| self.plan.place(*v) == Place::InPlace).map(|v| self.plan.def(v)) {
+                Some(Def::Op(Op::List(ys))) => (Some(l), Some(ys.clone())),
+                _ => {
+                    let ys = self.typed(&xs[1]).s;
+                    self.line(format!("{}.extend({})", self.names[l.index()], ys));
+                    (Some(l), None)
+                }
+            },
+            _ => (None, None),
+        };
+        if let Some(l) = list {
+            let list = self.names[l.index()].clone();
+            let mut added = vec![];
+            let xs = xs.unwrap_or_default();
+            for x in &xs {
+                let mut value = self.atom(x).s;
+                // The last one comes first, but they are computed in the order in which they are written
+                if how == Grows::Front && xs.len() > 1 && !matches!(x, Atom::Lit(_)) {
+                    let name = self.fresh("_e");
+                    self.line(format!("{} = {}", name, value));
+                    value = name;
+                }
+                added.push(value);
+            }
+            if how == Grows::Front {
+                added.reverse();
+            }
+            added.into_iter().for_each(|x| self.line(format!("{}.append({})", list, x)));
+            let wrapper = list.split_once('(').and_then(|(_, v)| v.strip_suffix(')')).map(String::from);
+            return match wrapper {
+                Some(v) => self.line(format!("return {}", v)),
+                None => self.leave(list),
+            };
+        }
+        let short = matches!(&op, Some(Op::List(xs)) if xs.len() < 2) || matches!(v, Value::Atom(Atom::Lit(Lit::Nil(_))));
+        let x = match v {
+            Value::Op(op) => self.op(op, self.f.ret),
+            v => self.value(v),
+        };
+        self.leave(if short { x.s } else { format!("{}[{}]", x.at(POSTFIX), if how == Grows::Front { "::-1" } else { ":" }) });
     }
 
     /// Return a value
@@ -703,7 +875,7 @@ impl<'a> Body<'a> {
             self.line("return result");
         } else {
             match &self.x.plain {
-                Some(pl) if !self.f.is_function() => self.line(format!("return {}", pl.wrap(self.f.ret, &s))),
+                Some(pl) if self.f.kind == FunKind::Action => self.line(format!("return {}", pl.wrap(self.f.ret, &s))),
                 _ => self.line(format!("return {}", s)),
             }
         }
@@ -757,6 +929,9 @@ impl<'a> Body<'a> {
 
     /// Give a value to a variable or the caller
     fn give(&mut self, to: To, v: &Value) {
+        if let (To::Return, Some((how, onto))) = (&to, self.grows) {
+            return self.grown(how, onto, v);
+        }
         let ty = match to {
             To::New(v) | To::Old(v) => self.ty(v),
             To::Return => self.f.ret,
@@ -990,8 +1165,74 @@ impl<'a> Body<'a> {
         names.iter().zip(fields.iter().zip(xs)).map(|(n, (f, a))| format!("{}={}", n, value(f, a))).collect()
     }
 
+    /// The lines that put elements on the list of a comprehension, if that is all that happens to it
+    fn pushed(&self, a: &Atom) -> Option<Vec<String>> {
+        if self.is_done(a) {
+            return Some(vec![]);
+        }
+        match self.plan.def(a.var().filter(|v| self.done.is_some() && self.plan.place(*v) == Place::InPlace)?) {
+            Def::Op(Op::Prepend(xs, rest)) if self.is_done(rest) => Some(xs.iter().rev().map(|x| format!("{}.append({})", self.atom(rest).s, self.atom(x).s)).collect()),
+            Def::Join(end) => self.pushed_end(end),
+            _ => None,
+        }
+    }
+
+    fn pushed_end(&self, x: &End) -> Option<Vec<String>> {
+        match x {
+            End::Yield(xs) => self.pushed(&xs[0]),
+            End::If { cond, then, else_ } => {
+                let (then, else_) = (self.pushed_end(&then.end)?, self.pushed_end(&else_.end)?);
+                let inner = |b: Vec<String>| b.into_iter().map(|l| format!("    {}", l));
+                let cond = self.atom(cond);
+                Some(match (then.is_empty(), else_.is_empty()) {
+                    (true, true) => return None,
+                    (true, false) => [format!("if {}:", negate(cond).s)].into_iter().chain(inner(else_)).collect(),
+                    (false, true) => [format!("if {}:", cond.s)].into_iter().chain(inner(then)).collect(),
+                    _ => [format!("if {}:", cond.s)].into_iter().chain(inner(then)).chain(["else:".to_string()]).chain(inner(else_)).collect(),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether this is the list that a comprehension is being put in
+    fn is_done(&self, a: &Atom) -> bool {
+        a.var().is_some() && a.var() == self.done
+    }
+
+    /// Give a variable the rest of a list that is only walked, by its start; the list itself only if it is needed
+    fn rest_at(&mut self, v: VarId, list: String, from: String) {
+        let name = self.fresh("_i");
+        self.line(format!("{} = {}", name, from));
+        if self.copied.contains(&v) {
+            self.line(format!("{} = {}[{}:]", self.decl(v), list, name));
+        }
+        self.rests.insert(v, (list, name, 0));
+    }
+
+    /// A rest of a list that is only walked, if the path leads to one
+    fn rest(&self, on: &[Atom], path: &Path) -> Option<(String, String, usize)> {
+        let (root, steps) = self.resolve(on, path);
+        let (list, start, skip) = self.rests.get(&root.var()?)?.clone();
+        match steps[..] {
+            [] => Some((list, start, skip)),
+            [Step::Rest(n)] => Some((list, start, skip + n)),
+            _ => None,
+        }
+    }
+
     /// A part of a variable
     fn place(&self, v: VarId, steps: &[Step]) -> E {
+        if let Some((list, at, skip)) = self.rests.get(&v) {
+            let from = |n: usize| start(&(String::new(), at.clone(), skip + n));
+            let (s, used) = match steps.first() {
+                Some(Step::Item(k)) => (format!("{}[{}]", list, from(*k)), 1),
+                Some(Step::Rest(n)) => (format!("{}[{}:]", list, from(*n)), 1),
+                _ => (format!("{}[{}:]", list, from(0)), 0),
+            };
+            let ty = steps[..used].iter().fold(self.ty(v), |t, s| s.ty(self.x.types(), t));
+            return self.follow(e(s, POSTFIX), Some(ty), &steps[used..]);
+        }
         for k in (1..=steps.len()).rev() {
             if let Some(name) = self.known(v, &steps[..k], Known::Value) {
                 let ty = steps[..k].iter().fold(self.ty(v), |t, s| s.ty(self.x.types(), t));
@@ -1138,6 +1379,16 @@ impl<'a> Body<'a> {
             Test::Bool(b) if *b == not => negate(x),
             Test::Bool(_) => x,
             Test::IsSome(b) => compare(x.at(BIT_OR), if *b == not { "is" } else { "is not" }, "None".into()),
+            Test::Len { n, more } if var.is_some_and(|v| self.rests.contains_key(&v)) && steps.is_empty() => {
+                let (list, at, before) = &self.rests[&var.unwrap()];
+                let sign = match (more, not) {
+                    (false, _) => eq,
+                    (true, false) if before + n + skip == 1 => return compare(format!("len({})", list), ">", at.clone()),
+                    (true, false) => ">=",
+                    (true, true) => "<",
+                };
+                compare(format!("len({})", list), sign, start(&(String::new(), at.clone(), before + n + skip)))
+            }
             Test::Len { n, more } => {
                 let len = known(Known::Len).map_or_else(|| format!("{}({})", if self.cy.is_some() { "fl_len" } else { "len" }, x.s), String::from);
                 match (n + skip, more, not) {
@@ -1201,7 +1452,7 @@ impl<'a> Body<'a> {
     fn atom_as(&self, a: &Atom, typed: bool) -> E {
         let typed = typed && self.cy.is_none();
         match a {
-            Atom::Lit(Lit::MapEmpty(t)) if typed => {
+            Atom::Lit(Lit::MapEmpty(t)) if typed && self.x.plain.is_none() => {
                 let name = self.fresh("_m");
                 self.before.borrow_mut().push(format!("{}: {} = Map()", name, self.x.ann(*t)));
                 e(name, POSTFIX)
@@ -1264,6 +1515,7 @@ impl<'a> Body<'a> {
             Lit::Enum { ty, ctor } => e(self.x.member(*ty, *ctor), POSTFIX),
             Lit::None(_) => e("None", POSTFIX),
             Lit::Nil(_) => e(if self.x.plain.is_some() { "[]" } else { "_NIL" }, POSTFIX),
+            Lit::MapEmpty(t) if self.x.plain.is_some() => e(format!("{}()", self.x.ann(*t)), POSTFIX),
             Lit::MapEmpty(_) => e("Map()", POSTFIX),
         }
     }
@@ -1303,13 +1555,13 @@ impl<'a> Body<'a> {
         if self.cy.is_some() {
             all.push("a".to_string());
         } else {
-            all.extend(s.externs.then(|| if self.has(|s| s.externs) { self.externs().to_string() } else { "None".into() }));
+            all.extend(s.externs.then(|| if self.has(|s| s.externs) { self.externs().to_string() } else { if self.x.plain.is_some() { "Externs()" } else { "None" }.into() }));
         }
         all.extend(s.loc.then(|| if self.x.p.code.fun(f).flags.uses_loc.holds(POLICY.int) { self.atom(at).s } else { "NO_LOC".into() }));
         all.extend(s.reports.then(|| match (self.has(|s| s.reports), self.cy) {
             (true, _) => self.reporter().to_string(),
             (_, Some(_)) => "None".into(),
-            (_, None) => "_Reporter(None)".into(),
+            (_, None) => if self.x.plain.is_some() { "_Reporter(None, [])" } else { "_Reporter(None)" }.into(),
         }));
         all.extend(self.atoms(args));
         let externs = !self.x.p.code.fun(f).flags.externs.is_empty();
@@ -1343,9 +1595,9 @@ impl<'a> Body<'a> {
         let at = at.filter(|at| self.elsewhere(at));
         if let (Some(at), Some(pl)) = (at, &self.x.plain) {
             args.insert(0, self.atom(at).s);
-            let name = match f.strip_prefix("__x.") {
+            let name = match f.strip_prefix(self.externs()).and_then(|f| f.strip_prefix('.')) {
                 Some(ext) => {
-                    args.insert(1, "__x".into());
+                    args.insert(1, self.externs().into());
                     format!("x_{}", ext)
                 }
                 None => f.trim_start_matches('_').to_string(),
@@ -1436,6 +1688,12 @@ impl<'a> Body<'a> {
                 }
                 Op::Record { ty, fields } => return e(format!("{}({})", types[*ty].name, all(fields).join(", ")), POSTFIX),
                 Op::List(xs) => return e(format!("[{}]", all(xs).join(", ")), POSTFIX),
+                Op::Prepend(xs, rest) if self.is_done(rest) => {
+                    let mut xs = all(xs);
+                    xs.reverse();
+                    return e(format!("[*{}, {}]", self.atom(rest).at(BIT_OR), xs.join(", ")), POSTFIX);
+                }
+                Op::Call { fun, args, at } if x.pushes(*fun) && !args.last().is_some_and(|a| self.is_done(a)) => return e(format!("{}[::-1]", self.call(*fun, args, at).s), POSTFIX),
                 Op::Prepend(xs, rest) => return e(format!("[{}, *{}]", all(xs).join(", "), self.typed(rest).at(BIT_OR)), POSTFIX),
                 _ => {}
             }
@@ -1495,6 +1753,7 @@ impl<'a> Body<'a> {
             Op::Call { fun, args, at } => self.call(*fun, args, at),
             Op::Extern { ext, args, at } => self.host(&format!("{}.{}", self.externs(), x.p.names.externs[*ext]), self.atoms(args), Some(at)).any(true),
             Op::RangeLoc { lo, hi } => e(format!("_range_loc(__l, {}, {}, __loc)", lo, hi), POSTFIX),
+            Op::State(h) if x.plain.is_some() => e(format!("__x.states.{}", x.p.names.state[*h]), POSTFIX),
             Op::State(h) => e(if self.cy.is_some() { format!("state(a, {})", h) } else { format!("__x[{}]", h + 1) }, POSTFIX).any(self.cy.is_none()),
             Op::Trace(..) => unreachable!("only in the interpreter"),
         }
@@ -1549,7 +1808,19 @@ impl<'a> Body<'a> {
         if let Some(pl) = &self.x.plain {
             match p {
                 Prim::Append => return e(format!("[*{}, *{}]", self.typed(&xs[0]).at(BIT_OR), self.typed(&xs[1]).at(BIT_OR)), POSTFIX),
-                Prim::Reverse => return e(format!("{}[::-1]", self.typed(&xs[0]).at(POSTFIX)), POSTFIX),
+                Prim::Reverse => {
+                    if let Some(Def::Op(Op::Call { fun, args, at })) = xs[0].var().filter(|v| self.plan.place(*v) == Place::InPlace).map(|v| self.plan.def(v)) {
+                        if self.x.pushes(*fun) && !args.last().is_some_and(|a| self.is_done(a)) {
+                            return self.call(*fun, args, at);
+                        }
+                    }
+                    let x = self.typed(&xs[0]).at(POSTFIX);
+                    // (The list of a symbol may be backwards already, and nothing else has it)
+                    if let Some(own) = x.strip_suffix("[::-1]").filter(|_| self.f.params.iter().any(|p| xs[0].var() == Some(p.var) && matches!(p.source, ParamSource::Rhs(_)))) {
+                        return e(own.to_string(), POSTFIX);
+                    }
+                    return e(format!("{}[::-1]", x), POSTFIX);
+                }
                 Prim::Chars => return e(format!("list({})", a(0).s), POSTFIX),
                 Prim::Split => return all("_str_split"),
                 Prim::WithLoc => {
@@ -1672,6 +1943,11 @@ impl<'a> Body<'a> {
         }
         e(format!("{}getattr({}, \"loc\")", s, v), TERNARY).any(true)
     }
+}
+
+/// The index at which a rest starts
+fn start((_, at, more): &(String, String, usize)) -> String {
+    if *more == 0 { at.clone() } else { format!("{} + {}", at, more) }
 }
 
 /// `x`, but `first` before it

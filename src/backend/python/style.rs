@@ -18,6 +18,8 @@ impl Style for PythonStyle {
     fn name(&self, what: What) -> Option<(Scope, String)> {
         use Scope::Module;
         Some(match what {
+            // (In a class `__x` and `__x__` are special, and some compilers refuse them)
+            What::Terminal(t) if self.plain && t.starts_with("__") => (Scope::Terminals, format!("_{}", t.trim_start_matches('_'))),
             What::Terminal(t) => (Scope::Terminals, t.into()),
             What::Type(t) => (Module, camel_case(t)),
             // A member of the type's class
@@ -52,7 +54,7 @@ impl Style for PythonStyle {
     }
 
     fn is_legal(&self, scope: Scope, name: &str) -> bool {
-        if self.plain && matches!(scope, Scope::Module) && (name.starts_with("V_") || name.starts_with("_p_")) {
+        if self.plain && matches!(scope, Scope::Module) && (name.starts_with("V_") || name.starts_with("Map_") && !name.ends_with('_') || name.starts_with("_p_")) {
             return false;
         }
         !matches!(scope, Scope::Terminals | Scope::Values) || enum_member(name)
@@ -63,6 +65,10 @@ impl Style for PythonStyle {
     }
 
     fn field(&self, name: &str, _own_loc: bool, _auto_loc: bool) -> String {
+        // (A compiler may take `dataclasses.field` for this one in the class)
+        if self.plain && name == "field" {
+            return "field_".into();
+        }
         super::field(name)
     }
 

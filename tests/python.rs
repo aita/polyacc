@@ -202,23 +202,35 @@ fn python_wrong_externs() {
 /// `--opt style=plain` (tests/python/test_plain.py). Most of its tests are in tests/cross.rs
 #[test]
 fn python_plain() {
+    run_plain("plain.polypact", "test_plain.py");
+}
+
+/// The same with features, handlers, guards, maps, `#[check]`, and lists that grow (tests/python/test_plain_all.py)
+#[test]
+fn python_plain_all() {
+    run_plain("plain_all.polypact", "test_plain_all.py");
+}
+
+fn run_plain(spec: &str, script: &str) {
     if !have("python") {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (spec, script) = (root.join("tests/python/plain.polypact"), "test_plain.py");
-    let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-py-{}-plain", std::process::id())).unwrap();
+    let dir: PathBuf = polypact::files::temp_dir(&format!("polypact-py-{}-{}", std::process::id(), spec.trim_end_matches(".polypact"))).unwrap();
+    let spec = root.join("tests/python").join(spec);
     let src = std::fs::read_to_string(&spec).unwrap();
     std::fs::create_dir_all(dir.join("plain")).unwrap();
+    let mut module = String::new();
     for (generate, at) in [(polypact::compile_python as fn(&str, &str) -> _, dir.clone()), (polypact::compile_python_plain, dir.join("plain"))] {
         let out = generate(&spec.to_string_lossy(), &src).unwrap_or_else(|e| panic!("{}", e.join("\n")));
         std::fs::write(at.join(&out.path), &out.contents).unwrap();
+        module = out.path;
     }
     std::fs::copy(root.join("tests/python").join(script), dir.join(script)).unwrap();
     let r = Command::new("python3").arg(script).current_dir(&dir).run();
     assert!(r.status.success(), "{} failed:\n{}", script, String::from_utf8_lossy(&r.stderr));
     if have("mypy") {
-        let r = Command::new("mypy").args(["--strict", "--no-incremental", "plain/plain_test.py"]).current_dir(&dir).run();
+        let r = Command::new("mypy").args(["--strict", "--no-incremental"]).arg(Path::new("plain").join(module)).current_dir(&dir).run();
         assert!(r.status.success(), "mypy --strict:\n{}", String::from_utf8_lossy(&r.stdout));
     }
     let _ = std::fs::remove_dir_all(&dir);
