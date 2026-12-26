@@ -482,6 +482,32 @@ impl<'f> Flow<'_, 'f> {
     }
 }
 
+/// The variables that are not only matched on and given to a parameter that is only walked
+pub fn copied(f: &Fun) -> HashSet<VarId> {
+    struct Uses<'f>(&'f Fun, Vec<isize>);
+    impl Uses<'_> {
+        fn not(&mut self, a: &Atom) {
+            a.var().iter().for_each(|v| self.1[v.index()] -= 1);
+        }
+    }
+    impl Visit for Uses<'_> {
+        fn atom(&mut self, a: &Atom) {
+            a.var().iter().for_each(|v| self.1[v.index()] += 1);
+        }
+
+        fn end(&mut self, e: &End) {
+            match e {
+                End::Match(m) => m.on.iter().for_each(|a| self.not(a)),
+                End::Again(xs) => xs.iter().filter(|(i, _)| self.0.params[*i].walked).for_each(|(_, a)| self.not(a)),
+                _ => {}
+            }
+        }
+    }
+    let mut u = Uses(f, vec![0; f.vars.len()]);
+    f.body.visit(&mut u);
+    (0..f.vars.len()).filter(|k| u.1[*k] > 0).map(|k| VarId(k as u32)).collect()
+}
+
 /// `if (cond) a else b`, without an `else` where one block does not go on, and without empty blocks
 pub fn branch<'f>(cond: Cond<'f>, a: Vec<Stm<'f>>, mut b: Vec<Stm<'f>>) -> Vec<Stm<'f>> {
     if b.is_empty() || (!falls(&a) && !a.is_empty()) {

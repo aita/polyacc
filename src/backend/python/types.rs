@@ -68,6 +68,12 @@ impl<'a> Cx<'a> {
         def == self.p.c.syntax_error_type.0 as usize
     }
 
+    /// Whether this function of a plain module makes the list of a comprehension: it appends the elements to its
+    /// last argument, which has them in the order of the comprehension, and not backwards as in the IR
+    pub fn pushes(&self, f: FunId) -> bool {
+        self.plain.is_some() && self.p.c.funs.get(f.index()).is_some_and(|i| i.collects)
+    }
+
     /// Whether an option of this type is `Some(x)` or `None`, since `None` can also be what is in it.
     /// All others are `x` or `None`
     pub fn wraps(&self, option: TyId) -> bool {

@@ -95,6 +95,7 @@ pub fn functions(x: &Cx, out: &mut String) {
         }
         let s = shape(x, FunId(k as u32));
         let mut b = Body::new(x, f, None);
+        b.done = f.params.last().map(|p| p.var).filter(|_| x.pushes(FunId(k as u32)));
         let mut ps = vec![];
         ps.extend(s.externs.then(|| if x.plain.is_some() { "__x: Externs" } else { "__x: _t.Any" }.to_string()));
         ps.extend(s.loc.then(|| "__loc: Loc".to_string()));
@@ -337,6 +338,13 @@ struct Body<'a> {
     before: RefCell<Vec<String>>,
     /// The variable of the level of the report around this place
     level: String,
+    /// In a plain module, the rests of lists that are only walked, as a rest is a copy there: the list, the
+    /// variable with the start, and how many more elements are not in it
+    rests: HashMap<VarId, (String, String, usize)>,
+    /// The variables that need a value of their own, if they are such rests
+    copied: HashSet<VarId>,
+    /// In a function of a plain module that makes the list of a comprehension: the parameter with that list
+    done: Option<VarId>,
 }
 
 impl<'a> Body<'a> {
@@ -371,6 +379,9 @@ impl<'a> Body<'a> {
             subjects: vec![],
             before: RefCell::default(),
             level: String::new(),
+            rests: HashMap::new(),
+            copied: if x.plain.is_some() { flow::copied(f) } else { HashSet::new() },
+            done: None,
         }
     }
 
@@ -427,6 +438,12 @@ impl<'a> Body<'a> {
             }
         }
         if f.loops {
+            for p in f.params.iter().filter(|p| self.x.plain.is_some() && p.walked && p.assigned) {
+                let name = self.names[p.var.index()].clone();
+                let start = self.fresh("_i");
+                self.line(format!("{} = 0  # where the rest of {} starts", start, name));
+                self.rests.insert(p.var, (name, start, 0));
+            }
             self.line("while True:");
             self.indent += 1;
         }
@@ -601,6 +618,11 @@ impl<'a> Body<'a> {
             Stm::Let(v, op) => self.give(To::New(*v), &Value::Op(op)),
             Stm::Choose(v, x) => self.give(To::New(*v), x),
             Stm::Part(v, on, p) => {
+                if let Some(rest) = self.rest(on, p) {
+                    let from = start(&rest);
+                    self.rest_at(*v, rest.0, from);
+                    return;
+                }
                 self.subject(on, p, None);
                 let s = self.part(on, p).s;
                 self.line(format!("{} = {}", self.decl(*v), s));
@@ -611,6 +633,15 @@ impl<'a> Body<'a> {
                     self.subject(on, p, None);
                 }
                 let (last, tested) = alts.split_last().expect("an alternative");
+                if let Some(rest) = self.rest(on, &last.1) {
+                    let mut s = String::new();
+                    for (tests, p) in tested {
+                        s += &format!("{} if {} else ", start(&self.rest(on, p).expect("the rest of the same list")), self.tests(on, std::slice::from_ref(tests)).at(OR));
+                    }
+                    let from = s + &start(&rest);
+                    self.rest_at(*v, rest.0, from);
+                    return;
+                }
                 let mut s = String::new();
                 for (tests, p) in tested {
                     s += &format!("{} if {} else ", self.part(on, p).at(OR), self.tests(on, std::slice::from_ref(tests)).at(OR));
@@ -659,14 +690,24 @@ impl<'a> Body<'a> {
             Stm::Again(ms) => {
                 let mut held: Vec<(usize, String)> = vec![];
                 for m in ms {
-                    let name = |i: &usize| self.names[self.f.params[*i].var.index()].clone();
+                    // Of a list that is only walked, its start changes
+                    let walked = |i: &usize| self.rests.get(&self.f.params[*i].var);
+                    let name = |i: &usize| walked(i).map_or_else(|| self.names[self.f.params[*i].var.index()].clone(), |r| r.1.clone());
+                    let next = |i: &usize, a: &Atom| if walked(i).is_some() { start(&self.rest(std::slice::from_ref(a), &Path { on: 0, steps: vec![] }).expect("a rest")) } else { self.atom(a).s };
+                    if let Move::Set(i, a) = m {
+                        if let Some(lines) = self.pushed(a).filter(|_| self.done == Some(self.f.params[*i].var)) {
+                            lines.into_iter().for_each(|l| self.line(l));
+                            continue;
+                        }
+                    }
                     let s = match m {
-                        Move::Set(i, a) => format!("{} = {}", name(i), self.atom(a).s),
+                        Move::Set(i, a) => format!("{} = {}", name(i), next(i, a)),
                         Move::Hold(i, a) => {
-                            let ann = self.x.ann(self.ty(self.f.params[*i].var));
+                            let ann = if walked(i).is_some() { "int".into() } else { self.x.ann(self.ty(self.f.params[*i].var)) };
+                            let value = next(i, a);
                             let next = self.fresh("_next");
                             let ann = if self.cy.is_some() { String::new() } else { format!(": {}", ann) };
-                            let s = format!("{}{} = {}", next, ann, self.atom(a).s);
+                            let s = format!("{}{} = {}", next, ann, value);
                             held.push((*i, next));
                             s
                         }
@@ -990,8 +1031,74 @@ impl<'a> Body<'a> {
         names.iter().zip(fields.iter().zip(xs)).map(|(n, (f, a))| format!("{}={}", n, value(f, a))).collect()
     }
 
+    /// The lines that put elements on the list of a comprehension, if that is all that happens to it
+    fn pushed(&self, a: &Atom) -> Option<Vec<String>> {
+        if self.is_done(a) {
+            return Some(vec![]);
+        }
+        match self.plan.def(a.var().filter(|v| self.done.is_some() && self.plan.place(*v) == Place::InPlace)?) {
+            Def::Op(Op::Prepend(xs, rest)) if self.is_done(rest) => Some(xs.iter().rev().map(|x| format!("{}.append({})", self.atom(rest).s, self.atom(x).s)).collect()),
+            Def::Join(end) => self.pushed_end(end),
+            _ => None,
+        }
+    }
+
+    fn pushed_end(&self, x: &End) -> Option<Vec<String>> {
+        match x {
+            End::Yield(xs) => self.pushed(&xs[0]),
+            End::If { cond, then, else_ } => {
+                let (then, else_) = (self.pushed_end(&then.end)?, self.pushed_end(&else_.end)?);
+                let inner = |b: Vec<String>| b.into_iter().map(|l| format!("    {}", l));
+                let cond = self.atom(cond);
+                Some(match (then.is_empty(), else_.is_empty()) {
+                    (true, true) => return None,
+                    (true, false) => [format!("if {}:", negate(cond).s)].into_iter().chain(inner(else_)).collect(),
+                    (false, true) => [format!("if {}:", cond.s)].into_iter().chain(inner(then)).collect(),
+                    _ => [format!("if {}:", cond.s)].into_iter().chain(inner(then)).chain(["else:".to_string()]).chain(inner(else_)).collect(),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether this is the list that a comprehension is being put in
+    fn is_done(&self, a: &Atom) -> bool {
+        a.var().is_some() && a.var() == self.done
+    }
+
+    /// Give a variable the rest of a list that is only walked, by its start; the list itself only if it is needed
+    fn rest_at(&mut self, v: VarId, list: String, from: String) {
+        let name = self.fresh("_i");
+        self.line(format!("{} = {}", name, from));
+        if self.copied.contains(&v) {
+            self.line(format!("{} = {}[{}:]", self.decl(v), list, name));
+        }
+        self.rests.insert(v, (list, name, 0));
+    }
+
+    /// A rest of a list that is only walked, if the path leads to one
+    fn rest(&self, on: &[Atom], path: &Path) -> Option<(String, String, usize)> {
+        let (root, steps) = self.resolve(on, path);
+        let (list, start, skip) = self.rests.get(&root.var()?)?.clone();
+        match steps[..] {
+            [] => Some((list, start, skip)),
+            [Step::Rest(n)] => Some((list, start, skip + n)),
+            _ => None,
+        }
+    }
+
     /// A part of a variable
     fn place(&self, v: VarId, steps: &[Step]) -> E {
+        if let Some((list, at, skip)) = self.rests.get(&v) {
+            let from = |n: usize| start(&(String::new(), at.clone(), skip + n));
+            let (s, used) = match steps.first() {
+                Some(Step::Item(k)) => (format!("{}[{}]", list, from(*k)), 1),
+                Some(Step::Rest(n)) => (format!("{}[{}:]", list, from(*n)), 1),
+                _ => (format!("{}[{}:]", list, from(0)), 0),
+            };
+            let ty = steps[..used].iter().fold(self.ty(v), |t, s| s.ty(self.x.types(), t));
+            return self.follow(e(s, POSTFIX), Some(ty), &steps[used..]);
+        }
         for k in (1..=steps.len()).rev() {
             if let Some(name) = self.known(v, &steps[..k], Known::Value) {
                 let ty = steps[..k].iter().fold(self.ty(v), |t, s| s.ty(self.x.types(), t));
@@ -1138,6 +1245,16 @@ impl<'a> Body<'a> {
             Test::Bool(b) if *b == not => negate(x),
             Test::Bool(_) => x,
             Test::IsSome(b) => compare(x.at(BIT_OR), if *b == not { "is" } else { "is not" }, "None".into()),
+            Test::Len { n, more } if var.is_some_and(|v| self.rests.contains_key(&v)) && steps.is_empty() => {
+                let (list, at, before) = &self.rests[&var.unwrap()];
+                let sign = match (more, not) {
+                    (false, _) => eq,
+                    (true, false) if before + n + skip == 1 => return compare(format!("len({})", list), ">", at.clone()),
+                    (true, false) => ">=",
+                    (true, true) => "<",
+                };
+                compare(format!("len({})", list), sign, start(&(String::new(), at.clone(), before + n + skip)))
+            }
             Test::Len { n, more } => {
                 let len = known(Known::Len).map_or_else(|| format!("{}({})", if self.cy.is_some() { "fl_len" } else { "len" }, x.s), String::from);
                 match (n + skip, more, not) {
@@ -1436,6 +1553,12 @@ impl<'a> Body<'a> {
                 }
                 Op::Record { ty, fields } => return e(format!("{}({})", types[*ty].name, all(fields).join(", ")), POSTFIX),
                 Op::List(xs) => return e(format!("[{}]", all(xs).join(", ")), POSTFIX),
+                Op::Prepend(xs, rest) if self.is_done(rest) => {
+                    let mut xs = all(xs);
+                    xs.reverse();
+                    return e(format!("[*{}, {}]", self.atom(rest).at(BIT_OR), xs.join(", ")), POSTFIX);
+                }
+                Op::Call { fun, args, at } if x.pushes(*fun) && !args.last().is_some_and(|a| self.is_done(a)) => return e(format!("{}[::-1]", self.call(*fun, args, at).s), POSTFIX),
                 Op::Prepend(xs, rest) => return e(format!("[{}, *{}]", all(xs).join(", "), self.typed(rest).at(BIT_OR)), POSTFIX),
                 _ => {}
             }
@@ -1549,7 +1672,14 @@ impl<'a> Body<'a> {
         if let Some(pl) = &self.x.plain {
             match p {
                 Prim::Append => return e(format!("[*{}, *{}]", self.typed(&xs[0]).at(BIT_OR), self.typed(&xs[1]).at(BIT_OR)), POSTFIX),
-                Prim::Reverse => return e(format!("{}[::-1]", self.typed(&xs[0]).at(POSTFIX)), POSTFIX),
+                Prim::Reverse => {
+                    if let Some(Def::Op(Op::Call { fun, args, at })) = xs[0].var().filter(|v| self.plan.place(*v) == Place::InPlace).map(|v| self.plan.def(v)) {
+                        if self.x.pushes(*fun) && !args.last().is_some_and(|a| self.is_done(a)) {
+                            return self.call(*fun, args, at);
+                        }
+                    }
+                    return e(format!("{}[::-1]", self.typed(&xs[0]).at(POSTFIX)), POSTFIX);
+                }
                 Prim::Chars => return e(format!("list({})", a(0).s), POSTFIX),
                 Prim::Split => return all("_str_split"),
                 Prim::WithLoc => {
@@ -1672,6 +1802,11 @@ impl<'a> Body<'a> {
         }
         e(format!("{}getattr({}, \"loc\")", s, v), TERNARY).any(true)
     }
+}
+
+/// The index at which a rest starts
+fn start((_, at, more): &(String, String, usize)) -> String {
+    if *more == 0 { at.clone() } else { format!("{} + {}", at, more) }
 }
 
 /// `x`, but `first` before it
