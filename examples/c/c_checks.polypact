@@ -318,6 +318,12 @@ fn err(d: Diagnostic, msg: string, pos: Option<loc>) -> () =
   | Some(l) -> error(d, msg, loc: l)
   | None -> ()
 
+// Errors of GCC 13 that are pedantic warnings in later versions: errors in the ISO dialects, warnings in the GNU ones
+fn relaxed(st: CkState, d: Diagnostic, msg: string, pos: Option<loc>) -> () =
+  match pos with
+  | None -> ()
+  | Some(l) -> if st.dialect.gnu then warning(d, msg, loc: l) else error(d, msg, loc: l)
+
 // GCC's pedantic warnings: errors in the ISO dialects (-pedantic-errors), level none in the GNU
 // ones; with ext, not reported after `__extension__`
 fn pedantic(st: CkState, d: Diagnostic, msg: string, pos: Option<loc>, ext: bool) -> () =
@@ -1681,19 +1687,22 @@ fn decl_checks(
         st
     if ctx == CtxFor then
       if typedef || function then
-        err(
+        relaxed(
+          st,
           NonVariableInForLoop { name: n },
           "declaration of non-variable " ++ qn ++ " in 'for' loop initial declaration",
           for_pos
         )
       else if has_storage(info, Static) then
-        err(
+        relaxed(
+          st,
           StaticInForLoop { name: n },
           "declaration of static variable " ++ qn ++ " in 'for' loop initial declaration",
           npos
         )
       else if has_storage(info, Extern) then
-        err(
+        relaxed(
+          st,
           ExternInForLoop { name: n },
           "declaration of 'extern' variable " ++ qn ++ " in 'for' loop initial declaration",
           npos
@@ -1705,16 +1714,17 @@ fn decl_checks(
     st1
 
 // The struct, union and enum specifiers of a `for` declaration
-fn for_items(xs: List<string>, for_pos: Option<loc>) -> () =
+fn for_items(xs: List<string>, for_pos: Option<loc>, st: CkState) -> () =
   match xs with
   | [] -> ()
   | [x, ..rest] ->
-      err(
+      relaxed(
+        st,
         NonVariableInForLoop { name: x },
         "declaration of non-variable " ++ q(x) ++ " in 'for' loop initial declaration",
         for_pos
       )
-      for_items(rest, for_pos)
+      for_items(rest, for_pos, st)
 
 fn for_tags(ts: List<CkTagInfo>, for_pos: Option<loc>, st: CkState) -> () =
   match ts with
@@ -1722,13 +1732,14 @@ fn for_tags(ts: List<CkTagInfo>, for_pos: Option<loc>, st: CkState) -> () =
   | [t, ..rest] ->
       match t.ti_name with
       | Some(n) if t.ti_defines || !in_set(st.before_for, t.ti_kind ++ " " ++ n) ->
-          err(
+          relaxed(
+            st,
             TagInForLoop { tag: t.ti_kind ++ " " ++ n },
             "'" ++ t.ti_kind ++ " " ++ n ++ "' declared in 'for' loop initial declaration",
             for_pos
           )
       | _ -> ()
-      for_items(t.ti_items, for_pos)
+      for_items(t.ti_items, for_pos, st)
       for_tags(rest, for_pos, st)
 
 // A declaration without declarators: the checks of GCC's shadow_tag_warned
@@ -1852,14 +1863,15 @@ fn flexible_checks(xs: List<(loc, bool)>, union: bool, named: int, st: CkState) 
   | [] -> ()
   | [(pos, last), ..rest] ->
       if union then
-        error(FlexibleArrayInUnion, "flexible array member in union", loc: pos)
+        relaxed(st, FlexibleArrayInUnion, "flexible array member in union", Some(pos))
       else if !last then
         error(FlexibleArrayNotAtEnd, "flexible array member not at end of struct", loc: pos)
       else if named <= 1 then
-        error(
+        relaxed(
+          st,
           FlexibleArrayAlone,
           "flexible array member in a struct with no named members",
-          loc: pos
+          Some(pos)
         )
       else if st.dialect.std == C89 then
         pedantic(
@@ -2910,7 +2922,7 @@ fn stmt(s: Stmt, st: CkState) -> CkState =
   | Return { value: None } -> st
   | AsmStmt { code: Asm { quals, sections, .. } } ->
       asm_sections(sections, 0, has_goto(quals), loc_of(s), st)
-  | Attributed { body: x, .. } -> stmt(x, st)
+  | Attributed { body: x, .. } | Directed { body: x, .. } -> stmt(x, st)
   | TryExcept { body, filter, handler } ->
       let st1 = add_tries(1, st)
       let st2 = close_block(fun_labels(st1), item_list(body, open_block(body, st1)))
