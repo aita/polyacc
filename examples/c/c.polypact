@@ -184,11 +184,11 @@ type Declarator = { pointers: List<List<Qual>>, direct: Direct }
 type Direct =
   | DName { name: string }
   | DAbstract
-  | DParen { decl: Declarator }
+  | DParen { decl: Declarator, attrs: List<Attribute> }  // attributes: those after the `(`
   | DArray { inner: Direct, bound: ArrayBound }
   | DFunc { inner: Direct, params: Params }
-  | DOldFunc { inner: Direct, names: List<string> }   // `f()` and K&R `f(a, b)` (up to c17)
-  | DAttrs { inner: Direct, attrs: List<Attribute> }  // attributes after a name or a suffix
+  | DOldFunc { inner: Direct, names: List<string> }      // `f()` and K&R `f(a, b)` (up to c17)
+  | DAttrs { inner: Direct, attrs: List<Attribute> }     // attributes after a name or a suffix
 
 type ArrayBound = { quals: List<Qual>, static: bool, size: ArraySize }
 type ArraySize = NoSize | Size { value: Expr } | VarSize  // VarSize: `[*]`
@@ -370,7 +370,7 @@ fn visible(s: NameScopes) -> Map<string, bool> =
 fn parameter_names(d: Direct) -> List<string> =
   match d with
   | DName { .. } | DAbstract -> []
-  | DParen { decl: Declarator { direct, .. } } -> parameter_names(direct)
+  | DParen { decl: Declarator { direct, .. }, .. } -> parameter_names(direct)
   | DFunc { inner: d, params: ps } ->
       if names_directly(d) then names_of(ps.params) else parameter_names(d)
   | DOldFunc { inner: d, names: xs } -> if names_directly(d) then xs else parameter_names(d)
@@ -1135,7 +1135,7 @@ rule open = | -> enter_scope()
 #[name = "a declarator"]
 rule direct_declarator =
   | x=IDENT                                   -> DName { name: x }
-  | "(" open d=declarator ")"                 -> leave_scope(); DParen { decl: d }
+  | "(" open as=leading d=declarator ")"      -> leave_scope(); DParen { decl: d, attrs: as }
   | d=direct_declarator "[" b=array_bound "]" -> DArray { inner: d, bound: b }
   | d=direct_declarator "(" open ps=parameter_type_list ")" ->
       leave_scope()
@@ -1230,7 +1230,7 @@ rule abstract_declarator =
 
 #[name = "a declarator"]
 rule direct_abstract_declarator =
-  | "(" open d=abstract_declarator ")"                 -> leave_scope(); DParen { decl: d }
+  | "(" open as=leading d=abstract_declarator ")" -> leave_scope(); DParen { decl: d, attrs: as }
   | "[" b=array_bound "]"                              -> DArray { inner: DAbstract, bound: b }
   | d=direct_abstract_declarator "[" b=array_bound "]" -> DArray { inner: d, bound: b }
   | "(" open ps=parameter_type_list ")" -> leave_scope(); DFunc { inner: DAbstract, params: ps }

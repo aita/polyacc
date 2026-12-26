@@ -85,6 +85,7 @@ diagnostic(PC0413) DuplicateParameterName { name: string }
 diagnostic(PC0414) NoSuchParameter { name: string }
 diagnostic(PC0415) PedanticImplicitIntParameter { name: string }
 diagnostic(PC0416) ParameterRedefinition { name: string }
+diagnostic(PC0417) StandardAttributeInParentheses
 
 // 05 Struct and union members
 diagnostic(PC0501) DuplicateMember { name: string }
@@ -635,7 +636,7 @@ fn dname(d: Declarator) -> Option<string> =
 fn direct_name(dd: Direct) -> Option<string> =
   match dd with
   | DName { name: n } -> Some(n)
-  | DParen { decl: d } -> dname(d)
+  | DParen { decl: d, .. } -> dname(d)
   | DArray { inner, .. } | DFunc { inner, .. } | DOldFunc { inner, .. } | DAttrs { inner, .. } ->
       direct_name(inner)
   | DAbstract -> None
@@ -645,7 +646,7 @@ fn dpos(d: Declarator) -> Option<loc> = match d with Declarator { direct, .. } -
 fn direct_pos(dd: Direct) -> Option<loc> =
   match dd with
   | DName { .. } -> Some(loc_of(dd))
-  | DParen { decl: d } -> dpos(d)
+  | DParen { decl: d, .. } -> dpos(d)
   | DArray { inner, .. } | DFunc { inner, .. } | DOldFunc { inner, .. } | DAttrs { inner, .. } ->
       direct_pos(inner)
   | DAbstract -> None
@@ -665,7 +666,7 @@ fn deriv(d: Declarator) -> (CkDeriv, bool) =
 
 fn direct_deriv(dd: Direct) -> (CkDeriv, bool) =
   match dd with
-  | DParen { decl: d } -> deriv(d)
+  | DParen { decl: d, .. } -> deriv(d)
   | DAttrs { inner, .. } -> direct_deriv(inner)
   | DArray { inner, bound: ArrayBound { size, .. } } ->
       match direct_deriv(inner) with
@@ -684,7 +685,7 @@ fn oderiv(o: Option<Declarator>) -> (CkDeriv, bool) =
 fn names_directly(dd: Direct) -> bool =
   match dd with
   | DAttrs { inner, .. } -> names_directly(inner)
-  | DParen { decl: Declarator { pointers: [], direct } } -> names_directly(direct)
+  | DParen { decl: Declarator { pointers: [], direct }, .. } -> names_directly(direct)
   | DName { .. } -> true
   | _ -> false
 
@@ -695,7 +696,7 @@ fn own_direct(dd: Direct) -> CkOwn =
   match dd with
   | DFunc { inner, .. } if names_directly(inner) -> OwnProto
   | DOldFunc { inner, names: ids } if names_directly(inner) -> OwnOld(ids)
-  | DParen { decl: Declarator { direct, .. } } -> own_direct(direct)
+  | DParen { decl: Declarator { direct, .. }, .. } -> own_direct(direct)
   | DArray { inner, .. } | DFunc { inner, .. } | DOldFunc { inner, .. } | DAttrs { inner, .. } ->
       own_direct(inner)
   | _ -> OwnNone
@@ -2388,6 +2389,19 @@ fn field_declarators(
               acc1
           field_declarators(rest, info, last_field, fpos, acc2, st1)
 
+// After the `(` of a declarator GCC takes only GNU attributes. The grammar cannot tell: a parameter
+// list, which may start with either kind, starts in the same way
+fn gnu_only(attrs: List<Attribute>) -> () =
+  match attrs with
+  | [] -> ()
+  | [GnuAttribute { .. }, ..rest] -> gnu_only(rest)
+  | [a, .._] ->
+      error(
+        StandardAttributeInParentheses,
+        "expected identifier or '(' before '[' token",
+        loc: loc_of(a)
+      )
+
 // A declarator: its derivations (arrays of functions, functions returning arrays, array sizes) and
 // the parameter lists in it (each a prototype scope, but a function definition's own). next: the
 // derivation outside this part, nearer the type specifiers. The parts nearer the name come first.
@@ -2399,7 +2413,9 @@ fn dtor(d: Declarator, next: CkDeriv, w: CkWalk, st: CkState) -> CkState =
 fn direct_walk(dd: Direct, next: CkDeriv, w: CkWalk, st: CkState) -> CkState =
   match dd with
   | DName { .. } | DAbstract -> st
-  | DParen { decl: d } -> dtor(d, next, w, st)
+  | DParen { decl: d, attrs } ->
+      gnu_only(attrs)
+      dtor(d, next, w, st)
   | DAttrs { inner, .. } -> direct_walk(inner, next, w, st)
   | DArray { inner, bound: ArrayBound { size, .. } } ->
       let st1 = direct_walk(inner, DvArray, w, st)
